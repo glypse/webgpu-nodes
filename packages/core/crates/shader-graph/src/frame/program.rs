@@ -2,7 +2,6 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::iter;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -446,20 +445,27 @@ pub struct FrameEnv<'a> {
 }
 
 /// The steps a step reads.
-pub fn step_inputs(step: &FrameStep) -> Vec<&FrameInput> {
-    match &step.kind {
-        StepKind::Node(node) => node
-            .inputs
-            .values()
-            .chain(node.operands.values().flatten())
-            .chain(node.params.values())
-            .collect(),
-        StepKind::Read { input, .. } => vec![input],
-        StepKind::Texel { size, level } => iter::once(size).chain(level.iter()).collect(),
-        StepKind::Repeat(repeat) => iter::once(&repeat.iterations)
-            .chain(repeat.items.iter().flat_map(|i| [&i.initial, &i.next]))
-            .collect(),
-    }
+// An iterator: every walk over a program calls this for each of thousands of steps.
+pub fn step_inputs(step: &FrameStep) -> impl Iterator<Item = &FrameInput> {
+    let (node, pair, repeat) = match &step.kind {
+        StepKind::Node(node) => (Some(node), [None, None], None),
+        StepKind::Read { input, .. } => (None, [Some(input), None], None),
+        StepKind::Texel { size, level } => (None, [Some(size), level.as_ref()], None),
+        StepKind::Repeat(repeat) => (None, [Some(&repeat.iterations), None], Some(repeat)),
+    };
+    node.into_iter()
+        .flat_map(|node| {
+            node.inputs
+                .values()
+                .chain(node.operands.values().flatten())
+                .chain(node.params.values())
+        })
+        .chain(pair.into_iter().flatten())
+        .chain(
+            repeat
+                .into_iter()
+                .flat_map(|r| r.items.iter().flat_map(|i| [&i.initial, &i.next])),
+        )
 }
 
 /// What the values `refs` of `program` depend on, through the steps they read.
@@ -574,9 +580,7 @@ fn varying_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<bool> {
     };
     let mut varies = vec![false; program.steps.len()];
     for (index, step) in program.steps.iter().enumerate() {
-        let mut found = step_inputs(step)
-            .into_iter()
-            .any(|i| reads_varying(i, &varies));
+        let mut found = step_inputs(step).any(|i| reads_varying(i, &varies));
         if let StepKind::Repeat(repeat) = &step.kind {
             found |= bodies.get(&repeat.id).into_iter().flatten().any(|&b| {
                 // A body step after its repeat step would read something not computed yet.

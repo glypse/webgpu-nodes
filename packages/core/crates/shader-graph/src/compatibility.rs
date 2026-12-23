@@ -151,14 +151,12 @@ fn audio_nodes(plan: &RenderPlan) -> Vec<NodePath> {
         _ => None,
     });
     let frame_blocks = plan.frame.steps.iter().flat_map(|step| {
-        step_inputs(step)
-            .into_iter()
-            .filter_map(|input| match &input.from {
-                InputFrom::Source {
-                    source: FrameSource::Block(id),
-                } => Some(id.clone()),
-                _ => None,
-            })
+        step_inputs(step).filter_map(|input| match &input.from {
+            InputFrom::Source {
+                source: FrameSource::Block(id),
+            } => Some(id.clone()),
+            _ => None,
+        })
     });
     let mut seen = std::collections::BTreeSet::new();
     arrays

@@ -1,6 +1,7 @@
 //! The player's state: the loaded plan, its textures, uniform blocks and frame
 //! values, and what a frame is drawn from. `walk.rs` records a frame's commands.
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use frame_ir::{Env, Lanes, Program, Ref, Run, Schedule, Source, source_value};
@@ -704,14 +705,22 @@ impl Player {
     /// program's uniform sources to them. The next frame writes the blocks.
     fn uniform_refresh(&mut self) {
         let loaded = self.loaded.clone();
+        // A large plan has thousands of uniforms, and as many fields and sources reading
+        // them. The values are pairs so the map is of a type the player's binary already
+        // has: a type of its own would add a kilobyte to it.
+        let mut places = BTreeMap::<&str, (usize, usize)>::new();
+        for (at, (name, values)) in self.uniforms.iter().enumerate() {
+            places.insert(name.as_str(), (at, values.len()));
+        }
         for info in &loaded.passes {
             let at = info.uniform_at;
             let size = info.uniforms.size as usize;
             self.data[at..at + size].fill(0);
             for field in &info.uniforms.fields {
-                let Some((_, values)) = self.uniforms.iter().find(|(n, _)| *n == field.name) else {
+                let Some(place) = places.get(field.name.as_str()).map(|&(at, _)| at) else {
                     continue;
                 };
+                let values = &self.uniforms[place].1;
                 store_components(&mut self.data[at..at + size], field, values);
             }
         }
@@ -728,7 +737,7 @@ impl Player {
             .zip(&self.source_kinds)
             .map(|(source, kind)| match (source, kind) {
                 (Source::Uniform(name), SourceKind::Uniform(_)) => {
-                    SourceKind::Uniform(self.uniforms.iter().position(|(n, _)| n == name))
+                    SourceKind::Uniform(places.get(name.as_str()).map(|&(at, _)| at))
                 }
                 _ => *kind,
             })

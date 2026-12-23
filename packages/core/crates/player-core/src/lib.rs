@@ -9,10 +9,16 @@
 
 extern crate alloc;
 
+// Only for the player's own module: a module linking this crate, such as the core's, would
+// take the allocator too, and talc's slows down badly in a large, long-lived heap.
 /// SAFETY: The module runs single-threaded (WebAssembly without threads).
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "module"))]
 #[global_allocator]
 static ALLOCATOR: talc::TalckWasm = talc::Talc::new(unsafe { talc::WasmHandler::new() }).lock();
+
+/// Whether this build has the player binary's allocator, which a module linking the crate
+/// must not.
+pub const OWN_ALLOCATOR: bool = cfg!(feature = "module");
 
 pub mod clock;
 pub mod commands;

@@ -22,6 +22,8 @@
 //! carry one through a loop, but a texture of the previous step is kept.
 
 use indexmap::{IndexMap, IndexSet};
+use std::rc::Rc;
+
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -808,18 +810,9 @@ fn held_outside_compute(
         .definitions
         .iter()
         .map(|(key, doc)| {
-            let analysis = zoned
-                .contains(key)
-                .then(|| analyze_zones(doc.nodes(), doc.edges(), &ZoneOptions::default(), false));
-            let nodes = doc
-                .nodes()
+            let nodes: Vec<&GraphNode> = outside_compute(project, key, doc, zoned.contains(key))
                 .iter()
-                .filter(|n| needs_compute_zone(n) || n.definition_ref().is_some())
-                .filter(|n| {
-                    analysis
-                        .as_ref()
-                        .is_none_or(|a| compute_zone_of(&a.zones, &a.node_zone, &n.id).is_none())
-                })
+                .filter_map(|&at| doc.nodes().get(at))
                 .collect();
             (key.as_str(), nodes)
         })
@@ -843,6 +836,45 @@ fn held_outside_compute(
             holding.extend(found);
         }
     })
+}
+
+/// The places of the nodes of `doc` that need a compute zone, or nest a group, and are in
+/// none of its own (it has some when `zoned`). Found again only when the document changes:
+/// every front end's queries ask after each edit, and most edit one document.
+fn outside_compute(
+    project: &GraphProject,
+    key: &str,
+    doc: &GraphDocument,
+    zoned: bool,
+) -> Rc<Vec<usize>> {
+    let fingerprint = zone_fingerprint(doc, &ZoneOptions::default());
+    let cache = &project.handles.outside_compute;
+    if let Some((known, places)) = cache.borrow().get(key)
+        && *known == fingerprint
+    {
+        return places.clone();
+    }
+    let analysis =
+        zoned.then(|| analyze_zones(doc.nodes(), doc.edges(), &ZoneOptions::default(), false));
+    let places = Rc::new(
+        doc.nodes()
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| needs_compute_zone(n) || n.definition_ref().is_some())
+            .filter(|(_, n)| {
+                analysis
+                    .as_ref()
+                    .is_none_or(|a| compute_zone_of(&a.zones, &a.node_zone, &n.id).is_none())
+            })
+            .map(|(at, _)| at)
+            .collect::<Vec<_>>(),
+    );
+    let mut cache = cache.borrow_mut();
+    if cache.len() > 2 * project.definitions.len() + 8 {
+        cache.retain(|key, _| project.definitions.contains_key(key));
+    }
+    cache.insert(key.to_owned(), (fingerprint, places.clone()));
+    places
 }
 
 /// `holding` with the definitions that nest one of them, through any depth of groups.

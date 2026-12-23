@@ -430,6 +430,16 @@ struct HoistedValue {
     ty: WgslType,
 }
 
+/// What decides a group output's value while compiling: the call's path and the handle
+/// asked for, and the values of the group's constants and inputs (as bits).
+#[derive(PartialEq, Eq, Hash)]
+struct GroupOutputCall {
+    path: Vec<String>,
+    handle: String,
+    constants: BTreeMap<String, i64>,
+    inputs: Vec<(String, WgslType, Vec<u64>)>,
+}
+
 struct ShaderState<'s, 'g> {
     graph: CodegenGraph<'g>,
     /// Compiles the frame values hoisted out of the shader; the plan evaluates them.
@@ -464,6 +474,9 @@ struct ShaderState<'s, 'g> {
     memo: &'s mut PlanMemo<'g>,
     uniform_scopes: FxHashSet<String>,
     folding: bool,
+    /// Each group output found while compiling: its dry run folds the whole group, and
+    /// those of the groups it nests, and every link from the output asks for it.
+    group_outputs: RefCell<FxHashMap<GroupOutputCall, Option<Known>>>,
     hoisting: bool,
     uniforms: FxIndexMap<String, UniformValue>,
     error: Option<CodegenError>,
@@ -1161,6 +1174,21 @@ impl<'a> BodyEmitter<'a> {
             }
         }
 
+        let call = GroupOutputCall {
+            path: inner_path.clone(),
+            handle: handle.to_owned(),
+            constants: constants.clone(),
+            inputs: group_inputs
+                .iter()
+                .map(|(id, (ty, value))| {
+                    (id.clone(), *ty, value.iter().map(|v| v.to_bits()).collect())
+                })
+                .collect(),
+        };
+        if let Some(known) = state.group_outputs.borrow().get(&call) {
+            return known.clone();
+        }
+
         let absent = BTreeSet::new();
         let edges: Vec<&GraphEdge> = definition.edges().iter().collect();
         let mut incoming: FxHashMap<&str, Vec<&GraphEdge>> = FxHashMap::default();
@@ -1211,12 +1239,17 @@ impl<'a> BodyEmitter<'a> {
                 }
             }
         }
-        let edge = nodes.iter().filter(|n| n.is(GROUP_OUTPUT)).find_map(|n| {
-            definition
-                .edges_into(&n.id)
-                .find(|e| e.target_handle == handle)
-        })?;
-        dry.known_edge(state, edge)
+        let known = nodes
+            .iter()
+            .filter(|n| n.is(GROUP_OUTPUT))
+            .find_map(|n| {
+                definition
+                    .edges_into(&n.id)
+                    .find(|e| e.target_handle == handle)
+            })
+            .and_then(|edge| dry.known_edge(state, edge));
+        state.group_outputs.borrow_mut().insert(call, known.clone());
+        known
     }
 
     /// The iteration count of an unrolled repeat zone, when it's known while
@@ -3814,6 +3847,7 @@ pub fn generate_shader_with<'g>(
         memo,
         uniform_scopes: options.uniform_scopes.iter().cloned().collect(),
         folding: !options.no_folding,
+        group_outputs: RefCell::default(),
         hoisting: !options.no_hoisting,
         uniforms: FxIndexMap::default(),
         error: None,

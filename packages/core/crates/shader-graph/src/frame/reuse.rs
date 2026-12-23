@@ -98,7 +98,9 @@ pub struct FrameReuse {
     fresh_len: usize,
 }
 
-/// How many steps beyond twice those of a fresh program are left before a plan starts over.
+/// A program reusing steps keeps those nothing reads any more, and everything that reads the
+/// program pays for them. Past a quarter of a fresh program, plus this, a plan starts over,
+/// which costs little more than reusing.
 const STEPS_LEFT: usize = 256;
 
 /// The parts of a plan's frame compiler kept for the next one.
@@ -177,8 +179,7 @@ impl FrameReuse {
     }
 
     /// Whether a plan for `project` made with these options can reuse anything
-    /// of this, and should: the steps no plan reads any more are left in
-    /// programs that reuse, so past a point a plan starts over.
+    /// of this, and should (`STEPS_LEFT`).
     pub(super) fn fits(
         &self,
         project: &GraphProject,
@@ -189,7 +190,7 @@ impl FrameReuse {
         self.scopes == scopes
             && self.texture_size == texture_size
             && self.assets == project.assets
-            && program.steps.len() <= 2 * self.fresh_len + STEPS_LEFT
+            && program.steps.len() <= self.fresh_len + self.fresh_len / 4 + STEPS_LEFT
     }
 }
 
@@ -235,25 +236,23 @@ fn reusable_steps(
     let mut reusable: Vec<bool> = Vec::with_capacity(program.steps.len());
     for (at, step) in program.steps.iter().enumerate() {
         let earlier = |step: usize| step < at && reusable[step];
-        let reads_ok = super::program::step_inputs(step)
-            .iter()
-            .all(|input| match &input.from {
-                InputFrom::Ref { reference } => earlier(reference.step),
-                InputFrom::Source {
-                    source: FrameSource::TextureSize(id),
-                } => sized.get(id).is_some_and(|texture| {
-                    super::program::texture_refs(texture)
-                        .iter()
-                        .all(|r| earlier(r.step))
-                }),
-                InputFrom::Source {
-                    source: FrameSource::BufferLength(id),
-                } => buffers.get(id).is_some_and(|buffer| match buffer.length() {
-                    crate::passes::FrameArg::Frame(length) => earlier(length.step),
-                    crate::passes::FrameArg::Literal(_) => true,
-                }),
-                _ => true,
-            });
+        let reads_ok = super::program::step_inputs(step).all(|input| match &input.from {
+            InputFrom::Ref { reference } => earlier(reference.step),
+            InputFrom::Source {
+                source: FrameSource::TextureSize(id),
+            } => sized.get(id).is_some_and(|texture| {
+                super::program::texture_refs(texture)
+                    .iter()
+                    .all(|r| earlier(r.step))
+            }),
+            InputFrom::Source {
+                source: FrameSource::BufferLength(id),
+            } => buffers.get(id).is_some_and(|buffer| match buffer.length() {
+                crate::passes::FrameArg::Frame(length) => earlier(length.step),
+                crate::passes::FrameArg::Literal(_) => true,
+            }),
+            _ => true,
+        });
         reusable.push(reads_ok && own_reusable(step));
     }
     reusable

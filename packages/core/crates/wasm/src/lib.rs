@@ -54,6 +54,9 @@ use shader_graph::zones::{DEFAULT_MAX_ITERATIONS, ZoneKind};
 use shader_graph::{enums, nodes, types, zones};
 use wasm_bindgen::prelude::*;
 
+// talc, the player binary's allocator, slows down with every edit in the core's large heap.
+const _: () = assert!(!player_core::OWN_ALLOCATOR);
+
 mod audio;
 mod color;
 mod group_text_analysis;

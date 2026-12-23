@@ -525,7 +525,6 @@ pub fn lower_frame(
             }
         };
         let deps = step_inputs(step)
-            .into_iter()
             .filter_map(input_step)
             .map(|s| s as u32)
             .collect();

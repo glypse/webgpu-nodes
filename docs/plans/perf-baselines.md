@@ -13,6 +13,7 @@ CPU rows come from `bun run perf` in `packages/core`, timed in ms over 30 runs a
 - **Connect**: a link made, then undone, again and again: undo and redo find the plan they kept.
 - **Connect, new link**: a link not made in the runs just before, so a new plan is generated.
 - **Move**: 10 nodes moved; no shader input changes.
+- **Session**: 200 new links one after another, each undone. The time of the 1st, 24th and 200th (each the median of the five up to it) and the size of the core's WebAssembly memory, which must all stay level.
 
 GPU rows are the frame time of `fixtures/gpu/perf-demo` and `fixtures/gpu/perf-large`: the project drawn at 1920 by 1080, `frameTime` averaging 40 frames, best of three rounds (`packages/runtime/src/gpu-tests/harness.ts`).
 
@@ -34,17 +35,29 @@ Bun runs on JavaScriptCore and the editor on V8, so compare a change in the same
 
 ## CPU results
 
-Demo: 376 nodes and 496 links in 6 documents (109 in the root). Large: 3,463 nodes and 3,485 links in 22 documents (1,863 in the root). Medians in ms, `bun run perf`.
+Demo: 376 nodes and 496 links in 6 documents (109 in the root). Large: 3,463 nodes and 3,485 links in 22 documents (1,863 in the root). Medians in ms, `bun run perf`, which runs for about 40 s.
+
+2026-12-23, on the machine above with Bun 1.5.0, load average about 3:
 
 | Measurement       | Demo | Large |
 | ----------------- | ---: | ----: |
-| Load              | 12.5 |    29 |
-| Value edit        | 0.25 |   0.8 |
-| Connect           |  1.2 |   5.7 |
-| Connect, new link | 18.2 |    20 |
-| Move 10 nodes     | 0.13 |  0.33 |
+| Load              |   20 |    36 |
+| Value edit        |  5.8 |   9.5 |
+| Connect           |  8.3 |    34 |
+| Connect, new link |   33 |    52 |
+| Move 10 nodes     | 0.21 |  0.40 |
 
-Native release: codegen 13.5 ms demo and 26 ms large; frame values 0.3 ms per frame on the demo; a 64 by 64 CPU evaluation of Fractal Voronoi 0.5 s.
+The session, ms and MB of WebAssembly memory (the large project's memory includes what the measurements before it left):
+
+| Link  |         Demo |         Large |
+| ----- | -----------: | ------------: |
+| 1st   | 19 ms, 60 MB | 46 ms, 151 MB |
+| 24th  | 18 ms, 60 MB | 53 ms, 171 MB |
+| 200th | 18 ms, 60 MB | 53 ms, 174 MB |
+
+The script's recompute has the graph area's link and node analyses (`passLinks`, `frameValueAnalysis`, `hiddenInputs`), which run on every change of content and are most of a value edit, and a plan includes loading its player. Neither was in the figures of 2026-12-08, so the two aren't comparable: then, demo and large, Load was 12.5 and 29, Value edit 0.25 and 0.8, Connect 1.2 and 5.7, Connect, new link 18 and 20.
+
+Native release, 2026-12-08: codegen 13.5 ms demo and 26 ms large; frame values 0.3 ms per frame on the demo; a 64 by 64 CPU evaluation of Fractal Voronoi 0.5 s.
 
 ## GPU results
 

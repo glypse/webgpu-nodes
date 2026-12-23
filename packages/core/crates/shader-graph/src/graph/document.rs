@@ -1188,7 +1188,12 @@ pub(crate) struct GroupHandleCache {
     /// Each document's zone analysis, by the document's address, with the
     /// fingerprint of what it was analysed from: it holds while that matches.
     pub(crate) zones: RefCell<FxHashMap<usize, (u128, Rc<crate::zones::ZoneAnalysis>)>>,
+    pub(crate) outside_compute: RefCell<FxHashMap<String, OutsideCompute>>,
 }
+
+/// The places of a document's nodes that need a compute zone, or nest a group, and are in
+/// none, with the fingerprint of the document they were found in.
+pub(crate) type OutsideCompute = (u128, Rc<Vec<usize>>);
 
 impl Clone for GroupHandleCache {
     fn clone(&self) -> Self {

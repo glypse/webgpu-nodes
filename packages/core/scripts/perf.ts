@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { freeFrameProgram, GraphModel, type GraphProject, type RenderPlan } from "../src/index";
+import {
+	coreMemory,
+	freeFrameProgram,
+	GraphModel,
+	type GraphProject,
+	type RenderPlan,
+} from "../src/index";
 
 type Node = GraphProject["definitions"][string]["nodes"][number];
 type Doc = { nodes: readonly Node[]; edges: readonly { source: string; target: string }[] };
@@ -106,6 +112,7 @@ class Editor {
 		if (previous)
 			this.lap("freeFrameProgram", () => {
 				freeFrameProgram(previous.plan.frame);
+				previous.plan.player.free();
 			});
 		this.shown = {
 			plan,
@@ -270,6 +277,37 @@ function measureNodeEdits(project: GraphProject) {
 	return { addNode, removeNode };
 }
 
+/**
+ * New links one after another, each undone, as in a long session: the time of the first,
+ * the 24th and the 200th (each the median of the five up to it), and the core's memory,
+ * which must all stay level.
+ */
+function measureSession(project: GraphProject) {
+	const model = new GraphModel(project);
+	const editor = new Editor(model);
+	editor.recompute();
+	const links = findConnections(model, model.root, heights(model.root), 12);
+	const samples: number[] = [];
+	const marks: Record<string, { ms: number; wasmMB: number }> = {};
+	for (let i = 1; i <= 200; i++) {
+		const connection = links[i % links.length];
+		if (!connection) break;
+		const start = performance.now();
+		model.apply({ kind: "connect", args: { connection } });
+		editor.recompute();
+		samples.push(performance.now() - start);
+		model.apply({ kind: "undo" });
+		editor.recompute();
+		if (i === 1 || i === 24 || i === 200)
+			marks[`link ${String(i)}`] = {
+				ms: stats(samples.slice(-5))[0],
+				wasmMB: Math.round(coreMemory().buffer.byteLength / 1e6),
+			};
+	}
+	model.dispose();
+	return marks;
+}
+
 function measure(project: GraphProject) {
 	const load = time(() => {
 		new GraphModel(project).dispose();
@@ -355,6 +393,7 @@ function measure(project: GraphProject) {
 		connect,
 		connectNew,
 		move,
+		session: measureSession(project),
 		...measureNodeEdits(project),
 	};
 }

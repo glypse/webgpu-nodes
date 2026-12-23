@@ -12,7 +12,7 @@ use shader_graph::codegen::{
     render_plan_wire_json, render_plan_wire_text,
 };
 use shader_graph::frame::FrameProgram;
-use shader_graph::graph::{Connection, GraphModel, GraphProject, IdSource, ROOT_ID};
+use shader_graph::graph::{Connection, GraphModel, GraphProject, IdSource, Point, ROOT_ID};
 use shader_graph::types::InputValue;
 
 fn fixture(path: &str) -> GraphModel {
@@ -120,22 +120,32 @@ fn comparable(plan: &shader_graph::codegen::RenderPlan) -> Value {
     value
 }
 
-fn check(model: &GraphModel, what: &str) {
+/// Compares the two plans; `false` when the graph has none.
+fn check(model: &GraphModel, what: &str) -> bool {
     let options = ShaderOptions {
         no_folding: false,
         no_hoisting: false,
         glsl: false,
         uniform_scopes: editable_scopes(model.project()),
     };
-    let warm = model.render_plan(&options).expect("the plan generates");
+    let warm = model.render_plan(&options);
     let cold = generate_render_plan(
         CodegenGraph {
             project: model.project(),
             resolver: model.resolver(),
         },
         &options,
-    )
-    .expect("the plan generates");
+    );
+    // Some graphs have no plan: then neither way makes one.
+    let (warm, cold) = match (warm, cold) {
+        (Ok(warm), Ok(cold)) => (warm, cold),
+        (Err(_), Err(_)) => return false,
+        (warm, cold) => panic!(
+            "{what}: the reusing plan's error {:?}, the fresh one's {:?}",
+            warm.err(),
+            cold.err()
+        ),
+    };
     let text = render_plan_wire_text(&warm.plan).expect("the plan serialises");
     assert_eq!(
         serde_json::from_str::<Value>(&text).expect("the text parses"),
@@ -157,6 +167,7 @@ fn check(model: &GraphModel, what: &str) {
             &c[from..(at + 300).min(c.len())]
         );
     }
+    true
 }
 
 /// Links into the operands of `add` and `mul` nodes of a document, from `declare` nodes.
@@ -200,6 +211,221 @@ fn declare(model: &GraphModel, doc: &str) -> Option<String> {
         .iter()
         .find(|n| n.node_type == "declare")
         .map(|n| n.id.clone())
+}
+
+/// Numbers that look random, the same every run.
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, count: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (self.0 >> 33) as usize % count.max(1)
+    }
+}
+
+/// A valid link of the open document between ends its links or math nodes have.
+fn random_link(model: &GraphModel, random: &mut Random) -> Option<Connection> {
+    let document = model.active_document();
+    let mut sources: Vec<(&str, &str)> = document
+        .edges()
+        .iter()
+        .map(|e| (e.source.as_str(), e.source_handle.as_str()))
+        .collect();
+    let mut targets: Vec<(&str, &str)> = document
+        .edges()
+        .iter()
+        .map(|e| (e.target.as_str(), e.target_handle.as_str()))
+        .collect();
+    for node in document.nodes() {
+        match node.node_type.as_str() {
+            "declare" => sources.push((&node.id, "value")),
+            "add" | "mul" => {
+                sources.push((&node.id, "result"));
+                targets.push((&node.id, "operands"));
+            }
+            _ => {}
+        }
+    }
+    if sources.is_empty() || targets.is_empty() {
+        return None;
+    }
+    (0..50).find_map(|_| {
+        let (source, from) = sources[random.below(sources.len())];
+        let (target, to) = targets[random.below(targets.len())];
+        let link = Connection::new(source, from, target, to);
+        model.is_valid_connection(&link).then_some(link)
+    })
+}
+
+/// Random edits of the root and the project's groups, each plan compared with a fresh one.
+fn random_session(path: &str, edits: usize) {
+    let mut model = fixture(path);
+    let mut random = Random(0x5eed);
+    let documents: Vec<Vec<String>> = model
+        .project()
+        .definitions
+        .keys()
+        .filter(|k| !shader_graph::library::is_library_ref(k))
+        .filter_map(|k| model.path_to_definition(k))
+        .collect();
+    let mut links = 0;
+    for edit in 0..edits {
+        // Mostly the root, which most of a plan is computed from.
+        let at = if random.below(2) == 0 || documents.is_empty() {
+            Vec::new()
+        } else {
+            documents[random.below(documents.len())].clone()
+        };
+        model.jump_to_path(at.clone());
+        let what = match random.below(10) {
+            0..=3 => {
+                links += usize::from(
+                    random_link(&model, &mut random).is_some_and(|link| model.connect(link)),
+                );
+                "link"
+            }
+            4 => {
+                let edges = model.active_document().edges();
+                if !edges.is_empty() {
+                    let id = edges[random.below(edges.len())].id.clone();
+                    model.delete_nodes(&[], &[id]);
+                }
+                "link removed"
+            }
+            5 => {
+                let declares: Vec<&str> = model
+                    .active_document()
+                    .nodes()
+                    .iter()
+                    .filter(|n| n.node_type == "declare")
+                    .map(|n| n.id.as_str())
+                    .collect();
+                if !declares.is_empty() {
+                    let node = declares[random.below(declares.len())].to_owned();
+                    let value = random.below(100) as f64 / 100.0;
+                    model.set_input_value(&node, "x", Some(InputValue::from(value)));
+                }
+                "value"
+            }
+            6 => {
+                let kind = ["add", "mul", "declare"][random.below(3)];
+                model.add_node(kind, Point { x: 0.0, y: 0.0 });
+                "node added"
+            }
+            7 => {
+                let math: Vec<&str> = model
+                    .active_document()
+                    .nodes()
+                    .iter()
+                    .filter(|n| n.node_type == "add" || n.node_type == "mul")
+                    .map(|n| n.id.as_str())
+                    .collect();
+                if !math.is_empty() {
+                    let node = math[random.below(math.len())].to_owned();
+                    model.delete_nodes(&[node], &[]);
+                }
+                "node removed"
+            }
+            8 => {
+                model.undo();
+                "undo"
+            }
+            _ => {
+                model.redo();
+                "redo"
+            }
+        };
+        // A link that validity allows can leave a graph without a plan: it's taken back, so
+        // that the edits after it still have plans to compare.
+        if !check(&model, &format!("{path}, edit {edit} ({what} in {at:?})")) {
+            model.undo();
+        }
+    }
+    assert!(links > edits / 8, "{path}: only {links} links were made");
+}
+
+#[test]
+fn random_edits_of_the_demo_reusing_plans_match_fresh_ones() {
+    random_session("perf/demo.json", 100);
+}
+
+#[test]
+fn random_edits_of_compute_projects_reusing_plans_match_fresh_ones() {
+    for name in [
+        "feature-compute-zone-group-share",
+        "feature-compute-zone-in-repeat",
+        "compute-state-buffer-histogram",
+        "compute-texture-statistics-mean",
+    ] {
+        random_session(&format!("gpu/{name}/project.json"), 100);
+    }
+}
+
+#[test]
+fn links_made_one_after_another_keep_the_program_near_a_fresh_one() {
+    let mut model = fixture("perf/large.json");
+    let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
+        glsl: false,
+        uniform_scopes: editable_scopes(model.project()),
+    };
+    let steps = |model: &GraphModel| {
+        model
+            .render_plan(&options)
+            .expect("the plan generates")
+            .plan
+            .frame
+            .steps
+            .len()
+    };
+    let fresh = |model: &GraphModel| {
+        generate_render_plan(
+            CodegenGraph {
+                project: model.project(),
+                resolver: model.resolver(),
+            },
+            &options,
+        )
+        .ok()
+        .map(|plan| plan.frame.steps.len())
+    };
+    steps(&model);
+    let mut random = Random(0x5eed);
+    let (mut made, mut total, mut largest) = (0, 0.0, 0);
+    while made < 50 {
+        let Some(link) = random_link(&model, &mut random) else {
+            panic!("no link to make after {made}");
+        };
+        if !model.connect(link) {
+            continue;
+        }
+        let Some(fresh) = fresh(&model) else {
+            model.undo();
+            continue;
+        };
+        made += 1;
+        let now = steps(&model);
+        largest = largest.max(now);
+        total += now as f64 / fresh as f64;
+        // A plan starts over only after the one that passes the bound, so one can be
+        // most of a fresh program over it.
+        assert!(
+            now <= 2 * fresh,
+            "link {made}: {now} steps, a fresh plan's {fresh}"
+        );
+    }
+    let mean = total / f64::from(made);
+    assert!(
+        mean <= 1.2,
+        "programs are {mean:.2} of fresh ones on average"
+    );
+    let kept = model.cache_sizes().plan_steps;
+    assert!(kept <= 4 * largest, "the kept plans hold {kept} steps");
+    check(&model, "after the links");
 }
 
 fn session(path: &str) {
@@ -282,7 +508,7 @@ fn session(path: &str) {
                 .steps
                 .len();
             assert!(
-                steps <= 3 * fresh + 512,
+                steps <= fresh + fresh / 2 + 512,
                 "edit {i}: {steps} steps, from {fresh}"
             );
             model.undo();

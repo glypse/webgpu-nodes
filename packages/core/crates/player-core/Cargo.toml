@@ -18,11 +18,13 @@ player-plan = { path = "../player-plan", features = ["serde"] }
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-talc = { version = "4", default-features = false, features = ["lock_api"] }
+talc = { version = "4", default-features = false, features = ["lock_api"], optional = true }
 
 # The tiers of the player binary (`scripts/build-player-wasm.sh` builds each combination). `compute` records
 # compute passes (dispatches and storage textures); without it a plan with compute passes doesn't load.
 # `cpu` is empty until the CPU tier's executor lands.
 [features]
+# What only the player's own binary has: its allocator. `scripts/build-player-wasm.sh` turns it on.
+module = ["dep:talc"]
 compute = []
 cpu = []

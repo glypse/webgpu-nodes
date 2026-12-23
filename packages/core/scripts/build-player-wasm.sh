@@ -23,7 +23,7 @@ mkdir -p "$out"
 for entry in $tiers; do
 	tier="${entry%%:*}"
 	features="${entry#*:}"
-	CARGO_TARGET_DIR="$target_dir" cargo build -p player-core --target wasm32-unknown-unknown --profile player --features "$features"
+	CARGO_TARGET_DIR="$target_dir" cargo build -p player-core --target wasm32-unknown-unknown --profile player --features "module,$features"
 	file="player-core.wasm"
 	if [ "$tier" != "base" ]; then
 		file="player-core-$tier.wasm"
