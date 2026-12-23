@@ -57,5 +57,6 @@ Nx caches every check, lint, build and test, and shares the results between ever
 - Use the default target folders. A `CARGO_TARGET_DIR` of your own compiles everything from nothing.
 - When a change is meant to alter recorded results (WGSL goldens, plans, traces, frame values, query answers, printed text), `bun nx run core:update-recordings` records them all again and writes only the files that differ. Read the diff: each change in it needs a reason.
 - `bun nx run web:ui-test` runs every UI test file, each cached. Run it when the editor, the runtime or an export changed.
+- The GPU fixtures (`/gpu-tests` in the browser, `gpu_fixtures` natively) print "reused" for a fixture whose pass an earlier run stored under the same key: nothing it depends on has changed, so it isn't drawn again. `GPU_TESTS_ALL=1` draws every fixture; the passes are still stored.
 
 A crate's `test-rust` target comes from its `Cargo.toml` (`tools/nx-plugin.ts`). Nx knows the crate's files and the crates it depends on. A test that reads any other file needs that file under `[package.metadata.nx] inputs`, or a change to it won't rerun the test. The same goes for a TypeScript test and the `inputs` of its target.

@@ -280,6 +280,9 @@ export class ModelHistory {
 	}
 }
 
+/** A render plan's JSON as the core writes it, and its frame program's. */
+export type RenderPlanText = { plan: string; frame: string };
+
 type Memo = { version: string; value: unknown };
 
 /**
@@ -1213,10 +1216,19 @@ export class GraphModel {
 	 * `freeFrameProgram` and `free()` once they're no longer read.
 	 */
 	renderPlan(options: ShaderOptions = {}): RenderPlan {
+		return this.renderPlanText(options).plan;
+	}
+
+	/** `renderPlan`, with the JSON the core writes for the plan and its frame program. */
+	renderPlanText(options: ShaderOptions = {}): { plan: RenderPlan; text: RenderPlanText } {
 		const parts = this.handle.renderPlanParts(JSON.stringify(options));
 		try {
-			const plan = JSON.parse(parts.takeJson()) as Omit<RenderPlan, "frame" | "player">;
-			return { ...plan, frame: parts.frame(), player: parts.player() };
+			const json = parts.takeJson();
+			const plan = JSON.parse(json) as Omit<RenderPlan, "frame" | "player">;
+			return {
+				plan: { ...plan, frame: parts.frame(), player: parts.player() },
+				text: { plan: json, frame: parts.frameJson() },
+			};
 		} finally {
 			parts.free();
 		}

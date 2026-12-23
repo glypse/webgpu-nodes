@@ -3,10 +3,18 @@
 	import { type NodeFixture, nodeFixtures, NodeTableSchema } from "$core/testing";
 	import {
 		type BackendKind,
+		browserEnvironment,
 		type CodegenMode,
 		type GpuFixtureFiles,
+		type GpuFixtureResult,
+		type KnownPasses,
 		measureGpuFixture,
 		parseGpuFixture,
+		type PassCheck,
+		passCheck,
+		type PassFields,
+		type PassKeys,
+		reusable,
 		runGpuFixture,
 		TestGpu,
 	} from "$runtime/gpu-tests";
@@ -14,17 +22,19 @@
 	import { SvelteMap } from "svelte/reactivity";
 
 	type Backend = { kind: BackendKind; label: string };
+	/** What a row's run gives: whether every fixture in it was reused, and its summary. */
+	type Ran = { reused: boolean; detail: string };
 	/** A row of the table, before its position is known. */
 	type Draft = {
 		name: string;
 		backend: Backend;
-		run?: (gpu: TestGpu) => Promise<string>;
+		run?: (gpu: TestGpu) => Promise<Ran>;
 		/** Set instead of `run` when the backend doesn't check this row. */
 		skipped?: string;
 	};
 	type Row = Draft & { index: number };
 	type Result = {
-		state: "waiting" | "running" | "passed" | "failed" | "skipped" | "unavailable";
+		state: "waiting" | "running" | "passed" | "reused" | "failed" | "skipped" | "unavailable";
 		/** The reason for "failed", "skipped" or "unavailable"; the summary for "passed". */
 		detail: string;
 	};
@@ -79,16 +89,59 @@
 		import: "default",
 	});
 
+	/**
+	 * The test process's input, which it sets as `window.gpuTestsInput` after the page loads.
+	 * A page opened by hand has none, so draws everything and stores nothing.
+	 */
+	function hostInput(): Promise<KnownPasses | undefined> {
+		if (new URLSearchParams(location.search).get("host") !== "1") {
+			return Promise.resolve(undefined);
+		}
+		return new Promise((resolve) => {
+			const host = window as { gpuTestsInput?: KnownPasses };
+			if (host.gpuTestsInput !== undefined) {
+				resolve(host.gpuTestsInput);
+				return;
+			}
+			Object.defineProperty(window, "gpuTestsInput", {
+				configurable: true,
+				set: (value: KnownPasses) => {
+					resolve(value);
+				},
+				get: () => undefined,
+			});
+		});
+	}
+
+	let input: KnownPasses | undefined;
+	let stored: ReadonlySet<string> = new Set();
+	let environment: PassFields | undefined;
+	const keys: PassKeys = { reused: [], passed: [] };
+
+	/** The check of a fixture, or none when the test process didn't start the page. */
+	function checkOf(fields: PassFields): PassCheck | undefined {
+		if (!input || !environment) return undefined;
+		return passCheck(stored, { ...environment, common: input.common, ...fields });
+	}
+
+	/** Records a fixture's key: reused ones are touched, passed ones are stored by the test process. */
+	function noteKey(result: GpuFixtureResult) {
+		if (result.reused) keys.reused.push(result.key);
+		else if (result.key !== undefined) keys.passed.push(result.key);
+	}
+
 	/** Runs the fixtures in turn; a fixture that fails is named in the failure. */
 	async function runFixtures(
 		gpu: TestGpu,
 		fixtures: NodeFixture[],
 		mode: CodegenMode,
-	): Promise<string> {
+	): Promise<Ran> {
 		const failures: string[] = [];
 		let maxError = 0;
+		let reused = 0;
 		for (const fixture of fixtures) {
 			try {
+				const cpu = fixture.gpu.checks.some((check) => check.kind === "cpu");
 				const measured = await measureGpuFixture(
 					gpu,
 					{
@@ -97,8 +150,18 @@
 						files: new Map(),
 					},
 					mode,
+					checkOf({
+						kind: "node",
+						name: fixture.name,
+						mode,
+						project: JSON.stringify(fixture.project),
+						expect: JSON.stringify(fixture.gpu),
+						...(cpu ? { evaluator: input?.evaluator ?? "" } : {}),
+					}),
 				);
-				maxError = Math.max(maxError, measured.maxError);
+				noteKey(measured);
+				if (measured.reused) reused += 1;
+				else maxError = Math.max(maxError, measured.maxError);
 			} catch (error) {
 				failures.push(`${fixture.name}: ${messageOf(error)}`);
 			}
@@ -108,8 +171,14 @@
 				`${String(failures.length)} of ${String(fixtures.length)} failed: ${failures.join("; ")}`,
 			);
 		}
+		if (reused === fixtures.length) {
+			return { reused: true, detail: `${String(fixtures.length)} checked, all reused` };
+		}
 		const shown = String(Number(maxError.toPrecision(1)));
-		return `${String(fixtures.length)} checked, max error ${shown}`;
+		return {
+			reused: false,
+			detail: `${String(fixtures.length)} checked, ${String(reused)} reused, max error ${shown}`,
+		};
 	}
 
 	/**
@@ -229,8 +298,33 @@
 					: {
 							name: `fixture: ${folder}`,
 							backend,
-							run: async (gpu: TestGpu) =>
-								runGpuFixture(gpu, await loadFixture(folder)),
+							run: async (gpu: TestGpu) => {
+								const loaded = await loadFixture(folder);
+								const cpu = loaded.expect.checks.some(
+									(check) => check.kind === "cpu",
+								);
+								const audio = (loaded.project.assets ?? []).some(
+									(asset) => asset.kind === "audio",
+								);
+								const result = await runGpuFixture(
+									gpu,
+									loaded,
+									checkOf({
+										kind: "fixture",
+										name: folder,
+										assets: input?.assets[folder] ?? "",
+										project: JSON.stringify(loaded.project),
+										expect: JSON.stringify(loaded.expect),
+										...(cpu || audio
+											? { evaluator: input?.evaluator ?? "" }
+											: {}),
+									}),
+								);
+								noteKey(result);
+								return result.reused
+									? { reused: true, detail: "" }
+									: { reused: false, detail: result.summary };
+							},
 						};
 			}),
 		);
@@ -253,6 +347,7 @@
 			return {
 				label,
 				passed: count("passed"),
+				reused: count("reused"),
 				failed: count("failed"),
 				skipped: count("skipped"),
 				unavailable: count("unavailable"),
@@ -260,6 +355,7 @@
 					const state = results[index]?.state;
 					return (
 						state === "passed" ||
+						state === "reused" ||
 						state === "failed" ||
 						state === "skipped" ||
 						state === "unavailable"
@@ -274,6 +370,7 @@
 		waiting: "text-muted-foreground",
 		running: "text-muted-foreground",
 		passed: "text-foreground",
+		reused: "text-muted-foreground",
 		failed: "text-destructive",
 		skipped: "text-muted-foreground",
 		unavailable: "text-muted-foreground",
@@ -294,6 +391,8 @@
 			const query = new URLSearchParams(location.search);
 			const only = (query.get("only") ?? "").toLowerCase();
 			const backendOnly = query.get("backend");
+			input = await hostInput();
+			if (input) stored = reusable(input);
 			const drafts = (await buildDrafts()).filter(
 				({ name, backend }) =>
 					name.toLowerCase().includes(only) &&
@@ -314,6 +413,7 @@
 					}
 					continue;
 				}
+				environment = input ? await browserEnvironment(kind, input.browser) : undefined;
 				try {
 					for (const { index, skipped, run } of rows) {
 						if (left) return;
@@ -323,7 +423,10 @@
 						}
 						results[index] = { state: "running", detail: "" };
 						try {
-							results[index] = { state: "passed", detail: (await run?.(gpu)) ?? "" };
+							const ran = run ? await run(gpu) : { reused: false, detail: "" };
+							results[index] = ran.reused
+								? { state: "reused", detail: "" }
+								: { state: "passed", detail: ran.detail };
 						} catch (error) {
 							results[index] = { state: "failed", detail: messageOf(error) };
 						}
@@ -332,6 +435,7 @@
 					gpu.destroy();
 				}
 			}
+			if (input) Object.assign(window, { gpuTestsOutput: keys });
 		};
 		run().catch((error: unknown) => {
 			problem = messageOf(error);
@@ -353,7 +457,7 @@
 			{tally
 				.map(
 					(t) =>
-						`${t.label} ${String(t.passed)} passed, ${String(t.failed)} failed, ${String(t.skipped)} skipped, ${String(t.unavailable)} unavailable`,
+						`${t.label} ${String(t.passed)} passed, ${String(t.reused)} reused, ${String(t.failed)} failed, ${String(t.skipped)} skipped, ${String(t.unavailable)} unavailable`,
 				)
 				.join("; ")}
 		{:else}

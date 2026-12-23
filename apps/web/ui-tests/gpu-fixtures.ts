@@ -1,35 +1,46 @@
 /**
  * The `/gpu-tests` page, run by the UI tests: every GPU fixture and node table on one backend. One
  * test per row of the page; a row the page skipped, or whose backend is unavailable here, is a
- * skipped test.
+ * skipped test. A row whose every fixture has a stored pass is "reused" and passes.
  *
- * `GPU_TESTS_ONLY` is the page's `?only=` filter, a part of the row's name.
+ * `GPU_TESTS_ONLY` is the page's `?only=` filter, a part of the row's name. `GPU_TESTS_ALL=1`
+ * draws every fixture again; passes are still stored.
  */
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 
+import type { KnownPasses, PassKeys } from "$runtime/gpu-tests";
+
+import { knownPasses, openStore, record, touch } from "./gpu-passes";
 import { absorbFirstReload, chromeBackend, evaluateJson, startPreview, waitFor } from "./harness";
 
 setDefaultTimeout(60_000);
 
 type Backend = "webgpu" | "webgl2";
 type Row = { name: string; state: string };
+type Run = { rows: Row[]; heading: string; keys: PassKeys };
 
 const ROWS = `JSON.stringify([...document.querySelectorAll("main tbody tr")].map((tr) => {
 	const [name, , state] = [...tr.cells].map((cell) => cell.textContent.trim());
 	return { name, state };
 }))`;
 const HEADING = `document.querySelector("main h1")?.textContent ?? ""`;
+const KEYS = `JSON.stringify(window.gpuTestsOutput ?? { reused: [], passed: [] })`;
 
-/** Opens the page, waits for every row to finish, and reads the rows and the heading. */
-async function runPage(backend: Backend): Promise<{ rows: Row[]; heading: string }> {
+/**
+ * Opens the page, waits for every row to finish, and reads the rows, the heading and the keys
+ * of the passes it reused or drew. The page is given what this process knows, and the keys of
+ * the stored passes, before its rows run; what passed is stored once the rows have finished.
+ */
+async function runPage(backend: Backend, known: KnownPasses): Promise<Run> {
 	const preview = await startPreview();
 	const view = new Bun.WebView({ width: 1400, height: 900, backend: await chromeBackend() });
 	try {
 		await absorbFirstReload(view, preview.origin);
 		const only = process.env.GPU_TESTS_ONLY ?? "";
 		await view.navigate(
-			`${preview.origin}/gpu-tests?backend=${backend}&only=${encodeURIComponent(only)}`,
+			`${preview.origin}/gpu-tests?backend=${backend}&only=${encodeURIComponent(only)}&host=1`,
 		);
+		await view.evaluate(`window.gpuTestsInput = ${JSON.stringify(known)}`);
 		await waitFor(
 			view,
 			`/^\\s*GPU tests:/.test(${HEADING}) && !(${HEADING}).includes("running")`,
@@ -37,16 +48,23 @@ async function runPage(backend: Backend): Promise<{ rows: Row[]; heading: string
 			600_000,
 		);
 		const heading = await evaluateJson<string>(view, `JSON.stringify(${HEADING})`);
-		return { rows: await evaluateJson<Row[]>(view, ROWS), heading };
+		return {
+			rows: await evaluateJson<Row[]>(view, ROWS),
+			heading,
+			keys: await evaluateJson<PassKeys>(view, KEYS),
+		};
 	} finally {
 		await preview.stop();
 		view.close();
 	}
 }
 
-/** Runs the page on `backend` and declares its tests. */
+/** Runs the page on `backend`, stores what passed, and declares its tests. */
 export async function gpuFixtureTests(backend: Backend): Promise<void> {
-	const { rows, heading } = await runPage(backend);
+	const store = await openStore(process.env.GPU_TESTS_ALL === "1");
+	const { rows, heading, keys } = await runPage(backend, await knownPasses(store));
+	await touch(store, keys.reused);
+	await record(store, keys.passed);
 	afterAll(() => {
 		console.log(heading.replace(/\s+/g, " ").trim());
 	});
@@ -62,7 +80,7 @@ export async function gpuFixtureTests(backend: Backend): Promise<void> {
 				continue;
 			}
 			test(name, () => {
-				expect(state).toBe("passed");
+				expect(["passed", "reused"]).toContain(state);
 			});
 		}
 	});

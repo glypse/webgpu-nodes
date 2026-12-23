@@ -16,11 +16,17 @@
 			"gpu-fixtures-webgpu": [
 				{
 					"env": "GPU_TESTS_ONLY"
+				},
+				{
+					"env": "GPU_TESTS_ALL"
 				}
 			],
 			"gpu-fixtures-webgl2": [
 				{
 					"env": "GPU_TESTS_ONLY"
+				},
+				{
+					"env": "GPU_TESTS_ALL"
 				}
 			],
 			"live": [

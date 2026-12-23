@@ -23,6 +23,7 @@ import { decodeClip } from "../audio-decode";
 import { blockSourceOf } from "../audio-source";
 import { cpuReference } from "./cpu-reference";
 import { type Pixels, type TestGpu } from "./harness";
+import type { PassCheck } from "./passes";
 
 export type GpuFixtureFiles = {
 	project: GraphProject;
@@ -40,8 +41,13 @@ export async function parseGpuFixture(json: unknown): Promise<GpuFixture> {
 
 type CheckOf<K extends Check["kind"]> = Extract<Check, { kind: K }>;
 
-/** What a fixture's checks measured: `maxError` over its pixel and CPU checks, 0 with none. */
-export type GpuFixtureResult = { summary: string; maxError: number };
+/**
+ * What a fixture's checks measured: `maxError` over its pixel and CPU checks, 0 with none.
+ * `key` is the pass's key when a pass check was given and the fixture may be stored (not racing).
+ */
+export type GpuFixtureResult =
+	| { reused: true; key: string }
+	| { reused: false; summary: string; maxError: number; key?: string };
 
 type CheckResult = { summary: string; error?: number };
 
@@ -53,6 +59,7 @@ export async function measureGpuFixture(
 	gpu: TestGpu,
 	fixture: GpuFixtureFiles,
 	mode?: CodegenMode,
+	pass?: PassCheck,
 ): Promise<GpuFixtureResult> {
 	const { project, expect, files } = fixture;
 	const frameCount = expect.frames.length;
@@ -75,7 +82,23 @@ export async function measureGpuFixture(
 
 	const track = await analysedAudio(project, files);
 	const model = new GraphModel(project);
-	const plan = model.renderPlan({ ...gpu.shader, ...codegenOptions(model, mode) });
+	const { plan, text } = model.renderPlanText({
+		...gpu.shader,
+		...codegenOptions(model, mode),
+	});
+	// Many models in one page can exhaust WebAssembly memory before the garbage collector frees them.
+	model.dispose();
+	// Racing fixtures are never reused or stored: two draws of a frame needn't agree.
+	let key: string | undefined;
+	if (pass && !expect.racing) {
+		const decided = await pass(text);
+		if (decided.known) {
+			freeFrameProgram(plan.frame);
+			plan.player.free();
+			return { reused: true, key: decided.key };
+		}
+		key = decided.key;
+	}
 	const compiled = await gpu.compile(plan, expect.format);
 	if (track) compiled.setBlockSource(blockSourceOf(track));
 	const state = gpu.simulation(compiled);
@@ -154,8 +177,10 @@ export async function measureGpuFixture(
 	const errors = results.flatMap(({ error }) => (error === undefined ? [] : [error]));
 	const summaries = results.map(({ summary }) => summary).join(", ");
 	return {
+		reused: false,
 		summary: `${String(count)} check${count === 1 ? "" : "s"}: ${summaries}${timing}`,
 		maxError: Math.max(0, ...errors),
+		key,
 	};
 }
 
@@ -216,9 +241,13 @@ function codegenOptions(model: GraphModel, mode: CodegenMode | undefined): Shade
 	}
 }
 
-/** The summary line of `measureGpuFixture`, for the fixture's own row. */
-export async function runGpuFixture(gpu: TestGpu, fixture: GpuFixtureFiles): Promise<string> {
-	return (await measureGpuFixture(gpu, fixture)).summary;
+/** `measureGpuFixture` for a fixture's own row. */
+export function runGpuFixture(
+	gpu: TestGpu,
+	fixture: GpuFixtureFiles,
+	pass?: PassCheck,
+): Promise<GpuFixtureResult> {
+	return measureGpuFixture(gpu, fixture, undefined, pass);
 }
 
 /** Compares the GPU's `actual` with the expected value, as `format.ts` defines an off value. */

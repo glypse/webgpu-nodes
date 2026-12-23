@@ -17,6 +17,43 @@ use shader_graph::evaluate::{Clock, EvalOptions};
 use shader_graph::graph::{ColorSpace as GraphColour, GraphModel, GraphProject, ROOT_ID};
 use shader_graph::node_tables;
 
+mod gpu_passes;
+
+use gpu_passes::{Key, Store};
+
+/// The stored passes, and what every key holds of this machine and the sources.
+struct Gate {
+    store: Store,
+    environment: String,
+    evaluator: String,
+}
+
+impl Gate {
+    fn open() -> Self {
+        let root = repo_root();
+        Gate {
+            store: Store::open(gpu_passes::store_dir(&root)),
+            environment: gpu_passes::environment(&root, &adapter_text()),
+            evaluator: gpu_passes::evaluator_digest(&root)
+                .expect("shader-graph's sources can be read"),
+        }
+    }
+
+    fn key(&self, kind: &str, name: &str, parts: &[(&str, &[u8])], cpu: bool) -> String {
+        let mut key = Key::default();
+        key.part("environment", self.environment.as_bytes())
+            .part("kind", kind.as_bytes())
+            .part("name", name.as_bytes());
+        for (part, bytes) in parts {
+            key.part(part, bytes);
+        }
+        if cpu {
+            key.part("evaluator", self.evaluator.as_bytes());
+        }
+        key.finish()
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Frame {
     time: f64,
@@ -34,6 +71,23 @@ const DEFAULT_FRAME: Frame = Frame {
 enum Outcome {
     Passed(String),
     Skipped(String),
+    /// A pass an earlier run recorded under the same key; nothing was drawn.
+    Reused,
+}
+
+/// The adapter as `Debug` text, from the request `Renderer::headless` makes.
+fn adapter_text() -> String {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::HighPerformance,
+        force_fallback_adapter: false,
+        compatible_surface: None,
+        apply_limit_buckets: false,
+    }));
+    match adapter {
+        Ok(adapter) => format!("{:?}", adapter.get_info()),
+        Err(error) => format!("no adapter: {error}"),
+    }
 }
 
 fn repo_root() -> PathBuf {
@@ -59,19 +113,24 @@ fn gpu_fixtures() {
             return;
         }
     };
-    let (mut passed, mut failed, mut skipped) = (0, 0, 0);
+    let (mut passed, mut failed, mut skipped, mut reused) = (0, 0, 0, 0);
     let mut failures = Vec::new();
     let dirs = fixture_dirs();
+    let gate = Gate::open();
     for dir in &dirs {
         let name = dir
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        match run_fixture(&mut renderer, dir) {
+        match run_fixture(&mut renderer, dir, &gate) {
             Ok(Outcome::Passed(summary)) => {
                 passed += 1;
                 println!("PASS {name}: {summary}");
+            }
+            Ok(Outcome::Reused) => {
+                reused += 1;
+                println!("REUSED {name}");
             }
             Ok(Outcome::Skipped(reason)) => {
                 skipped += 1;
@@ -85,7 +144,7 @@ fn gpu_fixtures() {
         }
     }
     println!(
-        "gpu fixtures: {passed} passed, {failed} failed, {skipped} skipped, of {}",
+        "gpu fixtures: {passed} passed, {reused} reused, {failed} failed, {skipped} skipped, of {}",
         dirs.len()
     );
     assert!(
@@ -95,7 +154,7 @@ fn gpu_fixtures() {
     );
 }
 
-fn run_fixture(renderer: &mut Renderer, dir: &Path) -> Result<Outcome, String> {
+fn run_fixture(renderer: &mut Renderer, dir: &Path, gate: &Gate) -> Result<Outcome, String> {
     let project_text = read_text(&dir.join("project.json"))?;
     let project_json: Value = serde_json::from_str(&project_text).map_err(|e| e.to_string())?;
     let expect: Value = serde_json::from_str(&read_text(&dir.join("expect.json"))?)
@@ -124,15 +183,16 @@ fn run_fixture(renderer: &mut Renderer, dir: &Path) -> Result<Outcome, String> {
         let bytes = fs::read(dir.join(file)).map_err(|e| format!("asset {id}: {e}"))?;
         media.insert(id.to_owned(), bytes);
     }
-    draw_and_check(
-        renderer,
-        &project_text,
-        &media,
-        &videos,
-        &expect,
-        &editor_options(),
-        Some(dir),
-    )
+    let name = dir.file_name().unwrap_or_default().to_string_lossy();
+    let case = Case {
+        name: &format!("fixture {name}"),
+        project_text: &project_text,
+        media: &media,
+        videos: &videos,
+        expect: &expect,
+        folder: Some(dir),
+    };
+    draw_and_check(renderer, &case, &editor_options(), gate)
 }
 
 /// The codegen options of the editor's preview: the root's unlinked inputs are read from uniforms.
@@ -143,25 +203,67 @@ fn editor_options() -> ShaderOptions {
     }
 }
 
+struct Case<'a> {
+    name: &'a str,
+    project_text: &'a str,
+    media: &'a HashMap<String, Vec<u8>>,
+    videos: &'a HashSet<String>,
+    expect: &'a Value,
+    /// Where the pictures the checks compare with are.
+    folder: Option<&'a Path>,
+}
+
 /// Draws the project as `expect` describes it (its format, canvas, colour space,
 /// frames and checks, in the GPU fixture shape the browser reads) and checks the
 /// drawn pixels, generating the shader with `options`.
 fn draw_and_check(
     renderer: &mut Renderer,
-    project_text: &str,
-    media: &HashMap<String, Vec<u8>>,
-    videos: &HashSet<String>,
-    expect: &Value,
+    case: &Case,
     options: &ShaderOptions,
-    folder: Option<&Path>,
+    gate: &Gate,
 ) -> Result<Outcome, String> {
+    let &Case {
+        name,
+        project_text,
+        media,
+        videos,
+        expect,
+        folder,
+    } = case;
     let project = GraphProject::from_json(project_text).map_err(|e| format!("project: {e}"))?;
     let model = GraphModel::new(project);
     let program = model.generate_with(options);
     let graph_plan = program.map_err(|e| format!("codegen: {e}"))?.plan;
-    let shaders =
-        shaders_from_render(&render_plan_wire_json(&graph_plan)).map_err(|e| e.to_string())?;
+    let wire = render_plan_wire_json(&graph_plan);
+    let shaders = shaders_from_render(&wire).map_err(|e| e.to_string())?;
     let (plan, program) = to_player_plan(&graph_plan).map_err(|e| e.to_string())?;
+    let plan_json = serde_json::to_vec(&plan).map_err(|e| e.to_string())?;
+    let program_json = serde_json::to_vec(&program).map_err(|e| e.to_string())?;
+    let shaders_json = wire.to_string();
+    let expect_json = serde_json::to_vec(expect).map_err(|e| e.to_string())?;
+    let files = folder.map_or(Ok(String::new()), gpu_passes::folder_digest);
+    let files = files.map_err(|e| format!("the fixture's files: {e}"))?;
+    let cpu = expect["checks"]
+        .as_array()
+        .is_some_and(|checks| checks.iter().any(|c| c["kind"] == "cpu"));
+    // Two draws of a racing fixture needn't agree, so its pass is never stored or reused.
+    let racing = expect["racing"].as_bool().unwrap_or(false);
+    let key = gate.key(
+        "draw",
+        name,
+        &[
+            ("project", project_text.as_bytes()),
+            ("expect", expect_json.as_slice()),
+            ("files", files.as_bytes()),
+            ("plan", plan_json.as_slice()),
+            ("frame-program", program_json.as_slice()),
+            ("shaders", shaders_json.as_bytes()),
+        ],
+        cpu,
+    );
+    if !racing && gate.store.reuse(&key) {
+        return Ok(Outcome::Reused);
+    }
     let mut player = Player::load(plan, program)
         .map_err(|code| format!("the player can't load the plan (code {code})"))?;
     let format = match expect["format"].as_str().unwrap_or("rgba32float") {
@@ -208,7 +310,6 @@ fn draw_and_check(
     full.set_draw_all(true);
     let mut compiled = compile(player)?;
     let mut drawn: HashMap<usize, Vec<f32>> = HashMap::new();
-    let racing = expect["racing"].as_bool().unwrap_or(false);
     for (i, frame) in frames.iter().enumerate() {
         // Each frame twice: the repeat is where the most is left out.
         for again in ["", " again"] {
@@ -270,6 +371,11 @@ fn draw_and_check(
             other => return Err(format!("unknown check {other:?}")),
         };
         summaries.push(summary);
+    }
+    if !racing {
+        gate.store
+            .record(&key)
+            .map_err(|e| format!("the pass store: {e}"))?;
     }
     Ok(Outcome::Passed(format!(
         "{} check{}: {}",
@@ -712,10 +818,11 @@ fn node_table_fixtures() {
             },
         ),
     ];
+    let gate = Gate::open();
     let mode_failures: Vec<Vec<String>> = thread::scope(|scope| {
         let runs: Vec<_> = modes
             .iter()
-            .map(|(mode, options)| scope.spawn(|| run_mode(mode, options, &files)))
+            .map(|(mode, options)| scope.spawn(|| run_mode(mode, options, &files, &gate)))
             .collect();
         runs.into_iter()
             .map(|run| run.join().expect("a node table mode runs"))
@@ -733,12 +840,12 @@ fn node_table_fixtures() {
 
 /// One shader-options mode of `node_table_fixtures`: every fixture, on a renderer of its own.
 /// Returns the names of the fixtures that failed.
-fn run_mode(mode: &str, options: &ShaderOptions, files: &[PathBuf]) -> Vec<String> {
+fn run_mode(mode: &str, options: &ShaderOptions, files: &[PathBuf], gate: &Gate) -> Vec<String> {
     let mut renderer = Renderer::headless().expect("the renderer starts, as it did for the check");
     let mut failures = Vec::new();
     let (mut pixel_passed, mut pixel_failed) = (0, 0);
     let (mut sweep_passed, mut sweep_failed) = (0, 0);
-    let (mut exempt, mut skipped) = (0, 0);
+    let (mut exempt, mut skipped, mut reused) = (0, 0, 0);
     for file in files {
         let text = read_text(file).expect("a table reads");
         let table = node_tables::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
@@ -752,16 +859,20 @@ fn run_mode(mode: &str, options: &ShaderOptions, files: &[PathBuf]) -> Vec<Strin
             let name = format!("{} [{mode}]", fixture.name);
             let project_text =
                 serde_json::to_string(&fixture.project).expect("a project serialises");
-            let outcome = draw_and_check(
-                &mut renderer,
-                &project_text,
-                &HashMap::new(),
-                &HashSet::new(),
-                &serde_json::to_value(&fixture.gpu).expect("a fixture serialises"),
-                options,
-                None,
-            );
+            let case = Case {
+                name: &format!("node {}", fixture.name),
+                project_text: &project_text,
+                media: &HashMap::new(),
+                videos: &HashSet::new(),
+                expect: &serde_json::to_value(&fixture.gpu).expect("a fixture serialises"),
+                folder: None,
+            };
+            let outcome = draw_and_check(&mut renderer, &case, options, gate);
             match outcome {
+                Ok(Outcome::Reused) => {
+                    reused += 1;
+                    println!("REUSED {name}");
+                }
                 Ok(Outcome::Passed(summary)) => {
                     if is_case {
                         pixel_passed += 1;
@@ -794,7 +905,7 @@ fn run_mode(mode: &str, options: &ShaderOptions, files: &[PathBuf]) -> Vec<Strin
     }
     println!(
         "node table fixtures [{mode}]: cases {pixel_passed} passed, {pixel_failed} failed; \
-             sweeps {sweep_passed} passed, {sweep_failed} failed; {exempt} exempt; {skipped} skipped"
+             sweeps {sweep_passed} passed, {sweep_failed} failed; {reused} reused; {exempt} exempt; {skipped} skipped"
     );
     failures
 }
@@ -834,12 +945,18 @@ fn leaving_passes_out_keeps_the_pixels() {
         let path = repo_root().join(format!("fixtures/perf/{name}.json"));
         projects.push((name.to_owned(), path, (64, 64)));
     }
+    let gate = Gate::open();
     let failures: Vec<String> = projects
         .iter()
         .filter_map(|(name, path, size)| {
-            compare_through_changes(&mut renderer, path, *size)
-                .err()
-                .map(|e| format!("{name}: {e}"))
+            match compare_through_changes(&mut renderer, path, *size, &gate) {
+                Ok(Outcome::Reused) => {
+                    println!("REUSED leaving {name}");
+                    None
+                }
+                Ok(Outcome::Passed(_) | Outcome::Skipped(_)) => None,
+                Err(e) => Some(format!("{name}: {e}")),
+            }
         })
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -849,14 +966,17 @@ fn compare_through_changes(
     renderer: &mut Renderer,
     path: &Path,
     size: (u32, u32),
-) -> Result<(), String> {
+    gate: &Gate,
+) -> Result<Outcome, String> {
     let text = read_text(path)?;
     let project_json: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let mut media = HashMap::new();
     for asset in project_json["assets"].as_array().into_iter().flatten() {
         // The native renderer takes neither audio nor video.
         if asset["kind"].as_str() != Some("image") {
-            return Ok(());
+            return Ok(Outcome::Skipped(
+                "the native renderer takes neither audio nor video".to_owned(),
+            ));
         }
         let id = asset["id"].as_str().ok_or("an asset has no id")?;
         let file = asset["file"].as_str().ok_or("an asset has no file")?;
@@ -869,9 +989,30 @@ fn compare_through_changes(
         .generate_with(&editor_options())
         .map_err(|e| format!("codegen: {e}"))?
         .plan;
-    let shaders =
-        shaders_from_render(&render_plan_wire_json(&graph_plan)).map_err(|e| e.to_string())?;
+    let wire = render_plan_wire_json(&graph_plan);
+    let shaders = shaders_from_render(&wire).map_err(|e| e.to_string())?;
     let (plan, program) = to_player_plan(&graph_plan).map_err(|e| e.to_string())?;
+    let plan_json = serde_json::to_vec(&plan).map_err(|e| e.to_string())?;
+    let program_json = serde_json::to_vec(&program).map_err(|e| e.to_string())?;
+    let shaders_json = wire.to_string();
+    let assets = gpu_passes::media_digest(&media);
+    let size_text = format!("{size:?}");
+    let key = gate.key(
+        "leaving",
+        &path.display().to_string(),
+        &[
+            ("project", text.as_bytes()),
+            ("size", size_text.as_bytes()),
+            ("assets", assets.as_bytes()),
+            ("plan", plan_json.as_slice()),
+            ("frame-program", program_json.as_slice()),
+            ("shaders", shaders_json.as_bytes()),
+        ],
+        false,
+    );
+    if gate.store.reuse(&key) {
+        return Ok(Outcome::Reused);
+    }
     let uniforms = plan.uniforms.clone();
     let player = Player::load(plan, program).map_err(|code| format!("load: code {code}"))?;
     let mut compile = |player| {
@@ -968,5 +1109,8 @@ fn compare_through_changes(
     for frame in [2, 2, 3, 0, 0, 1, 2] {
         draw("seek", &mut plans, frame, size, srgb, false)?;
     }
-    Ok(())
+    gate.store
+        .record(&key)
+        .map_err(|e| format!("the pass store: {e}"))?;
+    Ok(Outcome::Passed(String::new()))
 }

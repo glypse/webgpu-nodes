@@ -366,6 +366,12 @@ impl RenderPlanParts {
             inner: Rc::new(ProgramInner::new(ProgramSource::Plan(self.plan.clone()))?),
         })
     }
+
+    /// The frame program's JSON: the part of the plan that `takeJson` doesn't carry.
+    #[wasm_bindgen(js_name = frameJson)]
+    pub fn frame_json(&self) -> Result<String, JsError> {
+        serde_json::to_string(&self.plan.plan.frame).map_err(js_error)
+    }
 }
 
 #[wasm_bindgen]

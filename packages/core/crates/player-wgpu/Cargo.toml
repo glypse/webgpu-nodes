@@ -6,7 +6,9 @@ license.workspace = true
 description = "The player's native renderer: executes player-core's command list with wgpu, offscreen or on a caller's surface"
 
 [package.metadata.nx]
-inputs = ["fixtures/{gpu,nodes}/**/*"]
+inputs = ["fixtures/{gpu,nodes,perf}/**/*"]
+env = ["GPU_TESTS_ALL"]
+runtime = ["uname -srv"]
 
 [dependencies]
 frame-ir = { path = "../frame-ir", features = ["serde"] }
@@ -29,4 +31,5 @@ thiserror.workspace = true
 wgpu = "31"
 
 [dev-dependencies]
+sha2 = "0.11"
 shader-graph = { path = "../shader-graph" }

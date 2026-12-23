@@ -8,6 +8,8 @@
  *     [package.metadata.nx]
  *     inputs = ["fixtures/gpu/**"]   # from the repository's root
  *     outputs = ["packages/core/src/generated"]
+ *     env = ["GPU_TESTS_ALL"]        # environment variables the tests read
+ *     runtime = ["uname -srv"]       # commands whose output the tests depend on
  *
  * What a single UI test reads besides the app is listed the same way, in the app's
  * project.json: `"metadata": { "uiTestInputs": { "<file>": [inputs] } }`.
@@ -29,7 +31,9 @@ type CargoPackage = {
 	name: string;
 	manifest_path: string;
 	dependencies: { path?: string }[];
-	metadata: { nx?: { inputs?: string[]; outputs?: string[] } } | null;
+	metadata: {
+		nx?: { inputs?: string[]; outputs?: string[]; env?: string[]; runtime?: string[] };
+	} | null;
 };
 
 function cargoPackages(workspaceRoot: string): CargoPackage[] {
@@ -57,6 +61,8 @@ function testRust({ name, metadata }: CargoPackage): TargetConfiguration {
 			"^rust-src",
 			"cargo-workspace",
 			...(extra?.inputs ?? []).map((path) => `{workspaceRoot}/${path}`),
+			...(extra?.env ?? []).map((env) => ({ env })),
+			...(extra?.runtime ?? []).map((runtime) => ({ runtime })),
 		],
 		outputs: (extra?.outputs ?? []).map((path) => `{workspaceRoot}/${path}`),
 		options: {

@@ -2974,6 +2974,7 @@ dependencies = [
  "pollster",
  "postcard",
  "serde_json",
+ "sha2",
  "shader-graph",
  "thiserror",
  "wgpu",
