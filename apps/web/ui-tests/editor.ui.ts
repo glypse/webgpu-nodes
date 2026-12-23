@@ -92,6 +92,9 @@ async function expectNoErrors() {
 	expect(await takeConsoleErrors(view)).toEqual([]);
 }
 
+/** The platform's shortcut key, which also adds to a selection. */
+const SHORTCUT = process.platform === "darwin" ? "Meta" : "Control";
+
 /** Undo with the canvas focused, since the editor ignores undo while a control has focus. */
 async function undo() {
 	await view.click(".svelte-flow__pane");
@@ -1261,10 +1264,14 @@ describe("one undo step per action", () => {
 			await selectNode(`${NODE}[data-id="${first}"]`);
 			const other = await header(second);
 			// The canvas follows the key itself, not the click's modifiers.
-			const meta = { key: "Meta", code: "MetaLeft", windowsVirtualKeyCode: 91 };
-			await view.cdp("Input.dispatchKeyEvent", { type: "keyDown", ...meta, modifiers: 4 });
-			await view.click(other.x, other.y, { modifiers: ["Meta"] });
-			await view.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...meta });
+			const held =
+				SHORTCUT === "Meta"
+					? { key: "Meta", code: "MetaLeft", windowsVirtualKeyCode: 91 }
+					: { key: "Control", code: "ControlLeft", windowsVirtualKeyCode: 17 };
+			const modifiers = SHORTCUT === "Meta" ? 4 : 2;
+			await view.cdp("Input.dispatchKeyEvent", { type: "keyDown", ...held, modifiers });
+			await view.click(other.x, other.y, { modifiers: [SHORTCUT] });
+			await view.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...held });
 			await waitFor(
 				view,
 				`document.querySelectorAll(${JSON.stringify(`${SIN}.selected`)}).length === 2`,
@@ -1781,7 +1788,7 @@ describe("a link a node further on can't take", () => {
 
 		await widened.click(".svelte-flow__pane");
 		await widened.press("Z", {
-			modifiers: [process.platform === "darwin" ? "Meta" : "Control"],
+			modifiers: [SHORTCUT],
 		});
 		await waitFor(
 			widened,
