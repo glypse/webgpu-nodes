@@ -30,6 +30,19 @@ runs:
           with:
               tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
 
+        # The player's size budgets hold for this version: another one writes other sizes.
+        - name: Install wasm-opt
+          shell: bash
+          env:
+              VERSION: version_134.a
+              SHA256: 1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd
+          run: |
+              archive="$RUNNER_TEMP/binaryen.tar.gz"
+              curl -sSfL -o "$archive" "https://github.com/WebAssembly/binaryen/releases/download/$VERSION/binaryen-$VERSION-x86_64-linux.tar.gz"
+              echo "$SHA256  $archive" | sha256sum --check
+              tar -xzf "$archive" -C "$RUNNER_TEMP"
+              echo "$RUNNER_TEMP/binaryen-$VERSION/bin" >> "$GITHUB_PATH"
+
         - name: Install dependencies
           shell: bash
           run: bun install --frozen-lockfile
