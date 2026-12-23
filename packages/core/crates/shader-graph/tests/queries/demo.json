@@ -9583,7 +9583,7 @@
 					"aliases": ["Pixel Sorting", "Sort Pixels", "Glitch Sort", "Pixel Glitch"],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-pixel-sort@d13a856f63d84e03",
+					"definitionRef": "std-pixel-sort@03237b9fc07d60cc",
 					"choices": [
 						[
 							{
@@ -9871,8 +9871,29 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-match@13e6c845d26124c7",
-					"choices": [],
+					"definitionRef": "std-block-match@b826bca0cd5355d4",
+					"choices": [
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"a36055ae-6993-407a-ac09-9211e01ae13c": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"a36055ae-6993-407a-ac09-9211e01ae13c": 1.0
+									}
+								},
+								"isDefault": true
+							}
+						]
+					],
 					"disabled": false,
 					"deletable": false
 				},
@@ -9889,7 +9910,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-motion@cc2bdb9630ad0419",
+					"definitionRef": "std-block-motion@932917f34845a646",
 					"choices": [
 						[
 							{
@@ -10010,6 +10031,531 @@
 								"data": {
 									"values": {
 										"1780c8b8-3f8a-454d-a14c-793e5d10054d": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-stabilize-step",
+					"label": "Stabilize Step",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-stabilize-step@f15e7fe1604c7f35",
+					"choices": [
+						[
+							{
+								"label": "Smoothed",
+								"data": {
+									"values": {
+										"6925866c-e64d-4c01-8d92-ca27f49f2bbe": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Locked",
+								"data": {
+									"values": {
+										"6925866c-e64d-4c01-8d92-ca27f49f2bbe": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"b4be2f29-a5b7-486f-976d-ce3a5aba91ed": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"b4be2f29-a5b7-486f-976d-ce3a5aba91ed": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-global-motion-blocks",
+					"label": "Global Motion Blocks",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-global-motion-blocks@dee4c11f26370e8c",
+					"choices": [
+						[
+							{
+								"label": "Cost",
+								"data": {
+									"values": {
+										"1c62d98f-952c-43a9-aaaf-5aa689c07530": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Confidence",
+								"data": {
+									"values": {
+										"1c62d98f-952c-43a9-aaaf-5aa689c07530": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Ignore",
+								"data": {
+									"values": {
+										"1c62d98f-952c-43a9-aaaf-5aa689c07530": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-global-motion-fit",
+					"label": "Global Motion Fit",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-global-motion-fit@30f9d264e333a250",
+					"choices": [
+						[
+							{
+								"label": "Similarity",
+								"data": {
+									"values": {
+										"25088b1c-69fd-4b0f-8322-3162f7f830b3": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Translation",
+								"data": {
+									"values": {
+										"25088b1c-69fd-4b0f-8322-3162f7f830b3": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-global-motion-peak",
+					"label": "Global Motion Peak",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-global-motion-peak@00807c35d7ed01d6",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-global-motion",
+					"label": "Global Motion",
+					"aliases": [
+						"Camera Motion",
+						"Dominant Motion",
+						"Camera Tracking",
+						"Motion Estimation"
+					],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-global-motion@980c6f1a3ec50768",
+					"choices": [
+						[
+							{
+								"label": "Similarity",
+								"data": {
+									"values": {
+										"ddf313a4-9c63-4d21-958c-67e5f0bfd584": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Translation",
+								"data": {
+									"values": {
+										"ddf313a4-9c63-4d21-958c-67e5f0bfd584": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Cost",
+								"data": {
+									"values": {
+										"3aca18ba-dce4-4a15-85b5-7f1a90bd556d": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Confidence",
+								"data": {
+									"values": {
+										"3aca18ba-dce4-4a15-85b5-7f1a90bd556d": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Ignore",
+								"data": {
+									"values": {
+										"3aca18ba-dce4-4a15-85b5-7f1a90bd556d": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-stabilize",
+					"label": "Stabilize",
+					"aliases": ["Stabilise", "Warp Stabilizer", "Deshake", "Camera Lock", "Steady"],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-stabilize@dea6d1ba59352f75",
+					"choices": [
+						[
+							{
+								"label": "Smoothed",
+								"data": {
+									"values": {
+										"c19d4c13-98c3-4c16-ba04-d1d558ea5ee4": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Locked",
+								"data": {
+									"values": {
+										"c19d4c13-98c3-4c16-ba04-d1d558ea5ee4": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"b14ac34b-80ef-42cc-b454-80dec10d18cf": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"b14ac34b-80ef-42cc-b454-80dec10d18cf": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"b14ac34b-80ef-42cc-b454-80dec10d18cf": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"b14ac34b-80ef-42cc-b454-80dec10d18cf": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"f35050b9-afb9-4f9a-80c8-5cb2bd97f920": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"f35050b9-afb9-4f9a-80c8-5cb2bd97f920": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Similarity",
+								"data": {
+									"values": {
+										"b857083b-4f98-4032-9807-30258bf677a7": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Translation",
+								"data": {
+									"values": {
+										"b857083b-4f98-4032-9807-30258bf677a7": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-interpolate-fastest",
+					"label": "Fastest Motion Nearby",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-interpolate-fastest@edcf5146f739a3cd",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-interpolate-frames",
+					"label": "Interpolate Frames",
+					"aliases": [
+						"Frame Interpolation",
+						"Slow Motion",
+						"Time Remap",
+						"Optical Flow Retiming",
+						"Timewarp",
+						"Frame Rate Conversion",
+						"Twixtor"
+					],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-interpolate-frames@3fff4d4c5a12f609",
+					"choices": [
+						[
+							{
+								"label": "Blocks",
+								"data": {
+									"values": {
+										"cf4d8c5d-5c28-41eb-b4e7-4579c1813c44": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Optical",
+								"data": {
+									"values": {
+										"cf4d8c5d-5c28-41eb-b4e7-4579c1813c44": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Flows",
+								"data": {
+									"values": {
+										"cf4d8c5d-5c28-41eb-b4e7-4579c1813c44": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-datamosh",
+					"label": "Datamosh",
+					"aliases": ["Data Mosh", "Glitch", "P-frame", "Pixel Bleed", "Motion Smear"],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-datamosh@69c2fc5be54115d7",
+					"choices": [
+						[
+							{
+								"label": "Own",
+								"data": {
+									"values": {
+										"22afaaf6-840e-427d-a65f-4cbda3b62352": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Video",
+								"data": {
+									"values": {
+										"22afaaf6-840e-427d-a65f-4cbda3b62352": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Flow",
+								"data": {
+									"values": {
+										"22afaaf6-840e-427d-a65f-4cbda3b62352": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Hold Off",
+								"data": {
+									"values": {
+										"5b5b9aad-fbda-4235-b850-170cf410fc66": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Hold On",
+								"data": {
+									"values": {
+										"5b5b9aad-fbda-4235-b850-170cf410fc66": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Blocky",
+								"data": {
+									"values": {
+										"4cc85ead-319a-4f25-b05a-41031becc613": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Smooth",
+								"data": {
+									"values": {
+										"4cc85ead-319a-4f25-b05a-41031becc613": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"9915b948-b896-4b71-805a-18d8da1d115a": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"9915b948-b896-4b71-805a-18d8da1d115a": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"9915b948-b896-4b71-805a-18d8da1d115a": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"9915b948-b896-4b71-805a-18d8da1d115a": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Reset Off",
+								"data": {
+									"values": {
+										"892d792c-54ea-454e-8655-83811772dfbb": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Reset On",
+								"data": {
+									"values": {
+										"892d792c-54ea-454e-8655-83811772dfbb": 1.0
 									}
 								},
 								"isDefault": false
@@ -21056,7 +21602,7 @@
 					"aliases": ["Pixel Sorting", "Sort Pixels", "Glitch Sort", "Pixel Glitch"],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-pixel-sort@d13a856f63d84e03",
+					"definitionRef": "std-pixel-sort@03237b9fc07d60cc",
 					"choices": [
 						[
 							{
@@ -21344,8 +21890,29 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-match@13e6c845d26124c7",
-					"choices": [],
+					"definitionRef": "std-block-match@b826bca0cd5355d4",
+					"choices": [
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"a36055ae-6993-407a-ac09-9211e01ae13c": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"a36055ae-6993-407a-ac09-9211e01ae13c": 1.0
+									}
+								},
+								"isDefault": true
+							}
+						]
+					],
 					"disabled": false,
 					"deletable": false
 				},
@@ -21362,7 +21929,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-motion@cc2bdb9630ad0419",
+					"definitionRef": "std-block-motion@932917f34845a646",
 					"choices": [
 						[
 							{
@@ -21834,6 +22401,612 @@
 								"data": {
 									"values": {
 										"1780c8b8-3f8a-454d-a14c-793e5d10054d": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-motion-blur",
+					"label": "Motion Blur",
+					"aliases": [
+						"Vector Blur",
+						"Velocity Blur",
+						"Directional Blur",
+						"Shutter",
+						"Pixel Motion Blur"
+					],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-motion-blur@315f69ad0c1716f2",
+					"choices": [
+						[
+							{
+								"label": "Centred",
+								"data": {
+									"values": {
+										"1bf4ff15-e473-4cb0-a7d4-a545f5c7fc57": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Before",
+								"data": {
+									"values": {
+										"1bf4ff15-e473-4cb0-a7d4-a545f5c7fc57": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "After",
+								"data": {
+									"values": {
+										"1bf4ff15-e473-4cb0-a7d4-a545f5c7fc57": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Around",
+								"data": {
+									"values": {
+										"3ec7c509-52dd-4834-b5e8-788d523218f4": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Within",
+								"data": {
+									"values": {
+										"3ec7c509-52dd-4834-b5e8-788d523218f4": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-global-motion-vote",
+					"label": "Global Motion Vote",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-global-motion-vote@533a8bf1fcb3e954",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-stabilize-step",
+					"label": "Stabilize Step",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-stabilize-step@f15e7fe1604c7f35",
+					"choices": [
+						[
+							{
+								"label": "Smoothed",
+								"data": {
+									"values": {
+										"6925866c-e64d-4c01-8d92-ca27f49f2bbe": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Locked",
+								"data": {
+									"values": {
+										"6925866c-e64d-4c01-8d92-ca27f49f2bbe": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"b4be2f29-a5b7-486f-976d-ce3a5aba91ed": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"b4be2f29-a5b7-486f-976d-ce3a5aba91ed": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-global-motion-blocks",
+					"label": "Global Motion Blocks",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-global-motion-blocks@dee4c11f26370e8c",
+					"choices": [
+						[
+							{
+								"label": "Cost",
+								"data": {
+									"values": {
+										"1c62d98f-952c-43a9-aaaf-5aa689c07530": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Confidence",
+								"data": {
+									"values": {
+										"1c62d98f-952c-43a9-aaaf-5aa689c07530": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Ignore",
+								"data": {
+									"values": {
+										"1c62d98f-952c-43a9-aaaf-5aa689c07530": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-global-motion-fit",
+					"label": "Global Motion Fit",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-global-motion-fit@30f9d264e333a250",
+					"choices": [
+						[
+							{
+								"label": "Similarity",
+								"data": {
+									"values": {
+										"25088b1c-69fd-4b0f-8322-3162f7f830b3": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Translation",
+								"data": {
+									"values": {
+										"25088b1c-69fd-4b0f-8322-3162f7f830b3": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-global-motion-peak",
+					"label": "Global Motion Peak",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-global-motion-peak@00807c35d7ed01d6",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-global-motion",
+					"label": "Global Motion",
+					"aliases": [
+						"Camera Motion",
+						"Dominant Motion",
+						"Camera Tracking",
+						"Motion Estimation"
+					],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-global-motion@980c6f1a3ec50768",
+					"choices": [
+						[
+							{
+								"label": "Similarity",
+								"data": {
+									"values": {
+										"ddf313a4-9c63-4d21-958c-67e5f0bfd584": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Translation",
+								"data": {
+									"values": {
+										"ddf313a4-9c63-4d21-958c-67e5f0bfd584": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Cost",
+								"data": {
+									"values": {
+										"3aca18ba-dce4-4a15-85b5-7f1a90bd556d": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Confidence",
+								"data": {
+									"values": {
+										"3aca18ba-dce4-4a15-85b5-7f1a90bd556d": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Ignore",
+								"data": {
+									"values": {
+										"3aca18ba-dce4-4a15-85b5-7f1a90bd556d": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-stabilize",
+					"label": "Stabilize",
+					"aliases": ["Stabilise", "Warp Stabilizer", "Deshake", "Camera Lock", "Steady"],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-stabilize@dea6d1ba59352f75",
+					"choices": [
+						[
+							{
+								"label": "Smoothed",
+								"data": {
+									"values": {
+										"c19d4c13-98c3-4c16-ba04-d1d558ea5ee4": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Locked",
+								"data": {
+									"values": {
+										"c19d4c13-98c3-4c16-ba04-d1d558ea5ee4": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"b14ac34b-80ef-42cc-b454-80dec10d18cf": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"b14ac34b-80ef-42cc-b454-80dec10d18cf": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"b14ac34b-80ef-42cc-b454-80dec10d18cf": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"b14ac34b-80ef-42cc-b454-80dec10d18cf": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"f35050b9-afb9-4f9a-80c8-5cb2bd97f920": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"f35050b9-afb9-4f9a-80c8-5cb2bd97f920": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Similarity",
+								"data": {
+									"values": {
+										"b857083b-4f98-4032-9807-30258bf677a7": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Translation",
+								"data": {
+									"values": {
+										"b857083b-4f98-4032-9807-30258bf677a7": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-interpolate-fastest",
+					"label": "Fastest Motion Nearby",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-interpolate-fastest@edcf5146f739a3cd",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-interpolate-frames",
+					"label": "Interpolate Frames",
+					"aliases": [
+						"Frame Interpolation",
+						"Slow Motion",
+						"Time Remap",
+						"Optical Flow Retiming",
+						"Timewarp",
+						"Frame Rate Conversion",
+						"Twixtor"
+					],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-interpolate-frames@3fff4d4c5a12f609",
+					"choices": [
+						[
+							{
+								"label": "Blocks",
+								"data": {
+									"values": {
+										"cf4d8c5d-5c28-41eb-b4e7-4579c1813c44": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Optical",
+								"data": {
+									"values": {
+										"cf4d8c5d-5c28-41eb-b4e7-4579c1813c44": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Flows",
+								"data": {
+									"values": {
+										"cf4d8c5d-5c28-41eb-b4e7-4579c1813c44": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-datamosh",
+					"label": "Datamosh",
+					"aliases": ["Data Mosh", "Glitch", "P-frame", "Pixel Bleed", "Motion Smear"],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-datamosh@69c2fc5be54115d7",
+					"choices": [
+						[
+							{
+								"label": "Own",
+								"data": {
+									"values": {
+										"22afaaf6-840e-427d-a65f-4cbda3b62352": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Video",
+								"data": {
+									"values": {
+										"22afaaf6-840e-427d-a65f-4cbda3b62352": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Flow",
+								"data": {
+									"values": {
+										"22afaaf6-840e-427d-a65f-4cbda3b62352": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Hold Off",
+								"data": {
+									"values": {
+										"5b5b9aad-fbda-4235-b850-170cf410fc66": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Hold On",
+								"data": {
+									"values": {
+										"5b5b9aad-fbda-4235-b850-170cf410fc66": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Blocky",
+								"data": {
+									"values": {
+										"4cc85ead-319a-4f25-b05a-41031becc613": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Smooth",
+								"data": {
+									"values": {
+										"4cc85ead-319a-4f25-b05a-41031becc613": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"9915b948-b896-4b71-805a-18d8da1d115a": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"9915b948-b896-4b71-805a-18d8da1d115a": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"9915b948-b896-4b71-805a-18d8da1d115a": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"9915b948-b896-4b71-805a-18d8da1d115a": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Reset Off",
+								"data": {
+									"values": {
+										"892d792c-54ea-454e-8655-83811772dfbb": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Reset On",
+								"data": {
+									"values": {
+										"892d792c-54ea-454e-8655-83811772dfbb": 1.0
 									}
 								},
 								"isDefault": false

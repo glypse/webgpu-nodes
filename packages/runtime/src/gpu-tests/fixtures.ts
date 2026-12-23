@@ -130,6 +130,13 @@ export async function measureGpuFixture(
 				case "flow":
 					results.push(checkFlow(check, pixels, expect.size));
 					break;
+				case "image": {
+					const file = files.get(check.file);
+					if (!file) throw new Error(`fixture has no file "${check.file}"`);
+					const data = new Float32Array(await file.arrayBuffer());
+					results.push(checkImage(check, data, pixels, expect.size));
+					break;
+				}
 			}
 		}
 		if (expect.timed) {
@@ -377,4 +384,46 @@ function checkFlow(check: CheckOf<"flow">, pixels: Pixels, size: Size): CheckRes
 		);
 	}
 	return { summary: `flow mean error ${shown(mean)} px (${shown(bad)} off)` };
+}
+
+function checkImage(
+	check: CheckOf<"image">,
+	expected: Float32Array,
+	pixels: Pixels,
+	size: Size,
+): CheckResult {
+	const region = check.region ?? { x: 0, y: 0, ...size };
+	if (expected.length !== region.width * region.height * 4) {
+		throw new Error(
+			`"${check.file}" doesn't hold the region's ${String(region.width * region.height)} pixels`,
+		);
+	}
+	let sum = 0;
+	let compared = 0;
+	let worst = 0;
+	for (let y = 0; y < region.height; y++) {
+		for (let x = 0; x < region.width; x++) {
+			const got = pixels.at(region.x + x, region.y + y);
+			let error: number | undefined;
+			for (let channel = 0; channel < 4; channel++) {
+				const want = expected[(y * region.width + x) * 4 + channel] ?? NaN;
+				if (Number.isNaN(want)) continue;
+				const diff = Math.abs(component(got, channel) - want);
+				error = Math.max(error ?? 0, Number.isNaN(diff) ? Infinity : diff);
+			}
+			if (error === undefined) continue;
+			compared++;
+			sum += error;
+			worst = Math.max(worst, error);
+		}
+	}
+	if (compared === 0) throw new Error("image check compared no pixels");
+	const mean = sum / compared;
+	if (check.maxMean !== undefined && !(mean <= check.maxMean)) {
+		throw new Error(`image: mean error ${shown(mean)}, over ${String(check.maxMean)}`);
+	}
+	if (check.maxError !== undefined && !(worst <= check.maxError)) {
+		throw new Error(`image: error ${shown(worst)}, over ${String(check.maxError)}`);
+	}
+	return { summary: `image mean error ${shown(mean)}, max ${shown(worst)}`, error: worst };
 }

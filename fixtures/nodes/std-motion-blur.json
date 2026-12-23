@@ -1,0 +1,6 @@
+{
+	"node": "std-motion-blur",
+	"skip": "it blurs along a flow texture across the whole picture: the motion-blur-* GPU fixtures check it against an exact exposure",
+	"cases": [],
+	"sweeps": []
+}

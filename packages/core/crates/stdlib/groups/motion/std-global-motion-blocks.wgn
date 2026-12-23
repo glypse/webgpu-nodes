@@ -1,0 +1,57 @@
+@category(texture) @helper("Motion")
+group std-global-motion-blocks "Global Motion Blocks" {
+  in vectors: texture "Vectors"
+  in current: texture "Current"
+  in previous: texture "Previous"
+  in quality: enum { cost, confidence, ignore } "Quality"
+  @min(0) in quality_scale: f32 "Quality Scale" = 0.05
+  @min(0) in min_detail: f32 "Min Detail" = 0.01
+  let blocks = vec2f(texture_size(vectors, 0).size)
+  let size = vec2f(texture_size(current, 0).size)
+  let aspect = size.x / size.y
+  let side = clamp(i32(round(size.x / blocks.x)), 1, 16)
+  let texel_size = 1.0 / size
+  compute @workgroup(8, 8) as cell {
+    @format(rgba32float) @size(px(blocks.x, blocks.y)) state field: vec4f
+    let found = load_texel(vectors, vec2i(cell.texel), 0)
+    frame "Under a pixel" "One Lucas-Kanade step of the whole block, twice: the matched vector is whole pixels, and the images around it say how far off it is. Without the two images it stays as it was." {
+      repeat 2 as i {
+        state motion: vec2f = found.xy
+        state texture_strength: f32 = 0
+        repeat side * side as j {
+          state squares: vec3f = vec3f(0)
+          state products: vec2f = vec2f(0)
+          let inside = (vec2f(cell.texel) + (vec2f(f32(j % side), f32(j / side)) + 0.5) / f32(side)) / blocks
+          let place = vec2f(inside.x, 1.0 - inside.y)
+          let from = place - motion
+          let right = luma(sample_texture(previous, from + vec2f(texel_size.x, 0), linear, clamp, 0).color.xyz)
+          let left = luma(sample_texture(previous, from - vec2f(texel_size.x, 0), linear, clamp, 0).color.xyz)
+          let up = luma(sample_texture(previous, from + vec2f(0, texel_size.y), linear, clamp, 0).color.xyz)
+          let down = luma(sample_texture(previous, from - vec2f(0, texel_size.y), linear, clamp, 0).color.xyz)
+          let now = luma(sample_texture(current, place, linear, clamp, 0).color.xyz)
+          let before = luma(sample_texture(previous, from, linear, clamp, 0).color.xyz)
+          let slope = vec2f(right - left, up - down) * 0.5
+          squares += vec3f(slope.x * slope.x, slope.x * slope.y, slope.y * slope.y)
+          products += slope * (now - before)
+        }
+        let mean = squares / f32(side * side)
+        let rest = products / f32(side * side)
+        let damped = mean + vec3f(0.0000002, 0, 0.0000002)
+        let determinant = max(damped.x * damped.z - damped.y * damped.y, 0.0000000001)
+        let step_pixels = vec2f(damped.z * rest.x - damped.y * rest.y, damped.x * rest.y - damped.y * rest.x) * (-1.0 / determinant)
+        motion = motion + step_pixels * min(1.0 / max(length(step_pixels), 0.000001), 1.0) * texel_size
+        let half_sum = (mean.x + mean.z) * 0.5
+        let gap = sqrt(max(half_sum * half_sum - (mean.x * mean.z - mean.y * mean.y), 0.0))
+        texture_strength = max(half_sum - gap, 0.0) + 0.05 * (half_sum + gap)
+      }
+    }
+    frame "Weight" "A vector counts for less where its match was poor, and where the block is flat, since anything matches a flat block." {
+      let relative = found.z / max(quality_scale, 0.000001)
+      let matched = match quality { cost => 1.0 / (1.0 + relative * relative), confidence => found.z / max(found.z + quality_scale, 0.000001), ignore => 1.0 }
+      let detailed = texture_strength / max(texture_strength + min_detail * min_detail, 0.000000001)
+      let textured = [1.0, detailed][u32(size.y > 1.0)]
+      field = vec4f(motion.x * aspect, motion.y, matched * (0.02 + 0.98 * textured), textured)
+    }
+  }
+  out field "Field" = field
+}

@@ -1,0 +1,832 @@
+case std-datamosh, enums [0, 0, 0, 0, 0], types []
+pass 0 cd4757d32485458a 2671
+pass 1 9d68c7327f46c0b5 2991
+pass 2 96615ca9f8e49c59 3256
+pass 3 04a14cc36476f00a 22891
+pass 4 415d4c3ac9a1e6c8 23557
+pass 5 c5aadf1b9f224f5d 10422
+pass 6 55c0c2d5874c4afd 2162
+pass 7 bc1d5b336763aa18 6419
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 0, 1, 0], types []
+pass 0 52ba0f01e6de8843 2670
+pass 1 e285f308edb7b880 2990
+pass 2 9f67218dc4cb2efa 3255
+pass 3 fd29ccb4f30d56f7 22890
+pass 4 d1d83f7089dab615 23556
+pass 5 a83b8dfdbc11c484 10421
+pass 6 4b619a518acfc324 2161
+pass 7 6f375cc71ee0c38a 6417
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 0, 0, 1], types []
+pass 0 6ff1ec7ed0265135 2671
+pass 1 e16d40a6247f04c0 2991
+pass 2 413f8ed37f7abca2 3256
+pass 3 14f1fac5e010212b 22891
+pass 4 6c12d02e6c17e439 23557
+pass 5 31044fe561d6e5da 10422
+pass 6 87320a0543505e76 2162
+pass 7 ed7f1afe95e84e08 6421
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 0, 1, 1], types []
+pass 0 df70d28f84d80c9e 2670
+pass 1 98bd3243c9fa943f 2990
+pass 2 3893d402c8ccc1ab 3255
+pass 3 b8a231e56b2742e0 22890
+pass 4 835ba6985a211bc6 23556
+pass 5 53ade161c77266fd 10421
+pass 6 96a51fc941e05079 2161
+pass 7 61f5b825b3bea1a8 6419
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 0, 0, 2], types []
+pass 0 27a454556cbb0324 2671
+pass 1 366c4c4d5b1d4f2f 2991
+pass 2 a4766191b44981ef 3256
+pass 3 7f3cf100f72c5b20 22891
+pass 4 e5c23e59430529fe 23557
+pass 5 482ad637915644af 10422
+pass 6 a5f4e7d974cd1c63 2162
+pass 7 ac0d6da0b1fe032e 6421
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 0, 1, 2], types []
+pass 0 67150f9eaf8ae7b9 2670
+pass 1 240da3cc3da4e1b6 2990
+pass 2 deae899956c81d5c 3255
+pass 3 6e3411e4a3983be9 22890
+pass 4 2b1b9ea94736aef7 23556
+pass 5 3ecc04786d86ea4a 10421
+pass 6 ec1c2a26238becfe 2161
+pass 7 c74d5d838e0d4662 6419
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 0, 0, 3], types []
+pass 0 02743fc06e72184f 2671
+pass 1 fc5e617581d7c5aa 2991
+pass 2 2fd45acabe0ec1d8 3256
+pass 3 a7f463f8ce223109 22891
+pass 4 8daca7a98761429f 23557
+pass 5 0c667e784152aeac 10422
+pass 6 20667a24b45533bc 2162
+pass 7 99905156be071237 6476
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 0, 1, 3], types []
+pass 0 93cca0a4f484d4a4 2670
+pass 1 883dd5d98ab81b15 2990
+pass 2 040690286a416d5d 3255
+pass 3 e17953d3d5a232c2 22890
+pass 4 681a585cdb2e2310 23556
+pass 5 1bc9691e9cac7fb3 10421
+pass 6 42610b4d1bb09d23 2161
+pass 7 78088a85d1647893 6474
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 0, 0, 0], types []
+pass 0 6536752f8cd56ae9 2671
+pass 1 69f7b22e0795f0dc 2991
+pass 2 7bd1c042b441e3f6 3256
+pass 3 83c8c0bd580fe95b 22891
+pass 4 04890d4ad9d6aaa1 23557
+pass 5 27671190886fdc32 10422
+pass 6 c796ecd9ecfe3602 2162
+pass 7 fb3ddc4579ad8dbf 6105
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 0, 1, 0], types []
+pass 0 256263b1b25f399e 2670
+pass 1 d67f579dee3d4fd7 2990
+pass 2 d470b3e9a56a076b 3255
+pass 3 02915333e398b784 22890
+pass 4 5bfcfdef20233102 23556
+pass 5 387c2b90c3831881 10421
+pass 6 30b539950bafde71 2161
+pass 7 163cd4c4286c1ccd 6103
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 0, 0, 1], types []
+pass 0 b320cf448669eb92 2671
+pass 1 8de17e618bd3739d 2991
+pass 2 8fc24421d4aed311 3256
+pass 3 600c0fe130ad3afe 22891
+pass 4 5cb51d8ea5c34e1c 23557
+pass 5 70b5144526d96599 10422
+pass 6 cd86e1c18e372c0d 2162
+pass 7 eadee537023c1433 6172
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 0, 1, 1], types []
+pass 0 ceffa5bc43dc9a97 2670
+pass 1 e1d06c0338f7ea04 2990
+pass 2 db181a0fdc4d2b3e 3255
+pass 3 03699ce03b65333f 22890
+pass 4 2eba2fbfccd2eedd 23556
+pass 5 e535dd94c304311c 10421
+pass 6 a31bef47d4346f10 2161
+pass 7 d3a41c24fa16b13b 6170
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 0, 0, 2], types []
+pass 0 4d9cdaab63cf1197 2671
+pass 1 074e1494c3285b32 2991
+pass 2 4601b751089097e0 3256
+pass 3 ca005716a064af45 22891
+pass 4 8da39f496b3c84b3 23557
+pass 5 0b3e51cff8035af8 10422
+pass 6 a5eb9a95f9d114d4 2162
+pass 7 f0c7d202b7e1eff7 6172
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 0, 1, 2], types []
+pass 0 f5acd67b2918ac00 2670
+pass 1 d0bfe256e0eee571 2990
+pass 2 affc8d8e475e4169 3255
+pass 3 5de2f40feda0e05a 22890
+pass 4 d67b437fd0f614d0 23556
+pass 5 024cba79f2f96bf3 10421
+pass 6 0c20e7101781227f 2161
+pass 7 043d2a8798b55a73 6170
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 0, 0, 3], types []
+pass 0 3d2ee3cd0b84cdb0 2671
+pass 1 5351b4005d3924d3 2991
+pass 2 77646b4737cc73ab 3256
+pass 3 358e692d634c23c0 22891
+pass 4 2cb4629f40ec39ae 23557
+pass 5 21bcdcf4e017b08f 10422
+pass 6 a6406059584b9adf 2162
+pass 7 a80f8be0e63b336a 6162
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 0, 1, 3], types []
+pass 0 f9da39ae8f01cd89 2670
+pass 1 9418c0c74d46204e 2990
+pass 2 1eea85028c6b132c 3255
+pass 3 39b661d7b5c6f9a5 22890
+pass 4 28e18a7e26b62683 23556
+pass 5 665c0d45faf4107e 10421
+pass 6 ee983dadda572c4e 2161
+pass 7 125b1ecb77de949a 6160
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 1, 0, 0], types []
+pass 0 ef1836fd58ebc8f3 2670
+pass 1 f970810a3e83c51c 2990
+pass 2 e0b9f2849c1f7ce6 3255
+pass 3 53abe1ffe23f63f3 22890
+pass 4 acbc36dc995a9ec1 23556
+pass 5 a8612f21eab1d464 10421
+pass 6 82d18d1e1ca64394 2161
+pass 7 b266f47f22a5614b 6418
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 1, 1, 0], types []
+pass 0 416fc1c2c5faa2e8 2669
+pass 1 ce746c4f992eacff 2989
+pass 2 076cd453f12b48fb 3254
+pass 3 1dca1db3156abd64 22889
+pass 4 b18f747453c5b20a 23555
+pass 5 38db52c32a7a608b 10420
+pass 6 ca8dea93421bf79b 2160
+pass 7 6d7bc12fb52af3cb 6416
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 1, 0, 1], types []
+pass 0 d9f2f43b43f0279c 2670
+pass 1 ab40164dcee82f95 2990
+pass 2 4a3c084885ae35e1 3255
+pass 3 8108105f8ca18af6 22890
+pass 4 9c369e31cda5f04c 23556
+pass 5 de796ea10a7fe7ab 10421
+pass 6 31d05639eef304d7 2161
+pass 7 e8a28057992753d3 6420
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 1, 1, 1], types []
+pass 0 a8f6aa0f4e4dc1d1 2669
+pass 1 56fe234b13b2284c 2989
+pass 2 0cd5296bcd2ad8c6 3254
+pass 3 5a253da3a1704d67 22889
+pass 4 297dddeffe43fc3d 23555
+pass 5 9f45e3fde195c9d6 10420
+pass 6 c25351082de9eff2 2160
+pass 7 d22e669621f59041 6418
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 1, 0, 2], types []
+pass 0 8a32d137da76593d 2670
+pass 1 43295d1f6389c7aa 2990
+pass 2 5837770e3e8c7c78 3255
+pass 3 d2d4edc79abec5e5 22890
+pass 4 072d12e12064f6a3 23556
+pass 5 df779f2dc6a53366 10421
+pass 6 93fa7a0606c6fb2a 2161
+pass 7 8495eb6d760f506f 6420
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 1, 1, 2], types []
+pass 0 72eb971683cc7dde 2669
+pass 1 48dba3104490d679 2989
+pass 2 d5c330ac37162c11 3254
+pass 3 d1bbfe8e4f771e9a 22889
+pass 4 751c2123a88ce5d0 23555
+pass 5 c65edcae9918d011 10420
+pass 6 31a5e852ad762895 2160
+pass 7 eefeb5d73660b119 6418
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 1, 0, 3], types []
+pass 0 f347f387b6cf1ce6 2670
+pass 1 87c6827860ab82d3 2990
+pass 2 f10b1f17d52c4afb 3255
+pass 3 4b88407f7095f630 22890
+pass 4 91824d6e44855f1e 23556
+pass 5 38e3986168dd228d 10421
+pass 6 ec46408ca67ef92d 2161
+pass 7 0ba310f9b1c22b3e 6475
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 0, 1, 1, 3], types []
+pass 0 71ad8ce32e8dc5e7 2669
+pass 1 e7c5617acfa1b7e6 2989
+pass 2 528a689359af7cc4 3254
+pass 3 70ab29c4db639e4d 22889
+pass 4 4c52d4460cd3066b 23555
+pass 5 7ce9186eec24f4ec 10420
+pass 6 734ccc6aa9066f0c 2160
+pass 7 ae123640f5a25860 6473
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 1, 0, 0], types []
+pass 0 62b174483ae0833c 2670
+pass 1 302049287c11dddd 2990
+pass 2 1acc7bbbddd25cf9 3255
+pass 3 f1dd24743bd9c76a 22890
+pass 4 5815a54fcf4d7ed0 23556
+pass 5 d2f2bebb4178063f 10421
+pass 6 0790d0b50ea3d4bf 2161
+pass 7 d36169014683d21c 6104
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 1, 1, 0], types []
+pass 0 005191a083b18fdd 2669
+pass 1 17c362e240fcf3e0 2989
+pass 2 9a2eaebfaa14013a 3254
+pass 3 cd84e1c4192e7d8f 22889
+pass 4 d36628dfdb86fa95 23555
+pass 5 24bb902d4f908cd6 10420
+pass 6 9e2bbde416cd7916 2160
+pass 7 815768c95c65cf24 6102
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 1, 0, 1], types []
+pass 0 d7f08bc64eb6ddff 2670
+pass 1 614972a67dc69768 2990
+pass 2 47210c67b8cf856a 3255
+pass 3 a116042a8a454803 22890
+pass 4 f321d74ac35a5c59 23556
+pass 5 3bfc6b83ff4c29c4 10421
+pass 6 a44efd04924bf058 2161
+pass 7 fada2df19be3cf04 6171
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 1, 1, 1], types []
+pass 0 7c4e5dd1f0e9b500 2669
+pass 1 8c2691f8c9e97b77 2989
+pass 2 7387ca5a5816770b 3254
+pass 3 3d4986235f6bfe88 22889
+pass 4 337c8ccaf8ec3996 23555
+pass 5 c129a3624560e087 10420
+pass 6 4f582f3ec86e235b 2160
+pass 7 6ef9f46d4222f91e 6169
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 1, 0, 2], types []
+pass 0 7c00118cadfc91aa 2670
+pass 1 7c8729370e9a1bd7 2990
+pass 2 64eb4990aa09a507 3255
+pass 3 30cc9e8d52d76250 22890
+pass 4 872a6e734e12af9e 23556
+pass 5 89b2e123cdd602a5 10421
+pass 6 09de4cc718e72491 2161
+pass 7 dbf3402ab00a5f76 6171
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 1, 1, 2], types []
+pass 0 d6022000169a142f 2669
+pass 1 fca380d5e7ef862e 2989
+pass 2 651864b4e359ab74 3254
+pass 3 ed82f039ba88ee59 22889
+pass 4 994a28f2d56481e7 23555
+pass 5 646e25d4b04095c8 10420
+pass 6 95a75759f43c0cd4 2160
+pass 7 96291d2080c70a34 6169
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 1, 0, 3], types []
+pass 0 fc6b99d0a0bb018d 2670
+pass 1 aae5b652b5e570c2 2990
+pass 2 dd40e77022c71ac0 3255
+pass 3 1d31b7913b59af11 22890
+pass 4 c6ec16f2bb8b7d47 23556
+pass 5 a5cf9e4b09a26bba 10421
+pass 6 349b088c972b6e7a 2161
+pass 7 1438712972c9f577 6161
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [0, 1, 1, 1, 3], types []
+pass 0 4c417c5b80c0ebc2 2669
+pass 1 f1452e57da4ea6f5 2989
+pass 2 6db2912466121d3d 3254
+pass 3 dd226eb4cb87c292 22889
+pass 4 d8a4f7c8457eb100 23555
+pass 5 801865a8e312c3b9 10420
+pass 6 1887e0e998654f99 2160
+pass 7 23e2f845d7a27ce9 6159
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 0, 0, 0], types []
+pass 0 5293a056a9b5e33f 2671
+pass 1 ab45de667634982e 2991
+pass 2 4aeed936db105400 3256
+pass 3 c640e501377a53f5 22891
+pass 4 851a121b0ee2370b 23557
+pass 5 92796b6d804c2178 10422
+pass 6 c48002f6601b4878 2162
+pass 7 b7ced3f2b22a902f 6419
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 0, 1, 0], types []
+pass 0 f43b2c7b5397494c 2670
+pass 1 273ebdbc97b54e19 2990
+pass 2 355b97a77e53a58d 3255
+pass 3 bb8c873959ef53d6 22890
+pass 4 5a844836bac42a5c 23556
+pass 5 45e82e59adb07e2f 10421
+pass 6 617da8467df1330f 2161
+pass 7 1996c28f5591837d 6417
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 0, 0, 1], types []
+pass 0 5195eb4c2a8861d8 2671
+pass 1 aa0e646a355f4a07 2991
+pass 2 690d87f05ab59a9b 3256
+pass 3 a81a4935e345b1d8 22891
+pass 4 58642a25ab7e0fa6 23557
+pass 5 4fd4aabb150693cf 10422
+pass 6 82bd09e31b779693 2162
+pass 7 de412c785ce07fe5 6421
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 0, 1, 1], types []
+pass 0 0f95fb278cc7432d 2670
+pass 1 ed4bb45df6b7b31e 2990
+pass 2 6eea769ea3c30688 3255
+pass 3 82a945df92d478b9 22890
+pass 4 c4f8d07613e5b96f 23556
+pass 5 e70482de930b6272 10421
+pass 6 5e5e4823ca6aa456 2161
+pass 7 4fa59b9d4951f655 6419
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 0, 0, 2], types []
+pass 0 8949c47623c74d81 2671
+pass 1 ff085fbdb749a338 2991
+pass 2 96fc2b48e4ed56c6 3256
+pass 3 8cb09b5acc9d761b 22891
+pass 4 a36ed96aa607b321 23557
+pass 5 aba1e808d164fe32 10422
+pass 6 2835b088b54d359e 2162
+pass 7 262054daecac7017 6421
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 0, 1, 2], types []
+pass 0 b0cbd81f21dac8ba 2670
+pass 1 e92dd0d9a34ce1a7 2990
+pass 2 3d89b4c498dc728f 3255
+pass 3 c36bedcf4fceb278 22890
+pass 4 ae1340b73b3ed0be 23556
+pass 5 93bdcb29b4c64c4d 10421
+pass 6 10ee2d5c25800c99 2161
+pass 7 e2dca25fa74ecb53 6419
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 0, 0, 3], types []
+pass 0 dd9ced47d93545d2 2671
+pass 1 e0868616bb308ad1 2991
+pass 2 d8c3307495271cb9 3256
+pass 3 1f67a9c6f2159896 22891
+pass 4 217f7ae9ecf3549c 23557
+pass 5 71278be35d186791 10422
+pass 6 e3f6c987ebde0011 2162
+pass 7 99a5a275802b04d2 6476
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 0, 1, 3], types []
+pass 0 a6643d618101f4b3 2670
+pass 1 3bc4816cc99f690c 2990
+pass 2 7cc4295ff1cca862 3255
+pass 3 9c72158fda0b4e5b 22890
+pass 4 6e79e8195acc1379 23556
+pass 5 9e92b8a57327b248 10421
+pass 6 af7a8327d1ccb548 2161
+pass 7 830db2f80fdcec66 6474
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 0, 0, 0], types []
+pass 0 dff57005c3b79c68 2671
+pass 1 35bdc3a42eb0da17 2991
+pass 2 028847153bcc17eb 3256
+pass 3 2874a2d98e4e7e0c 22891
+pass 4 0526ef3b4550c0ba 23557
+pass 5 cb2ede727454c60b 10422
+pass 6 e6e8710fb90115fb 2162
+pass 7 32ce07dd2b8f8a60 6105
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 0, 1, 0], types []
+pass 0 95c602787640b6a1 2670
+pass 1 9b61b198e7e852a2 2990
+pass 2 341100a4869e66cc 3255
+pass 3 c94adba01fcc7ef9 22890
+pass 4 06c22bb524377ecf 23556
+pass 5 d99f2564963e9832 10421
+pass 6 f15e558119c6fce2 2161
+pass 7 63626d56dd8e5836 6103
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 0, 0, 1], types []
+pass 0 265bafd6230bd123 2671
+pass 1 c24b75cbe054858a 2991
+pass 2 0692dee487ac2774 3256
+pass 3 633261211114ae9d 22891
+pass 4 6cd8e6337fe8723b 23557
+pass 5 b98489fee4abef68 10422
+pass 6 43e6cc730889a744 2162
+pass 7 59c2316bd376969e 6172
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 0, 1, 1], types []
+pass 0 2fa2c0bd4805a734 2670
+pass 1 e37f8c238dd5f4e9 2990
+pass 2 48b0ce6e5d54f4c5 3255
+pass 3 6f7aa3d4152a213a 22890
+pass 4 35f3755c6ceb97f8 23556
+pass 5 9388d18eec93ef73 10421
+pass 6 2e844e5b392de39f 2161
+pass 7 de2e540b27e9cdda 6170
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 0, 0, 2], types []
+pass 0 d40b71d9c881360e 2671
+pass 1 61d1b3a27e53fe45 2991
+pass 2 7e4f43b1db7983b5 3256
+pass 3 2136bd8a64099bce 22891
+pass 4 ccfb3cb850c47d14 23557
+pass 5 c438a2e4f4783b49 10422
+pass 6 c42d9f86ea2ea2bd 2162
+pass 7 362a1c8a3b826a9e 6172
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 0, 1, 2], types []
+pass 0 5dd9f3d7035c89ab 2670
+pass 1 212841e50af0ea6c 2990
+pass 2 9b9f389fcfd22cea 3255
+pass 3 23003c897a434fa7 22890
+pass 4 dffab7865b925af5 23556
+pass 5 23febba06c9b1ecc 10421
+pass 6 e92d6459891ad340 2161
+pass 7 be874b33c7a2bdce 6170
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 0, 0, 3], types []
+pass 0 9c91ad4e248f3c91 2671
+pass 1 e91abbf7eac2d418 2991
+pass 2 402bf3d737feb046 3256
+pass 3 1a166d3d8b8f8787 22891
+pass 4 56d46a5be2458b65 23557
+pass 5 ef94028fdf5bc9be 10422
+pass 6 0f27a5447f25df7e 2162
+pass 7 69d17f28405abc7f 6162
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 0, 1, 3], types []
+pass 0 d02f280ea43e6036 2670
+pass 1 1b896a4912c0bb03 2990
+pass 2 d1e19ec3d2ef335b 3255
+pass 3 ad6570dc633d8a48 22890
+pass 4 77453957fde4c0d6 23556
+pass 5 f0c7cf9e0f5b0a95 10421
+pass 6 894aed6d81dd0135 2161
+pass 7 5acc6c39a998671b 6160
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 1, 0, 0], types []
+pass 0 8fd1f950d33bbb38 2670
+pass 1 be1cca0b3d91c981 2990
+pass 2 784c056a8839c38d 3255
+pass 3 a0bd3f90294a39b6 22890
+pass 4 583bcf0abd9ba63c 23556
+pass 5 9fe7a27eed61286b 10421
+pass 6 5c246299ebc6160b 2161
+pass 7 4482f999f454fee6 6418
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 1, 1, 0], types []
+pass 0 50ab3302b3e55da1 2669
+pass 1 21439be1e0b2a5ec 2989
+pass 2 8859e811df0f1216 3254
+pass 3 48f8296f486d7d73 22889
+pass 4 eb197e0eef7f1e29 23555
+pass 5 ddf1feae5f029a4a 10420
+pass 6 55e3332ab0d085ea 2160
+pass 7 8e638e87d6e757b6 6416
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 1, 0, 1], types []
+pass 0 b6effe8f809154fb 2670
+pass 1 fc481c5ad09c019c 2990
+pass 2 e309fb896c4a379e 3255
+pass 3 c84f3ff303d763af 22890
+pass 4 86be670513dcd1c5 23556
+pass 5 5eb84b116f5e4220 10421
+pass 6 fa2c3d41998a61f4 2161
+pass 7 1aa52af217dd5f6c 6420
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 1, 1, 1], types []
+pass 0 feb8c93e62c22164 2669
+pass 1 a8dc8bee461eeba3 2989
+pass 2 cd453170c99e83b7 3254
+pass 3 6d89c345960c3d5c 22889
+pass 4 f9fd536b0be9321a 23555
+pass 5 6f6e182ff05517db 10420
+pass 6 e663b8dff0b0953f 2160
+pass 7 6d4f92424f436476 6418
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 1, 0, 2], types []
+pass 0 3cb7d99082b04576 2670
+pass 1 4b8f424df7a466cb 2990
+pass 2 eca6fd4ee9dd7bfb 3255
+pass 3 e20fea1c21c8f29c 22890
+pass 4 a3f68032390c184a 23556
+pass 5 b6bbc049be5b2641 10421
+pass 6 51505b06324b0d0d 2161
+pass 7 d212bf296f2cd18c 6420
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 1, 1, 2], types []
+pass 0 d17aaac42dfbffa3 2669
+pass 1 9a71b393433eae6a 2989
+pass 2 d3392fab94d66100 3254
+pass 3 2b1c8af2f06fc93d 22889
+pass 4 2fbc8fccbbea844b 23555
+pass 5 6911b727166b4d2c 10420
+pass 6 777d57695a168f08 2160
+pass 7 78e652b0382ce7b2 6418
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 1, 0, 3], types []
+pass 0 faf9e30f565e8659 2670
+pass 1 e8fbf44f7181c0d6 2990
+pass 2 b1fed4a6f5eabf54 3255
+pass 3 c6c7618208f42afd 22890
+pass 4 d09926bd0c3f5053 23556
+pass 5 1ff36284ecd6dd26 10421
+pass 6 842a670fca5bdf46 2161
+pass 7 fc7682748ba0de41 6475
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 0, 1, 1, 3], types []
+pass 0 d9f0572f24fd7d76 2669
+pass 1 579b9357a0aac411 2989
+pass 2 a305a378759aaa59 3254
+pass 3 7fc6aa84c96e54a6 22889
+pass 4 09d9f086b13c2434 23555
+pass 5 b02abd3d3d9ed8cd 10420
+pass 6 08f7f6c3837da04d 2160
+pass 7 26b1bf0a30bc28ef 6473
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 1, 0, 0], types []
+pass 0 e7625df1d7d3187f 2670
+pass 1 07eef7c0bc891c30 2990
+pass 2 898148c6de02488a 3255
+pass 3 7e2cc0f5ba563f7f 22890
+pass 4 cbc7283f3dd9c1bd 23556
+pass 5 b7f11f0b714f7ca0 10421
+pass 6 e231cbec7e1de370 2161
+pass 7 59bb508015a0d9dd 6104
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 1, 1, 0], types []
+pass 0 59e4481b6b7ebe1c 2669
+pass 1 b16599dadaeb62bb 2989
+pass 2 52dc3f825cf67fd7 3254
+pass 3 d3efbca895003948 22889
+pass 4 9e45c3546ddfecce 23555
+pass 5 ae3d7afbf8b890ff 10420
+pass 6 8cc612af8a88cbef 2160
+pass 7 0ac260cbb87aa509 6102
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 1, 0, 1], types []
+pass 0 a6e754dbba2ac608 2670
+pass 1 e7e4a731f96b4129 2990
+pass 2 c4ea651ad5ae3e65 3255
+pass 3 927009a31e894e02 22890
+pass 4 b96c547cb445e568 23556
+pass 5 4bc7c4b15be79d67 10421
+pass 6 d6c00de8c334ceb3 2161
+pass 7 487de2b2fb244e8f 6171
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 1, 1, 1], types []
+pass 0 ef444c2e2cb14bd5 2669
+pass 1 9285f7af6ba7eea8 2989
+pass 2 2375b686975fd4e2 3254
+pass 3 50bebcabc2449fab 22889
+pass 4 76eaa806bcfc6d41 23555
+pass 5 52e6a7c44a4419ca 10420
+pass 6 1bc0e932e0957956 2160
+pass 7 b77c194bd1668919 6169
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 1, 0, 2], types []
+pass 0 7cfa6ab8ddb13ce9 2670
+pass 1 44836483474538ae 2990
+pass 2 47c14ff79023dfec 3255
+pass 3 d48916b84dc1bf91 22890
+pass 4 8960b39d9dca5ebf 23556
+pass 5 01db3896625e2e12 10421
+pass 6 ac1389452daf38b6 2161
+pass 7 1ad6ebb225b13935 6171
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 1, 1, 2], types []
+pass 0 a9b24ea6af301002 2669
+pass 1 904d01fb84a6e3c5 2989
+pass 2 06e2d4085d94023d 3254
+pass 3 6aae15084766e28e 22889
+pass 4 0b290ce8ee9cd0f4 23555
+pass 5 75ace9a096ccabd5 10420
+pass 6 582f8934e11249c9 2160
+pass 7 3cd696cb2157c203 6169
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 1, 0, 3], types []
+pass 0 b068edd911214ff2 2670
+pass 1 f05afa2ff551d6a7 2990
+pass 2 fe5439e06cd5652f 3255
+pass 3 0eba4b100cec9f9c 22890
+pass 4 8ea3f82d665a9a7a 23556
+pass 5 41ff446b1389b039 10421
+pass 6 f5cda25996a338b9 2161
+pass 7 34a9df01b70a4cd8 6161
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [1, 1, 1, 1, 3], types []
+pass 0 28fe3d469978e31b 2669
+pass 1 05df4fcd25cce932 2989
+pass 2 8971a535c3e78230 3254
+pass 3 2bca2ef011e0dce1 22889
+pass 4 21ee7dd30638c5af 23555
+pass 5 a97536d57f2dfb20 10420
+pass 6 674a12d7784756a0 2160
+pass 7 86dcc8380b4f7992 6159
+pass 8 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 0, 0, 0], types []
+pass 0 1385e291f4b2357c 2671
+pass 1 350ab3c844abf727 2991
+pass 2 df34758d7347a777 2162
+pass 3 20f69aa68bd0d6b9 5615
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 0, 1, 0], types []
+pass 0 0136c16bda395955 2670
+pass 1 7c68725c7630e68a 2990
+pass 2 f6e544e16ea17ebe 2161
+pass 3 821334f1a4d23369 5613
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 0, 0, 1], types []
+pass 0 b2df453be91386eb 2671
+pass 1 91802362cac66ce6 2991
+pass 2 eeb3ca26f0337f54 2162
+pass 3 9279c893e98199c6 5684
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 0, 1, 1], types []
+pass 0 13303cb9e445322c 2670
+pass 1 6a9c1c8ce3dc5075 2990
+pass 2 7bf8328a853bc2df 2161
+pass 3 6d2ebbe53e9151ac 5682
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 0, 0, 2], types []
+pass 0 5931fc7685a06ed2 2671
+pass 1 6d7791cb25f02535 2991
+pass 2 3ac6372b500e4781 2162
+pass 3 0fc4457072ab4e28 5684
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 0, 1, 2], types []
+pass 0 5d75852a6a672f47 2670
+pass 1 88957ef53b193314 2990
+pass 2 fa12ade40a2428cc 2161
+pass 3 13f0dab2920a2c0a 5682
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 0, 0, 3], types []
+pass 0 ec85bb433fc61609 2671
+pass 1 b4c1f7d2dcef04bc 2991
+pass 2 7d4093da4df72976 2162
+pass 3 3da7130e964bdb8a 5672
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 0, 1, 3], types []
+pass 0 e1f1581509c087d6 2670
+pass 1 90292c60a4d925e7 2990
+pass 2 d2b07f73b0b25515 2161
+pass 3 b2fc1f787d4e5cd0 5670
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 0, 0, 0], types []
+pass 0 22efaac915a7cd73 2671
+pass 1 34ca994a47416bfe 2991
+pass 2 db1207a0267ffbb4 2162
+pass 3 c7555de212bb8e26 4895
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 0, 1, 0], types []
+pass 0 508790e353750360 2670
+pass 1 59c2ed306affd211 2990
+pass 2 d09f323e2df443db 2161
+pass 3 b1d1788dc3aa8f92 4893
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 0, 0, 1], types []
+pass 0 82301bb7d67f9128 2671
+pass 1 ec7587881defa3a3 2991
+pass 2 5e7c5937e6e7f39b 2162
+pass 3 d98b68b48ad02e45 4962
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 0, 1, 1], types []
+pass 0 1cbf32fed08d5b6d 2670
+pass 1 ff04d4044713b39a 2990
+pass 2 825654a4405e1f3e 2161
+pass 3 913d64c027dc42ff 4960
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 0, 0, 2], types []
+pass 0 0cb5c617c650ee55 2671
+pass 1 4cc6a11cc4ba5250 2991
+pass 2 f68c6e0314e94d02 2162
+pass 3 cc8f4e42d6a77795 4962
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 0, 1, 2], types []
+pass 0 fda5346031c2be06 2670
+pass 1 604d7c371571ea47 2990
+pass 2 0eb74ef9f27346b5 2161
+pass 3 e61c63febf929667 4960
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 0, 0, 3], types []
+pass 0 2408fbe87d95ea72 2671
+pass 1 9c941fc74bc973ed 2991
+pass 2 709029b4bf928d81 2162
+pass 3 252dd39ac66c2429 4952
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 0, 1, 3], types []
+pass 0 2e7c3437532dddeb 2670
+pass 1 90f22485ce81e158 2990
+pass 2 7b13257be69b5830 2161
+pass 3 898862e5d6fec4e3 4950
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 1, 0, 0], types []
+pass 0 d7a8ba775336b4fd 2670
+pass 1 e61ad030cb216e8e 2990
+pass 2 5084693b0558d6c6 2161
+pass 3 2f45920a01c6e5b0 5614
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 1, 1, 0], types []
+pass 0 097c38581480127a 2669
+pass 1 189e4cf5f041e7c9 2989
+pass 2 6b86a502ffcf0f75 2160
+pass 3 1ae2aa36b6fa45e6 5612
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 1, 0, 1], types []
+pass 0 140b2cb094b55712 2670
+pass 1 bbb86851cd762003 2990
+pass 2 92cc215065f8e335 2161
+pass 3 c706c76805f81545 5683
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 1, 1, 1], types []
+pass 0 eed93099c485e187 2669
+pass 1 6d280200e9859c4a 2989
+pass 2 e6b9ba5a471704a0 2160
+pass 3 a6e45e51b6453935 5681
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 1, 0, 2], types []
+pass 0 abbcfdc5f4b16203 2670
+pass 1 a60aec6b93953818 2990
+pass 2 88f2998571d243b0 2161
+pass 3 27901bf23397cdbd 5683
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 1, 1, 2], types []
+pass 0 b805e78b15d24b8c 2669
+pass 1 a87f99effb37facf 2989
+pass 2 ba569d302a01b7b3 2160
+pass 3 d9941113fb0bde09 5681
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 1, 0, 3], types []
+pass 0 a74b2708063a1800 2670
+pass 1 3e6375387d7e6825 2990
+pass 2 1417838aceda8fe7 2161
+pass 3 185f9c62ff748005 5671
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 0, 1, 1, 3], types []
+pass 0 5c4a8232ac880d61 2669
+pass 1 12e1fc2f2ad667e8 2989
+pass 2 6bb2511e34104ab6 2160
+pass 3 3baa12127bbb7a51 5669
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 1, 0, 0], types []
+pass 0 09ca042410526636 2670
+pass 1 e6eff2d98766d62f 2990
+pass 2 cd1d5759618ae1b1 2161
+pass 3 cac6552ae5dcb4b5 4894
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 1, 1, 0], types []
+pass 0 dffce1133af07987 2669
+pass 1 c54f7f9fe6f844ea 2989
+pass 2 410145729c5176f8 2160
+pass 3 4413f8e189c663b7 4892
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 1, 0, 1], types []
+pass 0 efe129b3345c242d 2670
+pass 1 60a162216481ba86 2990
+pass 2 503923a7a345db8e 2161
+pass 3 77b65c1c8bf9869c 4961
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 1, 1, 1], types []
+pass 0 35b2505abac3bd96 2669
+pass 1 e94140d24f9187e5 2989
+pass 2 881b4cbd18c40ac9 2160
+pass 3 650e8ae59a3be280 4959
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 1, 0, 2], types []
+pass 0 05f360d2211e9358 2670
+pass 1 c0524ae1179c1e0d 2990
+pass 2 dc8a0ad3764072ef 2161
+pass 3 125095e36201d56a 4961
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 1, 1, 2], types []
+pass 0 d2da3bde0958172d 2669
+pass 1 1b8c938b900b304c 2989
+pass 2 28843e1802771872 2160
+pass 3 afc902afcad94166 4959
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 1, 0, 3], types []
+pass 0 b1a92fcb5b7efed7 2670
+pass 1 5a8270d5d42485dc 2990
+pass 2 c77dc790b3ad1cd4 2161
+pass 3 9ac5d1f9b2c0a858 4951
+pass 4 83ca78b5a857aa87 1282
+case std-datamosh, enums [2, 1, 1, 1, 3], types []
+pass 0 5b5c3589aa065384 2669
+pass 1 625681e3c8a331af 2989
+pass 2 69925460dbb5965b 2160
+pass 3 27e56cf9073237a8 4949
+pass 4 83ca78b5a857aa87 1282

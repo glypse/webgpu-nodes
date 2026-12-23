@@ -1,0 +1,6 @@
+{
+	"node": "std-global-motion-fit",
+	"skip": "a helper of Global Motion: it is checked through the global-motion-* GPU fixtures",
+	"cases": [],
+	"sweeps": []
+}

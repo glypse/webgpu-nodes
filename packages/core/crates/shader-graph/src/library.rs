@@ -405,6 +405,44 @@ const SOURCES: &[(&str, &str)] = &[
         "std-pixel-sort-sequence",
         include_str!("library/std-pixel-sort-sequence.json"),
     ),
+    (
+        "std-motion-blur",
+        include_str!("library/std-motion-blur.json"),
+    ),
+    (
+        "std-global-motion-vote",
+        include_str!("library/std-global-motion-vote.json"),
+    ),
+    (
+        "std-stabilize-step",
+        include_str!("library/std-stabilize-step.json"),
+    ),
+    (
+        "std-global-motion-blocks",
+        include_str!("library/std-global-motion-blocks.json"),
+    ),
+    (
+        "std-global-motion-fit",
+        include_str!("library/std-global-motion-fit.json"),
+    ),
+    (
+        "std-global-motion-peak",
+        include_str!("library/std-global-motion-peak.json"),
+    ),
+    (
+        "std-global-motion",
+        include_str!("library/std-global-motion.json"),
+    ),
+    ("std-stabilize", include_str!("library/std-stabilize.json")),
+    (
+        "std-interpolate-fastest",
+        include_str!("library/std-interpolate-fastest.json"),
+    ),
+    (
+        "std-interpolate-frames",
+        include_str!("library/std-interpolate-frames.json"),
+    ),
+    ("std-datamosh", include_str!("library/std-datamosh.json")),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

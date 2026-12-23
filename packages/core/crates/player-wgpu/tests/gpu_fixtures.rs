@@ -131,6 +131,7 @@ fn run_fixture(renderer: &mut Renderer, dir: &Path) -> Result<Outcome, String> {
         &videos,
         &expect,
         &editor_options(),
+        Some(dir),
     )
 }
 
@@ -152,6 +153,7 @@ fn draw_and_check(
     videos: &HashSet<String>,
     expect: &Value,
     options: &ShaderOptions,
+    folder: Option<&Path>,
 ) -> Result<Outcome, String> {
     let project = GraphProject::from_json(project_text).map_err(|e| format!("project: {e}"))?;
     let model = GraphModel::new(project);
@@ -264,6 +266,7 @@ fn draw_and_check(
             Some("pixels") => check_pixels(check, &pixels)?,
             Some("cpu") => check_cpu(&model, check, size, colour, frames[i], &pixels)?,
             Some("flow") => check_flow(check, &pixels)?,
+            Some("image") => check_image(check, folder, &pixels)?,
             other => return Err(format!("unknown check {other:?}")),
         };
         summaries.push(summary);
@@ -501,6 +504,76 @@ fn colour_of(colour: ColourSpace) -> GraphColour {
     }
 }
 
+fn check_image(check: &Value, folder: Option<&Path>, pixels: &Pixels) -> CheckResult {
+    let file = check["file"].as_str().ok_or("file")?;
+    let path = folder.ok_or("an image check needs a folder")?.join(file);
+    let expected: Vec<f64> = fs::read(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))?
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&b| f64::from(f32::from_le_bytes(b)))
+        .collect();
+    let region = &check["region"];
+    let (rx, ry, rw, rh) = if region.is_null() {
+        (0, 0, pixels.width, pixels.height)
+    } else {
+        let side = |key: &str| {
+            region[key]
+                .as_u64()
+                .map(|v| v as usize)
+                .ok_or_else(|| format!("region.{key}"))
+        };
+        (side("x")?, side("y")?, side("width")?, side("height")?)
+    };
+    if expected.len() != rw * rh * 4 {
+        return Err(format!(
+            "{file} doesn't hold the region's {} pixels",
+            rw * rh
+        ));
+    }
+    let (mut sum, mut compared, mut worst) = (0f64, 0usize, 0f64);
+    for (i, want) in expected.as_chunks::<4>().0.iter().enumerate() {
+        let got = pixels.at(rx + i % rw, ry + i / rw);
+        let error = want
+            .iter()
+            .zip(got)
+            .filter(|(want, _)| !want.is_nan())
+            .map(|(want, got)| {
+                if got.is_nan() {
+                    f64::INFINITY
+                } else {
+                    (got - want).abs()
+                }
+            })
+            .reduce(f64::max);
+        if let Some(error) = error {
+            compared += 1;
+            sum += error;
+            worst = worst.max(error);
+        }
+    }
+    if compared == 0 {
+        return Err("image check compared no pixels".into());
+    }
+    let mean = sum / compared as f64;
+    if let Some(max) = check["maxMean"].as_f64()
+        && (mean.is_nan() || mean > max)
+    {
+        return Err(format!("image: mean error {}, over {max}", shown(mean)));
+    }
+    if let Some(max) = check["maxError"].as_f64()
+        && worst > max
+    {
+        return Err(format!("image: error {}, over {max}", shown(worst)));
+    }
+    Ok(format!(
+        "image mean error {}, max {}",
+        shown(mean),
+        shown(worst)
+    ))
+}
+
 /// The motion of the pixel at (x, y), as `(dx, dy)` in pixels, y down.
 fn motion_at(
     motion: &Value,
@@ -686,6 +759,7 @@ fn run_mode(mode: &str, options: &ShaderOptions, files: &[PathBuf]) -> Vec<Strin
                 &HashSet::new(),
                 &serde_json::to_value(&fixture.gpu).expect("a fixture serialises"),
                 options,
+                None,
             );
             match outcome {
                 Ok(Outcome::Passed(summary)) => {

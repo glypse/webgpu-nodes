@@ -1,0 +1,92 @@
+# gpu datamosh-video: 192x128 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+writeUniforms program=3 offset=48 length=16
+writeUniforms program=4 offset=64 length=16
+writeUniforms program=5 offset=80 length=16
+writeUniforms program=6 offset=96 length=16
+writeUniforms program=7 offset=112 length=16
+writeUniforms program=8 offset=128 length=16
+writeUniforms program=9 offset=144 length=16
+writeUniforms program=10 offset=160 length=16
+createTexture texture=1 width=192 height=128 format=0 levels=1 copySource=1 storage=0
+createTexture texture=2 width=192 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=3 width=192 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=4 width=384 height=256 format=0 levels=1 copySource=0 storage=0
+createTexture texture=5 width=384 height=256 format=0 levels=1 copySource=0 storage=0
+createTexture texture=6 width=384 height=256 format=0 levels=1 copySource=0 storage=0
+createTexture texture=7 width=384 height=256 format=0 levels=1 copySource=0 storage=0
+createTexture texture=8 width=192 height=128 format=3 levels=1 copySource=0 storage=0
+createTexture texture=9 width=384 height=256 format=3 levels=1 copySource=0 storage=0
+createTexture texture=10 width=96 height=64 format=0 levels=1 copySource=0 storage=0
+createTexture texture=11 width=96 height=64 format=0 levels=1 copySource=0 storage=0
+createTexture texture=12 width=6 height=4 format=3 levels=1 copySource=0 storage=1
+createTexture texture=13 width=24 height=16 format=3 levels=1 copySource=0 storage=1
+createTexture texture=14 width=24 height=16 format=3 levels=1 copySource=0 storage=0
+draw program=0 width=192 height=128 frame=176 values=0 targetCount=1 textureCount=0 targets=[8] textures=[]
+draw program=1 width=384 height=256 frame=208 values=0 targetCount=1 textureCount=0 targets=[9] textures=[]
+draw program=2 width=384 height=256 frame=240 values=0 targetCount=2 textureCount=1 targets=[5 7] textures=[9]
+draw program=3 width=384 height=256 frame=272 values=0 targetCount=2 textureCount=3 targets=[4 6] textures=[9 5 7]
+draw program=4 width=96 height=64 frame=304 values=0 targetCount=2 textureCount=2 targets=[10 11] textures=[4 6]
+dispatch program=5 groupsX=6 groupsY=4 frame=336 values=0 storageCount=1 textureCount=3 storage=[12] textures=[10 0 11]
+dispatch program=6 groupsX=24 groupsY=16 frame=384 values=0 storageCount=1 textureCount=3 storage=[13] textures=[4 12 6]
+draw program=7 width=24 height=16 frame=432 values=0 targetCount=1 textureCount=1 targets=[14] textures=[13]
+draw program=8 width=192 height=128 frame=464 values=0 targetCount=1 textureCount=1 targets=[3] textures=[8]
+draw program=9 width=192 height=128 frame=496 values=0 targetCount=1 textureCount=5 targets=[2] textures=[8 4 14 6 3]
+draw program=10 width=192 height=128 frame=544 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame block: time=[0] frame=[0]
+  frame block: 
+  frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame block: 
+  frame block: runtime_texture_0_levels=[1] runtime_texture_2_levels=[1]
+  frame block: 
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+draw program=1 width=384 height=256 frame=208 values=0 targetCount=1 textureCount=0 targets=[9] textures=[]
+draw program=3 width=384 height=256 frame=240 values=0 targetCount=2 textureCount=3 targets=[5 7] textures=[9 4 6]
+draw program=4 width=96 height=64 frame=272 values=0 targetCount=2 textureCount=2 targets=[10 11] textures=[5 7]
+dispatch program=5 groupsX=6 groupsY=4 frame=304 values=0 storageCount=1 textureCount=3 storage=[12] textures=[10 0 11]
+dispatch program=6 groupsX=24 groupsY=16 frame=352 values=0 storageCount=1 textureCount=3 storage=[13] textures=[5 12 7]
+draw program=7 width=24 height=16 frame=400 values=0 targetCount=1 textureCount=1 targets=[14] textures=[13]
+draw program=9 width=192 height=128 frame=432 values=0 targetCount=1 textureCount=5 targets=[3] textures=[8 5 14 7 2]
+draw program=10 width=192 height=128 frame=480 values=0 targetCount=1 textureCount=1 targets=[1] textures=[3]
+  frame block: time=[0.016666668] frame=[1]
+  frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_2_levels=[1]
+  frame block: 
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+draw program=1 width=384 height=256 frame=208 values=0 targetCount=1 textureCount=0 targets=[9] textures=[]
+draw program=3 width=384 height=256 frame=240 values=0 targetCount=2 textureCount=3 targets=[4 6] textures=[9 5 7]
+draw program=4 width=96 height=64 frame=272 values=0 targetCount=2 textureCount=2 targets=[10 11] textures=[4 6]
+dispatch program=5 groupsX=6 groupsY=4 frame=304 values=0 storageCount=1 textureCount=3 storage=[12] textures=[10 0 11]
+dispatch program=6 groupsX=24 groupsY=16 frame=352 values=0 storageCount=1 textureCount=3 storage=[13] textures=[4 12 6]
+draw program=7 width=24 height=16 frame=400 values=0 targetCount=1 textureCount=1 targets=[14] textures=[13]
+draw program=9 width=192 height=128 frame=432 values=0 targetCount=1 textureCount=5 targets=[2] textures=[8 4 14 6 3]
+draw program=10 width=192 height=128 frame=480 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
+  frame block: time=[0.033333335] frame=[2]
+  frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_2_levels=[1]
+  frame block: 

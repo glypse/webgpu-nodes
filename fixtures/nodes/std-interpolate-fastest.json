@@ -1,0 +1,6 @@
+{
+	"node": "std-interpolate-fastest",
+	"skip": "a helper of Interpolate Frames: it is checked through the interpolate-* GPU fixtures",
+	"cases": [],
+	"sweeps": []
+}

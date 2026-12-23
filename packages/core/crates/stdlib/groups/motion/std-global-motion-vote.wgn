@@ -1,0 +1,14 @@
+@category(texture) @helper("Motion")
+group std-global-motion-vote "Global Motion Vote" {
+  in field: texture "Field"
+  @min(0) in range: f32 "Max Motion" = 0.125
+  let blocks = vec2f(texture_size(field, 0).size)
+  compute @domain(px(blocks.x, blocks.y)) as cell {
+    @length(16641) @mode(add) state histogram: buffer<u32>
+    let found = load_texel(field, vec2i(cell.texel), 0)
+    let bin = vec2i(floor((found.xy / max(range, 0.000001) * 0.5 + 0.5) * 129.0))
+    let inside = bin.x >= 0 && bin.x < 129 && bin.y >= 0 && bin.y < 129
+    histogram[[16641u, u32(bin.x + bin.y * 129)][u32(inside)]] = u32(found.z * 256.0 + 0.5)
+  }
+  out histogram: buffer<u32> = histogram
+}

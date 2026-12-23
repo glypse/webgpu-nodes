@@ -1,0 +1,86 @@
+{
+	"description": "Datamosh of a video at half the project's frame rate, over 12 frames: each of its frames' motion moves the picture once, so it stays the video's.",
+	"size": {
+		"width": 192,
+		"height": 128
+	},
+	"format": "rgba32float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0.016666666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		},
+		{
+			"time": 0.03333333333333333,
+			"delta": 0.016666666666666666,
+			"frame": 2
+		},
+		{
+			"time": 0.05,
+			"delta": 0.016666666666666666,
+			"frame": 3
+		},
+		{
+			"time": 0.06666666666666667,
+			"delta": 0.016666666666666666,
+			"frame": 4
+		},
+		{
+			"time": 0.08333333333333333,
+			"delta": 0.016666666666666666,
+			"frame": 5
+		},
+		{
+			"time": 0.09999999999999999,
+			"delta": 0.016666666666666666,
+			"frame": 6
+		},
+		{
+			"time": 0.11666666666666665,
+			"delta": 0.016666666666666666,
+			"frame": 7
+		},
+		{
+			"time": 0.13333333333333333,
+			"delta": 0.016666666666666666,
+			"frame": 8
+		},
+		{
+			"time": 0.15,
+			"delta": 0.016666666666666666,
+			"frame": 9
+		},
+		{
+			"time": 0.16666666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 10
+		},
+		{
+			"time": 0.18333333333333332,
+			"delta": 0.016666666666666666,
+			"frame": 11
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 28,
+				"y": 28,
+				"width": 136,
+				"height": 72
+			},
+			"maxError": 0.000001
+		}
+	]
+}

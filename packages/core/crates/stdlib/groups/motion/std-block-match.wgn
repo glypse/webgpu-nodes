@@ -6,6 +6,7 @@ group std-block-match "Block Match" {
   @min(2) @max(64) in block: i32 "Block Size" = 8
   @min(0) @max(64) in radius: i32 "Radius" = 8
   @min(0) in penalty: f32 "Penalty" = 0.0001
+  in fit: bool "Under a Pixel" = true
   let size = vec2i(texture_size(current, 0).size)
   let side = clamp(block, 2, 64)
   let reach = clamp(radius, 0, 64)
@@ -43,9 +44,31 @@ group std-block-match "Block Match" {
       }
     }
     let best = workgroup_reduce(vec4f(best_offset, best_cost, 0), argmin, key = best_cost)
-    frame "Motion" "The block moved by the opposite of where it was found, in UV units, whose y points up. Blue is the cost of the match." {
+    frame "Under a pixel" "The differences one pixel either side of the match, each invocation adding a sixteenth of one of the four. The difference grows about as fast on both sides of the true offset, so two equal slopes through the three values meet where it is. A whole shift is found within a few hundredths of a pixel, not exactly, noisy footage that stands still wanders about a tenth, and a poor match, as of content that left the picture, can be up to half a pixel off." {
       let found = best.value
-      vectors = vec4f(-found.x / f32(size.x), found.y / f32(size.y), found.z, 1)
+      let winner = vec2i(found.xy)
+      let slot = i32(invocation().local_index) % 4
+      let beside = winner + vec2i([-1, 1, 0, 0][slot], [0, 0, -1, 1][slot])
+      repeat (side * side + 15) / 16 as k {
+        state sum: f32 = 0
+        let at = i32(invocation().local_index) / 4 + k * 16
+        let texel = origin + vec2i(at % side, at / side)
+        let inside = at < side * side && texel.x < size.x && texel.y < size.y
+        let now = luma(load_texel(current, texel, 0).xyz)
+        let before = luma(load_texel(previous, clamp(texel + beside, vec2i(0), size - 1), 0).xyz)
+        sum += select(0.0, abs(now - before), inside)
+      }
+      let share = sum / f32(covered.x * covered.y)
+      let around = workgroup_reduce(share * [vec4f(1, 0, 0, 0), vec4f(0, 1, 0, 0), vec4f(0, 0, 1, 0), vec4f(0, 0, 0, 1)][slot], sum)
+      let sides = around.value
+      let middle = found.z - penalty * length(found.xy)
+      let along_x = 0.5 * (sides.x - sides.y) / max(max(sides.x, sides.y) - middle, 0.000001)
+      let along_y = 0.5 * (sides.z - sides.w) / max(max(sides.z, sides.w) - middle, 0.000001)
+      let fine = vec2f(found.x, found.y) + clamp(vec2f(along_x, along_y), vec2f(-0.5), vec2f(0.5))
+    }
+    frame "Motion" "The block moved by the opposite of where it was found, in UV units, whose y points up. Blue is the cost of the match." {
+      let moved = select(vec2f(found.x, found.y), fine, fit)
+      vectors = vec4f(-moved.x / f32(size.x), moved.y / f32(size.y), found.z, 1)
     }
   }
   out vectors "Vectors" = vectors

@@ -1,0 +1,116 @@
+{
+	"format": "rgba32float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"description": "Stabilize, locked, of a shaking and panning camera over 12 frames: the correction is the camera's pose, and the picture is the first frame's.",
+	"size": {
+		"width": 384,
+		"height": 256
+	},
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.03333333333333333,
+			"frame": 0
+		},
+		{
+			"time": 0.03333333333333333,
+			"delta": 0.03333333333333333,
+			"frame": 1
+		},
+		{
+			"time": 0.06666666666666667,
+			"delta": 0.03333333333333333,
+			"frame": 2
+		},
+		{
+			"time": 0.1,
+			"delta": 0.03333333333333333,
+			"frame": 3
+		},
+		{
+			"time": 0.13333333333333333,
+			"delta": 0.03333333333333333,
+			"frame": 4
+		},
+		{
+			"time": 0.16666666666666666,
+			"delta": 0.03333333333333333,
+			"frame": 5
+		},
+		{
+			"time": 0.19999999999999998,
+			"delta": 0.03333333333333333,
+			"frame": 6
+		},
+		{
+			"time": 0.2333333333333333,
+			"delta": 0.03333333333333333,
+			"frame": 7
+		},
+		{
+			"time": 0.26666666666666666,
+			"delta": 0.03333333333333333,
+			"frame": 8
+		},
+		{
+			"time": 0.3,
+			"delta": 0.03333333333333333,
+			"frame": 9
+		},
+		{
+			"time": 0.3333333333333333,
+			"delta": 0.03333333333333333,
+			"frame": 10
+		},
+		{
+			"time": 0.36666666666666664,
+			"delta": 0.03333333333333333,
+			"frame": 11
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"frame": 11,
+			"tolerance": {
+				"abs": 0.0003,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.999988914105645, -0.004708679837571018, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 11,
+			"tolerance": {
+				"abs": 0.000234375,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, null, 0.06096096033247972, 0.003251562569085073]
+				}
+			]
+		},
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 60,
+				"y": 40,
+				"width": 264,
+				"height": 176
+			},
+			"maxMean": 0.02
+		}
+	]
+}

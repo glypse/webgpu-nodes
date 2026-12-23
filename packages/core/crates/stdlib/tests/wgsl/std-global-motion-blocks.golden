@@ -1,0 +1,9 @@
+case std-global-motion-blocks, enums [0], types []
+pass 0 19489caeac9cc112 13810
+pass 1 6f722f5dff71e6a2 2436
+case std-global-motion-blocks, enums [1], types []
+pass 0 c0ba4e52b3fd798d 13670
+pass 1 6f722f5dff71e6a2 2436
+case std-global-motion-blocks, enums [2], types []
+pass 0 32b92729eb07b721 13470
+pass 1 6f722f5dff71e6a2 2436

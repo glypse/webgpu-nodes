@@ -1,0 +1,12 @@
+case std-stabilize-step, enums [0, 0], types []
+pass 0 7cda7e541352c8dc 5948
+pass 1 6f722f5dff71e6a2 2436
+case std-stabilize-step, enums [0, 1], types []
+pass 0 3680351cfee249dd 5987
+pass 1 6f722f5dff71e6a2 2436
+case std-stabilize-step, enums [1, 0], types []
+pass 0 37c650200c9ad7ba 5668
+pass 1 6f722f5dff71e6a2 2436
+case std-stabilize-step, enums [1, 1], types []
+pass 0 d7d914c3cf4e91cb 5707
+pass 1 6f722f5dff71e6a2 2436

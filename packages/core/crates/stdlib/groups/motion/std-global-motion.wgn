@@ -1,0 +1,53 @@
+@category(texture) @aliases("Camera Motion", "Dominant Motion", "Camera Tracking", "Motion Estimation") @section("Motion")
+group std-global-motion "Global Motion" {
+  in vectors: texture "Vectors"
+  in current: texture "Current"
+  in previous: texture "Previous"
+  in model: enum { similarity, translation } "Model"
+  in quality: enum { cost, confidence, ignore } "Quality"
+  @min(0) @show_if(quality: cost | confidence) in quality_scale: f32 "Quality Scale" = 0.05
+  @min(0) in min_detail: f32 "Min Detail" = 0.01
+  @min(0) in range: f32 "Max Motion" = 0.125
+  @min(0) in tolerance: f32 "Tolerance" = 2
+  let size = vec2f(texture_size(current, 0).size)
+  let measured = max(size.y, 2.0)
+  let field_size = vec2f(texture_size(vectors, 0).size)
+  let aspect = [field_size.x / field_size.y, size.x / size.y][u32(size.y > 1.0)]
+  let near = tolerance / [540.0, measured][u32(size.y > 1.0)]
+  let field = global_motion_blocks(vectors, current, previous, quality, quality_scale, min_detail)
+  let histogram = global_motion_vote(field, range)
+  let peak = global_motion_peak(histogram, range)
+  frame "Refinement" "Least squares over the vectors near the model, with a narrowing tolerance. From the most voted motion, which holds when much of the picture moves by itself. The camera's motion is a shift, turn and zoom: perspective and parallax aren't followed, and motion is found as far as the vectors reach and Max Motion, a fraction of the height. Without Current and Previous the vectors are used as they are, which for whole-pixel ones is off by about a pixel." {
+    let first = global_motion_fit(field, peak, near * 4, model, aspect)
+    let second = global_motion_fit(field, first.fit, near * 2, model, aspect)
+    let third = global_motion_fit(field, second.fit, near, model, aspect)
+    let voted = global_motion_fit(field, third.fit, near, model, aspect)
+  }
+  frame "Second start" "A turn or zoom spreads the camera's votes, so something moving rigidly can outvote it. This one starts from a fit to every vector; whichever ends up explaining more of the picture is kept." {
+    let every = global_motion_fit(field, peak, 1000.0, model, aspect)
+    let wide = global_motion_fit(field, every.fit, near * 4, model, aspect)
+    let closer = global_motion_fit(field, wide.fit, near * 2, model, aspect)
+    let close = global_motion_fit(field, closer.fit, near, model, aspect)
+    let whole = global_motion_fit(field, close.fit, near, model, aspect)
+  }
+  let better = u32(load_texel(whole.quality, vec2i(0), 0).y > load_texel(voted.quality, vec2i(0), 0).y)
+  frame "Forms" "The fit says where each pixel was: at p - (shift + turn p). Turned around, that is the zoom and turn from the previous frame to this one." {
+    let fit = [load_texel(voted.fit, vec2i(0), 0), load_texel(whole.fit, vec2i(0), 0)][better]
+    let confidence = [load_texel(voted.quality, vec2i(0), 0).x, load_texel(whole.quality, vec2i(0), 0).x][better]
+    let keep = 1.0 - fit.z
+    let squared = max(keep * keep + fit.w * fit.w, 0.000001)
+    let motion_value = vec4f(fit.x / aspect, fit.y, confidence, 1)
+    let transform_value = vec4f(atan2(fit.w, keep), 1.0 / sqrt(squared), confidence, 1)
+    let motion = render @size(px(1, 1)) {
+      @format(rgba32float) out color: vec4f = motion_value
+    }
+    let transform = render @size(px(1, 1)) {
+      @format(rgba32float) out color: vec4f = transform_value
+    }
+  }
+  let place = (uv() - 0.5) * vec2f(aspect, 1.0)
+  let moved = fit.xy + vec2f(fit.z * place.x - fit.w * place.y, fit.w * place.x + fit.z * place.y)
+  out motion "Motion" = motion.color
+  out transform "Transform" = transform.color
+  out flow "Flow" = vec4f(moved.x / aspect, moved.y, confidence, 1)
+}

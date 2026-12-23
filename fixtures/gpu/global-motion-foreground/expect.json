@@ -1,0 +1,69 @@
+{
+	"description": "Global Motion of a camera shifting, turning and zooming behind something a third of the width that moves by itself: its shift, turn and zoom are the camera's.",
+	"size": {
+		"width": 2,
+		"height": 1
+	},
+	"format": "rgba32float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.00013020833333333333,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.010420525569963522, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.0001953125,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, 0.011385592708351374, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.00034906585039886593,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [0.013962634015954637, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.0006,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [null, 1.01, null, null]
+				}
+			]
+		}
+	]
+}

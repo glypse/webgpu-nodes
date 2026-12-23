@@ -1,0 +1,56 @@
+{
+	"description": "Datamosh of a video three times the canvas's size: the picture is kept at the video's size.",
+	"size": {
+		"width": 64,
+		"height": 64
+	},
+	"format": "rgba32float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0.016666666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		},
+		{
+			"time": 0.03333333333333333,
+			"delta": 0.016666666666666666,
+			"frame": 2
+		},
+		{
+			"time": 0.05,
+			"delta": 0.016666666666666666,
+			"frame": 3
+		},
+		{
+			"time": 0.06666666666666667,
+			"delta": 0.016666666666666666,
+			"frame": 4
+		},
+		{
+			"time": 0.08333333333333333,
+			"delta": 0.016666666666666666,
+			"frame": 5
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 10,
+				"y": 10,
+				"width": 44,
+				"height": 24
+			},
+			"maxError": 0.000001
+		}
+	]
+}

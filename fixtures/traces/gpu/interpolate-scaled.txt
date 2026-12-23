@@ -1,0 +1,88 @@
+# gpu interpolate-scaled: 64x44 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+writeUniforms program=3 offset=48 length=16
+writeUniforms program=4 offset=64 length=16
+writeUniforms program=5 offset=80 length=16
+writeUniforms program=6 offset=96 length=16
+writeUniforms program=7 offset=112 length=16
+writeUniforms program=8 offset=128 length=16
+writeUniforms program=9 offset=144 length=16
+writeUniforms program=10 offset=160 length=16
+writeUniforms program=11 offset=176 length=16
+writeUniforms program=12 offset=192 length=16
+writeUniforms program=13 offset=208 length=16
+writeUniforms program=14 offset=224 length=16
+createTexture texture=3 width=64 height=44 format=0 levels=1 copySource=1 storage=0
+createTexture texture=4 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+createTexture texture=5 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN
+createTexture texture=6 width=1 height=1 format=3 levels=1 copySource=0 storage=1
+createTexture texture=7 width=1 height=1 format=3 levels=1 copySource=0 storage=1
+createTexture texture=8 width=1 height=1 format=3 levels=1 copySource=0 storage=0
+createTexture texture=9 width=64 height=44 format=0 levels=1 copySource=0 storage=0
+createTexture texture=10 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+createTexture texture=11 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+createTexture texture=12 width=1 height=1 format=3 levels=1 copySource=0 storage=1
+createTexture texture=13 width=1 height=1 format=3 levels=1 copySource=0 storage=1
+createTexture texture=14 width=1 height=1 format=3 levels=1 copySource=0 storage=0
+createTexture texture=15 width=64 height=44 format=0 levels=1 copySource=0 storage=0
+createTexture texture=16 width=14 height=10 format=3 levels=1 copySource=0 storage=0
+createTexture texture=17 width=14 height=10 format=3 levels=1 copySource=0 storage=0
+createTexture texture=18 width=14 height=10 format=3 levels=1 copySource=0 storage=0
+createTexture texture=19 width=14 height=10 format=3 levels=1 copySource=0 storage=0
+draw program=0 width=1 height=1 frame=240 values=0 targetCount=2 textureCount=2 targets=[4 5] textures=[1 2]
+dispatch program=1 groupsX=1 groupsY=1 frame=272 values=0 storageCount=1 textureCount=3 storage=[6] textures=[4 0 5]
+dispatch program=2 groupsX=1 groupsY=1 frame=320 values=0 storageCount=1 textureCount=3 storage=[7] textures=[1 6 2]
+draw program=3 width=1 height=1 frame=368 values=0 targetCount=1 textureCount=1 targets=[8] textures=[7]
+draw program=4 width=64 height=44 frame=400 values=0 targetCount=1 textureCount=1 targets=[9] textures=[8]
+draw program=5 width=1 height=1 frame=432 values=0 targetCount=2 textureCount=2 targets=[10 11] textures=[2 1]
+dispatch program=6 groupsX=1 groupsY=1 frame=464 values=0 storageCount=1 textureCount=3 storage=[12] textures=[10 0 11]
+dispatch program=7 groupsX=1 groupsY=1 frame=512 values=0 storageCount=1 textureCount=3 storage=[13] textures=[2 12 1]
+draw program=8 width=1 height=1 frame=560 values=0 targetCount=1 textureCount=1 targets=[14] textures=[13]
+draw program=9 width=64 height=44 frame=592 values=0 targetCount=1 textureCount=1 targets=[15] textures=[14]
+draw program=10 width=14 height=10 frame=624 values=0 targetCount=1 textureCount=1 targets=[16] textures=[9]
+draw program=11 width=14 height=10 frame=656 values=0 targetCount=1 textureCount=2 targets=[17] textures=[9 16]
+draw program=12 width=14 height=10 frame=704 values=0 targetCount=1 textureCount=1 targets=[18] textures=[15]
+draw program=13 width=14 height=10 frame=736 values=0 targetCount=1 textureCount=2 targets=[19] textures=[15 18]
+draw program=14 width=64 height=44 frame=784 values=832 targetCount=1 textureCount=6 targets=[3] textures=[9 15 17 19 2 1]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
+  frame values: f_test__f2e63417_c984_411b_91d6_38e525872bc4__095512e8_792f_4a15_8279_c4cb4bf5e1b3_out=[1 1] f_test__f2e63417_c984_411b_91d6_38e525872bc4__4f4d4706_b0ef_4275_b677_6fe514e53aa3_value=[0.05 0] f_test__f2e63417_c984_411b_91d6_38e525872bc4__308c7bcb_a829_41c6_be16_2c08e1aca98a_value=[0.05 0] f_test__f2e63417_c984_411b_91d6_38e525872bc4__871995fa_074c_4ee0_ae72_a1883b661e79_value=[0 0.05] f_test__f2e63417_c984_411b_91d6_38e525872bc4__273b599f_2638_4488_9331_6d9bbdbbcda3_value=[0 0.05] f_test__f2e63417_c984_411b_91d6_38e525872bc4__58d76986_dff0_4d4b_a51b_248140047d72_out=[2 0] f_test__f2e63417_c984_411b_91d6_38e525872bc4__cb26c7c7_1d62_409f_bc51_7431e354e5f2_out=[0 2]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN

@@ -1,0 +1,24 @@
+{
+	"size": {
+		"width": 64,
+		"height": 44
+	},
+	"format": "rgba32float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 64,
+				"height": 44
+			},
+			"maxMean": 0.014
+		}
+	],
+	"description": "Interpolate Frames of frames three times the canvas's size: the scene at the frames' scale."
+}

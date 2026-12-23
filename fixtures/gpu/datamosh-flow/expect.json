@@ -1,0 +1,41 @@
+{
+	"description": "A still picture dragged by a given flow of 8 pixels over 3 frames: it is the picture 24 pixels to the right.",
+	"size": {
+		"width": 192,
+		"height": 128
+	},
+	"format": "rgba32float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0.016666666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		},
+		{
+			"time": 0.03333333333333333,
+			"delta": 0.016666666666666666,
+			"frame": 2
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 24,
+				"y": 0,
+				"width": 168,
+				"height": 128
+			},
+			"maxError": 0.000001
+		}
+	]
+}

@@ -1,4 +1,4 @@
-//! Block Match on two images, one the other shifted: every block finds the shift,
+//! Block Match on two images, one the other shifted: every block finds the shift to a fraction of a pixel,
 //! evaluated on the CPU, and every pass it takes is valid WGSL.
 
 use group_text::build;
@@ -93,10 +93,13 @@ fn every_block_finds_the_shift() {
     for by in 0..blocks {
         for bx in 0..blocks {
             let got = result_of(&probe(bx, by));
-            assert!(
-                (got[0] - want[0]).abs() < 1e-6 && (got[1] - want[1]).abs() < 1e-6,
-                "block ({bx}, {by}): {got:?}, not {want:?}"
-            );
+            // Under a pixel is fitted to the differences either side of the match, which where
+            // the content left the picture aren't alike: up to half a pixel off there.
+            let inside = bx > 0 && by > 0 && bx < blocks - 1 && by < blocks - 1;
+            let within = if inside { 0.05 } else { 0.5 } / f64::from(SIZE);
+            let off = (got[0] - want[0]).abs().max((got[1] - want[1]).abs());
+            println!("block ({bx}, {by}): off by {} px", off * f64::from(SIZE));
+            assert!(off <= within, "block ({bx}, {by}): {got:?}, not {want:?}");
             assert_eq!(got[3], 1.0, "block ({bx}, {by})");
         }
     }
@@ -135,9 +138,8 @@ fn block_motion_finds_a_shift_beyond_its_refinement() {
     // Blocks whose search stays inside the image: at the edges it clamps, and nothing matches.
     for (bx, by) in [(4, 4), (8, 8), (12, 5), (5, 11)] {
         let got = result_of(&motion_probe(bx, by, shift));
-        assert!(
-            (got[0] - want[0]).abs() < 1e-6 && (got[1] - want[1]).abs() < 1e-6,
-            "block ({bx}, {by}): {got:?}, not {want:?}"
-        );
+        let off = (got[0] - want[0]).abs().max((got[1] - want[1]).abs()) * 128.0;
+        println!("block ({bx}, {by}): off by {off} px");
+        assert!(off < 0.1, "block ({bx}, {by}): {got:?}, not {want:?}");
     }
 }

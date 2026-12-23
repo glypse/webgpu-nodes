@@ -1,0 +1,37 @@
+@category(texture) @helper("Motion")
+group std-stabilize-step "Stabilize Step" {
+  in correction: texture "Correction"
+  in motion: texture "Motion"
+  in transform: texture "Transform"
+  in aspect: f32 "Aspect" = 1
+  in dt: f32 "Delta Time" = 0
+  in mode: enum { smoothed, locked } "Mode"
+  @min(0) in smoothing: f32 "Smoothing" = 1
+  @min(0) @max(1) in min_confidence: f32 "Min Confidence" = 0.15
+  in reset: bool "Reset" = false
+  let last = load_texel(correction, vec2i(0), 0)
+  let shifted = load_texel(motion, vec2i(0), 0)
+  let turned = load_texel(transform, vec2i(0), 0)
+  let trusted = f32(shifted.z >= min_confidence)
+  frame "Compose" "The correction maps the output to the current frame: z -> K z + T, complex numbers for places in heights from the centre. This frame's motion, z -> k (z + t), goes on after it." {
+    let angle = turned.x * trusted
+    let k = vec2f(cos(angle), sin(angle)) * mix(1.0, turned.y, trusted)
+    let t = shifted.xy * vec2f(aspect, 1.0) * trusted
+    let moved = last.zw + t
+    let full_k = vec2f(k.x * last.x - k.y * last.y, k.x * last.y + k.y * last.x)
+    let full_t = vec2f(k.x * moved.x - k.y * moved.y, k.x * moved.y + k.y * moved.x)
+  }
+  frame "Follow" "Smoothed, the output's camera moves a share of the way to the real one, and the correction is what's left between them. Locked, it doesn't move." {
+    let share = match mode { smoothed => 1.0 - exp(-dt / max(smoothing, 0.0001)), locked => 0.0 }
+    let lerp_k = vec2f(1.0 - share, 0.0) + full_k * share
+    let lerp_t = full_t * share
+    let norm = max(dot(lerp_k, lerp_k), 0.000001)
+    let next_k = vec2f(full_k.x * lerp_k.x + full_k.y * lerp_k.y, full_k.y * lerp_k.x - full_k.x * lerp_k.y) / norm
+    let next_t = full_t - vec2f(next_k.x * lerp_t.x - next_k.y * lerp_t.y, next_k.x * lerp_t.y + next_k.y * lerp_t.x)
+    let value = [vec4f(next_k, next_t), vec4f(1, 0, 0, 0)][u32(reset)]
+  }
+  let next = render @size(px(1, 1)) {
+    @format(rgba32float) out color: vec4f = value
+  }
+  out correction "Correction" = next.color
+}

@@ -1,0 +1,32 @@
+@category(texture) @aliases("Stabilise", "Warp Stabilizer", "Deshake", "Camera Lock", "Steady") @section("Motion")
+group std-stabilize "Stabilize" {
+  in texture: texture "Texture"
+  in mode: enum { smoothed, locked } "Mode"
+  @min(0) @show_if(mode == smoothed) in smoothing: f32 "Smoothing" = 1
+  @min(0) in zoom: f32 "Zoom" = 1.1
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  in reset: bool "Reset" = false
+  in model: enum { similarity, translation } "Model"
+  @min(2) @max(64) in block: i32 "Block Size" = 16
+  @min(0) @max(256) in radius: i32 "Radius" = 32
+  @min(0) in range: f32 "Max Motion" = 0.125
+  @min(0) @max(1) in min_confidence: f32 "Min Confidence" = 0.15
+  let size = vec2f(texture_size(texture, 0).size)
+  let aspect = size.x / size.y
+  frame "Camera motion" "Locked, small errors add up over the frames, and what has left the picture can't be brought back: Zoom hides the edges." {
+    let frames = previous_frame(texture)
+    let blocks = block_motion(frames.current, frames.previous, block = block, radius = radius)
+    let camera = global_motion(blocks.vectors, frames.current, frames.previous, model = model, range = range)
+  }
+  simulate as dt {
+    @format(rgba32float) @size(px(1, 1)) state correction: texture = render @size(px(1, 1)) {
+      @format(rgba32float) out color: vec4f = vec4f(1, 0, 0, 0)
+    }
+    correction = stabilize_step(correction, camera.motion, camera.transform, aspect, dt, mode, smoothing, min_confidence, reset)
+  }
+  let fit = load_texel(correction, vec2i(0), 0)
+  let z = (uv() - 0.5) * vec2f(aspect, 1.0) / max(zoom, 0.000001)
+  let at = vec2f(fit.x * z.x - fit.y * z.y, fit.y * z.x + fit.x * z.y) + fit.zw
+  out color "Color" = sample_texture(texture, at / vec2f(aspect, 1.0) + 0.5, linear, edges, 0).color
+  out correction "Correction" = correction
+}

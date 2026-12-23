@@ -1,0 +1,83 @@
+{
+	"description": "Global Motion of two equal frames: its shift, turn and zoom are the camera's.",
+	"size": {
+		"width": 2,
+		"height": 1
+	},
+	"format": "rgba32float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.00002604166666666667,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.0000390625,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.00003490658503988659,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.00003,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [null, 1, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.01,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, null, 1, null]
+				}
+			]
+		}
+	]
+}

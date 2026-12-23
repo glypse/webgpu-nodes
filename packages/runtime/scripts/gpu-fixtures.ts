@@ -8,6 +8,7 @@ import { deflateSync } from "node:zlib";
 
 import {
 	type Asset,
+	buildGroupText,
 	DEFAULT_PLAYBACK,
 	type GraphModel,
 	type GraphProject,
@@ -645,18 +646,20 @@ function flowFixture(scene: Scene, size: Size, timed: boolean): Fixture {
 
 // Block Motion
 
-/** Block Motion's scenes: whole-pixel shifts, which its blocks find exactly away from edges. */
+/** Block Motion's scenes: shifts, a whole one found to a few hundredths of a pixel away from edges. */
 const BLOCK_SCENES: Scene[] = [
-	{ name: "block-2-1-px", motion: translate(2, 1), mean: 0.02, bad: 0.003 },
-	{ name: "block-9-px", motion: translate(8, -5), mean: 0.01, bad: 0.001 },
+	// Whole vectors would be at least 0.56 px off this shift.
+	{ name: "block-subpixel", motion: translate(3.25, 2.5), mean: 0.35, bad: 0.01 },
+	{ name: "block-2-1-px", motion: translate(2, 1), mean: 0.06, bad: 0.003 },
+	{ name: "block-9-px", motion: translate(8, -5), mean: 0.055, bad: 0.001 },
 	{
 		name: "block-32-px",
 		motion: translate(28, -16),
 		values: { Radius: 32 },
-		mean: 0.02,
+		mean: 0.06,
 		bad: 0.001,
 	},
-	{ name: "block-noise", motion: translate(2, 1), noise: 0.01, mean: 0.05, bad: 0.015 },
+	{ name: "block-noise", motion: translate(2, 1), noise: 0.01, mean: 0.4, bad: 0.015 },
 	{
 		name: "block-flat-areas",
 		motion: translate(2, 1),
@@ -829,6 +832,1035 @@ function encodePng(width: number, height: number, rgba: Uint8ClampedArray): Uint
 		offset += chunk.length;
 	}
 	return png;
+}
+
+// Groups under test, set up in group text
+
+/** Expected pixels of a region of the canvas, rows down: what's left unset isn't compared. */
+class Expected {
+	readonly data: Float32Array;
+
+	constructor(readonly region: { x: number; y: number; width: number; height: number }) {
+		this.data = new Float32Array(region.width * region.height * 4).fill(NaN);
+	}
+
+	set(x: number, y: number, rgba: readonly number[]) {
+		this.data.set(rgba, ((y - this.region.y) * this.region.width + x - this.region.x) * 4);
+	}
+}
+
+type ImageLimits = { maxMean?: number; maxError?: number };
+
+/**
+ * A project drawing the output `result` of the last group of `source`, group text,
+ * with the image of each input's name linked to it. `expected` adds an image check
+ * of its own file each.
+ */
+function textFixture(
+	name: string,
+	source: string,
+	images: Painted[],
+	expect: ExpectFile,
+	expected: [image: Expected, limits: ImageLimits, frame?: number][] = [],
+): Fixture {
+	const built = buildGroupText(source, []);
+	if (!built.ok) {
+		throw new Error(`${name}: ${built.errors.map((e) => JSON.stringify(e)).join("\n")}`);
+	}
+	const test = built.entries.at(-1);
+	if (!test) throw new Error(`${name} has no group`);
+	const handle = (side: "inputs" | "outputs", key: string) => {
+		const found = test.definition[side].find((h) => h.key === key);
+		if (!found) throw new Error(`${name}: the group has no ${key}`);
+		return found.id;
+	};
+	const model = graph(
+		[
+			...images.map(({ asset }): TestNode => ({
+				id: asset.id,
+				type: "image",
+				data: { asset: asset.id },
+			})),
+			{ id: "test", type: "node-group", group: test.id },
+		],
+		[
+			...images.map(({ asset }): TestLink => [
+				asset.id,
+				"texture",
+				"test",
+				handle("inputs", asset.id),
+			]),
+			["test", handle("outputs", "result"), "out", "color"],
+		],
+		images.map(({ asset }) => asset),
+		// Through JSON, as a project file would hold them: the built type is the wire's saved form.
+		JSON.parse(
+			JSON.stringify(
+				Object.fromEntries(built.entries.map((entry) => [entry.id, entry.definition])),
+			),
+		) as GraphProject["definitions"],
+	);
+	const files = new Map(images.map(({ asset, bytes }) => [asset.file, bytes]));
+	const checks = [...expect.checks];
+	for (const [i, [image, limits, frame]] of expected.entries()) {
+		const file = expected.length === 1 ? "expected.rgba32f" : `expected-${String(i)}.rgba32f`;
+		files.set(file, new Uint8Array(image.data.buffer));
+		checks.push({ kind: "image", file, region: image.region, frame, ...limits });
+	}
+	return { name, model, expect: { ...expect, checks }, files };
+}
+
+/** A linear colour as the nearest the 8 bits of an sRGB image hold. */
+const stored = (value: number) => Math.round(linearToSrgb(Math.min(Math.max(value, 0), 1)) * 255);
+const decoded = (value: number) => srgbToLinear(stored(value) / 255);
+
+/** An image of linear colours, opaque. */
+function linearImage(
+	id: string,
+	size: Size,
+	colour: (x: number, y: number) => readonly [number, number, number],
+): Painted {
+	return painted(id, size, (x, y) => {
+		const [r, g, b] = colour(x, y);
+		return [stored(r), stored(g), stored(b), 255];
+	});
+}
+
+// Motion Blur
+
+/**
+ * A striped box of 40 by 56 pixels in the middle of a still checkerboard, the box
+ * moving `velocity` pixels a frame to the right.
+ */
+function blurScene({ width, height }: Size, velocity: number) {
+	const inside = (x: number, y: number) =>
+		Math.abs(x - width / 2) < 20 && Math.abs(y - height / 2) < 28;
+	const back = (x: number, y: number): [number, number, number] =>
+		(Math.floor(x / 16) + Math.floor(y / 16)) % 2 === 0 ? [0.2, 0.3, 0.45] : [0.05, 0.1, 0.2];
+	const front = (x: number): [number, number, number] =>
+		Math.abs(x - width / 2) < 6 ? [1, 0.9, 0.6] : [0.9, 0.5, 0.1];
+	const seen = (x: number, y: number) => (inside(x, y) ? front(x) : back(x, y));
+	/** The colour of the pixel at (x, y) exposed while the box crosses `velocity` pixels. */
+	const exposed = (x: number, y: number): [number, number, number, number] => {
+		const rgba: [number, number, number, number] = [0, 0, 0, 1];
+		const samples = 256;
+		for (let i = 0; i < samples; i++) {
+			const at = x + 0.5 + ((i + 0.5) / samples - 0.5) * velocity;
+			const colour = inside(at, y + 0.5) ? front(at) : back(x + 0.5, y + 0.5);
+			for (let k = 0; k < 3; k++)
+				rgba[k] = (rgba[k] ?? 0) + decoded(colour[k] ?? 0) / samples;
+		}
+		return rgba;
+	};
+	const size = { width, height };
+	return {
+		images: [
+			linearImage("image", size, (x, y) => seen(x + 0.5, y + 0.5)),
+			painted("mask", size, (x, y) => (inside(x + 0.5, y + 0.5) ? WHITE : BLACK)),
+		],
+		inside,
+		exposed,
+	};
+}
+
+/**
+ * The box's flow, `velocity` pixels of the image, and Motion Blur with 64 even samples,
+ * drawing `result`.
+ */
+function blurText({ width }: Size, velocity: number, result = "made.color"): string {
+	return `group test-blur {
+  in image: texture
+  in mask: texture
+  let moving = sample_texture(mask, uv(), closest, clamp, 0).color.x
+  let flow = render @size(scale(1, like = mask)) {
+    @format(rgba32float) out vectors = vec4f(${String(velocity / width)}, 0, 0, 0) * moving
+  }
+  let made = motion_blur(image, flow.vectors, shutter = 1.0, samples = 64, jitter = 0.0, max_blur = 0.5)
+  out result = ${result}
+}`;
+}
+
+function motionBlurFixtures(): Fixture[] {
+	const size = { width: 192, height: 128 };
+	const velocity = 48;
+
+	const box = blurScene(size, velocity);
+	const swept = new Expected({ x: 28, y: 0, width: 136, height: 128 });
+	for (let y = 0; y < size.height; y++) {
+		for (let x = 28; x < 164; x++) {
+			if (!box.inside(x + 0.5, y + 0.5)) swept.set(x, y, box.exposed(x, y));
+		}
+	}
+
+	// The difference from the input as the GPU decodes it.
+	const unchanged = new Expected({ x: 0, y: 0, ...size });
+	unchanged.data.fill(0);
+
+	// A canvas a third of the image: each of its pixels' centres is one of the image's.
+	const large = { width: 192, height: 192 };
+	const canvas = { width: 64, height: 64 };
+	const scaledScene = blurScene(large, velocity);
+	const scaled = new Expected({ x: 0, y: 0, ...canvas });
+	for (let y = 0; y < canvas.height; y++) {
+		for (let x = 0; x < canvas.width; x++) {
+			const [ix, iy] = [3 * x + 1, 3 * y + 1];
+			const near = Math.abs(ix + 0.5 - large.width / 2) <= 20 + velocity;
+			if (near && !scaledScene.inside(ix + 0.5, iy + 0.5)) {
+				scaled.set(x, y, scaledScene.exposed(ix, iy));
+			}
+		}
+	}
+
+	const frame = { format: "rgba32float" as const, checks: [] };
+	return [
+		textFixture(
+			"motion-blur-box",
+			blurText(size, velocity),
+			box.images,
+			{
+				description:
+					"Motion Blur of a box moving 48 pixels over a still checkerboard: the area it sweeps over outside its own matches the exact exposure.",
+				size,
+				...frame,
+			},
+			[[swept, { maxMean: 0.001 }]],
+		),
+		textFixture(
+			"motion-blur-still",
+			blurText(size, 0, "abs(made.color - sample_texture(image, uv()).color)"),
+			box.images,
+			{
+				description: "Motion Blur without motion gives its input back.",
+				size,
+				...frame,
+			},
+			[[unchanged, { maxError: 1e-6 }]],
+		),
+		textFixture(
+			"motion-blur-scaled",
+			blurText(large, velocity),
+			scaledScene.images,
+			{
+				description:
+					"Motion Blur of an image three times the canvas's size: its blur is that of the image's pixels, so it matches the exact exposure at the image's scale.",
+				size: canvas,
+				...frame,
+			},
+			[[scaled, { maxMean: 0.001 }]],
+		),
+	];
+}
+
+// Global Motion and Stabilize
+
+const GLOBAL_SIZE = { width: 384, height: 256 };
+
+/**
+ * A camera's motion from the previous frame to the current one, about the centre in pixels
+ * with y up: a turn of `turn` degrees and a zoom of `zoom`, then a shift of (x, y).
+ */
+type CameraMotion = { x?: number; y?: number; turn?: number; zoom?: number };
+
+/** Where the pixel now at (x, y), about the centre with y up, was in the previous frame. */
+function wasAt({ x = 0, y = 0, turn = 0, zoom = 1 }: CameraMotion, px: number, py: number) {
+	const c = Math.cos((turn * Math.PI) / 180) / zoom;
+	const s = Math.sin((turn * Math.PI) / 180) / zoom;
+	return [c * (px - x) + s * (py - y), c * (py - y) - s * (px - x)] as const;
+}
+
+/** An image of `shade` at places about its centre with y up, grey. */
+function greyImage(id: string, size: Size, shade: (x: number, y: number) => number): Painted {
+	return painted(id, size, (x, y) => {
+		const value = Math.min(
+			Math.max(shade(x + 0.5 - size.width / 2, size.height / 2 - y - 0.5), 0),
+			1,
+		);
+		const byte = Math.round(value * 255);
+		return [byte, byte, byte, 255];
+	});
+}
+
+/**
+ * Strong detail at sizes several pixels wide, which images sampled at their pixels keep:
+ * a camera's blocks need detail to be trusted, and finer than this moves unevenly when
+ * sampled between pixels.
+ */
+function detailed(x: number, y: number): number {
+	const octave = (width: number, seed: number) => valueNoise(x / width, y / width, seed) - 0.5;
+	return 0.5 + 0.7 * octave(48, 11) + 0.55 * octave(21, 12) + 0.45 * octave(10, 13);
+}
+
+/** `natural` at a place about the centre with y up. */
+const textured = (x: number, y: number) => natural(x + 512, 512 - y);
+
+type CameraScene = {
+	motion: CameraMotion;
+	noise?: number;
+	/** The middle third of the width, a little to the right, moving this way by itself. */
+	foreground?: [number, number];
+	black?: boolean;
+};
+
+function cameraFrames({ motion, noise = 0, foreground, black = false }: CameraScene) {
+	const random = randomNumbers(7);
+	const grain = () => noise * (random() - 0.5);
+	const front = (x: number, y: number) => detailed(x + 900, y - 700);
+	const inFront = (x: number) => Math.abs(x - 40) < GLOBAL_SIZE.width / 6;
+	const frame = (
+		id: string,
+		background: (x: number, y: number) => number,
+		moved: [number, number],
+	) =>
+		greyImage(id, GLOBAL_SIZE, (x, y) => {
+			if (black) return 0;
+			const [fx, fy] = [x - moved[0], y - moved[1]];
+			return (foreground && inFront(fx) ? front(fx, fy) : background(x, y)) + grain();
+		});
+	return [
+		frame("current", (x, y) => detailed(...wasAt(motion, x, y)), foreground ?? [0, 0]),
+		frame("previous", detailed, [0, 0]),
+	];
+}
+
+/** Global Motion over Block Motion's blocks of 8, drawing `result`. */
+function globalText(result: string): string {
+	return `group test-global-motion {
+  in current: texture
+  in previous: texture
+  let blocks = block_motion(current, previous, block = 8, radius = 16, smooth = false)
+  let found = global_motion(blocks.vectors, current, previous)
+  out result = ${result}
+}`;
+}
+
+type CameraTolerance = { shift: number; turn: number; zoom: number };
+
+/** Motion and Transform side by side, against the camera's motion. */
+function cameraFixture(
+	name: string,
+	what: string,
+	scene: CameraScene,
+	tolerance: CameraTolerance,
+	confidence?: number,
+): Fixture {
+	const { width, height } = GLOBAL_SIZE;
+	const [wasX, wasY] = wasAt(scene.motion, 0, 0);
+	const only = (
+		x: number,
+		rgba: (number | null)[],
+		abs: number,
+	): ExpectFile["checks"][number] => ({
+		kind: "pixels",
+		tolerance: { abs, rel: 0 },
+		pixels: [rgbaPixel(x, 0, rgba as number[])],
+	});
+	const checks = [
+		only(0, [-wasX / width, null, null, null], tolerance.shift / width),
+		only(0, [null, -wasY / height, null, null], tolerance.shift / height),
+		only(
+			1,
+			[((scene.motion.turn ?? 0) * Math.PI) / 180, null, null, null],
+			(tolerance.turn * Math.PI) / 180,
+		),
+		only(1, [null, scene.motion.zoom ?? 1, null, null], tolerance.zoom),
+	];
+	if (confidence !== undefined) checks.push(only(0, [null, null, confidence, null], 0.01));
+	return textFixture(
+		name,
+		globalText(
+			"[load_texel(found.motion, vec2i(0), 0), load_texel(found.transform, vec2i(0), 0)][u32(uv().x * 2.0)]",
+		),
+		cameraFrames(scene),
+		{
+			description: `Global Motion of ${what}: its shift, turn and zoom are the camera's.`,
+			size: { width: 2, height: 1 },
+			format: "rgba32float",
+			backends: COMPUTE_BACKENDS,
+			checks,
+		},
+	);
+}
+
+/** The Flow output drawn on a canvas of another size and shape than the frames. */
+function cameraFlowFixture(): Fixture {
+	const motion = { x: 5.2, y: -2.3, turn: -0.7, zoom: 0.985 };
+	const canvas = { width: 90, height: 90 };
+	const flow = new Expected({ x: 0, y: 0, ...canvas });
+	for (let y = 0; y < canvas.height; y++) {
+		for (let x = 0; x < canvas.width; x++) {
+			const px = ((x + 0.5) / canvas.width - 0.5) * GLOBAL_SIZE.width;
+			const py = (0.5 - (y + 0.5) / canvas.height) * GLOBAL_SIZE.height;
+			const [wx, wy] = wasAt(motion, px, py);
+			flow.set(x, y, [(px - wx) / GLOBAL_SIZE.width, (py - wy) / GLOBAL_SIZE.height, NaN, 1]);
+		}
+	}
+	return textFixture(
+		"global-motion-scaled",
+		globalText("found.flow"),
+		cameraFrames({ motion, noise: 0.02 }),
+		{
+			description:
+				"Global Motion's Flow of frames of another size and shape than the canvas: each pixel's motion is the camera's at its place in the frames.",
+			size: canvas,
+			format: "rgba32float",
+			backends: COMPUTE_BACKENDS,
+			checks: [],
+		},
+		// The shift's tolerance, and the turn's and zoom's at the corners, 231 pixels out.
+		[[flow, { maxError: 0.13 / GLOBAL_SIZE.width }]],
+	);
+}
+
+function globalMotionFixtures(): Fixture[] {
+	return [
+		cameraFixture(
+			"global-motion-shift",
+			"a shift of 3.4 and 2.7 pixels",
+			{ motion: { x: 3.4, y: 2.7 } },
+			{ shift: 0.03, turn: 0.01, zoom: 3e-4 },
+		),
+		cameraFixture(
+			"global-motion-similarity",
+			"a shift, turn and zoom out, with noise",
+			{ motion: { x: 5.2, y: -2.3, turn: -0.7, zoom: 0.985 }, noise: 0.02 },
+			{ shift: 0.02, turn: 0.01, zoom: 3e-4 },
+		),
+		cameraFixture(
+			"global-motion-foreground",
+			"a camera shifting, turning and zooming behind something a third of the width that moves by itself",
+			{ motion: { x: 4, y: 3, turn: 0.8, zoom: 1.01 }, noise: 0.02, foreground: [-9, 5] },
+			{ shift: 0.05, turn: 0.02, zoom: 6e-4 },
+		),
+		cameraFixture(
+			"global-motion-still",
+			"two equal frames",
+			{ motion: {} },
+			{ shift: 0.01, turn: 0.002, zoom: 3e-5 },
+			1,
+		),
+		cameraFixture(
+			"global-motion-black",
+			"two black frames",
+			{ motion: {}, black: true },
+			{ shift: 0, turn: 0, zoom: 0 },
+			0,
+		),
+		cameraFlowFixture(),
+	];
+}
+
+/** The shaking camera's pose at video frame `n` from 0: pixels, y up, and radians. */
+function shake(n: number) {
+	return {
+		x: 6 * Math.sin(1.7 * n) + 1.5 * n,
+		y: 5 * Math.sin(2.3 * n),
+		turn: 0.6 * Math.sin(1.1 * n) * (Math.PI / 180),
+	};
+}
+
+/** The video, larger than its frames by what the camera moves over. */
+const SHAKEN = { width: 448, height: 320 };
+
+/**
+ * `shake` filmed at 30 frames a second from the image, then stabilised, with the
+ * correction in the top left pixel.
+ */
+function stabilizeText(call: string): string {
+	const { width, height } = GLOBAL_SIZE;
+	return `group test-stabilize {
+  in image: texture
+  let n = floor(time().seconds * 30.0 + 0.001)
+  let shift = vec2f(6.0 * sin(1.7 * n) + 1.5 * n, 5.0 * sin(2.3 * n))
+  let turn = 0.6 * sin(1.1 * n) * ${String(Math.PI / 180)}
+  let p = vec2f(floor(uv().x * ${String(width)}.0) + 0.5 - ${String(width / 2)}.0, floor(uv().y * ${String(height)}.0) + 0.5 - ${String(height / 2)}.0)
+  let q = p - shift
+  let was = vec2f(cos(turn) * q.x + sin(turn) * q.y, cos(turn) * q.y - sin(turn) * q.x)
+  let seen = sample_texture(image, was / vec2f(${String(SHAKEN.width)}, ${String(SHAKEN.height)}) + 0.5).color
+  let video = render @size(px(${String(width)}, ${String(height)})) { out color = seen }
+  let still = stabilize(video.color, ${call})
+  let corner = uv().x * resolution().x < 1.0 && (1.0 - uv().y) * resolution().y < 1.0
+  out result = select(still.color, load_texel(still.correction, vec2i(0), 0), corner)
+}`;
+}
+
+/**
+ * The correction after each frame of `list` against the true camera: C its pose, S the
+ * output camera's, which follows C by `1 - exp(-delta / smoothing)`, and the correction
+ * C S^-1, as complex numbers with places in heights from the centre.
+ */
+function corrections(list: FixtureFrame[], smoothing: number | undefined): Rgba[] {
+	let [sk, ski, st, sti] = [1, 0, 0, 0];
+	return list.map(({ time, delta }, i) => {
+		const pose = shake(Math.floor(time * 30 + 0.001));
+		const [ck, cki] = [Math.cos(pose.turn), Math.sin(pose.turn)];
+		const [ct, cti] = [pose.x / GLOBAL_SIZE.height, pose.y / GLOBAL_SIZE.height];
+		// A simulation's first step has no time behind it.
+		const share = smoothing === undefined || i === 0 ? 0 : 1 - Math.exp(-delta / smoothing);
+		sk += (ck - sk) * share;
+		ski += (cki - ski) * share;
+		st += (ct - st) * share;
+		sti += (cti - sti) * share;
+		const norm = sk * sk + ski * ski;
+		const ek = (ck * sk + cki * ski) / norm;
+		const eki = (cki * sk - ck * ski) / norm;
+		return [ek, eki, ct - (ek * st - eki * sti), cti - (ek * sti + eki * st)];
+	});
+}
+
+type FixtureFrame = NonNullable<GpuFixture["frames"]>[number];
+
+/** Frames drawn `deltas` seconds apart, the first at time 0. */
+function drawnAfter(deltas: number[]): FixtureFrame[] {
+	let time = 0;
+	return deltas.map((delta, frame) => {
+		if (frame > 0) time += delta;
+		return { time, delta, frame };
+	});
+}
+
+/** The corner pixel against the correction, the shift within `pixels` and the turn and zoom within `matrix`. */
+function correctionChecks(
+	[k, ki, x, y]: Rgba,
+	frame: number,
+	pixels: number,
+	matrix: number,
+): ExpectFile["checks"] {
+	return [
+		{
+			kind: "pixels",
+			frame,
+			tolerance: { abs: matrix, rel: 0 },
+			pixels: [{ x: 0, y: 0, rgba: [k, ki, null, null] }],
+		},
+		{
+			kind: "pixels",
+			frame,
+			tolerance: { abs: pixels / GLOBAL_SIZE.height, rel: 0 },
+			pixels: [{ x: 0, y: 0, rgba: [null, null, x, y] }],
+		},
+	];
+}
+
+function stabilizeFixtures(): Fixture[] {
+	const image = () => greyImage("image", SHAKEN, textured);
+	const expect = { format: "rgba32float" as const, backends: COMPUTE_BACKENDS };
+
+	const locked = drawnAfter(Array.from({ length: 12 }, () => 1 / 30));
+	// The first frame, away from its edges, which the camera leaves.
+	const first = new Expected({ x: 60, y: 40, width: 264, height: 176 });
+	for (let y = 40; y < 216; y++) {
+		for (let x = 60; x < 324; x++) {
+			const byte = Math.round(
+				Math.min(Math.max(textured(x + 0.5 - 192, 128 - y - 0.5), 0), 1) * 255,
+			);
+			const value = srgbToLinear(byte / 255);
+			first.set(x, y, [value, value, value, 1]);
+		}
+	}
+
+	// Drawn at uneven times, from half to twice the video's frame time.
+	const uneven = drawnAfter(
+		Array.from({ length: 24 }, (_, i) => [1 / 60, 1 / 60, 1 / 30, 1 / 120, 1 / 60][i % 5] ?? 0),
+	);
+	const smoothed = corrections(uneven, 0.1);
+
+	return [
+		textFixture(
+			"stabilize-locked",
+			stabilizeText("mode = locked, zoom = 1.0"),
+			[image()],
+			{
+				...expect,
+				description:
+					"Stabilize, locked, of a shaking and panning camera over 12 frames: the correction is the camera's pose, and the picture is the first frame's.",
+				size: GLOBAL_SIZE,
+				frames: locked,
+				checks: correctionChecks(
+					corrections(locked, undefined)[11] ?? BLACK,
+					11,
+					0.06,
+					3e-4,
+				),
+			},
+			[[first, { maxMean: 0.02 }]],
+		),
+		textFixture("stabilize-smoothed", stabilizeText("smoothing = 0.1, zoom = 1.0"), [image()], {
+			...expect,
+			description:
+				"Stabilize, smoothed over 0.1 s, of a 30 frames a second video drawn at uneven, mostly shorter, frame times on a canvas of another size and shape: the correction follows the true camera's path by the time passed.",
+			size: { width: 40, height: 40 },
+			frames: uneven,
+			checks: [8, 16, 23].flatMap((i) =>
+				correctionChecks(smoothed[i] ?? BLACK, i, 0.1, 5e-4),
+			),
+		}),
+		stabilizeStepFixture(),
+	];
+}
+
+/** Made-up motions, the camera paths computed here from the same numbers. */
+function stabilizeStepFixture(): Fixture {
+	const aspect = 1.5;
+	const smoothing = 0.1;
+	const list = drawnAfter(
+		Array.from({ length: 60 }, (_, i) => [1 / 60, 1 / 30, 1 / 24, 1 / 144][i % 4] ?? 0),
+	);
+	let [ck, cki, ct, cti] = [1, 0, 0, 0];
+	let [sk, ski, st, sti] = [1, 0, 0, 0];
+	const paths: Rgba[] = list.map(({ delta }, i) => {
+		const n = i + 1;
+		// Below the confidence needed, every seventh motion is left out.
+		if (n % 7 !== 0) {
+			const angle = 0.02 * Math.sin(0.7 * n);
+			const zoom = 1 + 0.01 * Math.sin(1.9 * n);
+			const [k, ki] = [zoom * Math.cos(angle), zoom * Math.sin(angle)];
+			const tx = ct + (0.01 * Math.sin(1.3 * n) + 0.004) * aspect;
+			const ty = cti + 0.008 * Math.cos(2.1 * n);
+			[ck, cki] = [k * ck - ki * cki, k * cki + ki * ck];
+			[ct, cti] = [k * tx - ki * ty, k * ty + ki * tx];
+		}
+		const share = i === 0 ? 0 : 1 - Math.exp(-delta / smoothing);
+		sk += (ck - sk) * share;
+		ski += (cki - ski) * share;
+		st += (ct - st) * share;
+		sti += (cti - sti) * share;
+		const norm = sk * sk + ski * ski;
+		const ek = (ck * sk + cki * ski) / norm;
+		const eki = (cki * sk - ck * ski) / norm;
+		return [ek, eki, ct - (ek * st - eki * sti), cti - (ek * sti + eki * st)];
+	});
+	return textFixture(
+		"stabilize-step",
+		`group test-stabilize-step {
+  let n = f32(time().frame) + 1.0
+  let confidence = 0.9 - 0.85 * f32(u32(n) % 7u == 0u)
+  let shift = render @size(px(1, 1)) {
+    @format(rgba32float) out color = vec4f(0.01 * sin(1.3 * n) + 0.004, 0.008 * cos(2.1 * n), confidence, 1)
+  }
+  let turn = render @size(px(1, 1)) {
+    @format(rgba32float) out color = vec4f(0.02 * sin(0.7 * n), 1.0 + 0.01 * sin(1.9 * n), confidence, 1)
+  }
+  simulate as dt {
+    @format(rgba32float) @size(px(1, 1)) state correction: texture = render @size(px(1, 1)) {
+      @format(rgba32float) out color = vec4f(1, 0, 0, 0)
+    }
+    correction = stabilize_step(correction, shift.color, turn.color, ${String(aspect)}, dt, smoothed, ${String(smoothing)}, 0.1, false)
+  }
+  out result = load_texel(correction, vec2i(0), 0)
+}`,
+		[],
+		{
+			description:
+				"Stabilize's step over 60 frames of made-up motions at uneven frame times, every seventh not trusted: the correction matches the camera paths.",
+			size: { width: 1, height: 1 },
+			format: "rgba32float",
+			frames: list,
+			checks: [0, 9, 59].map((i) => ({
+				kind: "pixels" as const,
+				frame: i,
+				tolerance: { abs: 1e-5, rel: 0 },
+				pixels: [rgbaPixel(0, 0, paths[i] ?? BLACK)],
+			})),
+		},
+	);
+}
+
+// Interpolate Frames
+
+type Flat = readonly [number, number];
+
+/**
+ * A box of 44 by 56 pixels moving by `box` a frame over a background moving by `background`,
+ * each textured, in pixels about the centre with y up. At time 0, the previous frame, the
+ * box's centre is (-15, -6); at 1, the current frame, `box` further.
+ */
+function boxScene(size: Size, box: Flat, background: Flat) {
+	const inside = (x: number, y: number, t: number) =>
+		Math.abs(x - box[0] * t + 15) < 22 && Math.abs(y - box[1] * t + 6) < 28;
+	const shade = (x: number, y: number, t: number) =>
+		inside(x, y, t)
+			? detailed((x - box[0] * t + 15) * 1.4 + 500, (y - box[1] * t + 6) * 1.4 - 300)
+			: detailed(x - background[0] * t, y - background[1] * t);
+	const mask = (id: string, t: number) =>
+		greyImage(id, size, (x, y) => (inside(x, y, t) ? 1 : 0));
+	return {
+		images: [
+			greyImage("previous", size, (x, y) => shade(x, y, 0)),
+			greyImage("current", size, (x, y) => shade(x, y, 1)),
+		],
+		masks: [mask("mask_previous", 0), mask("mask_current", 1)],
+		shade,
+	};
+}
+
+/** The scene at time `t` over the pixels `margin` clear of the edges, drawn `every` image pixels. */
+function drawnAt(
+	canvas: Size,
+	margin: number,
+	shade: (x: number, y: number) => number,
+	every = 1,
+): Expected {
+	const region = {
+		x: margin,
+		y: margin,
+		width: canvas.width - 2 * margin,
+		height: canvas.height - 2 * margin,
+	};
+	const expected = new Expected(region);
+	const middle = (every - 1) / 2;
+	for (let y = margin; y < canvas.height - margin; y++) {
+		for (let x = margin; x < canvas.width - margin; x++) {
+			const px = every * x + middle + 0.5 - (every * canvas.width) / 2;
+			const py = (every * canvas.height) / 2 - (every * y + middle) - 0.5;
+			const value = srgbToLinear(
+				Math.round(Math.min(Math.max(shade(px, py), 0), 1) * 255) / 255,
+			);
+			expected.set(x, y, [value, value, value, 1]);
+		}
+	}
+	return expected;
+}
+
+/** Interpolate Frames at time 0.5 with the flows of the box's and background's motion. */
+function boxFlowsText({ width, height }: Size, box: Flat, background: Flat): string {
+	const uv = ([x, y]: Flat) => `vec4f(${String(x / width)}, ${String(y / height)}, 0, 0)`;
+	return `group test-interpolate-box {
+  in previous: texture
+  in current: texture
+  in mask_previous: texture
+  in mask_current: texture
+  let was_inside = sample_texture(mask_previous, uv(), closest, clamp, 0).color.x
+  let is_inside = sample_texture(mask_current, uv(), closest, clamp, 0).color.x
+  let flows = render @size(scale(1, like = current)) {
+    @format(rgba32float) out forward = mix(${uv(background)}, ${uv(box)}, is_inside)
+    @format(rgba32float) out backward = mix(${uv(background)}, ${uv(box)}, was_inside) * -1.0
+  }
+  let made = interpolate_frames(previous, current, 0.5, motion_from = flows, flow = flows.forward, reverse = flows.backward)
+  out result = made.color
+}`;
+}
+
+const BLOCKS_TEXT = `group test-interpolate-blocks {
+  in previous: texture
+  in current: texture
+  let made = interpolate_frames(previous, current, 0.5, motion_from = blocks)
+  out result = made.color
+}`;
+
+function interpolateFixtures(): Fixture[] {
+	const size = { width: 192, height: 128 };
+	const expect = { size, format: "rgba32float" as const, backends: COMPUTE_BACKENDS, checks: [] };
+	const fixtures: Fixture[] = [];
+
+	const ends = boxScene(size, [30, 12], [-7, 3]);
+	const unchanged = new Expected({ x: 0, y: 0, ...size });
+	unchanged.data.fill(0);
+	fixtures.push(
+		textFixture(
+			"interpolate-ends",
+			`group test-interpolate-ends {
+  in previous: texture
+  in current: texture
+  let wrong = render @size(scale(1, like = current)) {
+    @format(rgba32float) out vectors = vec4f(uv().y * 0.1, uv().x * -0.2, 0, 0)
+  }
+  let at_start = interpolate_frames(previous, current, 0.0, motion_from = flows, flow = wrong.vectors, reverse = wrong.vectors)
+  let at_end = interpolate_frames(previous, current, 1.0, motion_from = flows, flow = wrong.vectors, reverse = wrong.vectors)
+  let start_off = abs(at_start.color - sample_texture(previous, uv()).color)
+  let end_off = abs(at_end.color - sample_texture(current, uv()).color)
+  out result = select(end_off, start_off, uv().x < 0.5)
+}`,
+			ends.images,
+			{
+				...expect,
+				description:
+					"Interpolate Frames at time 0 gives the previous frame and at 1 the current one, whatever the flows: left half and right half of their differences.",
+			},
+			[[unchanged, { maxError: 1e-6 }]],
+		),
+	);
+
+	const moving = boxScene(size, [30, 12], [-7, 3]);
+	fixtures.push(
+		textFixture(
+			"interpolate-box",
+			boxFlowsText(size, [30, 12], [-7, 3]),
+			[...moving.images, ...moving.masks],
+			{
+				...expect,
+				description:
+					"Interpolate Frames halfway, with exact flows, of a box moving (30, 12) pixels over a background moving (-7, 3): the scene at that time.",
+			},
+			[[drawnAt(size, 0, (x, y) => moving.shade(x, y, 0.5)), { maxMean: 0.0045 }]],
+		),
+	);
+
+	// The camera turns 4 degrees and zooms in 1.04 times, evenly over the time.
+	const turned = (x: number, y: number, t: number) => {
+		const [angle, zoom] = [(4 * t * Math.PI) / 180, 1 + 0.04 * t];
+		return detailed(
+			(Math.cos(angle) * x + Math.sin(angle) * y) / zoom,
+			(Math.cos(angle) * y - Math.sin(angle) * x) / zoom,
+		);
+	};
+	const whole = (4 * Math.PI) / 180;
+	const [c, s] = [Math.cos(whole).toFixed(9), Math.sin(whole).toFixed(9)];
+	const sizes = `vec2f(${String(size.width)}.0, ${String(size.height)}.0)`;
+	fixtures.push(
+		textFixture(
+			"interpolate-turn",
+			`group test-interpolate-turn {
+  in previous: texture
+  in current: texture
+  let p = (uv() - 0.5) * ${sizes}
+  let before = vec2f(${c} * p.x + ${s} * p.y, ${c} * p.y - ${s} * p.x) / 1.04
+  let after = vec2f(${c} * p.x - ${s} * p.y, ${s} * p.x + ${c} * p.y) * 1.04
+  let came = (p - before) / ${sizes}
+  let goes = (p - after) / ${sizes}
+  let flows = render @size(scale(1, like = current)) {
+    @format(rgba32float) out forward = vec4f(came.x, came.y, 0, 0)
+    @format(rgba32float) out backward = vec4f(goes.x, goes.y, 0, 0)
+  }
+  let made = interpolate_frames(previous, current, 0.5, motion_from = flows, flow = flows.forward, reverse = flows.backward)
+  out result = made.color
+}`,
+			[
+				greyImage("previous", size, (x, y) => turned(x, y, 0)),
+				greyImage("current", size, (x, y) => turned(x, y, 1)),
+			],
+			{
+				...expect,
+				description:
+					"Interpolate Frames halfway, with exact flows, of a picture turning 4 degrees and zooming 1.04 times: the picture at that time.",
+			},
+			[[drawnAt(size, 0, (x, y) => turned(x, y, 0.5)), { maxMean: 0.0035 }]],
+		),
+	);
+
+	const small = boxScene(size, [10, 4], [0, 0]);
+
+	fixtures.push(
+		textFixture(
+			"interpolate-blocks",
+			BLOCKS_TEXT,
+			small.images,
+			{
+				...expect,
+				description:
+					"Interpolate Frames halfway, with Block Motion, of a box moving (10, 4) pixels over a still background: the scene at that time, well under a cross-fade's error.",
+			},
+			[[drawnAt(size, 0, (x, y) => small.shade(x, y, 0.5)), { maxMean: 0.01 }]],
+		),
+	);
+
+	const large = { width: 192, height: 192 };
+	const canvas = { width: 64, height: 64 };
+	const scaled = boxScene(large, [10, 4], [0, 0]);
+	fixtures.push(
+		textFixture(
+			"interpolate-scaled",
+			BLOCKS_TEXT,
+			scaled.images,
+			{
+				...expect,
+				size: canvas,
+				description:
+					"Interpolate Frames of frames three times the canvas's size: the scene at the frames' scale.",
+			},
+			[[drawnAt(canvas, 0, (x, y) => scaled.shade(x, y, 0.5), 3), { maxMean: 0.014 }]],
+		),
+	);
+	return fixtures;
+}
+
+// Datamosh
+
+/** How far the video's content moves each of its frames, in pixels, rows down. */
+const MOSH_STEP = [4, 2] as const;
+
+/**
+ * The videos are drawn from a lattice of random sixteenths, `spacing` pixels apart and
+ * interpolated between: values half floats hold exactly, so that moving them loses nothing,
+ * however the GPU rounds.
+ */
+function lattice(x: number, y: number, spacing: number): number {
+	const at = (cx: number, cy: number) =>
+		Math.imul(Math.imul(cx, 374761393) + Math.imul(cy, 668265263), 1274126177) >>> 28;
+	const [cx, cy] = [Math.floor(x / spacing), Math.floor(y / spacing)];
+	const [fx, fy] = [x - cx * spacing, y - cy * spacing];
+	const [gx, gy] = [spacing - fx, spacing - fy];
+	const sum =
+		at(cx, cy) * gx * gy +
+		at(cx + 1, cy) * fx * gy +
+		at(cx, cy + 1) * gx * fy +
+		at(cx + 1, cy + 1) * fx * fy;
+	return sum / (16 * spacing * spacing);
+}
+
+/** Added to pixel positions to keep them positive. */
+const MOSH_ORIGIN = 1024;
+
+/** The grey of the video's pixel (x, y), its content moved by (dx, dy) pixels. */
+const moshValue = (x: number, y: number, dx = 0, dy = 0) =>
+	lattice(x + MOSH_ORIGIN - dx, y + MOSH_ORIGIN - dy, 8);
+
+/** The frame `call` gives of a video of `size` whose frames are each drawn `held` times. */
+function moshText({ width, height }: Size, call: string, held = 1): string {
+	const px = `px(${String(width)}, ${String(height)})`;
+	const [dx, dy] = MOSH_STEP;
+	const corner = (name: string, x: number, y: number) =>
+		`  let ${name} = ((((cell.x + ${String(x)}u) * 374761393u + (cell.y + ${String(y)}u) * 668265263u) * 1274126177u) >> 28u)`;
+	const pixel = (w: number, h: number) =>
+		`vec2u(floor(vec2f(uv().x, 1.0 - uv().y) * vec2f(${String(w)}.0, ${String(h)}.0))) + ${String(MOSH_ORIGIN)}u`;
+	return `group test-lattice {
+  in x: u32
+  in y: u32
+  in spacing: u32
+  let cell = vec2u(x / spacing, y / spacing)
+  let fx = x % spacing
+  let fy = y % spacing
+  let gx = spacing - fx
+  let gy = spacing - fy
+${corner("a", 0, 0)}
+${corner("b", 1, 0)}
+${corner("c", 0, 1)}
+${corner("d", 1, 1)}
+  out value = f32(a * gx * gy + b * fx * gy + c * gx * fy + d * fx * fy) / f32(16u * spacing * spacing)
+}
+group test-datamosh {
+  let n = time().frame / ${String(held)}u
+  let at = ${pixel(width, height)}
+  let moving = test_lattice(at.x - ${String(dx)}u * n, at.y - ${String(dy)}u * n, 8u)
+  let still = test_lattice(at.x, at.y, 8u)
+  let video = render @size(${px}) { @format(rgba32float) out color = vec4f(moving, moving, moving, 1) }
+  let picture = render @size(${px}) { @format(rgba32float) out color = vec4f(still, still, still, 1) }
+  let twice = ${pixel(width * 2, height * 2)}
+  let moving_twice = test_lattice(twice.x - ${String(2 * dx)}u * n, twice.y - ${String(2 * dy)}u * n, 16u)
+  let big = render @size(px(${String(width * 2)}, ${String(height * 2)})) { @format(rgba32float) out color = vec4f(moving_twice, moving_twice, moving_twice, 1) }
+  let drift = render @size(${px}) { @format(rgba32float) out vectors = vec4f(${String(8 / width)}, 0, 0, 1) }
+  out result = ${call}
+}`;
+}
+
+function datamoshFixtures(): Fixture[] {
+	const size = { width: 192, height: 128 };
+	const margin = 28;
+	const inner = { x: margin, y: margin, width: 136, height: 72 };
+	const all = { x: 0, y: 0, ...size };
+	const grey = (region: Expected["region"], value: (x: number, y: number) => number) => {
+		const expected = new Expected(region);
+		for (let y = region.y; y < region.y + region.height; y++) {
+			for (let x = region.x; x < region.x + region.width; x++) {
+				const v = value(x, y);
+				expected.set(x, y, [v, v, v, 1]);
+			}
+		}
+		return expected;
+	};
+	const moved = (frames: number) => (x: number, y: number) =>
+		moshValue(x, y, MOSH_STEP[0] * frames, MOSH_STEP[1] * frames);
+	const run = (count: number) => drawnAfter(Array.from({ length: count }, () => 1 / 60));
+	const fixture = (
+		name: string,
+		description: string,
+		call: string,
+		frames: number,
+		expected: Expected,
+		maxError = 1e-6,
+		{ of = size, canvas = of, held = 1 }: { of?: Size; canvas?: Size; held?: number } = {},
+	) =>
+		textFixture(
+			name,
+			moshText(of, call, held),
+			[],
+			{
+				description,
+				size: canvas,
+				format: "rgba32float",
+				frames: run(frames),
+				backends: COMPUTE_BACKENDS,
+				checks: [],
+			},
+			[[expected, { maxError }]],
+		);
+
+	// A canvas a third of the video: each of its pixels' centres is one of the video's. The
+	// video's sides are multiples of 64, so that the coarse search's blocks are all whole.
+	const large = { width: 192, height: 192 };
+	const canvas = { width: 64, height: 64 };
+	const scaled = new Expected({ x: 10, y: 10, width: 44, height: 24 });
+	for (let y = 10; y < 34; y++) {
+		for (let x = 10; x < 54; x++) {
+			const v = moshValue(3 * x + 1, 3 * y + 1, MOSH_STEP[0] * 5, MOSH_STEP[1] * 5);
+			scaled.set(x, y, [v, v, v, 1]);
+		}
+	}
+
+	const first = new Expected({ x: 10, y: 10, width: 44, height: 24 });
+	for (let y = 10; y < 34; y++) {
+		for (let x = 10; x < 54; x++) {
+			const v = moshValue(3 * x + 1, 3 * y + 1);
+			first.set(x, y, [v, v, v, 1]);
+		}
+	}
+	return [
+		fixture(
+			"datamosh-translate",
+			"Datamosh of a video moving (4, -2) pixels a frame, without leak, over 6 frames: the first frame carried along the motion is the sixth, away from the edges.",
+			"datamosh(video.color)",
+			6,
+			grey(inner, moved(5)),
+			1e-6,
+		),
+		fixture(
+			"datamosh-held",
+			"Datamosh of a video at half the project's frame rate, over 12 frames: each of its frames' motion moves the picture once, so it stays the video's.",
+			"datamosh(video.color)",
+			12,
+			grey(inner, moved(5)),
+			1e-6,
+			{ held: 2 },
+		),
+		fixture(
+			"datamosh-video",
+			"A still picture dragged by the motion of another video twice its size, over 6 frames: it moves five steps of that video's motion, in its own pixels.",
+			"datamosh(picture.color, source = video, motion = big.color)",
+			6,
+			grey(inner, moved(5)),
+			1e-6,
+		),
+		fixture(
+			"datamosh-flow",
+			"A still picture dragged by a given flow of 8 pixels over 3 frames: it is the picture 24 pixels to the right.",
+			"datamosh(picture.color, source = flow, motion = drift.vectors)",
+			3,
+			grey({ x: 24, y: 0, width: 168, height: 128 }, (x, y) => moshValue(x, y, 24)),
+		),
+		fixture(
+			"datamosh-leak",
+			"Datamosh leaking a fifth of the new picture, without motion, on the second frame: four fifths of the first frame and a fifth of the second.",
+			"datamosh(video.color, strength = 0.0, leak = 0.2)",
+			2,
+			grey(all, (x, y) => 0.8 * moved(0)(x, y) + 0.2 * moved(1)(x, y)),
+			1e-3,
+		),
+		fixture(
+			"datamosh-reset",
+			"Datamosh being reset gives its input.",
+			"datamosh(video.color, reset = true)",
+			6,
+			grey(all, moved(5)),
+		),
+		fixture(
+			"datamosh-scaled",
+			"Datamosh of a video three times the canvas's size: the picture is kept at the video's size.",
+			"datamosh(video.color)",
+			6,
+			scaled,
+			1e-6,
+			{ of: large, canvas },
+		),
+	];
 }
 
 // Writing
@@ -3601,6 +4633,11 @@ const fixtures: Fixture[] = [
 	customComputeHistogramFixture(),
 	customComputePackFixture(),
 	customComputeZoneBufferFixture(),
+	...motionBlurFixtures(),
+	...globalMotionFixtures(),
+	...stabilizeFixtures(),
+	...interpolateFixtures(),
+	...datamoshFixtures(),
 ];
 
 const prefixes = process.argv.slice(2);

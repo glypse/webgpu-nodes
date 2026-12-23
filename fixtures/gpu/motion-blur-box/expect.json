@@ -1,0 +1,21 @@
+{
+	"description": "Motion Blur of a box moving 48 pixels over a still checkerboard: the area it sweeps over outside its own matches the exact exposure.",
+	"size": {
+		"width": 192,
+		"height": 128
+	},
+	"format": "rgba32float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 28,
+				"y": 0,
+				"width": 136,
+				"height": 128
+			},
+			"maxMean": 0.001
+		}
+	]
+}

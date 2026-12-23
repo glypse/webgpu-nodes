@@ -1,0 +1,24 @@
+{
+	"description": "Global Motion's Flow of frames of another size and shape than the canvas: each pixel's motion is the camera's at its place in the frames.",
+	"size": {
+		"width": 90,
+		"height": 90
+	},
+	"format": "rgba32float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 90,
+				"height": 90
+			},
+			"maxError": 0.0003385416666666667
+		}
+	]
+}

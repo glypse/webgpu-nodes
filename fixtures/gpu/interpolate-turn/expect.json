@@ -1,0 +1,24 @@
+{
+	"size": {
+		"width": 192,
+		"height": 128
+	},
+	"format": "rgba32float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 192,
+				"height": 128
+			},
+			"maxMean": 0.0035
+		}
+	],
+	"description": "Interpolate Frames halfway, with exact flows, of a picture turning 4 degrees and zooming 1.04 times: the picture at that time."
+}

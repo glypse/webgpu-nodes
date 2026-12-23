@@ -1,0 +1,21 @@
+{
+	"description": "Motion Blur without motion gives its input back.",
+	"size": {
+		"width": 192,
+		"height": 128
+	},
+	"format": "rgba32float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 192,
+				"height": 128
+			},
+			"maxError": 0.000001
+		}
+	]
+}

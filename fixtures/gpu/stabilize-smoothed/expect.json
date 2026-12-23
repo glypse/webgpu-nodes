@@ -1,0 +1,225 @@
+{
+	"format": "rgba32float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"description": "Stabilize, smoothed over 0.1 s, of a 30 frames a second video drawn at uneven, mostly shorter, frame times on a canvas of another size and shape: the correction follows the true camera's path by the time passed.",
+	"size": {
+		"width": 40,
+		"height": 40
+	},
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0.016666666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		},
+		{
+			"time": 0.05,
+			"delta": 0.03333333333333333,
+			"frame": 2
+		},
+		{
+			"time": 0.058333333333333334,
+			"delta": 0.008333333333333333,
+			"frame": 3
+		},
+		{
+			"time": 0.075,
+			"delta": 0.016666666666666666,
+			"frame": 4
+		},
+		{
+			"time": 0.09166666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 5
+		},
+		{
+			"time": 0.10833333333333332,
+			"delta": 0.016666666666666666,
+			"frame": 6
+		},
+		{
+			"time": 0.14166666666666666,
+			"delta": 0.03333333333333333,
+			"frame": 7
+		},
+		{
+			"time": 0.15,
+			"delta": 0.008333333333333333,
+			"frame": 8
+		},
+		{
+			"time": 0.16666666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 9
+		},
+		{
+			"time": 0.18333333333333332,
+			"delta": 0.016666666666666666,
+			"frame": 10
+		},
+		{
+			"time": 0.19999999999999998,
+			"delta": 0.016666666666666666,
+			"frame": 11
+		},
+		{
+			"time": 0.2333333333333333,
+			"delta": 0.03333333333333333,
+			"frame": 12
+		},
+		{
+			"time": 0.24166666666666664,
+			"delta": 0.008333333333333333,
+			"frame": 13
+		},
+		{
+			"time": 0.2583333333333333,
+			"delta": 0.016666666666666666,
+			"frame": 14
+		},
+		{
+			"time": 0.27499999999999997,
+			"delta": 0.016666666666666666,
+			"frame": 15
+		},
+		{
+			"time": 0.29166666666666663,
+			"delta": 0.016666666666666666,
+			"frame": 16
+		},
+		{
+			"time": 0.32499999999999996,
+			"delta": 0.03333333333333333,
+			"frame": 17
+		},
+		{
+			"time": 0.3333333333333333,
+			"delta": 0.008333333333333333,
+			"frame": 18
+		},
+		{
+			"time": 0.35,
+			"delta": 0.016666666666666666,
+			"frame": 19
+		},
+		{
+			"time": 0.36666666666666664,
+			"delta": 0.016666666666666666,
+			"frame": 20
+		},
+		{
+			"time": 0.3833333333333333,
+			"delta": 0.016666666666666666,
+			"frame": 21
+		},
+		{
+			"time": 0.41666666666666663,
+			"delta": 0.03333333333333333,
+			"frame": 22
+		},
+		{
+			"time": 0.425,
+			"delta": 0.008333333333333333,
+			"frame": 23
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"frame": 8,
+			"tolerance": {
+				"abs": 0.0005,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.9999875890726514, -0.009013269096920018, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 8,
+			"tolerance": {
+				"abs": 0.000390625,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, null, 0.018617339368828794, 0.0029598331712713155]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 16,
+			"tolerance": {
+				"abs": 0.0005,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1.0000213230824413, 0.001851363201323864, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 16,
+			"tolerance": {
+				"abs": 0.000390625,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, null, 0.029873285658937966, -0.0036517488912482165]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 23,
+			"tolerance": {
+				"abs": 0.0005,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1.0000089669829322, 0.005434677118038836, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 23,
+			"tolerance": {
+				"abs": 0.000390625,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, null, 0.030404327642628265, 0.008149447809146292]
+				}
+			]
+		}
+	]
+}

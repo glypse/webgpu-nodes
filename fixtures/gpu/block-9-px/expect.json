@@ -17,7 +17,7 @@
 				"dy": -5
 			},
 			"margin": 80,
-			"maxMean": 0.01,
+			"maxMean": 0.055,
 			"maxOff": 0.001
 		}
 	]

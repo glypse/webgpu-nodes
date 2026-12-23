@@ -107,7 +107,28 @@ const FlowCheckSchema = v.object({
 	maxOff: v.pipe(Finite, v.minValue(0), v.maxValue(1)),
 });
 
-export const CheckSchema = v.variant("kind", [PixelsCheckSchema, CpuCheckSchema, FlowCheckSchema]);
+/**
+ * The drawn pixels of `region` (the canvas when absent) against expected ones: `file`, in the
+ * fixture's folder, holds them as little-endian f32 RGBA, rows top first. A NaN component
+ * isn't compared. A pixel's error is its largest channel difference.
+ */
+const ImageCheckSchema = v.object({
+	kind: v.literal("image"),
+	frame: FrameIndexSchema,
+	file: v.string(),
+	region: v.optional(RegionSchema),
+	/** Over the pixels with a compared component. */
+	maxMean: v.optional(Finite),
+	/** Of any one pixel. */
+	maxError: v.optional(Finite),
+});
+
+export const CheckSchema = v.variant("kind", [
+	PixelsCheckSchema,
+	CpuCheckSchema,
+	FlowCheckSchema,
+	ImageCheckSchema,
+]);
 export type Check = v.InferOutput<typeof CheckSchema>;
 
 /** Why a backend doesn't check a case or fixture: a sentence, not blank. */

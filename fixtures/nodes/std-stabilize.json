@@ -1,0 +1,6 @@
+{
+	"node": "std-stabilize",
+	"skip": "it keeps the camera's path across frames: the stabilize-* GPU fixtures check it against a known shake",
+	"cases": [],
+	"sweeps": []
+}

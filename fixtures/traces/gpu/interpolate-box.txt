@@ -1,0 +1,62 @@
+# gpu interpolate-box: 192x128 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+writeUniforms program=3 offset=48 length=16
+writeUniforms program=4 offset=64 length=16
+writeUniforms program=5 offset=80 length=16
+writeUniforms program=6 offset=96 length=16
+writeUniforms program=7 offset=112 length=16
+createTexture texture=5 width=192 height=128 format=0 levels=1 copySource=1 storage=0
+createTexture texture=6 width=1 height=1 format=3 levels=1 copySource=0 storage=0
+createTexture texture=7 width=1 height=1 format=3 levels=1 copySource=0 storage=0
+requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN
+createTexture texture=8 width=192 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=9 width=192 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=10 width=15 height=10 format=3 levels=1 copySource=0 storage=0
+createTexture texture=11 width=15 height=10 format=3 levels=1 copySource=0 storage=0
+createTexture texture=12 width=15 height=10 format=3 levels=1 copySource=0 storage=0
+createTexture texture=13 width=15 height=10 format=3 levels=1 copySource=0 storage=0
+requestMedia texture=4 asset=3 flags=0 time=NaN
+requestMedia texture=3 asset=2 flags=0 time=NaN
+draw program=0 width=1 height=1 frame=128 values=0 targetCount=2 textureCount=2 targets=[6 7] textures=[1 2]
+draw program=1 width=192 height=128 frame=160 values=0 targetCount=1 textureCount=1 targets=[8] textures=[6]
+draw program=2 width=192 height=128 frame=192 values=0 targetCount=1 textureCount=1 targets=[9] textures=[7]
+draw program=3 width=15 height=10 frame=224 values=0 targetCount=1 textureCount=1 targets=[10] textures=[8]
+draw program=4 width=15 height=10 frame=256 values=0 targetCount=1 textureCount=2 targets=[11] textures=[8 10]
+draw program=5 width=15 height=10 frame=304 values=0 targetCount=1 textureCount=1 targets=[12] textures=[9]
+draw program=6 width=15 height=10 frame=336 values=0 targetCount=1 textureCount=2 targets=[13] textures=[9 12]
+draw program=7 width=192 height=128 frame=384 values=432 targetCount=1 textureCount=6 targets=[5] textures=[8 9 11 13 4 3]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
+  frame values: f_test__f158a1c1_5f7c_483d_b624_e64845c987de__095512e8_792f_4a15_8279_c4cb4bf5e1b3_out=[1 1] f_test__f158a1c1_5f7c_483d_b624_e64845c987de__4f4d4706_b0ef_4275_b677_6fe514e53aa3_value=[0.05 0] f_test__f158a1c1_5f7c_483d_b624_e64845c987de__308c7bcb_a829_41c6_be16_2c08e1aca98a_value=[0.05 0] f_test__f158a1c1_5f7c_483d_b624_e64845c987de__871995fa_074c_4ee0_ae72_a1883b661e79_value=[0 0.05] f_test__f158a1c1_5f7c_483d_b624_e64845c987de__273b599f_2638_4488_9331_6d9bbdbbcda3_value=[0 0.05] f_test__f158a1c1_5f7c_483d_b624_e64845c987de__58d76986_dff0_4d4b_a51b_248140047d72_out=[2 0] f_test__f158a1c1_5f7c_483d_b624_e64845c987de__cb26c7c7_1d62_409f_bc51_7431e354e5f2_out=[0 2]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN
+requestMedia texture=4 asset=3 flags=0 time=NaN
+requestMedia texture=3 asset=2 flags=0 time=NaN
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN
+requestMedia texture=4 asset=3 flags=0 time=NaN
+requestMedia texture=3 asset=2 flags=0 time=NaN

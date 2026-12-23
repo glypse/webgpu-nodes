@@ -1,0 +1,21 @@
+{
+	"description": "Motion Blur of an image three times the canvas's size: its blur is that of the image's pixels, so it matches the exact exposure at the image's scale.",
+	"size": {
+		"width": 64,
+		"height": 44
+	},
+	"format": "rgba32float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 64,
+				"height": 44
+			},
+			"maxMean": 0.001
+		}
+	]
+}

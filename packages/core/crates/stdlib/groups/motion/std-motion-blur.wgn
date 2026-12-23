@@ -1,0 +1,83 @@
+@category(texture) @aliases("Vector Blur", "Velocity Blur", "Directional Blur", "Shutter", "Pixel Motion Blur") @section("Motion")
+group std-motion-blur "Motion Blur" {
+  in texture: texture "Texture"
+  in flow: texture "Flow"
+  @min(1) in samples: i32 "Samples" = 16
+  @min(0) in shutter: f32 "Shutter" = 0.5
+  in position: enum { centred, before, after } "Position"
+  in spread: enum { around, within } "Spread"
+  @min(0) @max(1) in jitter: f32 "Jitter" = 1
+  @min(0) in max_blur: f32 "Max Blur" = 0.1
+  let size = vec2f(texture_size(texture, 0).size)
+  let aspect = vec2f(size.x / size.y, 1.0)
+  let first = match position { centred => -0.5, before => 0.0, after => -1.0 }
+  let count = max(samples, 1)
+  frame "Fastest nearby" "The image is cut into tiles at least as wide as the longest blur, each keeping the longest blur vector in it, then the longest of its own and its eight neighbours'. That is every motion that can reach a pixel of the tile." {
+    let reach = max(max_blur * match position { centred => 0.5, _ => 1.0 }, 4.0 / size.y)
+    let grid = max(floor(aspect / reach), vec2f(1.0))
+    let flow_size = vec2f(texture_size(flow, 0).size)
+    let side = clamp(i32(ceil(flow_size.y / grid.y)), 1, 48)
+    let corner = floor(uv() * grid)
+      repeat side * side as j {
+        state longest: vec2f = vec2f(0)
+        state longest_length: f32 = 0
+        let place = (corner + (vec2f(f32(j % side), f32(j / side)) + 0.5) / f32(side)) / grid
+        let found = sample_texture(flow, place, closest, clamp, 0).color.xy * shutter
+        let found_length = length(found * aspect)
+        let longer = found_length > longest_length
+        longest = select(longest, found, longer)
+        longest_length = select(longest_length, found_length, longer)
+      }
+    let kept = longest * min(max_blur / max(longest_length, 0.000001), 1.0)
+    let tiles = render @size(px(grid.x, grid.y)) {
+      @format(rgba32float) out vectors: vec4f = vec4f(kept, min(longest_length, max_blur), 1)
+    }
+    let cell = vec2i(floor(vec2f(uv().x, 1 - uv().y) * grid))
+      repeat 9 as k {
+        state best: vec4f = vec4f(0)
+        let other = load_texel(tiles.vectors, clamp(cell + vec2i(k % 3 - 1, k / 3 - 1), vec2i(0), vec2i(grid) - 1), 0)
+        best = select(best, other, other.z > best.z)
+      }
+    let nearby = render @size(px(grid.x, grid.y)) {
+      @format(rgba32float) out vectors: vec4f = best
+    }
+  }
+  let place = uv()
+  let pixel = floor(place * resolution())
+  frame "Offset" "Each pixel starts its samples at its own point between two of them, which turns the steps of few samples into grain." {
+    let noise = fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715))))
+    let shift = 0.5 + jitter * (noise - 0.5)
+  }
+  let raw = sample_texture(flow, place, linear, clamp, 0).color.xy * shutter
+  let own = raw * min(max_blur / max(length(raw * aspect), 0.000001), 1.0)
+  let dithered = place + (vec2f(noise, fract(noise * 7.31)) - 0.5) / grid * 0.5 * jitter
+  let fastest = sample_texture(nearby.vectors, dithered, closest, clamp, 0).color.xy
+  frame "Samples" "Along the pixel's own motion, the plain blur. Along the fastest motion nearby, which pixels there sweep over this one during the exposure: their share of the samples is how much of it they cover." {
+    repeat count as i {
+      state plain: vec4f = vec4f(0)
+      state swept: vec4f = vec4f(0)
+      state cover: f32 = 0
+      let along = first + (f32(i) + shift) / f32(count)
+      plain += sample_texture(texture, place + own * along, linear, clamp, 0).color
+      let offset = fastest * along
+      let there = sample_texture(flow, place + offset, closest, clamp, 0).color.xy * shutter
+      let theirs = there * min(max_blur / max(length(there * aspect), 0.000001), 1.0) * size
+      let away = offset * size
+      let when = clamp(dot(away, theirs) / max(dot(theirs, theirs), 0.000001), first, first + 1.0)
+      let miss = length(away - theirs * when)
+      let hit = clamp(2.0 + 0.1 * length(away) - miss, 0.0, 1.0)
+      let moving = clamp(length(theirs) - 0.5, 0.0, 1.0)
+      let density = min(length(fastest * size) / max(length(theirs), 1.0), 4.0)
+      let weight = hit * moving * density
+      swept += sample_texture(texture, place + offset, linear, clamp, 0).color * weight
+      cover += weight
+    }
+  }
+  frame "Result" "Where the pixel moves as the fastest does, the plain blur is right. Where it's slower, what sweeps over it is laid over its own blur. Each neighbourhood has one dominant motion, and without depth the faster thing counts as in front; what a moving thing hid is stood in for by its surroundings. Two things moving different ways side by side can have the slower one's smear cut off, which Jitter turns into grain." {
+    let own_blur = plain / f32(count)
+    let over = mix(own_blur, swept / max(cover, 0.000001), min(cover / f32(count), 1.0))
+    let same = clamp(1.0 - length((own - fastest) * size) / max(length(fastest * size), 0.000001), 0.0, 1.0)
+    let spread_out = mix(over, own_blur, same)
+  }
+  out color "Color" = match spread { around => spread_out, within => own_blur }
+}

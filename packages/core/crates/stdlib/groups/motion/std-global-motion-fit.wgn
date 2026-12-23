@@ -1,0 +1,57 @@
+@category(texture) @helper("Motion")
+group std-global-motion-fit "Global Motion Fit" {
+  in field: texture "Field"
+  in estimate: texture "Estimate"
+  @min(0) in tolerance: f32 "Tolerance" = 0.01
+  in model: enum { similarity, translation } "Model"
+  @min(0) in stretch: f32 "Aspect" = 1.7777778
+  let blocks = vec2i(texture_size(field, 0).size)
+  let count = blocks.x * blocks.y
+  compute @workgroup(8, 8) @texels(1, 1) as cell {
+    @format(rgba32float) @size(px(1, 1)) state fit: vec4f
+    @format(rgba32float) @size(px(1, 1)) state quality: vec4f
+    let last = load_texel(estimate, vec2i(0), 0)
+    repeat (count + 63) / 64 as i {
+      state first: vec4f = vec4f(0)
+      state second: vec4f = vec4f(0)
+      state total: vec4f = vec4f(0)
+      let index = i32(invocation().local_index) + i * 64
+      let at = vec2i(index % blocks.x, index / blocks.x)
+      let found = load_texel(field, clamp(at, vec2i(0), blocks - 1), 0)
+      let place = (vec2f(at) + 0.5) / vec2f(blocks) - 0.5
+      let p = vec2f(place.x, -place.y)
+      let exists = f32(index < count)
+      frame "Inlying" "Tukey's weight: a vector the model is off by more than the tolerance counts for nothing, so what moves by itself drops out." {
+        let widened = vec2f(p.x * stretch, p.y)
+        let predicted = last.xy + vec2f(last.z * widened.x - last.w * widened.y, last.w * widened.x + last.z * widened.y)
+        let miss = (found.xy - predicted) / max(tolerance, 0.000001)
+        let near = max(1.0 - dot(miss, miss), 0.0)
+        let weight = found.z * near * near * exists
+      }
+      first += vec4f(1.0, widened.x, widened.y, found.x) * weight
+      second += vec4f(found.y, dot(widened, widened), dot(widened, found.xy), widened.x * found.y - widened.y * found.x) * weight
+      total += vec4f(found.z, 0, 0, 0) * exists
+    }
+    let a = workgroup_reduce(first, sum)
+    let b = workgroup_reduce(second, sum)
+    let c = workgroup_reduce(total, sum)
+    frame "Least squares" "The similarity nearest the inlying vectors: a turn and zoom about their mean place, then the shift of the picture's centre." {
+      let sums = a.value
+      let moments = b.value
+      let all = c.value
+      let weights = max(sums.x, 0.000001)
+      let mean_place = sums.yz / weights
+      let mean_motion = vec2f(sums.w, moments.x) / weights
+      let spread = moments.y - weights * dot(mean_place, mean_place) + 0.0005 * weights
+      let turns = f32(match model { similarity => 1.0, translation => 0.0 })
+      let stretch_part = (moments.z - weights * dot(mean_place, mean_motion)) / max(spread, 0.000001) * turns
+      let turn_part = (moments.w - weights * (mean_place.x * mean_motion.y - mean_place.y * mean_motion.x)) / max(spread, 0.000001) * turns
+      let shift = mean_motion - vec2f(stretch_part * mean_place.x - turn_part * mean_place.y, turn_part * mean_place.x + stretch_part * mean_place.y)
+      fit = [last, vec4f(shift, stretch_part, turn_part)][u32(sums.x > 0.000001)]
+      let confidence = sums.x / max(all.x, 0.000001) * clamp((all.x / f32(count) - 0.02) / 0.1, 0.0, 1.0)
+      quality = vec4f(confidence, sums.x, all.x, 1)
+    }
+  }
+  out fit = fit
+  out quality = quality
+}

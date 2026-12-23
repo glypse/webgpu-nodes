@@ -1,0 +1,6 @@
+{
+	"node": "std-global-motion",
+	"skip": "it finds the camera's motion over whole textures: the global-motion-* GPU fixtures check it against known transforms",
+	"cases": [],
+	"sweeps": []
+}

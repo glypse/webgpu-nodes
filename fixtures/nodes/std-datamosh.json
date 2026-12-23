@@ -1,0 +1,6 @@
+{
+	"node": "std-datamosh",
+	"skip": "it keeps a picture across frames: the datamosh-* GPU fixtures check it over several",
+	"cases": [],
+	"sweeps": []
+}

@@ -10,7 +10,7 @@
 	],
 	"category": "texture",
 	"section": ["Motion"],
-	"dependencies": ["std-block-match@13e6c845d26124c7", "std-median-of-nine@9714224205801326"],
+	"dependencies": ["std-block-match@ca662d171071a6b2", "std-median-of-nine@9714224205801326"],
 	"definition": {
 		"nodes": [
 			{
@@ -18,7 +18,7 @@
 				"type": "layout-frame",
 				"data": {
 					"label": "Coarse search",
-					"note": "At a quarter of the size, the radius in pixels of the full size covers a quarter as many: the whole search, cheaply."
+					"note": "At a quarter of the size, the radius in pixels of the full size covers a quarter as many: the whole search, cheaply. In whole pixels of that size, so the refinement's two pixels either way still reach what each one stood for."
 				},
 				"position": {
 					"x": 0,
@@ -168,13 +168,17 @@
 			{
 				"id": "643bcc9d-1c8e-45f5-a039-2dcc9a56add4",
 				"type": "node-group",
-				"data": {},
+				"data": {
+					"values": {
+						"a36055ae-6993-407a-ac09-9211e01ae13c": false
+					}
+				},
 				"position": {
 					"x": 1044,
 					"y": 1725
 				},
 				"group": {
-					"definitionRef": "std-block-match@13e6c845d26124c7",
+					"definitionRef": "std-block-match@ca662d171071a6b2",
 					"locked": true
 				},
 				"frame": "05884bfa-fdb6-4aa5-b383-1fabb45edf05"
@@ -204,7 +208,7 @@
 					"y": 1761
 				},
 				"group": {
-					"definitionRef": "std-block-match@13e6c845d26124c7",
+					"definitionRef": "std-block-match@ca662d171071a6b2",
 					"locked": true
 				},
 				"frame": "0490e531-97b2-4856-af37-e934f690ff77"

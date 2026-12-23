@@ -7,14 +7,14 @@ group std-block-motion "Block Motion" {
   @min(0) @max(256) in radius: i32 "Radius" = 16
   @min(0) in penalty: f32 "Penalty" = 0.0001
   in smooth: bool "Smooth" = true
-  frame "Coarse search" "At a quarter of the size, the radius in pixels of the full size covers a quarter as many: the whole search, cheaply." {
+  frame "Coarse search" "At a quarter of the size, the radius in pixels of the full size covers a quarter as many: the whole search, cheaply. In whole pixels of that size, so the refinement's two pixels either way still reach what each one stood for." {
     let now = sample_texture(current, uv(), linear, clamp, 0).color
     let before = sample_texture(previous, uv(), linear, clamp, 0).color
     let quarter = render @size(scale(0.25, like = current)) {
       @format(rgba16float) out now: vec4f = now
       @format(rgba16float) out before: vec4f = before
     }
-    let coarse = block_match(quarter.now, quarter.before, guess, block, (radius + 3) / 4, penalty)
+    let coarse = block_match(quarter.now, quarter.before, guess, block, (radius + 3) / 4, penalty, false)
   }
   frame "Refinement" "At full size, around the coarse motion: a coarse pixel is four, so two pixels either way reach every one it stood for." {
     let fine = block_match(current, previous, coarse, block, 2, penalty)

@@ -1,0 +1,33 @@
+@category(texture) @helper("Motion")
+group std-interpolate-fastest "Fastest Motion Nearby" {
+  in flow: texture "Flow"
+  @min(0) in reach: f32 "Reach" = 0.1
+  let size = vec2f(texture_size(flow, 0).size)
+  let aspect = vec2f(size.x / size.y, 1.0)
+  let grid = max(floor(aspect / max(reach, 0.01)), vec2f(1.0))
+  let side = clamp(i32(ceil(size.y / grid.y)), 1, 48)
+  let corner = floor(uv() * grid)
+  repeat side * side as j {
+    state longest: vec2f = vec2f(0)
+    state longest_length: f32 = 0
+    let place = (corner + (vec2f(f32(j % side), f32(j / side)) + 0.5) / f32(side)) / grid
+    let found = sample_texture(flow, place, closest, clamp, 0).color.xy
+    let found_length = length(found * aspect)
+    let longer = found_length > longest_length
+    longest = select(longest, found, longer)
+    longest_length = select(longest_length, found_length, longer)
+  }
+  let tiles = render @size(px(grid.x, grid.y)) {
+    @format(rgba32float) out vectors: vec4f = vec4f(longest, longest_length, 1)
+  }
+  let cell = vec2i(floor(vec2f(uv().x, 1 - uv().y) * grid))
+  repeat 9 as k {
+    state best: vec4f = vec4f(0)
+    let other = load_texel(tiles.vectors, clamp(cell + vec2i(k % 3 - 1, k / 3 - 1), vec2i(0), vec2i(grid) - 1), 0)
+    best = select(best, other, other.z > best.z)
+  }
+  let nearby = render @size(px(grid.x, grid.y)) {
+    @format(rgba32float) out vectors: vec4f = best
+  }
+  out vectors "Vectors" = nearby.vectors
+}

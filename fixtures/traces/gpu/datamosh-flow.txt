@@ -1,0 +1,57 @@
+# gpu datamosh-flow: 192x128 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+writeUniforms program=3 offset=48 length=16
+writeUniforms program=4 offset=64 length=16
+writeUniforms program=5 offset=80 length=16
+writeUniforms program=6 offset=96 length=16
+createTexture texture=1 width=192 height=128 format=0 levels=1 copySource=1 storage=0
+createTexture texture=2 width=192 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=3 width=192 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=4 width=192 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=5 width=192 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=6 width=192 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=7 width=192 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=8 width=192 height=128 format=3 levels=1 copySource=0 storage=0
+createTexture texture=9 width=192 height=128 format=3 levels=1 copySource=0 storage=0
+draw program=0 width=192 height=128 frame=112 values=0 targetCount=1 textureCount=0 targets=[8] textures=[]
+draw program=1 width=192 height=128 frame=144 values=0 targetCount=2 textureCount=1 targets=[5 7] textures=[8]
+draw program=2 width=192 height=128 frame=176 values=0 targetCount=2 textureCount=3 targets=[4 6] textures=[8 5 7]
+draw program=3 width=192 height=128 frame=208 values=0 targetCount=1 textureCount=0 targets=[9] textures=[]
+draw program=4 width=192 height=128 frame=240 values=0 targetCount=1 textureCount=1 targets=[3] textures=[8]
+draw program=5 width=192 height=128 frame=272 values=0 targetCount=1 textureCount=5 targets=[2] textures=[8 4 9 6 3]
+draw program=6 width=192 height=128 frame=320 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame block: 
+  frame block: 
+  frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1] runtime_texture_2_levels=[1]
+  frame block: 
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+draw program=2 width=192 height=128 frame=144 values=0 targetCount=2 textureCount=3 targets=[5 7] textures=[8 4 6]
+draw program=5 width=192 height=128 frame=208 values=0 targetCount=1 textureCount=5 targets=[3] textures=[8 5 9 7 2]
+draw program=6 width=192 height=128 frame=256 values=0 targetCount=1 textureCount=1 targets=[1] textures=[3]
+  frame block: 
+  frame block: runtime_texture_0_levels=[1] runtime_texture_2_levels=[1]
+  frame block: 
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+draw program=2 width=192 height=128 frame=144 values=0 targetCount=2 textureCount=3 targets=[4 6] textures=[8 5 7]
+draw program=5 width=192 height=128 frame=208 values=0 targetCount=1 textureCount=5 targets=[2] textures=[8 4 9 6 3]
+draw program=6 width=192 height=128 frame=256 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
+  frame block: 
+  frame block: runtime_texture_0_levels=[1] runtime_texture_2_levels=[1]
+  frame block: 

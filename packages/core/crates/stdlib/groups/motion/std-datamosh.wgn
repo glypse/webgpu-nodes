@@ -1,0 +1,42 @@
+@category(texture) @aliases("Data Mosh", "Glitch", "P-frame", "Pixel Bleed", "Motion Smear") @section("Motion")
+group std-datamosh "Datamosh" {
+  in texture: texture "Texture"
+  @compiled in source: enum { own, video, flow } "Motion From"
+  @show_if(source: video | flow) in motion: texture "Motion"
+  in strength: f32 "Strength" = 1
+  @min(0) @max(1) in leak: f32 "Leak" = 0
+  in hold: bool "Hold" = false
+  in residual: f32 "Residual" = 0
+  in blocks: enum { blocky, smooth } "Blocks"
+  @min(2) @max(64) @show_if(source: own | video) in block: i32 "Block Size" = 16
+  @min(0) @max(256) @show_if(source: own | video) in radius: i32 "Radius" = 16
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  in reset: bool "Reset" = false
+  let size = vec2f(texture_size(texture, 0).size)
+  let driver = match source { video => motion, _ => texture }
+  frame "Motion" "A video's own block vectors, another video's, or any flow. It works per rendered frame: where the project runs faster than the video, the video's vectors are zero on the frames it repeats, so nothing moves there though Leak still applies, while a given flow held over them applies again." {
+    let frames = previous_frame(driver)
+    let found = block_motion(frames.current, frames.previous, block = block, radius = radius)
+    let vectors = match source { flow => motion, _ => found.vectors }
+  }
+  let vector_closest = sample_texture(vectors, uv(), closest, clamp, 0).color.xy
+  let vector_linear = sample_texture(vectors, uv(), linear, clamp, 0).color.xy
+  frame "Displacement" "Blocky moves whole pixels, so the dragged picture stays crisp, as a codec's does. Smooth blends between blocks, and softens as it goes." {
+    let vector = match blocks { blocky => vector_closest, smooth => vector_linear }
+    let shift = match blocks { blocky => round(vector * strength * size) / size, smooth => vector * strength }
+    let from = uv() - shift
+  }
+  let now = sample_texture(texture, uv(), linear, clamp, 0).color
+  let changed = sample_texture(frames.current, uv(), linear, clamp, 0).color - sample_texture(frames.previous, uv() - vector, linear, clamp, 0).color
+  simulate as dt {
+    @size(scale(1, like = texture)) state image: texture = texture
+    let held_near = sample_texture(image, from, closest, edges, 0).color
+    let held_soft = sample_texture(image, from, linear, edges, 0).color
+    let held = match blocks { blocky => held_near, smooth => held_soft }
+    let carried = held + vec4f(changed.xyz * residual, 0)
+    let fresh = clamp(leak, 0.0, 1.0) * (1.0 - f32(hold))
+    let mixed = mix(carried, now, fresh)
+    image = select(mixed, now, reset)
+  }
+  out color "Color" = image
+}

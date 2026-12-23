@@ -1,0 +1,6 @@
+{
+	"node": "std-stabilize-step",
+	"skip": "a helper of Stabilize: the stabilize-step GPU fixture checks it against camera paths computed apart",
+	"cases": [],
+	"sweeps": []
+}

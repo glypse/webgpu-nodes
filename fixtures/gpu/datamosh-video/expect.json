@@ -1,0 +1,56 @@
+{
+	"description": "A still picture dragged by the motion of another video twice its size, over 6 frames: it moves five steps of that video's motion, in its own pixels.",
+	"size": {
+		"width": 192,
+		"height": 128
+	},
+	"format": "rgba32float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0.016666666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		},
+		{
+			"time": 0.03333333333333333,
+			"delta": 0.016666666666666666,
+			"frame": 2
+		},
+		{
+			"time": 0.05,
+			"delta": 0.016666666666666666,
+			"frame": 3
+		},
+		{
+			"time": 0.06666666666666667,
+			"delta": 0.016666666666666666,
+			"frame": 4
+		},
+		{
+			"time": 0.08333333333333333,
+			"delta": 0.016666666666666666,
+			"frame": 5
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 28,
+				"y": 28,
+				"width": 136,
+				"height": 72
+			},
+			"maxError": 0.000001
+		}
+	]
+}

@@ -1,0 +1,78 @@
+@category(texture) @aliases("Frame Interpolation", "Slow Motion", "Time Remap", "Optical Flow Retiming", "Timewarp", "Frame Rate Conversion", "Twixtor") @section("Motion")
+group std-interpolate-frames "Interpolate Frames" {
+  in previous: texture "Previous"
+  in current: texture "Current"
+  @min(0) @max(1) in t: f32 "Time" = 0.5
+  @compiled in motion_from: enum { blocks, optical, flows } "Motion From"
+  @show_if(motion_from == flows) in flow: texture "Flow"
+  @show_if(motion_from == flows) in reverse: texture "Reverse Flow"
+  @min(2) @max(64) @show_if(motion_from == blocks) in block: i32 "Block Size" = 8
+  @min(0) @max(256) @show_if(motion_from == blocks) in radius: i32 "Radius" = 32
+  @min(0) in tolerance: f32 "Tolerance" = 2
+  @min(0) @max(1) in fallback: f32 "Fallback" = 1
+  @min(0) in reach: f32 "Reach" = 0.1
+  let size = vec2f(texture_size(current, 0).size)
+  let aspect = size.x / size.y
+  let time = clamp(t, 0.0, 1.0)
+  let place = uv()
+  frame "Motion" "Both ways: how each pixel of the current frame got there, and how each of the previous one came from the current, which is what shows where something is hidden in one of them. With exact flows the result is close. Estimated ones give about half the error of a cross-fade for moderate motion, tear in blocks along the edges of fast objects, and gain nothing over it on thin lines, or with Optical Flow on large motion. Without depth, where two motions both fit, the faster counts as in front." {
+    let blocks_forward = block_motion(current, previous, block = block, radius = radius)
+    let blocks_back = block_motion(previous, current, block = block, radius = radius)
+    let optical_forward = optical_flow(current, previous)
+    let optical_back = optical_flow(previous, current)
+    let forward = match motion_from { blocks => blocks_forward.flow, optical => optical_forward.flow, flows => flow }
+    let backward = match motion_from { blocks => blocks_back.flow, optical => optical_back.flow, flows => reverse }
+  }
+  let fastest_forward = interpolate_fastest(forward, reach)
+  let fastest_back = interpolate_fastest(backward, reach)
+  frame "Candidates" "Motions that might be that of what's at this pixel at time t: here, where each flow says it comes from or goes to, the fastest nearby, and a ring around." {
+    let c0 = sample_texture(forward, place, closest, clamp, 0).color.xy
+    let c2 = sample_texture(backward, place, closest, clamp, 0).color.xy * -1.0
+    let step1 = sample_texture(forward, place + c0 * (1.0 - time), closest, clamp, 0).color.xy
+    let c1 = sample_texture(forward, place + step1 * (1.0 - time), closest, clamp, 0).color.xy
+    let back1 = sample_texture(backward, place - c2 * time, closest, clamp, 0).color.xy * -1.0
+    let c3 = sample_texture(backward, place - back1 * time, closest, clamp, 0).color.xy * -1.0
+    let c4 = sample_texture(fastest_forward, place, closest, clamp, 0).color.xy
+    let c5 = sample_texture(fastest_back, place, closest, clamp, 0).color.xy * -1.0
+    let ring = vec2f(reach / aspect, reach) * 0.5
+    let c6 = sample_texture(forward, place + vec2f(ring.x, 0), closest, clamp, 0).color.xy
+    let c7 = sample_texture(forward, place - vec2f(ring.x, 0), closest, clamp, 0).color.xy
+    let c8 = sample_texture(forward, place + vec2f(0, ring.y), closest, clamp, 0).color.xy
+    let c9 = sample_texture(forward, place - vec2f(0, ring.y), closest, clamp, 0).color.xy
+  }
+  repeat 10 as i {
+    state best: f32 = -1000
+    state warped: vec4f = vec4f(0)
+    state sureness: f32 = 0
+    let motion = [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9][i]
+    let a = place - motion * time
+    let b = place + motion * (1.0 - time)
+    let before = sample_texture(previous, a, linear, clamp, 0).color
+    let after = sample_texture(current, b, linear, clamp, 0).color
+    let miss_a = length((sample_texture(backward, a, closest, clamp, 0).color.xy + motion) * size) / max(tolerance, 0.01)
+    let miss_b = length((sample_texture(forward, b, closest, clamp, 0).color.xy - motion) * size) / max(tolerance, 0.01)
+    let seen_a = f32(a.x >= 0.0 && a.x <= 1.0 && a.y >= 0.0 && a.y <= 1.0) / (1.0 + miss_a * miss_a * miss_a * miss_a)
+    let seen_b = f32(b.x >= 0.0 && b.x <= 1.0 && b.y >= 0.0 && b.y <= 1.0) / (1.0 + miss_b * miss_b * miss_b * miss_b)
+    let right = vec2f(2.0 / size.x, 0)
+    let up = vec2f(0, 2.0 / size.y)
+    let patched = (dot(abs(before.xyz - after.xyz), vec3f(0.333)) + dot(abs(sample_texture(previous, a + right, linear, clamp, 0).color.xyz - sample_texture(current, b + right, linear, clamp, 0).color.xyz), vec3f(0.333)) + dot(abs(sample_texture(previous, a - right, linear, clamp, 0).color.xyz - sample_texture(current, b - right, linear, clamp, 0).color.xyz), vec3f(0.333)) + dot(abs(sample_texture(previous, a + up, linear, clamp, 0).color.xyz - sample_texture(current, b + up, linear, clamp, 0).color.xyz), vec3f(0.333)) + dot(abs(sample_texture(previous, a - up, linear, clamp, 0).color.xyz - sample_texture(current, b - up, linear, clamp, 0).color.xyz), vec3f(0.333))) / 5.0
+    let close = patched / 0.03
+    let agreed = 0.8 / (1.0 + close * close * close * close)
+    let sure_a = max(seen_a, agreed)
+    let sure_b = max(seen_b, agreed)
+    let both_seen = min(sure_a, sure_b)
+    let differs = dot(abs(before.xyz - after.xyz), vec3f(0.333))
+    let score = sure_a + sure_b - 3.0 * differs * both_seen + 0.05 * min(length(motion * size) / 16.0, 1.0) * max(sure_a, sure_b)
+    let weight_a = (1.0 - time) * (sure_a + 0.0001)
+    let weight_b = time * (sure_b + 0.0001)
+    let color = (before * weight_a + after * weight_b) / (weight_a + weight_b)
+    let sure = max(sure_a, sure_b) * (1.0 - both_seen * clamp((differs - 0.08) * 5.0, 0.0, 1.0))
+    let better = score > best
+    best = select(best, score, better)
+    warped = select(warped, color, better)
+    sureness = select(sureness, sure, better)
+  }
+  let fade = mix(sample_texture(previous, place, linear, clamp, 0).color, sample_texture(current, place, linear, clamp, 0).color, time)
+  out color "Color" = mix(warped, fade, (1.0 - sureness) * fallback)
+  out confidence "Confidence" = sureness
+}

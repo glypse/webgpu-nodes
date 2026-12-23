@@ -1,0 +1,6 @@
+{
+	"node": "std-interpolate-frames",
+	"skip": "it makes a frame between two whole ones: the interpolate-* GPU fixtures check it against the scene drawn at that time",
+	"cases": [],
+	"sweeps": []
+}
