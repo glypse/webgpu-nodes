@@ -216,6 +216,32 @@
 					{/each}
 				</ul>
 			</div>
+		{:else if preview.planProblem}
+			{@const problem = preview.planProblem}
+			<div
+				class="bg-background/70 border-border absolute right-2 bottom-2 left-14 z-10 cursor-auto rounded-lg border p-3 shadow-lg backdrop-blur"
+				role="alert"
+			>
+				<p class="mb-1 text-sm font-semibold text-red-500">Preview not updated</p>
+				{#each problem.links as link (link.edgeId)}
+					{@const node = { path: [...link.path], node: link.nodeId ?? "" }}
+					<p class="text-xs">
+						<button
+							type="button"
+							class="bg-muted hover:bg-muted/70 mr-1 rounded px-2 py-0.5"
+							title="Show this node"
+							onclick={() => {
+								graph.revealNode(node);
+							}}
+						>
+							{graph.labelOfNode(node)}
+						</button>
+						{link.message}
+					</p>
+				{:else}
+					<p class="text-xs">{problem.message}</p>
+				{/each}
+			</div>
 		{:else if preview.error}
 			{@const error = preview.error}
 			<div

@@ -1,5 +1,6 @@
 import {
 	type ColorSpace,
+	type Diagnostic,
 	type FrameProgram,
 	freeFrameProgram,
 	type Incompatibility,
@@ -53,6 +54,12 @@ const RECOVERY_DELAY_MS = 1000;
 /** The backends a renderer can draw with. */
 export type RendererKind = "webgpu" | "webgl2";
 
+export type PlanProblem = {
+	message: string;
+	/** The links whose types don't fit their inputs. */
+	links: readonly Diagnostic[];
+};
+
 /**
  * A renderer on a new device of the backend `choice` names. "auto" takes
  * WebGPU when the browser gives an adapter, else WebGL 2. Rejects when the
@@ -104,6 +111,8 @@ function describeError(error: unknown): PreviewError {
  */
 export class Preview {
 	error = $state<PreviewError | null>(null);
+	/** Why the project has no new plan, while the picture is the last one's. */
+	planProblem = $state.raw<PlanProblem | null>(null);
 	exportDialogOpen = $state(false);
 	componentDialogOpen = $state(false);
 	playing = $state(false);

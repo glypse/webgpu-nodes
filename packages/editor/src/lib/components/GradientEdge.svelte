@@ -5,6 +5,7 @@
 	import { getDocumentView } from "../document-view";
 	import { bezierMidpointAngle } from "../geometry/edge-geometry";
 	import { getGraphManager } from "../graph-manager.svelte";
+	import { getPreview } from "../preview.svelte";
 	import { stableDerived } from "../stable-derived.svelte";
 
 	let {
@@ -23,6 +24,7 @@
 	}: EdgeProps = $props();
 
 	const graph = getGraphManager();
+	const preview = getPreview();
 	const view = getDocumentView();
 
 	const [path, midX, midY] = $derived(
@@ -89,17 +91,24 @@
 	);
 	const frameLink = $derived(storedFrameLink());
 
+	/** Set while this link's type keeps the project from having a plan. */
+	const misfit = $derived(preview.planProblem?.links.find((link) => link.edgeId === id));
+
 	/** Links breaking zone rules, or reading no texture, are drawn red and ignored by codegen. */
 	const invalid = $derived(
-		graph.isEdgeInvalid(id) || textureLink?.kind === "invalid" || frameLink?.kind === "invalid",
+		graph.isEdgeInvalid(id) ||
+			textureLink?.kind === "invalid" ||
+			frameLink?.kind === "invalid" ||
+			misfit !== undefined,
 	);
 	const invalidReason = $derived(
-		textureLink?.kind === "invalid"
-			? textureLink.reason
-			: frameLink?.kind === "invalid"
-				? frameLink.reason
-				: (graph.zoneLinkReason(id) ??
-					"Invalid link: it can't leave the zone it starts in"),
+		misfit?.message ??
+			(textureLink?.kind === "invalid"
+				? textureLink.reason
+				: frameLink?.kind === "invalid"
+					? frameLink.reason
+					: (graph.zoneLinkReason(id) ??
+						"Invalid link: it can't leave the zone it starts in")),
 	);
 
 	/** Frame values are drawn dotted, apart from the solid links of other values and the dashed ones of hidden links. */

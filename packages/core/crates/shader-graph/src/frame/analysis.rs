@@ -16,7 +16,7 @@ use crate::nodes::{
     WORKGROUP_SHARE, has_stored_uv, is_video_metadata,
 };
 use crate::passes::{Instance, TextureSources};
-use crate::types::WgslType;
+use crate::types::{WgslType, is_connection_compatible};
 use crate::zones::{
     ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, REPEAT_INPUT, ZoneKind,
     enters_compute_zone, zone_items, zone_kind_of,
@@ -735,6 +735,20 @@ impl<'g> FrameValueAnalysis<'g> {
             if varies {
                 return no(format!("{} is computed for each pixel.", label()));
             }
+        }
+        // A Declare's components take scalars only. A link that carries more stays in
+        // the shader, which refuses it: computed for the frame, it would be cut short.
+        if ty == "declare"
+            && instance.doc.edges_into(&node.id).any(|edge| {
+                instance.doc.node(&edge.source).is_some_and(|source| {
+                    let carried = instance
+                        .types(source)
+                        .output_handle_type(&edge.source_handle);
+                    !is_connection_compatible(carried, WgslType::F32)
+                })
+            })
+        {
+            return no("A component takes a scalar.");
         }
         // A buffer's length is known to the runtime.
         if ty == BUFFER_LENGTH {

@@ -55,6 +55,7 @@
 		const shaderHash = () =>
 			`${kind}|${uniformScopes.join(",")}|${graph.planShaderHash(shader)}`;
 		if (shownHash === shaderHash()) {
+			preview.planProblem = null;
 			preview.dropPendingSource();
 			preview.updateUniforms(graph.planUniformChanges(shader));
 			return;
@@ -74,10 +75,17 @@
 			// A plan made earlier is given again with the values it was made with.
 			Object.assign(generated.uniforms, graph.planUniformChanges(shader));
 		} catch (error) {
-			// Keep the last valid shader (e.g. the graph briefly contains a cycle).
+			// Keep the last valid shader: an edit made in steps may pass through this.
 			console.error("[shader] generation failed", error);
+			preview.planProblem = {
+				message: error instanceof Error ? error.message : String(error),
+				links: untrack(() => graph.diagnostics()).filter(
+					(d) => d.code === "link-type-mismatch",
+				),
+			};
 			return;
 		}
+		preview.planProblem = null;
 		shownHash = shaderHash();
 		const report =
 			kind === "webgl2" ? graph.compatibility().filter((i) => i.target === "webgl2") : [];

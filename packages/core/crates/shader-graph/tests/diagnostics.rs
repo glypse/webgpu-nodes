@@ -309,3 +309,16 @@ fn every_standard_library_group_has_no_link_type_mismatch() {
         .collect();
     assert!(found.is_empty(), "{found:#?}");
 }
+
+#[test]
+fn a_vector_into_a_declare_scalar_socket_is_an_error_where_values_are_uniforms() {
+    let model = model_of_json(vector_into_declare_component());
+    let options = ShaderOptions {
+        uniform_scopes: vec!["__root__".to_owned()],
+        ..ShaderOptions::default()
+    };
+    let Err(error) = model.render_plan(&options) else {
+        panic!("the shader generates");
+    };
+    assert!(format!("{error:?}").contains("takes a scalar"), "{error:?}");
+}

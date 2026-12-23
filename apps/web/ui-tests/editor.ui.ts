@@ -8,6 +8,8 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 
+import { packBundle } from "$core";
+
 import {
 	centerOf,
 	countNodes,
@@ -504,6 +506,27 @@ describe("library groups", () => {
 	});
 });
 
+/** File → Upload, with the picker answering with the bundle `base64`. */
+async function uploadBundle(target: Bun.WebView, base64: string) {
+	await target.evaluate(`(() => {
+		window.__picker = HTMLInputElement.prototype.click;
+		HTMLInputElement.prototype.click = function () {
+			if (this.type !== "file") return window.__picker.call(this);
+			const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
+			const transfer = new DataTransfer();
+			transfer.items.add(new File([bytes], "project.zip", { type: "application/zip" }));
+			this.files = transfer.files;
+			this.dispatchEvent(new Event("change"));
+		};
+	})()`);
+	try {
+		await openMenuWith(target, '[role="menubar"] button', "File", "Upload");
+		await clickText(target, '[role="menuitem"]', "Upload");
+	} finally {
+		await target.evaluate(`HTMLInputElement.prototype.click = window.__picker`);
+	}
+}
+
 /**
  * Clicks a button until its menu shows an item: a click that lands while a
  * preview frame holds the main thread can be dropped.
@@ -958,27 +981,6 @@ describe("deleting after a project is loaded over the open one", () => {
 		return base64;
 	}
 
-	/** File → Upload, with the picker answering with the bundle `base64`. */
-	async function uploadBundle(base64: string) {
-		await view.evaluate(`(() => {
-			window.__picker = HTMLInputElement.prototype.click;
-			HTMLInputElement.prototype.click = function () {
-				if (this.type !== "file") return window.__picker.call(this);
-				const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
-				const transfer = new DataTransfer();
-				transfer.items.add(new File([bytes], "project.zip", { type: "application/zip" }));
-				this.files = transfer.files;
-				this.dispatchEvent(new Event("change"));
-			};
-		})()`);
-		try {
-			await openMenuWith(view, '[role="menubar"] button', "File", "Upload");
-			await clickText(view, '[role="menuitem"]', "Upload");
-		} finally {
-			await view.evaluate(`HTMLInputElement.prototype.click = window.__picker`);
-		}
-	}
-
 	/** The ends of each link drawn, by link id: its source and its target node. */
 	async function linkEnds(): Promise<Record<string, string[]>> {
 		return evaluateJson<Record<string, string[]>>(
@@ -1051,7 +1053,7 @@ describe("deleting after a project is loaded over the open one", () => {
 			);
 			const ends = await linkEnds();
 			const avoid = selected.flatMap((id) => ends[id] ?? []);
-			await uploadBundle(loadedProject);
+			await uploadBundle(view, loadedProject);
 			const projectDrawn = { nodes: loadedDrawn.nodes + 1, edges: loadedDrawn.edges };
 			await expectDrawn(projectDrawn, "the loaded project");
 
@@ -1074,7 +1076,7 @@ describe("deleting after a project is loaded over the open one", () => {
 			// The same links, not just as many: a link selected before the load can't go with it.
 			expect(Object.keys(await linkEnds()).sort()).toEqual(expectedLinks);
 		} finally {
-			await uploadBundle(original);
+			await uploadBundle(view, original);
 			await expectDrawn(loadedDrawn, "the default scene back");
 		}
 		await expectNoErrors();
@@ -1674,5 +1676,114 @@ describe("compute zones", () => {
 			"the custom compute node undone",
 		);
 		await expectNoErrors();
+	});
+});
+
+/** A link that leaves the project without a plan, made as a step of a longer edit. */
+describe("a link a node further on can't take", () => {
+	const PREVIEW = '[aria-label="Preview"]';
+	const ALERT = `${PREVIEW} [role="alert"]`;
+	const CENTRE_PIXEL = `(() => {
+		const canvas = document.querySelector(${JSON.stringify(`${PREVIEW} canvas`)});
+		const { data } = canvas.getContext("2d").getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1);
+		return [...data].join(",");
+	})()`;
+
+	let widened: Bun.WebView;
+
+	beforeAll(async () => {
+		widened = await openEditor(preview?.origin ?? "", { renderer: "webgl2" });
+	});
+
+	afterAll(() => {
+		widened.close();
+	});
+
+	/** A product, scalar as it stands, that fills one component of the picture's colour. */
+	function project(): string {
+		const node = (id: string, type: string, data: object, x: number, y: number) => ({
+			id,
+			type,
+			data,
+			position: { x, y },
+		});
+		const link = (
+			source: string,
+			sourceHandle: string,
+			target: string,
+			targetHandle: string,
+		) => ({
+			id: `${source}-${target}`,
+			source,
+			sourceHandle,
+			target,
+			targetHandle,
+		});
+		const declared = (type: string, values: Record<string, number>) => ({
+			types: { declare: type },
+			values,
+		});
+		return JSON.stringify({
+			definitions: {
+				__root__: {
+					nodes: [
+						node("half", "declare", declared("f32", { x: 0.5 }), 0, 0),
+						node("tint", "declare", declared("vec3f", { x: 1, y: 0, z: 1 }), 0, 260),
+						node("product", "mul", {}, 320, 0),
+						node("colour", "declare", declared("vec4f", { y: 0, z: 0, w: 1 }), 640, 0),
+						node("out", "frag-output", {}, 960, 0),
+					],
+					edges: [
+						link("half", "value", "product", "operands"),
+						link("product", "result", "colour", "x"),
+						link("colour", "value", "out", "color"),
+					],
+				},
+			},
+		});
+	}
+
+	test("keeps the picture, and says which node and input can't take it", async () => {
+		const bundle = packBundle({ kind: "project", json: project(), files: [] });
+		await uploadBundle(widened, Buffer.from(bundle).toString("base64"));
+		// Half as red as it gets.
+		await waitFor(
+			widened,
+			`(([r, g, b]) => r > 0 && r < 255 && g === 0 && b === 0)(${CENTRE_PIXEL}.split(",").map(Number))`,
+			"the loaded project's picture",
+		);
+		const before = await evaluateJson<string>(widened, `JSON.stringify(${CENTRE_PIXEL})`);
+		await takeConsoleErrors(widened);
+
+		const from = await centerOf(widened, `${NODE}[data-id="tint"] .svelte-flow__handle.source`);
+		const to = await centerOf(
+			widened,
+			`${NODE}[data-id="product"] .svelte-flow__handle.target`,
+		);
+		await drag(widened, from, to);
+		await waitFor(widened, `document.querySelector(${JSON.stringify(ALERT)})`, "the reason");
+		const reason = await evaluateJson<string>(
+			widened,
+			`JSON.stringify(document.querySelector(${JSON.stringify(ALERT)}).textContent)`,
+		);
+		expect(reason).toContain('input "x" takes f32, not vec3f');
+		await waitFor(
+			widened,
+			`[...document.querySelectorAll(${JSON.stringify(`${EDGE} title`)})].some((t) => t.textContent.includes("takes f32, not vec3f"))`,
+			"the link marked",
+		);
+		await settleFrames(widened);
+		expect(await evaluateJson<string>(widened, `JSON.stringify(${CENTRE_PIXEL})`)).toBe(before);
+
+		await widened.click(".svelte-flow__pane");
+		await widened.press("Z", {
+			modifiers: [process.platform === "darwin" ? "Meta" : "Control"],
+		});
+		await waitFor(
+			widened,
+			`!document.querySelector(${JSON.stringify(ALERT)})`,
+			"the reason gone",
+		);
+		expect(await evaluateJson<string>(widened, `JSON.stringify(${CENTRE_PIXEL})`)).toBe(before);
 	});
 });
