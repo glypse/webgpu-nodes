@@ -28,7 +28,10 @@
 				"^rust-src",
 				"cargo-workspace",
 				"{projectRoot}/scripts/build-wasm.ts",
-				"{projectRoot}/scripts/build-support.ts"
+				"{projectRoot}/scripts/build-support.ts",
+				{
+					"runtime": "wasm-bindgen --version"
+				}
 			],
 			"outputs": ["{projectRoot}/wasm"],
 			"options": {
@@ -127,12 +130,32 @@
 					"projects": ["player-core", "player-plan", "frame-ir", "graph-math"]
 				},
 				"cargo-workspace",
+				"wasm-opt",
 				"{projectRoot}/scripts/build-player-wasm.ts",
 				"{projectRoot}/scripts/build-support.ts"
 			],
 			"outputs": ["{projectRoot}/player-wasm"],
 			"options": {
 				"command": "bun scripts/build-player-wasm.ts",
+				"cwd": "{projectRoot}"
+			},
+			"cache": true
+		},
+		"build-live-audio-wasm": {
+			"executor": "nx:run-commands",
+			"inputs": [
+				{
+					"input": "rust-src",
+					"projects": ["live-audio", "frame-ir", "graph-math"]
+				},
+				"cargo-workspace",
+				"wasm-opt",
+				"{projectRoot}/scripts/build-live-audio-wasm.ts",
+				"{projectRoot}/scripts/build-support.ts"
+			],
+			"outputs": ["{projectRoot}/live-audio-wasm"],
+			"options": {
+				"command": "bun scripts/build-live-audio-wasm.ts",
 				"cwd": "{projectRoot}"
 			},
 			"cache": true

@@ -58,6 +58,11 @@
 				"runtime": "rustc --version"
 			}
 		],
+		"wasm-opt": [
+			{
+				"runtime": "wasm-opt --version"
+			}
+		],
 		"core-types": [
 			{
 				"dependentTasksOutputFiles": "**/wasm/*.d.ts",
@@ -66,7 +71,7 @@
 		],
 		"core-binary": [
 			{
-				"dependentTasksOutputFiles": "**/{wasm,player-wasm}/*",
+				"dependentTasksOutputFiles": "**/{wasm,player-wasm,live-audio-wasm}/*",
 				"transitive": true
 			}
 		],
