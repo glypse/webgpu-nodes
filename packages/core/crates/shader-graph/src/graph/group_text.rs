@@ -1,11 +1,13 @@
 //! Writes a group as group text, the language that builds a group back from its
 //! source. The nodes come out in the order the builder made them (see
-//! `group_order`), so building the text gives the same ids and version.
+//! `group_order`), so building the text gives the same ids and version; a
+//! definition that order can't be said for is written in one its links give.
 //!
 //! A node read by one other node only is written inline in that node's
 //! expression, when building the text makes it at the same point; any other node
 //! is a `let`. Constructs the text can't write yet are refused with their name.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 
@@ -36,8 +38,8 @@ use crate::zones::{
     DEFAULT_DOMAIN_SIZE, DEFAULT_MAX_ITERATIONS, DEFAULT_WORKGROUP, DELTA_TIME_HANDLE,
     DOMAIN_OF_SIZE, DOMAIN_SETTING, DOMAIN_SIZE_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE,
     TEXEL_HANDLE, TEXELS_SETTING, UV_HANDLE, WORKGROUP_SETTING, ZoneAnalysis, ZoneKind,
-    buffer_index_handle, buffer_length_handle, is_zone_input, is_zone_output, parse_size_setting,
-    texture_position_handle, zone_kind_of, zone_max_iterations,
+    ZoneOptions, analyze_zones, buffer_index_handle, buffer_length_handle, is_zone_input,
+    is_zone_output, parse_size_setting, texture_position_handle, zone_kind_of, zone_max_iterations,
 };
 
 /// What a group is called in its menus: the metadata its definition file keeps
@@ -125,9 +127,64 @@ fn write_group<'a>(
     meta: &GroupMeta<'_>,
     doc: &'a GraphDocument,
 ) -> Result<String, String> {
-    let mut printer = Printer::new(context, doc, doc.nodes(), None)?;
+    let (defined, preamble) = (context.defined.clone(), context.preamble.clone());
+    let stored = write_in_order(context, meta, doc, doc.nodes(), None);
+    if stored.is_ok() {
+        return stored;
+    }
+    // Text makes nodes in the order it states them, so a definition is written in its
+    // own order, which keeps its ids, unless that order can't be said: then in one
+    // its links give.
+    (context.defined, context.preamble) = (defined, preamble);
+    let zones = analyze_zones(doc.nodes(), doc.edges(), &ZoneOptions::default(), false);
+    let (nodes, layout) = arrange_document(doc, &zones)?;
+    // The arranged nodes live only here, so this attempt borrows everything as briefly.
+    let outer = context.lookup;
+    let lookup = |reference: &str| -> Option<&GraphDocument> { outer(reference) };
+    let mut arranged = Context {
+        lookup: &lookup,
+        defined: std::mem::take(&mut context.defined),
+        names: context.names.clone(),
+        preamble: std::mem::take(&mut context.preamble),
+    };
+    let text = write_in_order(&mut arranged, meta, doc, &nodes, Some(layout.zone_ends));
+    (context.defined, context.preamble) = (arranged.defined, arranged.preamble);
+    text
+}
+
+fn write_in_order<'a>(
+    context: &mut Context<'a>,
+    meta: &GroupMeta<'_>,
+    doc: &'a GraphDocument,
+    nodes: &'a [GraphNode],
+    zone_ends: Option<HashMap<usize, usize>>,
+) -> Result<String, String> {
+    let mut printer = Printer::new(context, doc, nodes, None)?;
+    printer.zone_ends = zone_ends;
+    printer.visible = Some(RefCell::new(Visibility::default()));
     printer.analyse()?;
     printer.render(meta)
+}
+
+/// What the text written so far of a group lets an expression name. A name said in a
+/// zone's block is gone after it, and a node is in the frame it's stated in.
+#[derive(Default)]
+struct Visibility {
+    /// The nodes stated at the top level, then in each open block.
+    blocks: Vec<HashSet<usize>>,
+    top: HashSet<usize>,
+    /// The open frames, by node.
+    frames: Vec<usize>,
+}
+
+impl Visibility {
+    fn state(&mut self, node: usize) {
+        self.blocks.last_mut().unwrap_or(&mut self.top).insert(node);
+    }
+
+    fn names(&self, node: usize) -> bool {
+        self.top.contains(&node) || self.blocks.iter().any(|block| block.contains(&node))
+    }
 }
 
 /// What an expression reads: a node's output, a component of a Separate Vector, a
@@ -404,12 +461,18 @@ struct Printer<'a, 'c> {
     frame_last: HashMap<usize, usize>,
     /// Set when printing a document rather than a group: its handles, zone ends and containers.
     document: Option<DocumentLayout>,
+    /// The end of each zone's block, when the nodes were arranged by their links.
+    zone_ends: Option<HashMap<usize, usize>>,
+    /// Set when printing a group.
+    visible: Option<RefCell<Visibility>>,
 }
 
 fn reserved(name: &str) -> bool {
     const WORDS: &[&str] = &[
         "group", "in", "out", "let", "state", "frame", "repeat", "passes", "simulate", "render",
         "match", "type", "delete", "rename", "enum", "as", "true", "false", "wgsl", "compute",
+        // Refused by the parser where a statement or an expression starts.
+        "const", "for", "while", "loop", "if", "fn", "var", "struct",
     ];
     WORDS.contains(&name) || WgslType::from_id(name).is_some()
 }
@@ -706,6 +769,8 @@ impl<'a, 'c> Printer<'a, 'c> {
             callable,
             frame_last: HashMap::new(),
             document,
+            zone_ends: None,
+            visible: None,
         })
     }
 
@@ -1263,6 +1328,19 @@ impl<'a, 'c> Printer<'a, 'c> {
         Ok(())
     }
 
+    fn check_paired(&self, z: usize) -> Result<(), String> {
+        let nodes = self.order.nodes;
+        let paired = nodes
+            .get(z + 1)
+            .filter(|n| is_zone_input(&n.node_type))
+            .and_then(|n| n.data.paired_output.as_deref());
+        if paired == Some(nodes[z].id.as_str()) {
+            Ok(())
+        } else {
+            Err(format!("zone {} has no input after it", nodes[z].id))
+        }
+    }
+
     /// The feeds each zone reads: its count, and per item its initial value, sizes and next value.
     fn collect_zone_feeds(&mut self) -> Result<HashMap<usize, ZoneFeeds>, String> {
         let mut found = HashMap::new();
@@ -1271,6 +1349,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 continue;
             };
             let input = z + 1;
+            self.check_paired(z)?;
             let count = match kind {
                 ZoneKind::Simulation | ZoneKind::Compute => None,
                 _ => Some(
@@ -1922,7 +2001,13 @@ impl<'a, 'c> Printer<'a, 'c> {
             if self.order.kind(i)? == Kind::Frame {
                 let end = self.order.frame_end(i, to);
                 self.frame_header(out, i, depth)?;
+                if let Some(visible) = &self.visible {
+                    visible.borrow_mut().frames.push(i);
+                }
                 self.walk(out, i + 1, end, depth + 1)?;
+                if let Some(visible) = &self.visible {
+                    visible.borrow_mut().frames.pop();
+                }
                 indent(out, depth);
                 out.push_str("}\n");
                 i = end;
@@ -1974,8 +2059,9 @@ impl<'a, 'c> Printer<'a, 'c> {
 
     /// The node after a zone's last one: the zone's body runs to the last node its links reach.
     fn zone_end(&self, z: usize, limit: usize) -> usize {
-        if let Some(layout) = &self.document {
-            return layout.zone_ends.get(&z).copied().unwrap_or(limit);
+        let arranged = self.document.as_ref().map(|layout| &layout.zone_ends);
+        if let Some(ends) = arranged.or(self.zone_ends.as_ref()) {
+            return ends.get(&z).copied().unwrap_or(limit);
         }
         let input = z + 1;
         let mut last = input;
@@ -2005,13 +2091,6 @@ impl<'a, 'c> Printer<'a, 'c> {
     ) -> Result<usize, String> {
         let nodes = self.order.nodes;
         let input = z + 1;
-        let paired = nodes
-            .get(input)
-            .filter(|n| is_zone_input(&n.node_type))
-            .and_then(|n| n.data.paired_output.as_deref());
-        if paired != Some(nodes[z].id.as_str()) {
-            return Err(format!("zone {} has no input after it", nodes[z].id));
-        }
         let Kind::Zone(kind) = self.order.kind(z)? else {
             return Err(format!("node {} isn't a zone", nodes[z].id));
         };
@@ -2079,6 +2158,10 @@ impl<'a, 'c> Printer<'a, 'c> {
         indent(out, depth);
         out.push_str(&header);
         out.push('\n');
+        self.check_frame(z)?;
+        if let Some(visible) = &self.visible {
+            visible.borrow_mut().blocks.push(HashSet::from([input]));
+        }
 
         let items = nodes[z].data.items.as_deref().unwrap_or(&[]);
         for (item, item_feeds) in items.iter().zip(&feeds.items) {
@@ -2151,6 +2234,11 @@ impl<'a, 'c> Printer<'a, 'c> {
         }
         indent(out, depth);
         out.push_str("}\n");
+        if let Some(visible) = &self.visible {
+            let mut visible = visible.borrow_mut();
+            visible.blocks.pop();
+            visible.state(z);
+        }
         Ok(end)
     }
 
@@ -2376,6 +2464,15 @@ impl<'a, 'c> Printer<'a, 'c> {
             } else {
                 String::new()
             };
+            if self
+                .visible
+                .as_ref()
+                .is_some_and(|visible| !visible.borrow().blocks.is_empty())
+            {
+                return Err(format!(
+                    "output {key} would be given inside a zone's block; text can't say that yet"
+                ));
+            }
             indent(out, depth);
             match &self.output_feeds[oi] {
                 Some(feed) => {
@@ -2409,8 +2506,11 @@ impl<'a, 'c> Printer<'a, 'c> {
             .get(&k)
             .cloned()
             .ok_or_else(|| format!("node {k} has no name"))?;
+        self.check_frame(k)?;
         if let Plan::Render { size, mips, items } = plan {
-            return self.render_statement(out, depth, &name, size.as_ref(), *mips, items);
+            self.render_statement(out, depth, &name, size.as_ref(), *mips, items)?;
+            self.state_node(k);
+            return Ok(());
         }
         let node = &self.order.nodes[k];
         let attr = match (plan, node.data.label.as_deref()) {
@@ -2435,7 +2535,37 @@ impl<'a, 'c> Printer<'a, 'c> {
         };
         indent(out, depth);
         let _ = writeln!(out, "{attr}let {name} = {rhs}");
+        self.state_node(k);
         Ok(())
+    }
+
+    fn state_node(&self, k: usize) {
+        if let Some(visible) = &self.visible {
+            visible.borrow_mut().state(k);
+        }
+    }
+
+    fn check_frame(&self, k: usize) -> Result<(), String> {
+        match &self.visible {
+            Some(visible) if visible.borrow().frames.last() != self.order.frame_of[k].as_ref() => {
+                Err(format!(
+                    "node {} can't be written in its frame; text can't say that yet",
+                    self.order.nodes[k].id
+                ))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Refuses to name `node` where the text written so far doesn't.
+    fn check_named(&self, node: usize) -> Result<(), String> {
+        match &self.visible {
+            Some(visible) if !visible.borrow().names(node) => Err(format!(
+                "node {} is read where text has no name for it: before it's made, or outside the block it's made in",
+                self.order.nodes[node].id
+            )),
+            _ => Ok(()),
+        }
     }
 
     fn plan_text(&self, plan: &Plan) -> Result<String, String> {
@@ -2666,12 +2796,14 @@ impl<'a, 'c> Printer<'a, 'c> {
         if let Feed::Node { node, handle } = feed
             && let Some(name) = self.item_names.get(&(*node, handle.clone()))
         {
+            self.check_named(*node)?;
             return Ok(name.clone());
         }
         if let Feed::Node { node, handle } = feed
             && let Some(clock) = self.compute_clocks.get(node)
             && (handle == TEXEL_HANDLE || handle == UV_HANDLE)
         {
+            self.check_named(*node)?;
             return Ok(format!("{clock}.{handle}"));
         }
         match feed {
@@ -2705,6 +2837,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                         format!("{text}{member}")
                     })
                 } else {
+                    self.check_named(*node)?;
                     let name = self
                         .names
                         .get(node)
@@ -2718,6 +2851,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             } => {
                 if !self.inline[*separate] && self.first_component.get(separate) == Some(component)
                 {
+                    self.check_named(*separate)?;
                     let name = self
                         .names
                         .get(separate)
