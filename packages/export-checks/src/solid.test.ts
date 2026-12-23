@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { GraphModel, type GraphProject } from "$core";
@@ -88,7 +88,11 @@ describe("generated Solid components compile and type-check", () => {
 
 				// The element module is beside the wrapper, so its import resolves. Only the
 				// wrapper's own errors count: the element imports the player's package.
-				const dir = await mkdtemp(join(PACKAGE, ".solid-check-"));
+				// Inside the package for its `node_modules`, and in a folder git ignores, so that lint
+				// and Nx's hashing skip files that only exist while the tests run.
+				const scratchRoot = join(PACKAGE, "tmp");
+				await mkdir(scratchRoot, { recursive: true });
+				const dir = await mkdtemp(join(scratchRoot, "solid-check-"));
 				scratch.push(dir);
 				for (const file of result.files) {
 					if (typeof file.contents === "string")
