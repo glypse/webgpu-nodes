@@ -1,6 +1,6 @@
 # Motion estimation: design and implementation plan
 
-Status: phases 1 to 14 are built; phase 15 isn't. Read §3 to §5 before starting it, then your step in §7 and the sections it points to.
+Status: phases 1 to 15 are built, except the Datamosh example scene (15.4). Phase 15 as built is in §7.
 
 ## 1. Goal
 
@@ -205,7 +205,7 @@ Settled 2026-12-22, before building phase 14.
 
 ## 7. Steps
 
-Phases 1 to 14 are built. Each step below: one commit.
+Phases 1 to 15 are built. Each step below: one commit.
 
 ---
 
@@ -213,21 +213,30 @@ Phases 1 to 14 are built. Each step below: one commit.
 
 Each: evaluator tests where deterministic, GPU fixtures, a changeset.
 
-#### 15.1 Global Motion and Stabilize (`std-global-motion`, `std-stabilize`)
+#### 15.1 Global Motion and Stabilize (`std-global-motion`, `std-stabilize`), built
 
 - Block Motion's vectors voted into a buffer histogram with atomic add (quantised offsets), the most voted bin found with Reduce → a 1×1 texture of the camera's motion. Stabilize: a simulation zone accumulating it, the image warped by its opposite. All on the GPU (§4.12).
 
-#### 15.2 Frame Interpolation (`std-interpolate-frames`)
+#### 15.2 Frame Interpolation (`std-interpolate-frames`), built
 
 - Previous and next video frames, flow both ways, forward splat at a fraction `t` into a buffer with atomic min on keys packing cost and pixel index, then a pass filling holes from the backward warp.
 
-#### 15.3 Motion Blur (`std-motion-blur`)
+#### 15.3 Motion Blur (`std-motion-blur`), built
 
 - Samples along `-flow` (a repeat zone of N taps), N and the shutter as frame values. Needs nothing from phases 9–14: can ship any time.
 
-#### 15.4 Datamosh example
+#### 15.4 Datamosh example: `std-datamosh` built, the scene not
 
 - A project: a video, Block Motion, a simulation keeping an image warped each frame by the vectors, reset by a toggle. Shipped with the scenes (`packages/core/src/scenes/`).
+
+**As built.** Differences from the steps above, limits and times. GPU fixtures: `motion-blur-*`, `global-motion-*`, `stabilize-*`, `interpolate-*`, `datamosh-*`, `block-*`. Times are of the GPU at 1920×1080, net of an empty frame, from timed fixtures.
+
+- **Block Match** fits each match to under a pixel (two equal slopes through the differences either side of it). A whole shift reads 0.02 to 0.04 px off, static noisy footage wanders about 0.1 px, and a poor match can be half a pixel off. Block Motion's coarse level leaves the fit out ("Under a Pixel"), so that the refinement's 2 px always reach the truth. Block Motion now takes 9.3 ms with blocks of 8 (6.7 without the fit) and 8.3 ms with 16 (6.3).
+- **Global Motion**: Lucas-Kanade per block, a buffer histogram, then least squares in compute zones of one texel, from the most voted motion and from a fit to everything. About 5 ms over its Block Motion. A shift, turn and zoom only.
+- **Stabilize** (Block Motion, blocks of 16 and radius 32, and Global Motion): 17.5 ms. Locked, small errors add up, and what left the picture stays gone. A simulation's first step has no time passed.
+- **Interpolate Frames** warps both ways and checks the flows against each other; the forward splat was dropped. 5.8 ms with given flows, 27 ms with Block Motion, 25 ms with Optical Flow. On estimated flow it tears in blocks at the edges of fast objects.
+- **Motion Blur**: 4.5 ms with 16 samples. One dominant motion per neighbourhood, no depth, at most Max Blur.
+- **Datamosh** works per rendered frame. 8.7 ms with its own vectors.
 
 ## 8. Risks
 
