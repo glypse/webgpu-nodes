@@ -1,0 +1,24 @@
+{
+	"description": "Block Motion at 131 by 99 with blocks of 32 pixels: every block away from the edges finds the shift.",
+	"size": {
+		"width": 131,
+		"height": 99
+	},
+	"format": "rgba16float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "flow",
+			"motion": {
+				"kind": "translate",
+				"dx": 4,
+				"dy": -2
+			},
+			"margin": 36,
+			"maxMean": 0.05,
+			"maxOff": 0.001
+		}
+	]
+}

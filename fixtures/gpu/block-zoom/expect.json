@@ -1,0 +1,23 @@
+{
+	"description": "Block Motion of zoom at 960 by 540: the flow it draws matches the motion of the frames.",
+	"size": {
+		"width": 960,
+		"height": 540
+	},
+	"format": "rgba16float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "flow",
+			"motion": {
+				"kind": "zoom",
+				"rate": 0.03
+			},
+			"margin": 80,
+			"maxMean": 0.22,
+			"maxOff": 0.003
+		}
+	]
+}

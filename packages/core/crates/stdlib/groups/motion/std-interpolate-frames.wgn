@@ -11,15 +11,27 @@ group std-interpolate-frames "Interpolate Frames" {
   @min(0) in tolerance: f32 "Tolerance" = 2
   @min(0) @max(1) in fallback: f32 "Fallback" = 1
   @min(0) in reach: f32 "Reach" = 0.1
+  @compiled @show_if(motion_from: blocks | optical) in motion_resolution: enum { full, half } "Motion Resolution"
   let size = vec2f(texture_size(current, 0).size)
   let aspect = size.x / size.y
   let time = clamp(t, 0.0, 1.0)
   let place = uv()
   frame "Motion" "Both ways: how each pixel of the current frame got there, and how each of the previous one came from the current, which is what shows where something is hidden in one of them. With exact flows the result is close. Estimated ones give about half the error of a cross-fade for moderate motion, tear in blocks along the edges of fast objects, and gain nothing over it on thin lines, or with Optical Flow on large motion. Without depth, where two motions both fit, the faster counts as in front." {
-    let blocks_forward = block_motion(current, previous, block = block, radius = radius)
-    let blocks_back = block_motion(previous, current, block = block, radius = radius)
-    let optical_forward = optical_flow(current, previous)
-    let optical_back = optical_flow(previous, current)
+    let colour_now = sample_texture(current, uv(), linear, clamp, 0).color
+    let colour_before = sample_texture(previous, uv(), linear, clamp, 0).color
+    let halved_now = render @size(scale(0.5, like = current)) {
+      @format(rgba16float) out color: vec4f = colour_now
+    }
+    let halved_before = render @size(scale(0.5, like = previous)) {
+      @format(rgba16float) out color: vec4f = colour_before
+    }
+    let now = match motion_resolution { full => current, half => halved_now.color }
+    let before = match motion_resolution { full => previous, half => halved_before.color }
+    let search = match motion_resolution { full => radius, half => (radius + 1) / 2 }
+    let blocks_forward = block_motion(now, before, block = block, radius = search)
+    let blocks_back = block_motion(before, now, block = block, radius = search)
+    let optical_forward = optical_flow(now, before)
+    let optical_back = optical_flow(before, now)
     let forward = match motion_from { blocks => blocks_forward.flow, optical => optical_forward.flow, flows => flow }
     let backward = match motion_from { blocks => blocks_back.flow, optical => optical_back.flow, flows => reverse }
   }

@@ -2,7 +2,7 @@
 	"description": "Datamosh of a video three times the canvas's size: the picture is kept at the video's size.",
 	"size": {
 		"width": 64,
-		"height": 64
+		"height": 44
 	},
 	"format": "rgba32float",
 	"frames": [

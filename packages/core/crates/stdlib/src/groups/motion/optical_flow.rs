@@ -1,4 +1,4 @@
-//! Pyramidal Lucas-Kanade optical flow. Flow textures are rgba32float: the
+//! Pyramidal Lucas-Kanade optical flow. Flow textures are rgba16float: the
 //! vector in rg (UV units, y up), the confidence in b.
 
 use shader_graph::passes::TextureFormat;
@@ -90,32 +90,24 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
             .first()
     };
     // The flow a step starts from: smoothed, or the errors of a step that the next one's
-    // window can't see would grow with every iteration.
-    let start = |base: Ref| -> Ref {
-        let at = |x: f64, y: f64| -> Ref {
-            let offset = g
-                .constant(WgslType::Vec2i, InputValue::vector(&[x, y]))
+    // window can't see would grow with every iteration. A binomial 3x3, which four bilinear
+    // samples between the texels give: what changes from one pixel to the next is smoothed
+    // away entirely.
+    let start = || -> Ref {
+        let (at, texel) = per_pass();
+        let corner = |x: f64, y: f64| -> Ref {
+            let half = g
+                .constant(WgslType::Vec2f, InputValue::vector(&[x, y]))
                 .first();
-            let texel = texel_at(flow, base, offset);
-            let split = g.op("separate-vector", texel);
+            let shift = op2(g, "mul", texel, half);
+            let point = op2(g, "add", at, shift);
+            let split = g.op("separate-vector", sample_clamped(g, flow, point, 0.0));
             vec_of(g, WgslType::Vec2f, (split.out("x"), split.out("y")))
         };
-        // A binomial 3x3: what changes from one pixel to the next is smoothed away entirely.
-        let row = |y: f64| -> Ref {
-            let left = at(-1.0, y);
-            let right = at(1.0, y);
-            let pair = op2(g, "add", left, right);
-            let centre = at(0.0, y);
-            let doubled = op2(g, "mul", centre, 2.0);
-            op2(g, "add", pair, doubled)
-        };
-        let above = row(-1.0);
-        let below = row(1.0);
-        let outer = op2(g, "add", above, below);
-        let middle = row(0.0);
-        let weighted = op2(g, "mul", middle, 2.0);
-        let total = op2(g, "add", outer, weighted);
-        op2(g, "div", total, 16.0)
+        let above = op2(g, "add", corner(-0.5, 0.5), corner(0.5, 0.5));
+        let below = op2(g, "add", corner(-0.5, -0.5), corner(0.5, -0.5));
+        let total = op2(g, "add", above, below);
+        op2(g, "div", total, 4.0)
     };
 
     let products = g.frame(
@@ -126,7 +118,6 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
             let (at, texel) = per_pass();
             let texel_split = g.op("separate-vector", texel);
             let (step_x, step_y) = (texel_split.out("x"), texel_split.out("y"));
-            let base = pixel();
             let scaled = |colour: Ref| -> Ref {
                 let split = g.op("separate-vector", colour);
                 op2(g, "mul", split.out("x"), GAIN)
@@ -135,7 +126,7 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
                 let colour = sample_clamped(g, texture, point, mip);
                 scaled(colour)
             };
-            let here = start(base);
+            let here = start();
             // The point `sign` steps along (dx, dy), in UV, y up.
             let along = |dx: f64, dy: f64, sign: f64| -> Ref {
                 let x: Operand = if dx == 0.0 {
@@ -226,10 +217,10 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
         (a, b)
     };
 
-    // A tent of `window` pixels along one axis: taps a pixel apart, read at their own
+    // A tent of `window` pixels along x: taps a pixel apart, read at their own
     // texels. A box would turn some frequencies of the flow's errors around, which
     // iterating then amplifies. A window past what a repeat zone can run is cut to it.
-    let window_mean = |sample: &dyn Fn(Ref, Ref) -> (Ref, Ref), horizontal: bool| -> (Ref, Ref) {
+    let window_mean = |sample: &dyn Fn(Ref, Ref) -> (Ref, Ref)| -> (Ref, Ref) {
         let base = pixel();
         let radius = op2(g, "min", window, MAX_REACH);
         let reach = op1(g, "ceil", radius);
@@ -248,11 +239,7 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
                 let iteration = op1(g, "to-float", body.iteration());
                 let k = op2(g, "sub", iteration, reach);
                 let step = op1(g, "to-int", k);
-                let offset = if horizontal {
-                    vec_of(g, WgslType::Vec2i, (step, 0.0))
-                } else {
-                    vec_of(g, WgslType::Vec2i, (0.0, step))
-                };
+                let offset = vec_of(g, WgslType::Vec2i, (step, 0.0));
                 let weight = {
                     let radius_plus = op2(g, "add", radius, 1.0);
                     let distance = op1(g, "abs", k);
@@ -279,7 +266,7 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
             "A tent of `window` pixels at the level: along x here, along y in the solve,\nwhich reads these rows itself rather than have a pass of its own write the result.",
         ),
         || {
-            let (a, b) = window_mean(&products_at, true);
+            let (a, b) = window_mean(&products_at);
             let rendered = g.render_texture(
                 vec![
                     RenderItem::new("a", a).format(TextureFormat::Rgba16Float),
@@ -294,18 +281,70 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
         },
     );
 
+    // The same tent along y, over rows that filter: two rows at a time, by one linear sample
+    // between them, nearer to the one that weighs more.
+    let paired_mean = |rows: (Ref, Ref)| -> (Ref, Ref) {
+        let (at, texel) = per_pass();
+        let texel_split = g.op("separate-vector", texel);
+        let step_y = texel_split.out("y");
+        let radius = op2(g, "min", window, MAX_REACH);
+        let reach = op1(g, "ceil", radius);
+        let count = op2(g, "add", reach, 1.0);
+        let zero_a = g.constant(WgslType::Vec4f, 0.0);
+        let zero_b = g.constant(WgslType::Vec4f, 0.0);
+        let zone = g.repeat(
+            count,
+            vec![
+                RepeatItem::new("a", WgslType::Vec4f, zero_a),
+                RepeatItem::new("b", WgslType::Vec4f, zero_b),
+                RepeatItem::new("total", WgslType::F32, 0.0),
+            ],
+            |body: &RepeatBody<'_>| {
+                let iteration = op1(g, "to-float", body.iteration());
+                let twice = op2(g, "mul", iteration, 2.0);
+                let first = op2(g, "sub", twice, reach);
+                let second = op2(g, "add", first, 1.0);
+                let weight = |k: Ref| -> Ref {
+                    let radius_plus = op2(g, "add", radius, 1.0);
+                    let distance = op1(g, "abs", k);
+                    let difference = op2(g, "sub", radius_plus, distance);
+                    op2(g, "max", difference, 0.0)
+                };
+                let near = weight(first);
+                // The last pair's second row is past the window.
+                let within = op2(g, "step", second, reach);
+                let far = op2(g, "mul", weight(second), within);
+                let both = op2(g, "add", near, far);
+                let guarded = op2(g, "max", both, 1e-6);
+                let part = op2(g, "div", far, guarded);
+                let rows_down = op2(g, "add", first, part);
+                let up = op2(g, "mul", rows_down, step_y);
+                let y = op2(g, "sub", 0.0, up);
+                let shift = vec_of(g, WgslType::Vec2f, (0.0, y));
+                let point = op2(g, "add", at, shift);
+                let a_sample = sample_clamped(g, rows.0, point, 0.0);
+                let b_sample = sample_clamped(g, rows.1, point, 0.0);
+                let a_weighted = op2(g, "mul", a_sample, both);
+                let a_next = op2(g, "add", body.state("a"), a_weighted);
+                let b_weighted = op2(g, "mul", b_sample, both);
+                let b_next = op2(g, "add", body.state("b"), b_weighted);
+                let total_next = op2(g, "add", body.state("total"), both);
+                body.set("a", a_next);
+                body.set("b", b_next);
+                body.set("total", total_next);
+            },
+        );
+        let (a, b, total) = (zone.get("a"), zone.get("b"), zone.get("total"));
+        (op2(g, "div", a, total), op2(g, "div", b, total))
+    };
+
     let solved = g.frame(
         Frame::new("Solve").note(
             "(Σ∇∇ᵀ) d = -Σ∇·It for the step d in pixels, y up, about the window's means, so\nan offset of brightness counts for nothing. Damping keeps the flow where there's less\ntexture than noise. Confidence is the smaller eigenvalue.",
         ),
         || {
             let (_, texel) = per_pass();
-            let base = pixel();
-            let rows = |base: Ref, offset: Ref| -> (Ref, Ref) {
-                let a = texel_at(across.0, base, offset);
-                (a, texel_at(across.1, base, offset))
-            };
-            let (sum_a, sum_b) = window_mean(&rows, false);
+            let (sum_a, sum_b) = paired_mean(across);
             let a = g.op("separate-vector", sum_a);
             let (xx, xy, yy, t) = (a.out("x"), a.out("y"), a.out("z"), a.out("w"));
             let b = g.op("separate-vector", sum_b);
@@ -349,7 +388,7 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
             let capped = op2(g, "min", ratio, 1.0);
             let limited = op2(g, "mul", pixels, capped);
             let step = op2(g, "mul", limited, texel);
-            let start_here = start(base);
+            let start_here = start();
             let zero = g.constant(WgslType::Vec2f, 0.0).first();
             let guarded_step = op3(g, "switch", solvable, zero, step);
             let moved = op2(g, "add", start_here, guarded_step);
@@ -367,7 +406,7 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
             let confidence = op2(g, "max", scaled_smaller, 0.0);
             let value = vec_of(g, WgslType::Vec4f, (mx, my, confidence, 1.0));
             g.render_texture(
-                vec![RenderItem::new("flow", value).format(TextureFormat::Rgba32Float)],
+                vec![RenderItem::new("flow", value).format(TextureFormat::Rgba16Float)],
                 RenderOptions {
                     like: Some(flow.into()),
                     ..Default::default()

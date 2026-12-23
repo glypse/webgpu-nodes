@@ -10,7 +10,7 @@
 	],
 	"category": "texture",
 	"section": ["Motion"],
-	"dependencies": ["std-luma@7324f8d002d751a3", "std-lucas-kanade-step@ad5cbd5b5a337f8d"],
+	"dependencies": ["std-luma@7324f8d002d751a3", "std-lucas-kanade-step@2a6d0a767aff5e02"],
 	"definition": {
 		"nodes": [
 			{
@@ -421,7 +421,7 @@
 							"id": "bbc06214-d64f-4702-9a05-3bcd38016395",
 							"label": "flow",
 							"type": "texture",
-							"format": "rgba32float",
+							"format": "rgba16float",
 							"size": "scale"
 						}
 					]
@@ -504,7 +504,7 @@
 							"id": "102cec17-4337-4700-a940-7310717f462d",
 							"label": "flow",
 							"type": "texture",
-							"format": "rgba32float",
+							"format": "rgba16float",
 							"size": "scale"
 						}
 					]
@@ -534,7 +534,7 @@
 					"y": 574
 				},
 				"group": {
-					"definitionRef": "std-lucas-kanade-step@ad5cbd5b5a337f8d",
+					"definitionRef": "std-lucas-kanade-step@2a6d0a767aff5e02",
 					"locked": true
 				}
 			},

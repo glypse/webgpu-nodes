@@ -1,0 +1,13 @@
+{
+	"description": "Stabilize's time at 1920 by 1080, measured and not checked.",
+	"size": {
+		"width": 1920,
+		"height": 1080
+	},
+	"format": "rgba16float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [],
+	"timed": true
+}

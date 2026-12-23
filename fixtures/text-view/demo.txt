@@ -107,9 +107,9 @@ group optical-flow-2 "Optical Flow" {
   passes max_value as i {
     let sub_value = (max_value - 1) - i
     let pow_value = pow(2, -f32(sub_value))
-    @format(rgba32float) @size(scale(pow_value, like = current)) state flow: texture = guess
+    @format(rgba16float) @size(scale(pow_value, like = current)) state flow: texture = guess
     passes iterations as i2 {
-      @label("flow") @format(rgba32float) @size(scale(pow_value, like = current)) state flow2: texture = flow
+      @label("flow") @format(rgba16float) @size(scale(pow_value, like = current)) state flow2: texture = flow
       let lucas_kanade_step_value = lucas_kanade_step(pyramids, textures, flow2, sub_value, window, damping)
       flow2 = lucas_kanade_step_value
     }

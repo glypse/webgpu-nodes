@@ -660,6 +660,40 @@ const BLOCK_SCENES: Scene[] = [
 		bad: 0.001,
 	},
 	{ name: "block-noise", motion: translate(2, 1), noise: 0.01, mean: 0.4, bad: 0.015 },
+	// Motion that changes: at the edge of something moving by itself, and across the picture.
+	{ name: "block-two-layers", motion: LAYERS, mean: 0.45, bad: 0.07 },
+	{
+		name: "block-two-layers-16",
+		motion: LAYERS,
+		values: { "Block Size": 16 },
+		mean: 0.7,
+		bad: 0.07,
+	},
+	{ name: "block-zoom", motion: ZOOM, mean: 0.22, bad: 0.003 },
+	{ name: "block-rotation", motion: ROTATION, mean: 0.22, bad: 0.008 },
+	// Search's second variant, fast.
+	{
+		name: "block-fast-9-px",
+		motion: translate(8, -5),
+		values: { Search: 1 },
+		mean: 0.06,
+		bad: 0.001,
+	},
+	{
+		name: "block-fast-32-px",
+		motion: translate(28, -16),
+		values: { Radius: 32, Search: 1 },
+		mean: 0.06,
+		bad: 0.001,
+	},
+	{ name: "block-fast-two-layers", motion: LAYERS, values: { Search: 1 }, mean: 0.45, bad: 0.05 },
+	{
+		name: "block-fast-two-layers-16",
+		motion: LAYERS,
+		values: { "Block Size": 16, Search: 1 },
+		mean: 0.8,
+		bad: 0.08,
+	},
 	{
 		name: "block-flat-areas",
 		motion: translate(2, 1),
@@ -684,13 +718,21 @@ function blockTimingFixture(block: number): Fixture {
 			"std-block-motion",
 		),
 		expect: {
-			description: `Block Motion's time at 1920 by 1080 with blocks of ${String(block)} pixels and a radius of 16, measured and not checked.`,
+			description: `Block Motion's time at 1920 by 1080 with blocks of ${String(block)} pixels and a radius of 16.`,
 			size,
 			format: FORMAT,
 			backends: {
 				webgl2: "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone.",
 			},
-			checks: [],
+			checks: [
+				{
+					kind: "flow",
+					motion: TIMING_SCENE.motion,
+					margin: 80,
+					maxMean: 0.35,
+					maxOff: 0.01,
+				},
+			],
 			timed: true,
 		},
 		files: new Map([
@@ -722,6 +764,37 @@ function blockFixture(scene: Scene): Fixture {
 					maxOff: scene.bad,
 				},
 			],
+		},
+		files: new Map([
+			["assets/images/previous.png", previous],
+			["assets/images/current.png", current],
+		]),
+	};
+}
+
+/**
+ * Block Motion on sizes that are no multiple of the block size, at full size or at
+ * the quarter size of its coarse search, of a whole shift.
+ */
+function blockSizeFixture(
+	width: number,
+	height: number,
+	block: number,
+	{ texture, margin = block + 4 }: { texture?: Scene["texture"]; margin?: number } = {},
+): Fixture {
+	const size = { width, height };
+	const motion = translate(4, -2);
+	const { previous, current } = renderPair({ name: "", motion, texture, mean: 0, bad: 0 }, size);
+	const name = `block-size-${String(width)}x${String(height)}-${String(block)}`;
+	return {
+		name,
+		model: opticalFlow(size, [previous, current], { "Block Size": block }, "std-block-motion"),
+		expect: {
+			description: `Block Motion at ${String(width)} by ${String(height)} with blocks of ${String(block)} pixels: every block away from the edges finds the shift.`,
+			size,
+			format: FORMAT,
+			backends: COMPUTE_BACKENDS,
+			checks: [{ kind: "flow", motion, margin, maxMean: 0.05, maxOff: 0.001 }],
 		},
 		files: new Map([
 			["assets/images/previous.png", previous],
@@ -997,8 +1070,8 @@ function motionBlurFixtures(): Fixture[] {
 	unchanged.data.fill(0);
 
 	// A canvas a third of the image: each of its pixels' centres is one of the image's.
-	const large = { width: 192, height: 192 };
-	const canvas = { width: 64, height: 64 };
+	const large = { width: 192, height: 132 };
+	const canvas = { width: 64, height: 44 };
 	const scaledScene = blurScene(large, velocity);
 	const scaled = new Expected({ x: 0, y: 0, ...canvas });
 	for (let y = 0; y < canvas.height; y++) {
@@ -1394,6 +1467,25 @@ function stabilizeFixtures(): Fixture[] {
 				correctionChecks(smoothed[i] ?? BLACK, i, 0.1, 5e-4),
 			),
 		}),
+		textFixture(
+			"stabilize-locked-half",
+			stabilizeText("mode = locked, zoom = 1.0, motion_resolution = half"),
+			[image()],
+			{
+				...expect,
+				description:
+					"Stabilize, locked, with motion estimated at half the resolution, of the same camera: further off the camera's pose than at full resolution.",
+				size: GLOBAL_SIZE,
+				frames: locked,
+				checks: correctionChecks(
+					corrections(locked, undefined)[11] ?? BLACK,
+					11,
+					0.2,
+					1.5e-3,
+				),
+			},
+			[[first, { maxMean: 0.03 }]],
+		),
 		stabilizeStepFixture(),
 	];
 }
@@ -1653,8 +1745,25 @@ function interpolateFixtures(): Fixture[] {
 		),
 	);
 
-	const large = { width: 192, height: 192 };
-	const canvas = { width: 64, height: 64 };
+	const large = { width: 192, height: 132 };
+	const canvas = { width: 64, height: 44 };
+	fixtures.push(
+		textFixture(
+			"interpolate-blocks-half",
+			BLOCKS_TEXT.replace(
+				"motion_from = blocks",
+				"motion_from = blocks, motion_resolution = half",
+			),
+			small.images,
+			{
+				...expect,
+				description:
+					"Interpolate Frames halfway, with Block Motion at half the resolution, of a box moving (10, 4) pixels over a still background: rougher at its edges than at full resolution.",
+			},
+			[[drawnAt(size, 0, (x, y) => small.shade(x, y, 0.5)), { maxMean: 0.018 }]],
+		),
+	);
+
 	const scaled = boxScene(large, [10, 4], [0, 0]);
 	fixtures.push(
 		textFixture(
@@ -1671,6 +1780,54 @@ function interpolateFixtures(): Fixture[] {
 		),
 	);
 	return fixtures;
+}
+
+// Times of the groups built on Block Motion
+
+/** `source` drawn at 1080p from natural images a small shift apart, timed. */
+function motionTimingFixture(
+	name: string,
+	what: string,
+	source: string,
+	ids: ("previous" | "current")[],
+): Fixture {
+	const size = { width: 1920, height: 1080 };
+	const images = ids.map((id) => {
+		const [dx, dy] = id === "current" ? [2, 1.2] : [0, 0];
+		return linearImage(id, size, (x, y) => {
+			const value = srgbToLinear(Math.min(Math.max(natural(x - dx, y - dy), 0), 1));
+			return [value, value, value];
+		});
+	});
+	return textFixture(name, source, images, {
+		description: `${what}'s time at 1920 by 1080, measured and not checked.`,
+		size,
+		format: FORMAT,
+		backends: COMPUTE_BACKENDS,
+		checks: [],
+		timed: true,
+	});
+}
+
+function motionTimingFixtures(): Fixture[] {
+	return [
+		motionTimingFixture(
+			"interpolate-time-1080p",
+			"Interpolate Frames with Block Motion",
+			BLOCKS_TEXT,
+			["previous", "current"],
+		),
+		motionTimingFixture(
+			"stabilize-time-1080p",
+			"Stabilize",
+			`group test-stabilize-time {
+  in current: texture
+  let made = stabilize(current)
+  out result = made.color
+}`,
+			["current"],
+		),
+	];
 }
 
 // Datamosh
@@ -1784,10 +1941,9 @@ function datamoshFixtures(): Fixture[] {
 			[[expected, { maxError }]],
 		);
 
-	// A canvas a third of the video: each of its pixels' centres is one of the video's. The
-	// video's sides are multiples of 64, so that the coarse search's blocks are all whole.
-	const large = { width: 192, height: 192 };
-	const canvas = { width: 64, height: 64 };
+	// A canvas a third of the video: each of its pixels' centres is one of the video's.
+	const large = { width: 192, height: 132 };
+	const canvas = { width: 64, height: 44 };
 	const scaled = new Expected({ x: 10, y: 10, width: 44, height: 24 });
 	for (let y = 10; y < 34; y++) {
 		for (let x = 10; x < 54; x++) {
@@ -4620,6 +4776,14 @@ const fixtures: Fixture[] = [
 	...BLOCK_SCENES.map(blockFixture),
 	blockTimingFixture(8),
 	blockTimingFixture(16),
+	// Noise of one size alone, which a block of a single row can't be matched by.
+	blockSizeFixture(192, 132, 16, { texture: (x, y) => moshValue(x, y) }),
+	// A block of the coarse search is four times as large, and one holding content that entered
+	// the picture can be wrong.
+	blockSizeFixture(192, 132, 8, { margin: 36 }),
+	blockSizeFixture(203, 133, 16),
+	blockSizeFixture(323, 187, 8),
+	blockSizeFixture(131, 99, 32),
 	...quadtreeFixtures(),
 	...blendFixtures(),
 	...computeFixtures(),
@@ -4638,6 +4802,7 @@ const fixtures: Fixture[] = [
 	...stabilizeFixtures(),
 	...interpolateFixtures(),
 	...datamoshFixtures(),
+	...motionTimingFixtures(),
 ];
 
 const prefixes = process.argv.slice(2);

@@ -1,0 +1,6 @@
+case std-block-match-search, enums [0], types []
+pass 0 edc500e579222472 16957
+pass 1 6f722f5dff71e6a2 2436
+case std-block-match-search, enums [1], types []
+pass 0 985557af5280c250 16955
+pass 1 6f722f5dff71e6a2 2436

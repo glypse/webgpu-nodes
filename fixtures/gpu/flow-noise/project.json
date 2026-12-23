@@ -36,15 +36,13 @@
 				{
 					"id": "flow",
 					"type": "node-group",
-					"data": {
-						"values": {}
-					},
+					"data": {},
 					"position": {
 						"x": 0,
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-optical-flow@43aecc306fa3b06f",
+						"definitionRef": "std-optical-flow@d236482677fdd8c3",
 						"locked": true
 					}
 				},
@@ -53,8 +51,8 @@
 					"type": "sample-texture",
 					"data": {
 						"values": {
-							"interpolation": 0,
 							"extension": 0,
+							"interpolation": 0,
 							"level": 0
 						}
 					},
@@ -157,8 +155,8 @@
 			"name": "previous",
 			"file": "assets/images/previous.png",
 			"mime": "image/png",
-			"bytes": 381900,
-			"hash": "153b7e7bfce73a1f7becb6208fae51f06eceb63914fc624b3d94e288462d1ce3",
+			"bytes": 394967,
+			"hash": "155eb445b69880dd79e79325f8548f02cff00b87053712d591749b34697a1816",
 			"width": 960,
 			"height": 540
 		},
@@ -168,8 +166,8 @@
 			"name": "current",
 			"file": "assets/images/current.png",
 			"mime": "image/png",
-			"bytes": 381607,
-			"hash": "18e3606285116d5b16e266a5b8aa6416b116eccd84c0903217d5cb7d38353d35",
+			"bytes": 394146,
+			"hash": "28b36df468acd1e9539ea3849cff5ddbacc8908448a1937dc1c94a80a75cd509",
 			"width": 960,
 			"height": 540
 		}

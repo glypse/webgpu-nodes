@@ -8619,7 +8619,7 @@
 					"section": ["Helpers", "Motion"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-lucas-kanade-step@ad5cbd5b5a337f8d",
+					"definitionRef": "std-lucas-kanade-step@2a6d0a767aff5e02",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -8637,7 +8637,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-optical-flow@feb7f1d96c9f540f",
+					"definitionRef": "std-optical-flow@d236482677fdd8c3",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -9871,7 +9871,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-match@b826bca0cd5355d4",
+					"definitionRef": "std-block-match@67204e1a338497b1",
 					"choices": [
 						[
 							{
@@ -9910,7 +9910,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-motion@932917f34845a646",
+					"definitionRef": "std-block-motion@69f2e4859f470551",
 					"choices": [
 						[
 							{
@@ -9930,6 +9930,26 @@
 									}
 								},
 								"isDefault": true
+							}
+						],
+						[
+							{
+								"label": "Thorough",
+								"data": {
+									"values": {
+										"e0e416ca-0b21-485d-a315-bbe300c10583": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Fast",
+								"data": {
+									"values": {
+										"e0e416ca-0b21-485d-a315-bbe300c10583": 1.0
+									}
+								},
+								"isDefault": false
 							}
 						]
 					],
@@ -10258,7 +10278,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-stabilize@dea6d1ba59352f75",
+					"definitionRef": "std-stabilize@39df253bb4fb8b5d",
 					"choices": [
 						[
 							{
@@ -10357,6 +10377,26 @@
 								},
 								"isDefault": false
 							}
+						],
+						[
+							{
+								"label": "Full",
+								"data": {
+									"values": {
+										"5f3b7b1e-dfdd-4b64-910a-03da8ce26d75": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Half",
+								"data": {
+									"values": {
+										"5f3b7b1e-dfdd-4b64-910a-03da8ce26d75": 1.0
+									}
+								},
+								"isDefault": false
+							}
 						]
 					],
 					"disabled": false,
@@ -10390,7 +10430,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-interpolate-frames@3fff4d4c5a12f609",
+					"definitionRef": "std-interpolate-frames@deafc769bf5521c5",
 					"choices": [
 						[
 							{
@@ -10432,7 +10472,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-datamosh@69c2fc5be54115d7",
+					"definitionRef": "std-datamosh@2f1cadc5414f3e3c",
 					"choices": [
 						[
 							{
@@ -10559,6 +10599,40 @@
 									}
 								},
 								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-block-match-search",
+					"label": "Block Match Search",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Block Match"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-block-match-search@fface226586bcb1e",
+					"choices": [
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"b9125469-70f6-42b6-8c1c-c137a2466a0e": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"b9125469-70f6-42b6-8c1c-c137a2466a0e": 1.0
+									}
+								},
+								"isDefault": true
 							}
 						]
 					],
@@ -20497,7 +20571,7 @@
 					"section": ["Helpers", "Motion"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-lucas-kanade-step@ad5cbd5b5a337f8d",
+					"definitionRef": "std-lucas-kanade-step@2a6d0a767aff5e02",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -20515,7 +20589,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-optical-flow@feb7f1d96c9f540f",
+					"definitionRef": "std-optical-flow@d236482677fdd8c3",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -20528,7 +20602,7 @@
 					"section": ["Helpers", "Motion"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-sample-cubic@a715de8ac87ac281",
+					"definitionRef": "std-sample-cubic@559732e368771947",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -21890,7 +21964,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-match@b826bca0cd5355d4",
+					"definitionRef": "std-block-match@67204e1a338497b1",
 					"choices": [
 						[
 							{
@@ -21929,7 +22003,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-motion@932917f34845a646",
+					"definitionRef": "std-block-motion@69f2e4859f470551",
 					"choices": [
 						[
 							{
@@ -21949,6 +22023,26 @@
 									}
 								},
 								"isDefault": true
+							}
+						],
+						[
+							{
+								"label": "Thorough",
+								"data": {
+									"values": {
+										"e0e416ca-0b21-485d-a315-bbe300c10583": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Fast",
+								"data": {
+									"values": {
+										"e0e416ca-0b21-485d-a315-bbe300c10583": 1.0
+									}
+								},
+								"isDefault": false
 							}
 						]
 					],
@@ -22709,7 +22803,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-stabilize@dea6d1ba59352f75",
+					"definitionRef": "std-stabilize@39df253bb4fb8b5d",
 					"choices": [
 						[
 							{
@@ -22808,6 +22902,26 @@
 								},
 								"isDefault": false
 							}
+						],
+						[
+							{
+								"label": "Full",
+								"data": {
+									"values": {
+										"5f3b7b1e-dfdd-4b64-910a-03da8ce26d75": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Half",
+								"data": {
+									"values": {
+										"5f3b7b1e-dfdd-4b64-910a-03da8ce26d75": 1.0
+									}
+								},
+								"isDefault": false
+							}
 						]
 					],
 					"disabled": false,
@@ -22841,7 +22955,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-interpolate-frames@3fff4d4c5a12f609",
+					"definitionRef": "std-interpolate-frames@deafc769bf5521c5",
 					"choices": [
 						[
 							{
@@ -22883,7 +22997,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-datamosh@69c2fc5be54115d7",
+					"definitionRef": "std-datamosh@2f1cadc5414f3e3c",
 					"choices": [
 						[
 							{
@@ -23010,6 +23124,40 @@
 									}
 								},
 								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-block-match-search",
+					"label": "Block Match Search",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Block Match"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-block-match-search@fface226586bcb1e",
+					"choices": [
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"b9125469-70f6-42b6-8c1c-c137a2466a0e": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"b9125469-70f6-42b6-8c1c-c137a2466a0e": 1.0
+									}
+								},
+								"isDefault": true
 							}
 						]
 					],
@@ -25225,37 +25373,37 @@
 					"node": "2e028c3c-8b25-438b-9ead-60796b251104",
 					"handle": "80972d61-4f54-46d2-a0df-58cce7bd1baa"
 				},
-				"render:f84a17cc-eb0a-471b-8853-0cbe4989cb11/1ea78da0-00bc-4535-9b58-799427b0dbee/d44d7822-f686-4ceb-93cd-aa2935ed3533:127a7674-290f-424e-9296-e8ca3533e9bf": {
+				"render:f84a17cc-eb0a-471b-8853-0cbe4989cb11/1ea78da0-00bc-4535-9b58-799427b0dbee/35d3e81a-ea81-41cf-98ed-aeb0b5c31613:c87c617d-9a93-43e6-b50e-13ba36225881": {
 					"path": [
 						"f84a17cc-eb0a-471b-8853-0cbe4989cb11",
 						"1ea78da0-00bc-4535-9b58-799427b0dbee"
 					],
-					"node": "d44d7822-f686-4ceb-93cd-aa2935ed3533",
-					"handle": "127a7674-290f-424e-9296-e8ca3533e9bf"
+					"node": "35d3e81a-ea81-41cf-98ed-aeb0b5c31613",
+					"handle": "c87c617d-9a93-43e6-b50e-13ba36225881"
 				},
-				"render:f84a17cc-eb0a-471b-8853-0cbe4989cb11/1ea78da0-00bc-4535-9b58-799427b0dbee/64a1009a-0765-4d66-9197-d2a1fdb34ce5:d76e21fc-7552-4757-b35a-3ba3fc2f6c28": {
+				"render:f84a17cc-eb0a-471b-8853-0cbe4989cb11/1ea78da0-00bc-4535-9b58-799427b0dbee/e42a2267-fa0c-417c-8a97-5c63e91743db:2b2ca323-b225-43d8-81c4-34884360112c": {
 					"path": [
 						"f84a17cc-eb0a-471b-8853-0cbe4989cb11",
 						"1ea78da0-00bc-4535-9b58-799427b0dbee"
 					],
-					"node": "64a1009a-0765-4d66-9197-d2a1fdb34ce5",
-					"handle": "d76e21fc-7552-4757-b35a-3ba3fc2f6c28"
+					"node": "e42a2267-fa0c-417c-8a97-5c63e91743db",
+					"handle": "2b2ca323-b225-43d8-81c4-34884360112c"
 				},
-				"render:f84a17cc-eb0a-471b-8853-0cbe4989cb11/1ea78da0-00bc-4535-9b58-799427b0dbee/64a1009a-0765-4d66-9197-d2a1fdb34ce5:4620c045-bf13-4c65-a454-9f4ba40fb01f": {
+				"render:f84a17cc-eb0a-471b-8853-0cbe4989cb11/1ea78da0-00bc-4535-9b58-799427b0dbee/e42a2267-fa0c-417c-8a97-5c63e91743db:8a2c003d-e065-4074-8bc9-d74571f9931c": {
 					"path": [
 						"f84a17cc-eb0a-471b-8853-0cbe4989cb11",
 						"1ea78da0-00bc-4535-9b58-799427b0dbee"
 					],
-					"node": "64a1009a-0765-4d66-9197-d2a1fdb34ce5",
-					"handle": "4620c045-bf13-4c65-a454-9f4ba40fb01f"
+					"node": "e42a2267-fa0c-417c-8a97-5c63e91743db",
+					"handle": "8a2c003d-e065-4074-8bc9-d74571f9931c"
 				},
-				"render:f84a17cc-eb0a-471b-8853-0cbe4989cb11/1ea78da0-00bc-4535-9b58-799427b0dbee/dbd05526-6294-4720-9e80-896046f1bed7:aefc032a-5b16-46ea-a7a5-2e5e0a33632c": {
+				"render:f84a17cc-eb0a-471b-8853-0cbe4989cb11/1ea78da0-00bc-4535-9b58-799427b0dbee/d55380d6-d4b7-49de-a62a-13a86bd4e4eb:15beda40-3e6e-4e7a-9454-b3911bc8cf41": {
 					"path": [
 						"f84a17cc-eb0a-471b-8853-0cbe4989cb11",
 						"1ea78da0-00bc-4535-9b58-799427b0dbee"
 					],
-					"node": "dbd05526-6294-4720-9e80-896046f1bed7",
-					"handle": "aefc032a-5b16-46ea-a7a5-2e5e0a33632c"
+					"node": "d55380d6-d4b7-49de-a62a-13a86bd4e4eb",
+					"handle": "15beda40-3e6e-4e7a-9454-b3911bc8cf41"
 				},
 				"render:4e4ac83b-f3aa-42f1-9eaf-24911169fa5c:f39d7a4a-6f70-4eb4-9fa4-97ae8dce88c5": {
 					"path": [],

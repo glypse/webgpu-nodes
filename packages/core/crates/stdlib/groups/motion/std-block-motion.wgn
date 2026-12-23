@@ -7,17 +7,39 @@ group std-block-motion "Block Motion" {
   @min(0) @max(256) in radius: i32 "Radius" = 16
   @min(0) in penalty: f32 "Penalty" = 0.0001
   in smooth: bool "Smooth" = true
-  frame "Coarse search" "At a quarter of the size, the radius in pixels of the full size covers a quarter as many: the whole search, cheaply. In whole pixels of that size, so the refinement's two pixels either way still reach what each one stood for." {
-    let now = sample_texture(current, uv(), linear, clamp, 0).color
-    let before = sample_texture(previous, uv(), linear, clamp, 0).color
-    let quarter = render @size(scale(0.25, like = current)) {
-      @format(rgba16float) out now: vec4f = now
-      @format(rgba16float) out before: vec4f = before
+  @compiled in search: enum { thorough, fast } "Search"
+  frame "Luma" "Each image's luminance once, which every search reads." {
+    let now = sample_texture(current, uv(), closest, clamp, 0).color
+    let before = sample_texture(previous, uv(), closest, clamp, 0).color
+    let current_luma = render @size(scale(like = current)) {
+      @format(r16float) out luma: f32 = luma(now.xyz)
     }
-    let coarse = block_match(quarter.now, quarter.before, guess, block, (radius + 3) / 4, penalty, false)
+    let previous_luma = render @size(scale(like = previous)) {
+      @format(r16float) out luma: f32 = luma(before.xyz)
+    }
   }
-  frame "Refinement" "At full size, around the coarse motion: a coarse pixel is four, so two pixels either way reach every one it stood for." {
-    let fine = block_match(current, previous, coarse, block, 2, penalty)
+  frame "Coarse search" "At a quarter of the size, the radius in pixels of the full size covers a quarter as many: the whole search, cheaply. In whole pixels of that size, so the refinement's two pixels either way still reach what each one stood for." {
+    let step_now = 1.0 / vec2f(texture_size(current, 0).size)
+    let step_before = 1.0 / vec2f(texture_size(previous, 0).size)
+    let quarter_now = (sample_texture(current_luma.luma, uv() - step_now, linear, clamp, 0).color.x + sample_texture(current_luma.luma, uv() + step_now, linear, clamp, 0).color.x + sample_texture(current_luma.luma, uv() + step_now * vec2f(1, -1), linear, clamp, 0).color.x + sample_texture(current_luma.luma, uv() - step_now * vec2f(1, -1), linear, clamp, 0).color.x) * 0.25
+    let quarter_before = (sample_texture(previous_luma.luma, uv() - step_before, linear, clamp, 0).color.x + sample_texture(previous_luma.luma, uv() + step_before, linear, clamp, 0).color.x + sample_texture(previous_luma.luma, uv() + step_before * vec2f(1, -1), linear, clamp, 0).color.x + sample_texture(previous_luma.luma, uv() - step_before * vec2f(1, -1), linear, clamp, 0).color.x) * 0.25
+    let quarter = render @size(scale(0.25, like = current)) {
+      @format(r16float) out now: f32 = quarter_now
+      @format(r16float) out before: f32 = quarter_before
+    }
+    let coarse = block_match_search(quarter.now, quarter.before, guess, block, (radius + 3) / 4, penalty, false)
+  }
+  frame "Half size" "Fast, the coarse motion is first refined at half the size, one pixel of it either way, so that at full size one is enough: a fraction of the comparisons thorough makes there, at the price of following a motion's edge less closely." {
+    let half = render @size(scale(0.5, like = current)) {
+      @format(r16float) out now: f32 = sample_texture(current_luma.luma, uv(), linear, clamp, 0).color.x
+      @format(r16float) out before: f32 = sample_texture(previous_luma.luma, uv(), linear, clamp, 0).color.x
+    }
+    let halved = block_match_search(half.now, half.before, coarse, block, 1, penalty, false)
+  }
+  frame "Refinement" "At full size, around the motion found so far: a quarter's pixel is four and a half's two, and the search reaches every one it stood for." {
+    let start = match search { fast => halved, thorough => coarse }
+    let reach = match search { fast => 1, thorough => 2 }
+    let fine = block_match_search(current_luma.luma, previous_luma.luma, start, block, reach, penalty)
   }
   frame "Smoothing" "Each block takes the median of its own and its eight neighbours' motion, which removes single wrong matches." {
     let blocks = vec2i(texture_size(fine, 0).size)

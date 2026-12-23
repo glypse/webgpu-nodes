@@ -1,0 +1,24 @@
+{
+	"size": {
+		"width": 192,
+		"height": 128
+	},
+	"format": "rgba32float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 192,
+				"height": 128
+			},
+			"maxMean": 0.018
+		}
+	],
+	"description": "Interpolate Frames halfway, with Block Motion at half the resolution, of a box moving (10, 4) pixels over a still background: rougher at its edges than at full resolution."
+}

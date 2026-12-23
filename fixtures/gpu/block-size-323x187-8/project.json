@@ -1,0 +1,179 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "previous",
+					"type": "image",
+					"data": {
+						"asset": "previous"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "current",
+					"type": "image",
+					"data": {
+						"asset": "current"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "flow",
+					"type": "node-group",
+					"data": {
+						"values": {
+							"ec5b8069-c606-4ed5-9ed9-3a348588c141": 8
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					},
+					"group": {
+						"definitionRef": "std-block-motion@afbcacba4868ebe8",
+						"locked": true
+					}
+				},
+				{
+					"id": "read",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "previous",
+					"target": "flow",
+					"sourceHandle": "texture",
+					"targetHandle": "6bb73210-6210-414f-889f-be6194f57531"
+				},
+				{
+					"id": "1",
+					"source": "current",
+					"target": "flow",
+					"sourceHandle": "texture",
+					"targetHandle": "3cd18545-5084-47e7-b96b-c43de64f45e2"
+				},
+				{
+					"id": "2",
+					"source": "flow",
+					"target": "read",
+					"sourceHandle": "9acb53d8-f403-48bd-a59e-460df202e6f8",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "3",
+					"source": "read",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [
+		{
+			"kind": "image",
+			"id": "previous",
+			"name": "previous",
+			"file": "assets/images/previous.png",
+			"mime": "image/png",
+			"bytes": 34368,
+			"hash": "0ad9b2fd7491271214a6c0a77d63622575f4ad8a34bc04f324f1ffa3fbbe9012",
+			"width": 323,
+			"height": 187
+		},
+		{
+			"kind": "image",
+			"id": "current",
+			"name": "current",
+			"file": "assets/images/current.png",
+			"mime": "image/png",
+			"bytes": 34385,
+			"hash": "218a24f5a903e8db10d1d931a9952d980de2cb038fd2399fba2c17b2cc103042",
+			"width": 323,
+			"height": 187
+		}
+	]
+}

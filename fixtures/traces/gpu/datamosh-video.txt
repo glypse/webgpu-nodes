@@ -13,6 +13,8 @@ writeUniforms program=7 offset=112 length=16
 writeUniforms program=8 offset=128 length=16
 writeUniforms program=9 offset=144 length=16
 writeUniforms program=10 offset=160 length=16
+writeUniforms program=11 offset=176 length=16
+writeUniforms program=12 offset=192 length=16
 createTexture texture=1 width=192 height=128 format=0 levels=1 copySource=1 storage=0
 createTexture texture=2 width=192 height=128 format=0 levels=1 copySource=0 storage=0
 createTexture texture=3 width=192 height=128 format=0 levels=1 copySource=0 storage=0
@@ -22,22 +24,28 @@ createTexture texture=6 width=384 height=256 format=0 levels=1 copySource=0 stor
 createTexture texture=7 width=384 height=256 format=0 levels=1 copySource=0 storage=0
 createTexture texture=8 width=192 height=128 format=3 levels=1 copySource=0 storage=0
 createTexture texture=9 width=384 height=256 format=3 levels=1 copySource=0 storage=0
-createTexture texture=10 width=96 height=64 format=0 levels=1 copySource=0 storage=0
-createTexture texture=11 width=96 height=64 format=0 levels=1 copySource=0 storage=0
-createTexture texture=12 width=6 height=4 format=3 levels=1 copySource=0 storage=1
-createTexture texture=13 width=24 height=16 format=3 levels=1 copySource=0 storage=1
-createTexture texture=14 width=24 height=16 format=3 levels=1 copySource=0 storage=0
-draw program=0 width=192 height=128 frame=176 values=0 targetCount=1 textureCount=0 targets=[8] textures=[]
-draw program=1 width=384 height=256 frame=208 values=0 targetCount=1 textureCount=0 targets=[9] textures=[]
-draw program=2 width=384 height=256 frame=240 values=0 targetCount=2 textureCount=1 targets=[5 7] textures=[9]
-draw program=3 width=384 height=256 frame=272 values=0 targetCount=2 textureCount=3 targets=[4 6] textures=[9 5 7]
-draw program=4 width=96 height=64 frame=304 values=0 targetCount=2 textureCount=2 targets=[10 11] textures=[4 6]
-dispatch program=5 groupsX=6 groupsY=4 frame=336 values=0 storageCount=1 textureCount=3 storage=[12] textures=[10 0 11]
-dispatch program=6 groupsX=24 groupsY=16 frame=384 values=0 storageCount=1 textureCount=3 storage=[13] textures=[4 12 6]
-draw program=7 width=24 height=16 frame=432 values=0 targetCount=1 textureCount=1 targets=[14] textures=[13]
-draw program=8 width=192 height=128 frame=464 values=0 targetCount=1 textureCount=1 targets=[3] textures=[8]
-draw program=9 width=192 height=128 frame=496 values=0 targetCount=1 textureCount=5 targets=[2] textures=[8 4 14 6 3]
-draw program=10 width=192 height=128 frame=544 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
+createTexture texture=10 width=384 height=256 format=2 levels=1 copySource=0 storage=0
+createTexture texture=11 width=384 height=256 format=2 levels=1 copySource=0 storage=0
+createTexture texture=12 width=96 height=64 format=2 levels=1 copySource=0 storage=0
+createTexture texture=13 width=96 height=64 format=2 levels=1 copySource=0 storage=0
+createTexture texture=14 width=6 height=4 format=3 levels=1 copySource=0 storage=1
+createTexture texture=15 width=24 height=16 format=3 levels=1 copySource=0 storage=1
+createTexture texture=16 width=24 height=16 format=3 levels=1 copySource=0 storage=0
+draw program=0 width=192 height=128 frame=208 values=0 targetCount=1 textureCount=0 targets=[8] textures=[]
+draw program=1 width=384 height=256 frame=240 values=0 targetCount=1 textureCount=0 targets=[9] textures=[]
+draw program=2 width=384 height=256 frame=272 values=0 targetCount=2 textureCount=1 targets=[5 7] textures=[9]
+draw program=3 width=384 height=256 frame=304 values=0 targetCount=2 textureCount=3 targets=[4 6] textures=[9 5 7]
+draw program=4 width=384 height=256 frame=336 values=0 targetCount=1 textureCount=1 targets=[10] textures=[4]
+draw program=5 width=384 height=256 frame=368 values=0 targetCount=1 textureCount=1 targets=[11] textures=[6]
+draw program=6 width=96 height=64 frame=400 values=0 targetCount=2 textureCount=4 targets=[12 13] textures=[4 6 10 11]
+dispatch program=7 groupsX=6 groupsY=4 frame=448 values=0 storageCount=1 textureCount=3 storage=[14] textures=[12 0 13]
+dispatch program=8 groupsX=24 groupsY=16 frame=496 values=0 storageCount=1 textureCount=3 storage=[15] textures=[10 14 11]
+draw program=9 width=24 height=16 frame=544 values=0 targetCount=1 textureCount=1 targets=[16] textures=[15]
+draw program=10 width=192 height=128 frame=576 values=0 targetCount=1 textureCount=1 targets=[3] textures=[8]
+draw program=11 width=192 height=128 frame=608 values=0 targetCount=1 textureCount=5 targets=[2] textures=[8 4 16 6 3]
+draw program=12 width=192 height=128 frame=656 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
@@ -54,39 +62,49 @@ draw program=10 width=192 height=128 frame=544 values=0 targetCount=1 textureCou
   frame block: 
   frame block: 
   frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
   frame block: runtime_texture_0_levels=[1]
   frame block: 
   frame block: runtime_texture_0_levels=[1] runtime_texture_2_levels=[1]
   frame block: 
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
-draw program=1 width=384 height=256 frame=208 values=0 targetCount=1 textureCount=0 targets=[9] textures=[]
-draw program=3 width=384 height=256 frame=240 values=0 targetCount=2 textureCount=3 targets=[5 7] textures=[9 4 6]
-draw program=4 width=96 height=64 frame=272 values=0 targetCount=2 textureCount=2 targets=[10 11] textures=[5 7]
-dispatch program=5 groupsX=6 groupsY=4 frame=304 values=0 storageCount=1 textureCount=3 storage=[12] textures=[10 0 11]
-dispatch program=6 groupsX=24 groupsY=16 frame=352 values=0 storageCount=1 textureCount=3 storage=[13] textures=[5 12 7]
-draw program=7 width=24 height=16 frame=400 values=0 targetCount=1 textureCount=1 targets=[14] textures=[13]
-draw program=9 width=192 height=128 frame=432 values=0 targetCount=1 textureCount=5 targets=[3] textures=[8 5 14 7 2]
-draw program=10 width=192 height=128 frame=480 values=0 targetCount=1 textureCount=1 targets=[1] textures=[3]
+draw program=1 width=384 height=256 frame=240 values=0 targetCount=1 textureCount=0 targets=[9] textures=[]
+draw program=3 width=384 height=256 frame=272 values=0 targetCount=2 textureCount=3 targets=[5 7] textures=[9 4 6]
+draw program=4 width=384 height=256 frame=304 values=0 targetCount=1 textureCount=1 targets=[10] textures=[5]
+draw program=5 width=384 height=256 frame=336 values=0 targetCount=1 textureCount=1 targets=[11] textures=[7]
+draw program=6 width=96 height=64 frame=368 values=0 targetCount=2 textureCount=4 targets=[12 13] textures=[5 7 10 11]
+dispatch program=7 groupsX=6 groupsY=4 frame=416 values=0 storageCount=1 textureCount=3 storage=[14] textures=[12 0 13]
+dispatch program=8 groupsX=24 groupsY=16 frame=464 values=0 storageCount=1 textureCount=3 storage=[15] textures=[10 14 11]
+draw program=9 width=24 height=16 frame=512 values=0 targetCount=1 textureCount=1 targets=[16] textures=[15]
+draw program=11 width=192 height=128 frame=544 values=0 targetCount=1 textureCount=5 targets=[3] textures=[8 5 16 7 2]
+draw program=12 width=192 height=128 frame=592 values=0 targetCount=1 textureCount=1 targets=[1] textures=[3]
   frame block: time=[0.016666668] frame=[1]
   frame block: 
   frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
   frame block: runtime_texture_0_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_2_levels=[1]
   frame block: 
 
 frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
-draw program=1 width=384 height=256 frame=208 values=0 targetCount=1 textureCount=0 targets=[9] textures=[]
-draw program=3 width=384 height=256 frame=240 values=0 targetCount=2 textureCount=3 targets=[4 6] textures=[9 5 7]
-draw program=4 width=96 height=64 frame=272 values=0 targetCount=2 textureCount=2 targets=[10 11] textures=[4 6]
-dispatch program=5 groupsX=6 groupsY=4 frame=304 values=0 storageCount=1 textureCount=3 storage=[12] textures=[10 0 11]
-dispatch program=6 groupsX=24 groupsY=16 frame=352 values=0 storageCount=1 textureCount=3 storage=[13] textures=[4 12 6]
-draw program=7 width=24 height=16 frame=400 values=0 targetCount=1 textureCount=1 targets=[14] textures=[13]
-draw program=9 width=192 height=128 frame=432 values=0 targetCount=1 textureCount=5 targets=[2] textures=[8 4 14 6 3]
-draw program=10 width=192 height=128 frame=480 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
+draw program=1 width=384 height=256 frame=240 values=0 targetCount=1 textureCount=0 targets=[9] textures=[]
+draw program=3 width=384 height=256 frame=272 values=0 targetCount=2 textureCount=3 targets=[4 6] textures=[9 5 7]
+draw program=4 width=384 height=256 frame=304 values=0 targetCount=1 textureCount=1 targets=[10] textures=[4]
+draw program=5 width=384 height=256 frame=336 values=0 targetCount=1 textureCount=1 targets=[11] textures=[6]
+draw program=6 width=96 height=64 frame=368 values=0 targetCount=2 textureCount=4 targets=[12 13] textures=[4 6 10 11]
+dispatch program=7 groupsX=6 groupsY=4 frame=416 values=0 storageCount=1 textureCount=3 storage=[14] textures=[12 0 13]
+dispatch program=8 groupsX=24 groupsY=16 frame=464 values=0 storageCount=1 textureCount=3 storage=[15] textures=[10 14 11]
+draw program=9 width=24 height=16 frame=512 values=0 targetCount=1 textureCount=1 targets=[16] textures=[15]
+draw program=11 width=192 height=128 frame=544 values=0 targetCount=1 textureCount=5 targets=[2] textures=[8 4 16 6 3]
+draw program=12 width=192 height=128 frame=592 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
   frame block: time=[0.033333335] frame=[2]
   frame block: 
   frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
   frame block: runtime_texture_0_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_2_levels=[1]
   frame block: 

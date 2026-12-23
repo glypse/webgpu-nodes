@@ -1,5 +1,5 @@
 {
-	"description": "Block Motion's time at 1920 by 1080 with blocks of 16 pixels and a radius of 16, measured and not checked.",
+	"description": "Block Motion's time at 1920 by 1080 with blocks of 16 pixels and a radius of 16.",
 	"size": {
 		"width": 1920,
 		"height": 1080
@@ -8,6 +8,18 @@
 	"backends": {
 		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
 	},
-	"checks": [],
+	"checks": [
+		{
+			"kind": "flow",
+			"motion": {
+				"kind": "translate",
+				"dx": 2,
+				"dy": 1.2
+			},
+			"margin": 80,
+			"maxMean": 0.35,
+			"maxOff": 0.01
+		}
+	],
 	"timed": true
 }

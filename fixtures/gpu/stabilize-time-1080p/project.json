@@ -1,0 +1,196 @@
+{
+	"definitions": {
+		"test-stabilize-time@04b0c06593971e7f": {
+			"nodes": [
+				{
+					"id": "fc792858-9f1e-4889-97ae-e92b0dd8316e",
+					"type": "node-group",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					},
+					"group": {
+						"definitionRef": "std-stabilize@f8f85373736fde30",
+						"locked": true
+					}
+				},
+				{
+					"id": "d6d623d9-b1de-4297-84f2-40c54381e4b1",
+					"type": "group-input",
+					"data": {
+						"hideUnlinked": true
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "7e1cfaec-d9cf-4751-bb35-bfe0a5cc13e2",
+					"type": "group-output",
+					"data": {
+						"hideUnlinked": true
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "176c706a-eefa-4330-90ce-323eeb8a4558",
+					"source": "d6d623d9-b1de-4297-84f2-40c54381e4b1",
+					"target": "fc792858-9f1e-4889-97ae-e92b0dd8316e",
+					"sourceHandle": "c6007c89-4bc2-49be-ad9b-65883cbdf9e7",
+					"targetHandle": "d3c3c31c-64ef-471e-8895-74b830898af0"
+				},
+				{
+					"id": "90e304d3-57ad-47c6-9437-087187038cf9",
+					"source": "fc792858-9f1e-4889-97ae-e92b0dd8316e",
+					"target": "7e1cfaec-d9cf-4751-bb35-bfe0a5cc13e2",
+					"sourceHandle": "e0511e87-366f-4167-adf6-e317a8c19d8e",
+					"targetHandle": "a1c0b7d6-b422-4864-9fbe-1921d42a7f11"
+				}
+			],
+			"label": "Test Stabilize Time",
+			"locked": true,
+			"inputs": [
+				{
+					"id": "c6007c89-4bc2-49be-ad9b-65883cbdf9e7",
+					"key": "current",
+					"label": "current",
+					"type": "texture"
+				}
+			],
+			"outputs": [
+				{
+					"id": "a1c0b7d6-b422-4864-9fbe-1921d42a7f11",
+					"key": "result",
+					"label": "result"
+				}
+			]
+		},
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "current",
+					"type": "image",
+					"data": {
+						"asset": "current"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "test",
+					"type": "node-group",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					},
+					"group": {
+						"definitionRef": "test-stabilize-time@04b0c06593971e7f",
+						"locked": false
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "current",
+					"target": "test",
+					"sourceHandle": "texture",
+					"targetHandle": "c6007c89-4bc2-49be-ad9b-65883cbdf9e7"
+				},
+				{
+					"id": "1",
+					"source": "test",
+					"target": "out",
+					"sourceHandle": "a1c0b7d6-b422-4864-9fbe-1921d42a7f11",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [
+		{
+			"kind": "image",
+			"id": "current",
+			"name": "current",
+			"file": "assets/images/current.png",
+			"mime": "image/png",
+			"bytes": 1169590,
+			"hash": "dd416f7efeaf1ac0bd4eef7cb934c26d803175e80cfb06116966f22a7969bc92",
+			"width": 1920,
+			"height": 1080
+		}
+	]
+}

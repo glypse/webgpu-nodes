@@ -11,12 +11,20 @@ group std-stabilize "Stabilize" {
   @min(0) @max(256) in radius: i32 "Radius" = 32
   @min(0) in range: f32 "Max Motion" = 0.125
   @min(0) @max(1) in min_confidence: f32 "Min Confidence" = 0.15
+  @compiled in motion_resolution: enum { full, half } "Motion Resolution"
   let size = vec2f(texture_size(texture, 0).size)
   let aspect = size.x / size.y
-  frame "Camera motion" "Locked, small errors add up over the frames, and what has left the picture can't be brought back: Zoom hides the edges." {
-    let frames = previous_frame(texture)
-    let blocks = block_motion(frames.current, frames.previous, block = block, radius = radius)
-    let camera = global_motion(blocks.vectors, frames.current, frames.previous, model = model, range = range)
+  frame "Camera motion" "Locked, small errors add up over the frames, and what has left the picture can't be brought back: Zoom hides the edges. At half resolution the motion is estimated from the picture halved: a block then covers twice as much of it, and Radius stays in the picture's pixels." {
+    let colour = sample_texture(texture, uv(), linear, clamp, 0).color
+    let halved = render @size(scale(0.5, like = texture)) {
+      @format(rgba16float) out color: vec4f = colour
+    }
+    let estimated = match motion_resolution { full => texture, half => halved.color }
+    let reach = match motion_resolution { full => radius, half => (radius + 1) / 2 }
+    let tolerance = match motion_resolution { full => 2.0, half => 1.0 }
+    let frames = previous_frame(estimated)
+    let blocks = block_motion(frames.current, frames.previous, block = block, radius = reach)
+    let camera = global_motion(blocks.vectors, frames.current, frames.previous, model = model, range = range, tolerance = tolerance)
   }
   simulate as dt {
     @format(rgba32float) @size(px(1, 1)) state correction: texture = render @size(px(1, 1)) {

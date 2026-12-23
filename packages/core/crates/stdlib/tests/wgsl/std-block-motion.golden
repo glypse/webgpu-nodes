@@ -1,12 +1,36 @@
-case std-block-motion, enums [0], types []
-pass 0 f5d006aed19ed646 2556
-pass 1 abba0b0581429148 22145
-pass 2 c780a89eb374f4e0 22719
-pass 3 7f2808b2cfcc904b 9801
-pass 4 1d5c390abf34de48 3823
-case std-block-motion, enums [1], types []
-pass 0 7d5d884bfb937fd9 2555
-pass 1 b4b99207032f92d3 22144
-pass 2 39ec546a2ad9a1b5 22718
-pass 3 5247d519033cbce9 9799
-pass 4 05c507b7138f60cb 3822
+case std-block-motion, enums [0, 0], types []
+pass 0 ccb70c347caae9f7 2723
+pass 1 ccb70c347caae9f7 2723
+pass 2 611a2054e2ff7ba7 6960
+pass 3 672c37dd36938bf4 17634
+pass 4 f3b22d691759280d 18355
+pass 5 63d73fe5e3373044 9843
+pass 6 7c7784b09eb253d9 3854
+case std-block-motion, enums [1, 0], types []
+pass 0 8ad66ccb95cadcb6 2723
+pass 1 8ad66ccb95cadcb6 2723
+pass 2 fbabf55a35736cee 2921
+pass 3 9f42e26b9639ec20 6960
+pass 4 3c4bbfac5ff28de5 17634
+pass 5 3f4d9c2f2adec00a 18304
+pass 6 5747ab9d62acef90 18355
+pass 7 8f4e55bf8bbbec37 9843
+pass 8 9dee3fa3a360f4ee 3854
+case std-block-motion, enums [0, 1], types []
+pass 0 2d2925367342a928 2722
+pass 1 2d2925367342a928 2722
+pass 2 8fe80f72ebf8c0f4 6959
+pass 3 b17aa77a12906ad9 17633
+pass 4 868cf04121fd118e 18354
+pass 5 894c70107887e346 9841
+pass 6 60463523a21f9748 3853
+case std-block-motion, enums [1, 1], types []
+pass 0 aea7fbe189f699e9 2722
+pass 1 aea7fbe189f699e9 2722
+pass 2 a7a2be8b7b197347 2920
+pass 3 d8bc1a81aa9882db 6959
+pass 4 bae89994eb1ba6b0 17633
+pass 5 e281eb99f1625501 18303
+pass 6 b86420d4356242eb 18354
+pass 7 12cdd70ec7e869e3 9841
+pass 8 12ae6934c642c0cb 3853

@@ -443,6 +443,10 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("library/std-interpolate-frames.json"),
     ),
     ("std-datamosh", include_str!("library/std-datamosh.json")),
+    (
+        "std-block-match-search",
+        include_str!("library/std-block-match-search.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

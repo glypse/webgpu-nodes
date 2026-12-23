@@ -21,9 +21,9 @@ group std-optical-flow {
   passes level_count as i {
     let depth = (level_count - 1) - i
     let pyramid_scale = pow(2, -f32(depth))
-    @format(rgba32float) @size(scale(pyramid_scale, like = current)) state flow: texture = guess
+    @format(rgba16float) @size(scale(pyramid_scale, like = current)) state flow: texture = guess
     passes iterations as i2 {
-      @label("flow") @format(rgba32float) @size(scale(pyramid_scale, like = current)) state flow2: texture = flow
+      @label("flow") @format(rgba16float) @size(scale(pyramid_scale, like = current)) state flow2: texture = flow
       let next_flow = lucas_kanade_step(pyramids, textures, flow2, depth, window, damping)
       flow2 = next_flow
     }

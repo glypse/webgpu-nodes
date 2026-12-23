@@ -1727,7 +1727,7 @@
 				}
 			]
 		},
-		"test-datamosh@3b03b1cc066a9bb7": {
+		"test-datamosh@4095a7c3de8c4498": {
 			"nodes": [
 				{
 					"id": "872512f5-7145-442f-9ce5-34c9cc6f1f14",
@@ -1828,7 +1828,7 @@
 						"values": {
 							"w": 0,
 							"x": 192,
-							"y": 192,
+							"y": 132,
 							"z": 0
 						},
 						"types": {
@@ -2071,7 +2071,7 @@
 						"values": {
 							"pixels": {
 								"x": 192,
-								"y": 192
+								"y": 132
 							},
 							"scale": 1
 						},
@@ -2119,7 +2119,7 @@
 						"values": {
 							"pixels": {
 								"x": 192,
-								"y": 192
+								"y": 132
 							},
 							"scale": 1
 						},
@@ -2217,7 +2217,7 @@
 						"values": {
 							"w": 0,
 							"x": 384,
-							"y": 384,
+							"y": 264,
 							"z": 0
 						},
 						"types": {
@@ -2443,7 +2443,7 @@
 						"values": {
 							"pixels": {
 								"x": 384,
-								"y": 384
+								"y": 264
 							},
 							"scale": 1
 						},
@@ -2478,7 +2478,7 @@
 							},
 							"pixels": {
 								"x": 192,
-								"y": 192
+								"y": 132
 							},
 							"scale": 1
 						},
@@ -2509,7 +2509,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-datamosh@69c2fc5be54115d7",
+						"definitionRef": "std-datamosh@05f7eca0ec27fbf7",
 						"locked": true
 					}
 				},
@@ -3108,7 +3108,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "test-datamosh@3b03b1cc066a9bb7",
+						"definitionRef": "test-datamosh@4095a7c3de8c4498",
 						"locked": false
 					}
 				}
