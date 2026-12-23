@@ -60,18 +60,6 @@ fn printed(source: &str) -> String {
         serde_json::from_str(&model.query_text(&query).expect("answers")).expect("JSON");
     let text = answer["source"].as_str().expect("source").to_owned();
     let (_, again) = model_with(&text);
-    if again != definition {
-        std::fs::write(
-            "/private/tmp/claude-501/scratch/a.json",
-            serde_json::to_string_pretty(&definition).unwrap(),
-        )
-        .unwrap();
-        std::fs::write(
-            "/private/tmp/claude-501/scratch/b.json",
-            serde_json::to_string_pretty(&again).unwrap(),
-        )
-        .unwrap();
-    }
     assert_eq!(again, definition, "{text}");
     text
 }

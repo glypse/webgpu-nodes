@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { GraphModel, type GroupsFile, standardLibrary, unpackBundle } from "$core";
+import { executable } from "$core/host";
 
 import { printGroup } from "../src/index";
 
@@ -40,10 +41,10 @@ function rendererBinary(): string | undefined {
 	const target = process.env.CARGO_TARGET_DIR;
 	const candidates = [
 		process.env.WGN_MCP,
-		target && join(target, "debug", "webgpu-nodes-mcp"),
-		target && join(target, "release", "webgpu-nodes-mcp"),
-		join(pkg, "../core/target/debug/webgpu-nodes-mcp"),
-		join(pkg, "../core/target/release/webgpu-nodes-mcp"),
+		target && join(target, "debug", executable("webgpu-nodes-mcp")),
+		target && join(target, "release", executable("webgpu-nodes-mcp")),
+		join(pkg, "../core/target/debug", executable("webgpu-nodes-mcp")),
+		join(pkg, "../core/target/release", executable("webgpu-nodes-mcp")),
 	];
 	return candidates.find((path): path is string => path !== undefined && existsSync(path));
 }

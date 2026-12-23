@@ -6,7 +6,7 @@
 import { cp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-const root = import.meta.dir.replace(/\/scripts$/, "");
+const root = join(import.meta.dir, "..");
 
 const manifest = Bun.TOML.parse(await Bun.file(join(root, "extension.toml")).text()) as {
 	grammars: Record<string, { repository: string; path: string; rev: string }>;

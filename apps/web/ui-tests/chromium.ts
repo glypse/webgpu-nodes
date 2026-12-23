@@ -54,6 +54,14 @@ const BUILDS: Partial<Record<`${NodeJS.Platform}-${NodeJS.Architecture}`, Build>
 		display: "xvfb",
 		renderer: "the GPU, through Vulkan",
 	},
+	// TODO(windows): the flags are a guess, not run on a Windows machine. Check that WebGL 2 and
+	// WebGPU both get an adapter. The batch launcher below keeps Bun's `--disable-gpu` and doesn't
+	// delete Bun's profile folder as the shell one does.
+	"win32-x64": {
+		flags: ["--use-angle=d3d11", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"],
+		display: "headless",
+		renderer: "the GPU, through Direct3D 11",
+	},
 };
 
 const build = BUILDS[`${process.platform}-${process.arch}`];
@@ -182,6 +190,15 @@ export async function ensureChromiumLauncher(): Promise<string | null> {
 		throw new Error(
 			"the UI tests run Chrome on an Xvfb display: install it (dnf install xorg-x11-server-Xvfb, apt install xvfb)",
 		);
+	}
+	if (process.platform === "win32") {
+		// Windows has no shell script to run: a batch file passes the flags on.
+		const launcher = join(root, "launch-chrome.cmd");
+		await Bun.write(
+			launcher,
+			["@echo off", `"${chrome}" ${build.flags.join(" ")} %*`, ""].join("\r\n"),
+		);
+		return launcher;
 	}
 	const launcher = join(root, "launch-chrome");
 	const script = [

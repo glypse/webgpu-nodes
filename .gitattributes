@@ -1,0 +1,18 @@
+# Text files are stored and checked out with LF: the golden, fixture and source bytes compare
+# equal on every platform. Git finds binaries by their content, so only the types it could miss
+# are listed.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.wasm binary
+*.rgba32f binary
+*.wav binary
+*.webm binary
+*.bin binary
+*.woff2 binary

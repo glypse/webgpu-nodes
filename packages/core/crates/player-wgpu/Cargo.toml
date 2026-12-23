@@ -8,7 +8,7 @@ description = "The player's native renderer: executes player-core's command list
 [package.metadata.nx]
 inputs = ["fixtures/{gpu,nodes,perf}/**/*"]
 env = ["GPU_TESTS_ALL"]
-runtime = ["uname -srv"]
+runtime = ["bun tools/os-version.ts"]
 
 [dependencies]
 frame-ir = { path = "../frame-ir", features = ["serde"] }

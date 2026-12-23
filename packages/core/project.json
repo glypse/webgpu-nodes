@@ -24,10 +24,15 @@
 		},
 		"build-wasm": {
 			"executor": "nx:run-commands",
-			"inputs": ["^rust-src", "cargo-workspace", "{projectRoot}/scripts/build-wasm.sh"],
+			"inputs": [
+				"^rust-src",
+				"cargo-workspace",
+				"{projectRoot}/scripts/build-wasm.ts",
+				"{projectRoot}/scripts/build-support.ts"
+			],
 			"outputs": ["{projectRoot}/wasm"],
 			"options": {
-				"command": "bash scripts/build-wasm.sh",
+				"command": "bun scripts/build-wasm.ts",
 				"cwd": "{projectRoot}"
 			},
 			"cache": true
@@ -122,11 +127,12 @@
 					"projects": ["player-core", "player-plan", "frame-ir", "graph-math"]
 				},
 				"cargo-workspace",
-				"{projectRoot}/scripts/build-player-wasm.sh"
+				"{projectRoot}/scripts/build-player-wasm.ts",
+				"{projectRoot}/scripts/build-support.ts"
 			],
 			"outputs": ["{projectRoot}/player-wasm"],
 			"options": {
-				"command": "bash scripts/build-player-wasm.sh",
+				"command": "bun scripts/build-player-wasm.ts",
 				"cwd": "{projectRoot}"
 			},
 			"cache": true

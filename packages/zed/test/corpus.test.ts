@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+
+import { executable, posixPath } from "$core/host";
 
 /**
  * Every standard library group and group-text fixture (the `err` fixtures are
@@ -8,7 +10,7 @@ import { join } from "node:path";
  */
 const zed = join(import.meta.dir, "..");
 const repo = join(zed, "..", "..");
-const treeSitter = join(zed, "node_modules", ".bin", "tree-sitter");
+const treeSitter = join(zed, "node_modules", ".bin", executable("tree-sitter"));
 const roots = [
 	join(repo, "packages", "core", "crates", "stdlib", "groups"),
 	join(repo, "packages", "core", "crates", "group-text", "tests"),
@@ -19,8 +21,8 @@ async function corpus(): Promise<string[]> {
 	const glob = new Bun.Glob("**/*.wgn");
 	for (const root of roots) {
 		for await (const path of glob.scan({ cwd: root, absolute: true })) {
-			const relative = path.slice(root.length);
-			if (relative.split("/").some((part) => part.startsWith("err"))) continue;
+			const inRoot = posixPath(relative(root, path));
+			if (inRoot.split("/").some((part) => part.startsWith("err"))) continue;
 			found.push(path);
 		}
 	}

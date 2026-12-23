@@ -8,9 +8,11 @@ import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pro
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
-const root = import.meta.dir.replace(/\/scripts$/, "");
+import { executable } from "$core/host";
+
+const root = join(import.meta.dir, "..");
 const grammarDir = join(root, "grammar");
-const treeSitter = join(root, "node_modules", ".bin", "tree-sitter");
+const treeSitter = join(root, "node_modules", ".bin", executable("tree-sitter"));
 const header = "// Generated from grammar.ts by scripts/build-grammar.ts. Do not edit.\n";
 
 /** Compiles `dir/grammar.ts` to `dir/grammar.js` and generates the parser in `dir/src`. */

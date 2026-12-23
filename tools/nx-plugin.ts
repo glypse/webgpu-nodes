@@ -9,14 +9,14 @@
  *     inputs = ["fixtures/gpu/**"]   # from the repository's root
  *     outputs = ["packages/core/src/generated"]
  *     env = ["GPU_TESTS_ALL"]        # environment variables the tests read
- *     runtime = ["uname -srv"]       # commands whose output the tests depend on
+ *     runtime = ["bun tools/os-version.ts"]  # commands whose output the tests depend on
  *
  * What a single UI test reads besides the app is listed the same way, in the app's
  * project.json: `"metadata": { "uiTestInputs": { "<file>": [inputs] } }`.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { basename, dirname, relative, resolve } from "node:path";
+import { basename, dirname, relative, resolve, sep } from "node:path";
 
 import {
 	type CreateDependencies,
@@ -26,6 +26,11 @@ import {
 } from "nx/src/devkit-exports";
 
 const CARGO_WORKSPACE = "packages/core";
+
+/** A path under the workspace root with `/` separators, which Nx takes on every platform. */
+function workspaceRelative(workspaceRoot: string, path: string): string {
+	return relative(workspaceRoot, path).split(sep).join("/");
+}
 
 type CargoPackage = {
 	name: string;
@@ -68,7 +73,8 @@ function testRust({ name, metadata }: CargoPackage): TargetConfiguration {
 		options: {
 			// The whole workspace is selected, then filtered: `-p` would resolve other features for
 			// shared dependencies and compile them, and every crate above them, a second time.
-			command: `cargo nextest run --workspace --no-fail-fast --no-tests=pass -E 'package(=${name})'`,
+			// Double quotes: Windows' cmd doesn't strip single ones.
+			command: `cargo nextest run --workspace --no-fail-fast --no-tests=pass -E "package(=${name})"`,
 			cwd: CARGO_WORKSPACE,
 		},
 	};
@@ -110,7 +116,7 @@ export const createNodes: CreateNodes = [
 		const results: Awaited<ReturnType<CreateNodes[1]>> = [];
 		if (files.some((file) => file.endsWith("Cargo.toml"))) {
 			for (const crate of cargoPackages(workspaceRoot)) {
-				const manifest = relative(workspaceRoot, crate.manifest_path);
+				const manifest = workspaceRelative(workspaceRoot, crate.manifest_path);
 				const root = dirname(manifest);
 				results.push([
 					manifest,
@@ -146,10 +152,10 @@ export const createNodes: CreateNodes = [
 export const createDependencies: CreateDependencies = (_options, { workspaceRoot, projects }) => {
 	const byRoot = new Map(Object.entries(projects).map(([name, { root }]) => [root, name]));
 	return cargoPackages(workspaceRoot).flatMap((crate) => {
-		const sourceFile = relative(workspaceRoot, crate.manifest_path);
+		const sourceFile = workspaceRelative(workspaceRoot, crate.manifest_path);
 		const targets = new Set(
 			crate.dependencies.flatMap(({ path }) => {
-				const name = path && byRoot.get(relative(workspaceRoot, path));
+				const name = path && byRoot.get(workspaceRelative(workspaceRoot, path));
 				return name ? [name] : [];
 			}),
 		);

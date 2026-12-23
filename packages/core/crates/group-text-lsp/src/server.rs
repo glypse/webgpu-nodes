@@ -126,12 +126,41 @@ fn folders_of(params: &InitializeParams) -> Vec<PathBuf> {
 /// The file path of a `file:` URI, percent-decoded. Other schemes have none.
 pub fn path_of(uri: &Uri) -> Option<PathBuf> {
     let text = uri.as_str().strip_prefix("file://")?;
-    Some(PathBuf::from(percent_decode(text)))
+    let path = percent_decode(text);
+    Some(PathBuf::from(strip_slash_before_drive(&path)))
 }
 
 pub fn uri_of(path: &Path) -> Option<Uri> {
-    let text = format!("file://{}", percent_encode(&path.to_string_lossy()));
-    text.parse().ok()
+    // Windows paths use backslashes, which a URI doesn't.
+    let text = path.to_string_lossy();
+    let text = if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.into_owned()
+    };
+    file_uri(&text).parse().ok()
+}
+
+/// The URI text of a path with `/` separators. A drive's colon stays literal, as Zed writes it.
+fn file_uri(path: &str) -> String {
+    if has_drive(path) {
+        format!("file:///{}:{}", &path[..1], percent_encode(&path[2..]))
+    } else {
+        format!("file://{}", percent_encode(path))
+    }
+}
+
+fn has_drive(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+}
+
+/// A URI's path has a slash before a drive letter (`/C:/x`), which the path doesn't.
+fn strip_slash_before_drive(path: &str) -> &str {
+    match path.strip_prefix('/') {
+        Some(rest) if has_drive(rest) => rest,
+        _ => path,
+    }
 }
 
 fn percent_decode(text: &str) -> String {
@@ -692,13 +721,55 @@ fn collect_wgn(dir: &Path, visited: &mut HashSet<PathBuf>, out: &mut Vec<PathBuf
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
-    use super::collect_wgn;
-    use std::collections::HashSet;
-    use std::fs;
-    use std::path::PathBuf;
+    use super::*;
 
+    fn uri(text: &str) -> Uri {
+        text.parse().expect("a valid URI")
+    }
+
+    #[test]
+    fn a_drive_letter_uri_gives_a_drive_path() {
+        assert_eq!(
+            path_of(&uri("file:///C:/Users/me/luma.wgn")),
+            Some(PathBuf::from("C:/Users/me/luma.wgn"))
+        );
+        assert_eq!(
+            path_of(&uri("file:///c%3A/Users/me/a%20b.wgn")),
+            Some(PathBuf::from("c:/Users/me/a b.wgn"))
+        );
+    }
+
+    #[test]
+    fn a_posix_uri_keeps_its_leading_slash() {
+        assert_eq!(
+            path_of(&uri("file:///tmp/a%20b.wgn")),
+            Some(PathBuf::from("/tmp/a b.wgn"))
+        );
+    }
+
+    #[test]
+    fn a_drive_path_becomes_a_uri_with_a_slash_before_the_drive() {
+        assert_eq!(
+            file_uri("C:/Users/me/a b.wgn"),
+            "file:///C:/Users/me/a%20b.wgn"
+        );
+    }
+
+    #[test]
+    fn a_posix_path_becomes_a_file_uri() {
+        assert_eq!(file_uri("/tmp/a b.wgn"), "file:///tmp/a%20b.wgn");
+    }
+
+    #[test]
+    fn a_path_survives_the_round_trip_through_a_uri() {
+        let path = PathBuf::from("C:/Users/me/a b.wgn");
+        let parsed = uri_of(&path).expect("a URI");
+        assert_eq!(path_of(&parsed), Some(path));
+    }
+
+    #[cfg(unix)]
     #[test]
     fn links_are_followed_once_and_a_loop_ends() {
         let root: PathBuf = std::env::temp_dir().join(format!("wgn-scan-{}", std::process::id()));

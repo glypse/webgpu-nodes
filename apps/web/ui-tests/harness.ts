@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { constants } from "node:os";
 import { join } from "node:path";
 
@@ -46,7 +46,7 @@ export async function startPreview(): Promise<Preview> {
 			// Vite refuses a second preview of the project while one runs. UI test files run side by side, each with its own.
 			"--bypass-lock",
 		],
-		{ cwd: webRoot, detached: true, stdio: ["ignore", "pipe", "pipe"] },
+		{ cwd: webRoot, detached: true, stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
 	);
 	live.add(child);
 	const output = capture(child);
@@ -127,7 +127,22 @@ function guard(): void {
 	}
 }
 
+/**
+ * Windows has no process groups, so the server's tree is ended with taskkill.
+ * TODO(windows): check on a real machine that vite's node child ends with `bun`.
+ */
 function signalGroup(pgid: number, signal: NodeJS.Signals): void {
+	if (process.platform === "win32") {
+		try {
+			execFileSync("taskkill", ["/pid", String(pgid), "/T", "/F"], {
+				stdio: "ignore",
+				windowsHide: true,
+			});
+		} catch {
+			// taskkill fails when the process has already gone.
+		}
+		return;
+	}
 	try {
 		process.kill(-pgid, signal);
 	} catch (error) {
@@ -137,7 +152,8 @@ function signalGroup(pgid: number, signal: NodeJS.Signals): void {
 
 function groupAlive(pgid: number): boolean {
 	try {
-		process.kill(-pgid, 0);
+		// Windows has no groups: the leader stands for the tree.
+		process.kill(process.platform === "win32" ? pgid : -pgid, 0);
 		return true;
 	} catch {
 		return false;

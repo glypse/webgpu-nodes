@@ -217,6 +217,7 @@
       "name": "$zed",
       "version": "0.1.0",
       "devDependencies": {
+        "$core": "workspace:*",
         "@types/bun": "catalog:",
         "eslint": "catalog:",
         "globals": "catalog:",

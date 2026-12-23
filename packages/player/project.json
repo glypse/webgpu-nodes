@@ -10,7 +10,7 @@
 			"dependsOn": ["^build", "copy-wasm"],
 			"outputs": ["{projectRoot}/dist"],
 			"options": {
-				"command": "rm -rf dist && bun --bun tsc -p tsconfig.build.json && bun scripts/strip-webgpu-reference.ts && bun scripts/core-types.ts",
+				"command": "bun scripts/clean.ts && bun --bun tsc -p tsconfig.build.json && bun scripts/strip-webgpu-reference.ts && bun scripts/core-types.ts",
 				"cwd": "{projectRoot}"
 			}
 		},

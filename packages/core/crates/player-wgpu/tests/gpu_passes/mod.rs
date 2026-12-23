@@ -167,7 +167,7 @@ pub fn environment(repo_root: &Path, adapter: &str) -> String {
     let mut key = Key::default();
     key.part("version", b"native-pass v1");
     key.part("rustc", command_text("rustc", &["-V"]).as_bytes());
-    key.part("os", command_text("uname", &["-srv"]).as_bytes());
+    key.part("os", os_version().as_bytes());
     key.part("adapter", adapter.as_bytes());
     let sources =
         digest_files(repo_root, &files).expect("the sources the pass keys hash can be read");
@@ -192,6 +192,15 @@ pub fn media_digest(media: &HashMap<String, Vec<u8>>) -> String {
         key.part("asset", id.as_bytes()).part("bytes", &media[id]);
     }
     key.finish()
+}
+
+/// The OS version, which the Nx `runtime` input of this suite also reads (`tools/os-version.ts`).
+fn os_version() -> String {
+    if cfg!(windows) {
+        command_text("cmd", &["/c", "ver"])
+    } else {
+        command_text("uname", &["-srv"])
+    }
 }
 
 fn command_text(program: &str, args: &[&str]) -> String {

@@ -4,6 +4,7 @@
 	"private": true,
 	"description": "The Zed extension for group text: its tree-sitter grammar, built from grammar.ts",
 	"devDependencies": {
+		"$core": "workspace:*",
 		"@types/bun": "catalog:",
 		"eslint": "catalog:",
 		"globals": "catalog:",

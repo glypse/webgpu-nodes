@@ -24,6 +24,10 @@
 			"import": "./dist/wasm/module.js",
 			"default": "./dist/wasm/module.js"
 		},
+		"./host": {
+			"webgpu-nodes-source": "./src/host.ts",
+			"default": "./src/host.ts"
+		},
 		"./testing": {
 			"webgpu-nodes-source": "./src/testing/index.ts",
 			"default": "./src/testing/index.ts"

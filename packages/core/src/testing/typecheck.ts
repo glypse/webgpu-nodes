@@ -72,23 +72,31 @@ export async function typecheck(files: readonly SourceFile[]): Promise<Diagnosti
 			new Response(run.stderr).text(),
 		]);
 		await run.exited;
-		const diagnostics: { file: string; message: string }[] = [];
-		for (const line of output.split("\n")) {
-			const found = /^(.+?)\((\d+),(\d+)\): (error|warning) (TS\d+): (.*)$/.exec(line);
-			if (found) {
-				const [, file = "", row = "", column = "", , code = "", message = ""] = found;
-				diagnostics.push({
-					file: relative(dir, resolve(process.cwd(), file)),
-					message: `${row}:${column} ${code} ${message}`,
-				});
-			} else if (/^\s/.test(line) && diagnostics.length > 0) {
-				// The details under a diagnostic: its message continues on indented lines.
-				const last = diagnostics[diagnostics.length - 1];
-				if (last) last.message += `\n${line}`;
-			}
-		}
-		return diagnostics;
+		return parseDiagnostics(output, dir);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
+}
+
+/**
+ * The diagnostics in `tsc --pretty false` output, with their files relative to `dir`. Lines may
+ * end in `\r\n`, as they do on Windows.
+ */
+export function parseDiagnostics(output: string, dir: string): Diagnostic[] {
+	const diagnostics: { file: string; message: string }[] = [];
+	for (const line of output.split(/\r?\n/)) {
+		const found = /^(.+?)\((\d+),(\d+)\): (error|warning) (TS\d+): (.*)$/.exec(line);
+		if (found) {
+			const [, file = "", row = "", column = "", , code = "", message = ""] = found;
+			diagnostics.push({
+				file: relative(dir, resolve(process.cwd(), file)),
+				message: `${row}:${column} ${code} ${message}`,
+			});
+		} else if (/^\s/.test(line) && diagnostics.length > 0) {
+			// The details under a diagnostic: its message continues on indented lines.
+			const last = diagnostics[diagnostics.length - 1];
+			if (last) last.message += `\n${line}`;
+		}
+	}
+	return diagnostics;
 }

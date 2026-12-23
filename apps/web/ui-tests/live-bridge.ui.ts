@@ -9,6 +9,8 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 
+import { executable } from "$core/host";
+
 import {
 	countNodes,
 	openEditor,
@@ -24,7 +26,7 @@ setDefaultTimeout(180_000);
 
 const CORE = join(import.meta.dir, "../../../packages/core");
 const TARGET = process.env.CARGO_TARGET_DIR ?? join(CORE, "target");
-const SERVER = join(TARGET, "debug", "webgpu-nodes-mcp");
+const SERVER = join(TARGET, "debug", executable("webgpu-nodes-mcp"));
 
 const SIN = ".svelte-flow__node-sin";
 const DIALOG = '[role="dialog"]';

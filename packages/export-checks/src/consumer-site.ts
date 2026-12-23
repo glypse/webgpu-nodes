@@ -135,18 +135,29 @@ function bytesOf(file: { readonly path: string; readonly contents: unknown }): s
 	throw new Error(`${file.path} has contents the site can't write`);
 }
 
+/**
+ * How a directory link is made. Windows needs privilege for a directory symlink but not for a
+ * junction, which takes the absolute target `packageDir` gives.
+ * TODO(windows): check on a real machine that the junctions and `tar` extraction work.
+ */
+const DIRECTORY_LINK = process.platform === "win32" ? "junction" : "dir";
+
 async function installDependencies(root: string, tarball: string): Promise<void> {
 	const modules = join(root, "node_modules");
 	const player = join(modules, "$player");
 	await mkdir(player, { recursive: true });
 	const extracted = await run(["tar", "-xzf", tarball, "-C", player, "--strip-components=1"]);
 	if (extracted.code !== 0) throw new Error(`Extracting the player failed: ${extracted.stderr}`);
-	await symlink(packageDir("mediabunny", import.meta.dir), join(modules, "mediabunny"), "dir");
+	await symlink(
+		packageDir("mediabunny", import.meta.dir),
+		join(modules, "mediabunny"),
+		DIRECTORY_LINK,
+	);
 	await mkdir(join(modules, "@webgpu"), { recursive: true });
 	await symlink(
 		packageDir("@webgpu/types", import.meta.dir),
 		join(modules, "@webgpu/types"),
-		"dir",
+		DIRECTORY_LINK,
 	);
 }
 
@@ -304,8 +315,12 @@ export async function typecheckSite(site: Site): Promise<string[]> {
 
 /** oxlint with its default rules over the site's `src/`: one message per error (warnings aren't). */
 export async function lintErrors(site: Site): Promise<string[]> {
+	// The bin is a JavaScript file with a node shebang, which Windows can't start: bun runs it.
 	const oxlint = join(packageDir("oxlint", import.meta.dir), "bin/oxlint");
-	const { stdout, stderr } = await run([oxlint, "-f", "json", "src"], site.root);
+	const { stdout, stderr } = await run(
+		[process.execPath, oxlint, "-f", "json", "src"],
+		site.root,
+	);
 	const report = JSON.parse(stdout || "{}") as {
 		diagnostics?: { severity: string; filename: string; code: string; message: string }[];
 	};
