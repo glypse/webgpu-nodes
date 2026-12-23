@@ -135,6 +135,23 @@ rm -rf "$dir"
 `;
 
 /**
+ * Deletes the profile Bun makes for each Chrome, tens of megabytes it leaves in the temporary
+ * folder, once the Chrome that takes this shell's place is gone, however it ends.
+ */
+const DELETE_PROFILE = `
+for arg; do
+	case "$arg" in --user-data-dir=*.bun-chrome)
+		profile="\${arg#--user-data-dir=}"
+		(
+			while kill -0 $$ 2>/dev/null; do sleep 1; done
+			sleep 1
+			rm -rf "$profile"
+		) 3>&- 4>&- >/dev/null 2>&1 </dev/null &
+	;; esac
+done
+`;
+
+/**
  * A launcher for the pinned Chrome with the platform's flags and display
  * (see `Build`). Null where the pinned build isn't used.
  */
@@ -155,6 +172,7 @@ export async function ensureChromiumLauncher(): Promise<string | null> {
 				: "--disable-gpu",
 		).trim(),
 		build.display === "xvfb" ? XVFB.trim() : "",
+		DELETE_PROFILE.trim(),
 		`exec '${chrome}' ${build.flags.join(" ")} "$@"`,
 		"",
 	];
