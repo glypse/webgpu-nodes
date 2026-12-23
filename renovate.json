@@ -1,0 +1,77 @@
+{
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"description": "Off until the project is in beta: set enabled to true, and install the Renovate app on the repository, then.",
+	"enabled": false,
+	"extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+	"schedule": ["before 6am on monday"],
+	"minimumReleaseAge": "3 days",
+	"osvVulnerabilityAlerts": true,
+	"vulnerabilityAlerts": {
+		"labels": ["security"]
+	},
+	"lockFileMaintenance": {
+		"enabled": true,
+		"schedule": ["before 6am on monday"]
+	},
+	"packageRules": [
+		{
+			"description": "Exact pins stay exact: the export checks test the framework versions they name, and the Chrome pin follows puppeteer-core.",
+			"matchFileNames": ["packages/export-checks/package.json", "apps/web/package.json"],
+			"matchPackageNames": [
+				"puppeteer-core",
+				"@puppeteer/browsers",
+				"@angular/compiler",
+				"@angular/compiler-cli",
+				"@angular/core",
+				"@angular/common",
+				"@angular/platform-browser",
+				"@babel/types",
+				"@solidjs/compiler",
+				"@solidjs/web",
+				"@types/react",
+				"@types/react-dom",
+				"@webgpu/types",
+				"mediabunny",
+				"oxlint",
+				"preact",
+				"react",
+				"react-dom",
+				"rxjs",
+				"solid-js",
+				"svelte",
+				"typescript",
+				"vite",
+				"vue"
+			],
+			"rangeStrategy": "pin"
+		},
+		{
+			"description": "TypeScript 7 waits: svelte-check calls its 7.1 support experimental, and typescript-eslint 8 and @angular/compiler-cli need TypeScript 6.",
+			"matchPackageNames": ["typescript"],
+			"allowedVersions": "<7"
+		},
+		{
+			"description": "Minor and patch updates of npm packages arrive in one pull request.",
+			"matchManagers": ["npm"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "npm minor and patch"
+		},
+		{
+			"description": "Minor and patch updates of Cargo crates arrive in one pull request.",
+			"matchManagers": ["cargo"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "cargo minor and patch"
+		},
+		{
+			"description": "The wasm-bindgen crates must match the CLI that CI installs from Cargo.lock, so they move together.",
+			"matchManagers": ["cargo"],
+			"matchPackageNames": ["wasm-bindgen", "/^wasm-bindgen-/"],
+			"groupName": "wasm-bindgen"
+		},
+		{
+			"description": "Listed last so it overrides the npm group: puppeteer-core moves the Chrome that the UI tests run, alone.",
+			"matchPackageNames": ["puppeteer-core", "@puppeteer/browsers"],
+			"groupName": "puppeteer-core"
+		}
+	]
+}
