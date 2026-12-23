@@ -30,6 +30,8 @@ impl From<TypeVar> for HandleType {
 pub struct Variant {
     pub value: i64,
     pub label: String,
+    /// The name text calls it, where the label doesn't give it.
+    pub key: Option<String>,
     pub types: Option<Vec<WgslType>>,
 }
 
@@ -38,8 +40,14 @@ impl Variant {
         Self {
             value,
             label: label.into(),
+            key: None,
             types: None,
         }
+    }
+
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
     }
 
     pub fn types(mut self, types: &[WgslType]) -> Self {
@@ -59,6 +67,7 @@ impl From<Variant> for EnumVariant {
         EnumVariant {
             value: v.value,
             label: v.label,
+            key: v.key,
             types: v.types,
         }
     }

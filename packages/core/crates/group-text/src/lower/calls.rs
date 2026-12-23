@@ -456,7 +456,7 @@ impl Lowerer<'_> {
     }
 
     /// The operand of an argument given to a registry node's input.
-    fn socket_operand(
+    pub(super) fn socket_operand(
         &mut self,
         desc: &NodeDescriptor,
         input: &str,

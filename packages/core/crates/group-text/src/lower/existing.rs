@@ -8,8 +8,12 @@
 use std::collections::HashMap;
 
 use group_builder::{Input, Operand, Ref, handle_id};
+use shader_graph::graph::group_text::handle_key;
 use shader_graph::graph::{GROUP_INPUT, GraphDocument, GraphModel};
-use shader_graph::types::{InputValue, ScalarKind, ScalarValue, WgslType};
+use shader_graph::types::{
+    HandleType, InputControl, InputValue, ScalarKind, ScalarValue, WgslType,
+    is_connection_compatible,
+};
 
 use super::literal::{Lit, element, fit};
 use super::{Lowerer, Val, names};
@@ -141,6 +145,23 @@ impl<'a> Existing<'a> {
 }
 
 impl Lowerer<'_> {
+    /// `reads_number` for a name the edited document binds.
+    pub(super) fn existing_is_number(&self, name: &str) -> bool {
+        let Some(existing) = self.edit.as_ref() else {
+            return false;
+        };
+        let takes = |ty: WgslType| is_connection_compatible(ty, WgslType::U32);
+        let Some(node) = existing.find(name).and_then(|id| existing.doc.node(&id)) else {
+            return existing.doc.inputs.iter().any(|input| {
+                handle_key(input) == name
+                    && !matches!(input.ty, HandleType::Fixed(ty) if !takes(ty))
+            });
+        };
+        let descriptor = existing.model.resolve_descriptor(node);
+        matches!(descriptor.outputs.as_slice(), [output]
+            if takes(existing.model.resolve_output_handle_type_at(&node.id, &output.id, &existing.path)))
+    }
+
     /// The value an existing node's outputs make, for a name the text doesn't bind.
     pub(super) fn existing_value(&mut self, name: &str) -> Option<Val> {
         let model = self.edit.as_ref()?.model;
@@ -357,7 +378,13 @@ impl Lowerer<'_> {
             .model
             .types_of(&target, None)
             .and_then(|types| types.input_type(&socket.text));
-        let Some(mut operand) = self.operand_as(value, ty) else {
+        let enumerated = matches!(input.control, Some(InputControl::Enum { .. }));
+        let operand = if enumerated {
+            self.socket_operand(&descriptor, &socket.text, value)
+        } else {
+            self.operand_as(value, ty)
+        };
+        let Some(mut operand) = operand else {
             return;
         };
         if let Operand::Stated(literal, Some(stated)) = operand {

@@ -775,6 +775,10 @@
 				"label": {
 					"type": "string"
 				},
+				"key": {
+					"type": ["string", "null"],
+					"description": "The name text calls the variant, where it isn't the label in snake case."
+				},
 				"types": {
 					"type": ["array", "null"],
 					"items": {

@@ -1731,6 +1731,18 @@ impl<'r> GroupBuilder<'r> {
         state.nodes[open.input as usize].node.data.unroll = Some(true);
     }
 
+    /// Caps a repeat zone's iteration count at `max`.
+    pub fn cap_zone(&self, open: &OpenZone, max: u32) {
+        let mut state = self.state.borrow_mut();
+        if open.kind != ZoneKind::Repeat {
+            state.errors.push(ErrorKind::Invalid(
+                "only a repeat zone has a maximum iteration count".to_owned(),
+            ));
+            return;
+        }
+        state.nodes[open.input as usize].node.data.max_iterations = Some(max);
+    }
+
     /// Opens a zone of `kind` (repeat, passes or simulation): its nodes and
     /// items, whose values its body reads and sets until `close_zone`.
     pub fn open_zone<'a>(

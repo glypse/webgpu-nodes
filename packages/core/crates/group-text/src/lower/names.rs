@@ -15,8 +15,7 @@ pub(crate) fn title(name: &str) -> String {
         .join(" ")
 }
 
-/// A variant's text name: its label in snake case, so `Y Up` is `y_up` and
-/// `Contain (Fit)` is `contain_fit`. The printer writes the same names.
+/// The name a variant with `label` and no key has in text: the label in snake case.
 pub(crate) fn variant(label: &str) -> String {
     label
         .split(|c: char| !c.is_ascii_alphanumeric())

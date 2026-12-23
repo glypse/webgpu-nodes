@@ -1,0 +1,14 @@
+# gpu repeat-max-iterations: 4x4 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+createTexture texture=1 width=4 height=4 format=0 levels=1 copySource=1 storage=0
+draw program=0 width=4 height=4 frame=16 values=48 targetCount=1 textureCount=0 targets=[1] textures=[]
+  uniforms: u_g_c2635633_8666_4a78_82e0_ffbd03f5bd2f=[5000]
+  frame block: 
+  frame values: f_g__b26b8540_16cf_438a_b457_9e08b207b123_out=[5000] f_g__1d861906_6717_456b_a295_30c3a86a51f9__7b20d9a4_8d0d_4a17_8f39_e116c749873c_result=[1] f_g__1d861906_6717_456b_a295_30c3a86a51f9__3483f369_15fe_4d4a_911a_505639662232_out=[5000]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2

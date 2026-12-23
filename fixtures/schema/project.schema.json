@@ -525,6 +525,10 @@
 				"label": {
 					"type": "string"
 				},
+				"key": {
+					"description": "The name text calls the variant, where it isn't the label in snake case.",
+					"type": ["string", "null"]
+				},
 				"types": {
 					"description": "On an enum input with `variants_by`: the types of that variable the\nvariant is offered for, all of them without.",
 					"type": ["array", "null"],

@@ -170,6 +170,9 @@ impl Schema {
             );
         }
         self.label(&format!("{path}.label"), &variant.label);
+        if let Some(key) = &variant.key {
+            self.label(&format!("{path}.key"), key);
+        }
         if let Some(types) = &variant.types {
             self.list(&format!("{path}.types"), types);
         }

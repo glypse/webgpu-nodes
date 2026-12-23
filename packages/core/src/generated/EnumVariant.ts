@@ -9,6 +9,10 @@ export type EnumVariant = {
 	value: number;
 	label: string;
 	/**
+	 * The name text calls the variant, where it isn't the label in snake case.
+	 */
+	key?: string;
+	/**
 	 * On an enum input with `variants_by`: the types of that variable the
 	 * variant is offered for, all of them without.
 	 */

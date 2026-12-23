@@ -385,7 +385,11 @@ impl Lowerer<'_> {
                 .label
                 .clone()
                 .unwrap_or_else(|| names::title(&variant.name.text));
+            let derived = names::variant(&label) == variant.name.text;
             let mut listing = Variant::new(value, label);
+            if !derived {
+                listing = listing.key(variant.name.text.clone());
+            }
             if let Some(shown_for) = &variant.shown_for {
                 let Some(types) = self.union_types(shown_for) else {
                     return;

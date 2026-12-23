@@ -17,7 +17,7 @@ use shader_graph::library;
 use crate::ast::{Item, Pos};
 use crate::error::{Code, Error, Note};
 use crate::lower::existing::Existing;
-use crate::lower::{Callee, lower_edit, project_callees};
+use crate::lower::{Callee, VariantReads, lower_edit, project_callees};
 use crate::parse;
 
 /// What an edit does, as commands for the model and a report of the change.
@@ -79,6 +79,16 @@ impl Report {
 /// Compiles `text` against the document at `path` (group node ids from the root;
 /// empty for the root). Every error in the text is reported at once.
 pub fn compile(text: &str, model: &GraphModel, path: &[String]) -> Result<Edit, Vec<Error>> {
+    compile_reading(text, model, path, &mut Vec::new())
+}
+
+/// `compile`, also saying where a bound name was read as a variant.
+pub(crate) fn compile_reading(
+    text: &str,
+    model: &GraphModel,
+    path: &[String],
+    reads: &mut VariantReads,
+) -> Result<Edit, Vec<Error>> {
     let file = parse(text)?;
     if model.valid_path(path) != path {
         return Err(vec![Error::new(
@@ -105,7 +115,7 @@ pub fn compile(text: &str, model: &GraphModel, path: &[String]) -> Result<Edit, 
     for item in file.items {
         match item {
             Item::Stmt(stmt) => statements.push(stmt),
-            Item::Group(group) => match group_block(&group, &known, &definitions) {
+            Item::Group(group) => match group_block(&group, &known, &definitions, reads) {
                 Ok((entry, group_notes)) => {
                     notes.extend(group_notes);
                     match library_block(&group, &entry.definition, model, &names) {
@@ -167,7 +177,7 @@ pub fn compile(text: &str, model: &GraphModel, path: &[String]) -> Result<Edit, 
         };
         let mut existing = Existing::new(model, doc, path.to_vec());
         existing.group_id = "edit".to_owned();
-        match lower_edit(statements, existing, &known, &definitions) {
+        match lower_edit(statements, existing, &known, &definitions, reads) {
             Ok((graph, doc_notes)) => {
                 notes.extend(doc_notes);
                 match plan::plan(model, doc, path, graph) {
@@ -280,8 +290,9 @@ fn group_block(
     group: &crate::ast::Group,
     known: &[(String, Callee)],
     definitions: &[(String, GraphDocument)],
+    reads: &mut VariantReads,
 ) -> Result<(GroupEntry, Vec<Note>), Vec<Error>> {
-    crate::lower::lower_block(group, known, definitions)
+    crate::lower::lower_block(group, known, definitions, reads)
 }
 
 /// The group text a definition is written as under the block `id`: two definitions
@@ -330,7 +341,7 @@ fn rebuilt(
                 _ => None,
             })
         })
-        .and_then(|group| group_block(&group, known, definitions).ok());
+        .and_then(|group| group_block(&group, known, definitions, &mut Vec::new()).ok());
     built.map_or_else(|| existing.clone(), |(entry, _)| entry.definition)
 }
 

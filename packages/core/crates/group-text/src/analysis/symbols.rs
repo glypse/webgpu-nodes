@@ -63,6 +63,21 @@ pub struct Ref {
     pub target: Option<Target>,
 }
 
+impl Symbols {
+    /// Retargets the reads of bound names that mean variants.
+    pub(crate) fn read_as_variants(&mut self, reads: &[(Pos, String)]) {
+        for (pos, name) in reads {
+            let span = name_span(*pos, name);
+            for r in &mut self.refs {
+                if r.span == span && r.kind == RefKind::Read {
+                    r.kind = RefKind::Variant;
+                    r.target = None;
+                }
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Symbols {
     pub defs: Vec<Def>,

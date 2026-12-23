@@ -5,7 +5,7 @@ use shader_graph::types::WgslType;
 
 use super::literal::{Lit, constructed, constructor_literal, fold};
 use super::{Lowerer, PendingOutput, Role, Val, names};
-use crate::ast::{AssignOp, Attr, Expr, Ident, Output, Stmt, StmtKind, Target};
+use crate::ast::{AssignOp, Attr, Expr, ExprKind, Ident, Output, Stmt, StmtKind, Target};
 use crate::error::Code;
 
 impl Lowerer<'_> {
@@ -344,6 +344,11 @@ impl Lowerer<'_> {
             }
             return;
         }
+        // Another name for an enum is that enum: its variants are read beside it.
+        let variants = match &value.kind {
+            ExprKind::Name(other) => self.lookup(other).and_then(|b| b.variants.clone()),
+            _ => None,
+        };
         // A wireless reroute takes the label itself; the value it passes on is unlabelled.
         let value_label = if wireless { None } else { label.as_deref() };
         // A failed value still binds its name, so later uses don't report it as unbound.
@@ -373,7 +378,7 @@ impl Lowerer<'_> {
             self.bind(&name.text, name.pos, Val::Op(Operand::Ref(reroute)), None);
             return;
         }
-        self.bind(&name.text, name.pos, val, None);
+        self.bind(&name.text, name.pos, val, variants);
     }
 
     fn frame(&mut self, stmt: &Stmt, frame: &crate::ast::Frame) {

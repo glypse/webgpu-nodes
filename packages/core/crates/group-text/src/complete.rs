@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 use shader_graph::graph::GraphDocument;
 use shader_graph::graph::GraphModel;
-use shader_graph::graph::group_text::{node_handles, signature_entries};
+use shader_graph::graph::group_text::{node_handles, signature_entries, variant_key};
 use shader_graph::library;
 use shader_graph::nodes::registered;
 use shader_graph::types::{EnumVariant, InputControl, toggle_variants};
@@ -106,7 +106,7 @@ pub fn complete(text: &str, offset: usize, model: &GraphModel, path: &[String]) 
     match context(&tokens, &significant) {
         Context::None => {}
         Context::Variants(variants) => out.extend(variants.iter().map(|v| Completion {
-            label: names::variant(&v.label),
+            label: variant_key(v),
             kind: Kind::Variant,
             detail: Some(v.label.clone()),
         })),

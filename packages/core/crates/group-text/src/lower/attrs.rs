@@ -318,7 +318,7 @@ impl Lowerer<'_> {
         found
     }
 
-    fn single_number(&mut self, attr: &Attr, args: &[AttrArg]) -> Option<f64> {
+    pub(super) fn single_number(&mut self, attr: &Attr, args: &[AttrArg]) -> Option<f64> {
         if let [AttrArg::Value(e)] = args
             && let Some(n) = fold(e).and_then(Lit::as_f64)
         {

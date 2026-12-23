@@ -47,13 +47,16 @@ pub fn build(text: &str) -> Result<Built, Vec<Error>> {
 /// built before this one, as the entries they built.
 pub fn build_after(text: &str, earlier: &[GroupEntry]) -> Result<Built, Vec<Error>> {
     let file = parse(text)?;
-    let (entries, notes, errors) = lower_file(&file, earlier, |_| false);
+    let (entries, notes, errors) = lower_file(&file, earlier, |_| false, &mut Vec::new());
     if errors.is_empty() {
         Ok(Built { entries, notes })
     } else {
         Err(errors)
     }
 }
+
+/// Where a text reads a name that's also bound as a variant: each position and name.
+pub(crate) type VariantReads = Vec<(Pos, String)>;
 
 /// Lowers the groups of a parsed file in order, leaving out those `skip` names.
 /// Returns the entries built, the notes on the accepted spellings, and the errors,
@@ -62,6 +65,7 @@ pub(crate) fn lower_file(
     file: &File,
     earlier: &[GroupEntry],
     skip: impl Fn(&Group) -> bool,
+    reads: &mut VariantReads,
 ) -> (Vec<GroupEntry>, Vec<Note>, Vec<Error>) {
     let mut notes = file.notes.clone();
     let mut errors = Vec::new();
@@ -71,7 +75,7 @@ pub(crate) fn lower_file(
     for item in &file.items {
         match item {
             Item::Group(group) if skip(group) => {}
-            Item::Group(group) => match lower_group(group, &known, &deps) {
+            Item::Group(group) => match lower_group(group, &known, &deps, reads) {
                 Ok((entry, callee, group_notes)) => {
                     known.push((group.id.clone(), callee));
                     deps.push(entry.clone());
@@ -137,6 +141,7 @@ pub(crate) fn lower_block(
     group: &Group,
     known: &[(String, Callee)],
     definitions: &[(String, shader_graph::graph::GraphDocument)],
+    reads: &mut VariantReads,
 ) -> Result<(GroupEntry, Vec<Note>), Vec<Error>> {
     // The block's diagnostics check it in a project of these definitions, so each
     // group a block calls is one of them.
@@ -162,6 +167,7 @@ pub(crate) fn lower_block(
         lowerer.g.know(&dep.id, dep.definition.clone());
     }
     lowerer.statements(&group.body);
+    reads.append(&mut lowerer.variant_reads);
     lowerer.finish().map(|(entry, _, notes)| (entry, notes))
 }
 
@@ -169,12 +175,14 @@ fn lower_group(
     group: &Group,
     known: &[(String, Callee)],
     deps: &[GroupEntry],
+    reads: &mut VariantReads,
 ) -> Result<(GroupEntry, Callee, Vec<Note>), Vec<Error>> {
     let mut lowerer = Lowerer::new(group, known, deps);
     for dep in deps {
         lowerer.g.know(&dep.id, dep.definition.clone());
     }
     lowerer.statements(&group.body);
+    reads.append(&mut lowerer.variant_reads);
     lowerer.finish()
 }
 
@@ -268,6 +276,8 @@ pub(super) struct Lowerer<'a> {
     /// The element each buffer item is written at, by its binding, until its zone closes.
     element_indices: Vec<(usize, Operand)>,
     notes: Vec<Note>,
+    /// Where a name that's also bound was read as a variant, and the name.
+    variant_reads: Vec<(Pos, String)>,
     widget: Option<attrs::WidgetSpec>,
     /// Set for an edit: the existing document its names read, and what its statements act on.
     edit: Option<Box<existing::Existing<'a>>>,
@@ -304,6 +314,7 @@ impl<'a> Lowerer<'a> {
             pending: Vec::new(),
             element_indices: Vec::new(),
             notes: Vec::new(),
+            variant_reads: Vec::new(),
             widget: None,
             edit: None,
         };
@@ -504,6 +515,7 @@ pub(crate) fn lower_edit(
     mut existing: existing::Existing<'_>,
     known: &[(String, Callee)],
     definitions: &[(String, shader_graph::graph::GraphDocument)],
+    reads: &mut VariantReads,
 ) -> Result<(EditGraph, Vec<Note>), Vec<Error>> {
     existing.group_id = "edit".to_owned();
     let group = Group {
@@ -521,6 +533,7 @@ pub(crate) fn lower_edit(
     }
     lowerer.edit = Some(Box::new(existing));
     lowerer.statements(&group.body);
+    reads.append(&mut lowerer.variant_reads);
     lowerer.finish_edit()
 }
 

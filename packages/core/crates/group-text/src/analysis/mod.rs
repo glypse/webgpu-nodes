@@ -117,14 +117,21 @@ impl Analysis {
         let index = LineIndex::new(text);
         let lexed = lex(text);
         let (file, errors) = parse_recovering(text);
-        let symbols = symbols::collect(&file);
-        let tokens = tokens::classify(&index, &lexed, &symbols);
+        let mut symbols = symbols::collect(&file);
 
         let broken = broken_groups(&file, &errors);
+        let mut reads = Vec::new();
         let (entries, notes, lowering_errors) = match earlier {
-            Some(earlier) => lower_file(&file, earlier, |group| broken.contains(&group.id)),
+            Some(earlier) => lower_file(
+                &file,
+                earlier,
+                |group| broken.contains(&group.id),
+                &mut reads,
+            ),
             None => Default::default(),
         };
+        symbols.read_as_variants(&reads);
+        let tokens = tokens::classify(&index, &lexed, &symbols);
         let broken_snake: Vec<String> = broken.iter().map(|id| names::snake(id)).collect();
 
         let mut diagnostics = Vec::new();
@@ -160,16 +167,16 @@ impl Analysis {
         let index = LineIndex::new(text);
         let lexed = lex(text);
         let (file, errors) = parse_recovering(text);
-        let symbols = symbols::collect(&file);
-        let tokens = tokens::classify(&index, &lexed, &symbols);
+        let mut symbols = symbols::collect(&file);
 
         let mut diagnostics: Vec<Diagnostic> = errors
             .iter()
             .map(|error| error_diagnostic(&index, &lexed.tokens, error))
             .collect();
         let mut notes = file.notes.clone();
+        let mut reads = Vec::new();
         if errors.is_empty() {
-            match edit::compile(text, model, path) {
+            match edit::compile_reading(text, model, path, &mut reads) {
                 Ok(edit) => notes = edit.notes,
                 Err(found) => diagnostics.extend(
                     found
@@ -183,6 +190,8 @@ impl Analysis {
                 .iter()
                 .map(|note| note_diagnostic(&index, &lexed.tokens, note)),
         );
+        symbols.read_as_variants(&reads);
+        let tokens = tokens::classify(&index, &lexed, &symbols);
         diagnostics.sort_by_key(|d| (d.span.start, d.severity == Severity::Hint));
 
         Analysis {

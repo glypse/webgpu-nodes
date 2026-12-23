@@ -1,7 +1,8 @@
 //! Expressions: names, operators, swizzles and socket access.
 
 use group_builder::{Operand, Ref};
-use shader_graph::types::{EnumVariant, InputValue, WgslType};
+use shader_graph::graph::group_text::variant_key;
+use shader_graph::types::{EnumVariant, InputValue, WgslType, is_connection_compatible};
 
 use super::literal::{self, element, fit, fold, resized, stated_type};
 use super::nodes::{COMPONENTS, NodeSpec};
@@ -167,8 +168,74 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The operand an enum socket takes: a bare name that isn't bound is one of its
-    /// variants, by name, and anything else is an operand as usual.
+    /// Whether a bare `name` in an enum socket reads a binding rather than a
+    /// variant: one holding a value the socket can be linked to, a single number.
+    /// True where the value's type isn't known here.
+    fn reads_number(&self, name: &str) -> bool {
+        let Some(binding) = self.lookup(name) else {
+            return self.existing_is_number(name);
+        };
+        if matches!(binding.role, Role::Element(_))
+            || (matches!(binding.role, Role::Texel(_)) && !binding.assigned)
+        {
+            return false;
+        }
+        match &binding.val {
+            Val::Op(op) => self.is_number(op),
+            Val::Multi { any, outputs, .. } if outputs.len() == 1 => {
+                self.is_number(&Operand::Ref(*any))
+            }
+            Val::Items { items, .. } if items.len() == 1 => {
+                self.is_number(&Operand::Ref(items[0].1))
+            }
+            Val::Multi { .. } | Val::Items { .. } => false,
+        }
+    }
+
+    /// Whether an operand is one number, as far as its type is known.
+    fn is_number(&self, op: &Operand) -> bool {
+        match op {
+            Operand::Ref(r) => {
+                *r == Ref::INVALID
+                    || self
+                        .g
+                        .type_of(*r)
+                        .is_none_or(|ty| is_connection_compatible(ty, WgslType::U32))
+            }
+            Operand::Value(value) | Operand::Stated(value, _) => {
+                matches!(value, InputValue::Scalar(_))
+            }
+        }
+    }
+
+    /// Reports a comparison of the enum `e` names with `other` that can't hold.
+    fn check_compared(&mut self, e: &Expr, other: &Operand, pos: Pos) -> Option<()> {
+        if let ExprKind::Name(name) = &e.kind
+            && self.lookup(name).is_some_and(|b| b.variants.is_some())
+            && !self.is_number(other)
+        {
+            let message =
+                format!("\"{name}\" is an enum: compare it with one of its variants or a number");
+            self.error(pos, Code::Type, message);
+            return None;
+        }
+        Some(())
+    }
+
+    /// The value of the variant `e` names, when `name` is read as that variant.
+    fn as_variant(&mut self, e: &Expr, name: &str, value: i64) -> Option<Operand> {
+        if self.reads_number(name) {
+            return None;
+        }
+        if self.lookup(name).is_some() {
+            self.variant_reads.push((e.pos, name.to_owned()));
+        }
+        Some(Operand::Value(InputValue::from(value)))
+    }
+
+    /// The operand an enum socket takes: a bare name of one of its variants means
+    /// that variant unless it's bound to a number, and anything else is an operand
+    /// as usual.
     pub(super) fn variant_operand(
         &mut self,
         e: &Expr,
@@ -176,13 +243,15 @@ impl Lowerer<'_> {
         owner: &str,
         socket: &str,
     ) -> Option<Operand> {
-        if let ExprKind::Name(name) = &e.kind
-            && self.lookup(name).is_none()
-        {
-            let choices: Vec<String> = variants.iter().map(|v| names::variant(&v.label)).collect();
-            return match variants.iter().find(|v| names::variant(&v.label) == *name) {
-                Some(variant) => Some(Operand::Value(InputValue::from(variant.value))),
-                None => {
+        if let ExprKind::Name(name) = &e.kind {
+            match variants.iter().find(|v| variant_key(v) == *name) {
+                Some(variant) => {
+                    if let Some(operand) = self.as_variant(e, name, variant.value) {
+                        return Some(operand);
+                    }
+                }
+                None if self.lookup(name).is_none() && !self.existing_is_number(name) => {
+                    let choices: Vec<String> = variants.iter().map(variant_key).collect();
                     let hint = names::hint(name, &choices, "variants");
                     self.fail(
                         e.pos,
@@ -190,9 +259,10 @@ impl Lowerer<'_> {
                         format!("\"{name}\" isn't a variant of {owner}'s {socket}"),
                         hint,
                     );
-                    None
+                    return None;
                 }
-            };
+                None => {}
+            }
         }
         self.operand_of_expr(e)
     }
@@ -338,8 +408,12 @@ impl Lowerer<'_> {
                 }
             }
             BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
-                spec.positional.push(self.compare_operand(lhs, rhs)?);
-                spec.positional.push(self.compare_operand(rhs, lhs)?);
+                let a = self.compare_operand(lhs, rhs)?;
+                let b = self.compare_operand(rhs, lhs)?;
+                self.check_compared(lhs, &b, rhs.pos)?;
+                self.check_compared(rhs, &a, lhs.pos)?;
+                spec.positional.push(a);
+                spec.positional.push(b);
             }
             _ => {
                 spec.positional.push(self.operand_of_expr(lhs)?);
@@ -373,16 +447,16 @@ impl Lowerer<'_> {
         self.add_node(pos, spec)
     }
 
-    /// A side of a comparison. A name that isn't bound, compared with an enum input,
-    /// is one of its variants: its value.
+    /// A side of a comparison. A name of a variant of the enum input it's compared
+    /// with is that variant, unless it's bound to a number.
     fn compare_operand(&mut self, e: &Expr, other: &Expr) -> Option<Operand> {
         if let ExprKind::Name(variant) = &e.kind
-            && self.lookup(variant).is_none()
             && let ExprKind::Name(enum_name) = &other.kind
             && let Some(variants) = self.lookup(enum_name).and_then(|b| b.variants.clone())
             && let Some((_, value)) = variants.variants.iter().find(|(n, _)| n == variant)
+            && let Some(operand) = self.as_variant(e, variant, *value)
         {
-            return Some(Operand::Value(InputValue::from(*value)));
+            return Some(operand);
         }
         self.operand_of_expr(e)
     }

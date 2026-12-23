@@ -11,11 +11,15 @@ use serde_json::{Value, json};
 use shader_graph::graph::{
     GraphDocument, GraphEdge, GraphModel, GraphNode, LAYOUT_FRAME, Point, REROUTE,
 };
-use shader_graph::nodes::{CUSTOM_COMPUTE, CUSTOM_WGSL, RENDER_TEXTURE, render_item_format};
+use shader_graph::nodes::{
+    CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_CASES, RENDER_TEXTURE, render_item_format,
+};
 use shader_graph::types::{
     CustomSockets, HandleDef, HandleType, InputValue, NodeData, ZoneItem, is_connection_compatible,
 };
-use shader_graph::zones::{COMPUTE_OUTPUT, DOMAIN_SETTING, is_zone_output};
+use shader_graph::zones::{
+    COMPUTE_OUTPUT, DOMAIN_SETTING, REPEAT_INPUT, is_zone_output, zone_max_iterations,
+};
 
 use super::Report;
 use crate::ast::Pos;
@@ -697,9 +701,42 @@ pub(super) fn plan(
                 ops.push(json!({ "kind": "setSetting", "args": { "nodeId": existing_id, "key": setting.key, "value": wanted } }));
             }
         }
-        if let Some(label) = &want.node.data.label
-            && existing.data.label.as_ref() != Some(label)
-        {
+        // Every field of a node's data is decided here, so that a new one can't
+        // be left out: what a text states replaces what the node has.
+        let NodeData {
+            label,
+            // The `let`'s, set below. Leaving a name out keeps it.
+            name: _,
+            // Set with the inputs, below.
+            values: _,
+            // Set above, each through its own command.
+            settings: _,
+            types,
+            items,
+            // The builder's id of the partner; the pair is compared by node below.
+            paired_output: _,
+            // Read with the zone's default filled in, below.
+            max_iterations: _,
+            unroll,
+            cases,
+            code,
+            module,
+            // Merged below, to keep the ids links name.
+            sockets: _,
+            note,
+            tint,
+            // How the editor shows the node, which an edit leaves alone.
+            hide_links: _,
+            hide_unlinked: _,
+            // Text writes none of these, so an edit keeps them.
+            curve: _,
+            ramp: _,
+            asset: _,
+            playback: _,
+        } = &want.node.data;
+        // Only a `let` of the node's own can state its label, so only that one
+        // removes it: an expression written inline says nothing about it.
+        if *label != existing.data.label && (label.is_some() || want.target.is_some()) {
             ops.push(json!({ "kind": "setNodeLabel", "args": { "nodeId": existing_id, "label": label } }));
         }
         if let Some(name) = &want.name
@@ -722,19 +759,40 @@ pub(super) fn plan(
                 wanted_paired.clone().unwrap_or(Value::Null),
             );
         }
-        if !items_same(
-            want.node.data.items.as_deref(),
-            existing.data.items.as_deref(),
-        ) {
-            patch.insert("items".to_owned(), json!(want.node.data.items));
+        if !items_same(items.as_deref(), existing.data.items.as_deref()) {
+            patch.insert("items".to_owned(), json!(items));
+        }
+        // Text leaves out a type the links decide, and a group node's type
+        // variables, so what a node without a stated one resolves to is what it has.
+        let resolved = existing_descriptor
+            .outputs
+            .first()
+            .map(|output| model.resolve_output_handle_type_at(&existing_id, &output.id, path));
+        let stated = types
+            .iter()
+            .any(|(key, ty)| existing.data.types.get(key).copied().or(resolved) != Some(*ty));
+        let groups = want.node.definition_ref().is_some();
+        let removed = !groups && existing.data.types.keys().any(|k| !types.contains_key(k));
+        if stated || removed {
+            let mut wanted = if groups {
+                existing.data.types.clone()
+            } else {
+                BTreeMap::new()
+            };
+            wanted.extend(types.clone());
+            patch.insert("types".to_owned(), json!(wanted));
+        }
+        let case_count = |cases: Option<u32>| cases.unwrap_or(DEFAULT_CASES);
+        if case_count(*cases) != case_count(existing.data.cases) {
+            patch.insert("cases".to_owned(), json!(cases));
         }
         if want.node.is(CUSTOM_WGSL) || want.node.is(CUSTOM_COMPUTE) {
             let (wanted, had) = (&want.node.data, &existing.data);
-            if wanted.code != had.code {
-                patch.insert("code".to_owned(), json!(wanted.code));
+            if *code != had.code {
+                patch.insert("code".to_owned(), json!(code));
             }
-            if wanted.module.as_deref().unwrap_or("") != had.module.as_deref().unwrap_or("") {
-                patch.insert("module".to_owned(), json!(wanted.module));
+            if module.as_deref().unwrap_or("") != had.module.as_deref().unwrap_or("") {
+                patch.insert("module".to_owned(), json!(module));
             }
             let linked = existing_inputs.get(&existing_id);
             let sockets = merged_sockets(wanted, had, |id| {
@@ -744,11 +802,21 @@ pub(super) fn plan(
                 patch.insert("sockets".to_owned(), json!(sockets));
             }
         }
-        if want.node.data.note != existing.data.note {
-            patch.insert("note".to_owned(), json!(want.node.data.note));
+        if want.node.is(REPEAT_INPUT) {
+            let max = zone_max_iterations(&want.node);
+            if max != zone_max_iterations(existing) {
+                patch.insert("maxIterations".to_owned(), json!(max));
+            }
+            let unroll = *unroll == Some(true);
+            if unroll != (existing.data.unroll == Some(true)) {
+                ops.push(json!({ "kind": "setZoneUnroll", "args": { "zoneId": existing_id, "unroll": unroll } }));
+            }
         }
-        if want.node.data.tint != existing.data.tint {
-            patch.insert("tint".to_owned(), json!(want.node.data.tint));
+        if *note != existing.data.note {
+            patch.insert("note".to_owned(), json!(note));
+        }
+        if *tint != existing.data.tint {
+            patch.insert("tint".to_owned(), json!(tint));
         }
         if !patch.is_empty() {
             ops.push(json!({ "kind": "updateNodeData", "args": { "nodeId": existing_id, "patch": patch } }));

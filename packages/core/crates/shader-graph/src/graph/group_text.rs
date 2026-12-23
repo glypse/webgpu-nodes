@@ -30,14 +30,14 @@ use crate::passes::item_size_handles;
 use crate::types::{
     BufferMode, ColorDisplay, EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue,
     NodeData, NodeDescriptor, NodeOutputDef, ScalarKind, ScalarValue, WgslType, ZoneItem,
-    input_family_key, toggle_variants,
+    input_family_key, is_connection_compatible, toggle_variants,
 };
 use crate::zones::{
-    DEFAULT_DOMAIN_SIZE, DEFAULT_WORKGROUP, DELTA_TIME_HANDLE, DOMAIN_OF_SIZE, DOMAIN_SETTING,
-    DOMAIN_SIZE_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, TEXEL_HANDLE, TEXELS_SETTING,
-    UV_HANDLE, WORKGROUP_SETTING, ZoneAnalysis, ZoneKind, buffer_index_handle,
-    buffer_length_handle, is_zone_input, is_zone_output, parse_size_setting,
-    texture_position_handle, zone_kind_of,
+    DEFAULT_DOMAIN_SIZE, DEFAULT_MAX_ITERATIONS, DEFAULT_WORKGROUP, DELTA_TIME_HANDLE,
+    DOMAIN_OF_SIZE, DOMAIN_SETTING, DOMAIN_SIZE_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE,
+    TEXEL_HANDLE, TEXELS_SETTING, UV_HANDLE, WORKGROUP_SETTING, ZoneAnalysis, ZoneKind,
+    buffer_index_handle, buffer_length_handle, is_zone_input, is_zone_output, parse_size_setting,
+    texture_position_handle, zone_kind_of, zone_max_iterations,
 };
 
 /// What a group is called in its menus: the metadata its definition file keeps
@@ -146,8 +146,9 @@ enum Feed {
     Literal(InputValue),
     /// A value written with its type: `5u`, `vec3f(0.3)`.
     Typed(InputValue, WgslType),
-    /// An enum's value, written as its variant's name.
-    Variant(String),
+    /// An enum's value, written as its variant's name, or as the number where the
+    /// name would read as a binding.
+    Variant(String, f64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -590,10 +591,11 @@ fn variant_feeds(feeds: Vec<Feed>, variants: Option<&[EnumVariant]>) -> Vec<Feed
                 Feed::Literal(InputValue::Scalar(ScalarValue::Num(n))) => variants
                     .iter()
                     .find(|v| v.value as f64 == *n)
-                    .and_then(|v| variant_name(&v.label).ok()),
+                    .and_then(|v| variant_name(v).ok())
+                    .map(|name| Feed::Variant(name, *n)),
                 _ => None,
             };
-            named.map_or(feed, Feed::Variant)
+            named.unwrap_or(feed)
         })
         .collect()
 }
@@ -606,17 +608,31 @@ fn setting_text(value: &str) -> String {
     }
 }
 
-/// A variant's text name: its label in snake case, so `Y Up` is `y_up` and
-/// `Contain (Fit)` is `contain_fit`. The group text reads names the same way.
-fn variant_name(label: &str) -> Result<String, String> {
-    let name = label
+/// A variant's text name: its key, or else its label in snake case, so `Y Up` is
+/// `y_up` and `Contain (Fit)` is `contain_fit`. Empty where neither gives one.
+pub fn variant_key(variant: &EnumVariant) -> String {
+    if let Some(key) = &variant.key {
+        return key.clone();
+    }
+    variant
+        .label
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_ascii_lowercase)
         .collect::<Vec<_>>()
-        .join("_");
+        .join("_")
+}
+
+fn variant_name(variant: &EnumVariant) -> Result<String, String> {
+    let name = variant_key(variant);
     if name.is_empty() {
-        return Err(format!("the variant \"{label}\" has no name in text"));
+        return Err(format!(
+            "the variant \"{}\" has no name in text",
+            variant.label
+        ));
+    }
+    if variant.key.is_some() {
+        check_text_name(&name)?;
     }
     Ok(name)
 }
@@ -1621,6 +1637,32 @@ impl<'a, 'c> Printer<'a, 'c> {
         Ok(out)
     }
 
+    /// Whether `name` may be bound to a value an enum socket can be linked to, so
+    /// that written there it reads as the binding rather than as a variant. True
+    /// where the value's type isn't known.
+    fn binds_number(&self, name: &str) -> bool {
+        if !self.used.contains(name) {
+            return false;
+        }
+        let takes = |ty: WgslType| is_connection_compatible(ty, WgslType::U32);
+        let input = self
+            .doc
+            .inputs
+            .iter()
+            .find(|i| self.keys.get(&i.id).is_some_and(|key| key == name));
+        if let Some(input) = input {
+            return match input.ty {
+                HandleType::Fixed(ty) => takes(ty),
+                _ => true,
+            };
+        }
+        let Some((&node, _)) = self.names.iter().find(|(_, n)| *n == name) else {
+            return true;
+        };
+        let outputs = node_output_types(self.doc, &self.order.nodes[node].id);
+        outputs.is_empty() || matches!(outputs.as_slice(), [(_, ty)] if takes(*ty))
+    }
+
     fn alloc(&mut self, base: &str) -> String {
         let mut stem = if base.is_empty() {
             "value".to_owned()
@@ -1741,7 +1783,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                         .ok_or_else(|| {
                             format!("{key} is shown by a value its input doesn't have")
                         })?;
-                    names.push(variant_name(&variant.label)?);
+                    names.push(variant_name(variant)?);
                 }
                 attrs.push(match names.as_slice() {
                     [name] => format!("@show_if({enum_key} == {name})"),
@@ -1788,7 +1830,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 let mut items = Vec::new();
                 let mut expected = 0;
                 for variant in variants {
-                    let mut item = variant_name(&variant.label)?;
+                    let mut item = variant_name(variant)?;
                     if let Some(types) = &variant.types {
                         let names: Vec<String> = types.iter().map(|t| t.id()).collect();
                         let _ = write!(item, "({})", names.join(" | "));
@@ -1796,7 +1838,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                     if variant.value != expected {
                         let _ = write!(item, " = {}", variant.value);
                     }
-                    if default_label(&variant_name(&variant.label)?) != variant.label {
+                    if default_label(&variant_name(variant)?) != variant.label {
                         let _ = write!(item, " {:?}", variant.label);
                     }
                     items.push(item);
@@ -1825,7 +1867,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                         let value = value.component(0) as i64;
                         match variants.iter().find(|v| v.value == value) {
                             Some(v) if Some(value) != first => {
-                                format!(" = {}", variant_name(&v.label)?)
+                                format!(" = {}", variant_name(v)?)
                             }
                             Some(_) => String::new(),
                             None => format!(" = {value}"),
@@ -1970,9 +2012,6 @@ impl<'a, 'c> Printer<'a, 'c> {
         if paired != Some(nodes[z].id.as_str()) {
             return Err(format!("zone {} has no input after it", nodes[z].id));
         }
-        if nodes[z].data.max_iterations.is_some() {
-            return Err("a zone's max iterations can't be written yet".to_owned());
-        }
         let Kind::Zone(kind) = self.order.kind(z)? else {
             return Err(format!("node {} isn't a zone", nodes[z].id));
         };
@@ -2013,12 +2052,25 @@ impl<'a, 'c> Printer<'a, 'c> {
             }
             (_, Some(count)) => {
                 let clock_name = self.item_name(input, clock)?;
-                let unroll = match kind {
-                    ZoneKind::Repeat if nodes[input].data.unroll == Some(true) => "@unroll ",
-                    _ => "",
-                };
+                let mut attrs = String::new();
+                if kind == ZoneKind::Repeat {
+                    if nodes[input].data.unroll == Some(true) {
+                        attrs.push_str("@unroll ");
+                    }
+                    // Stated also where the count written out is over it: without
+                    // the attribute that text is refused.
+                    let max = zone_max_iterations(&nodes[input]);
+                    let over = matches!(
+                        count,
+                        Feed::Literal(InputValue::Scalar(ScalarValue::Num(n)))
+                            if *n > f64::from(max)
+                    );
+                    if max != DEFAULT_MAX_ITERATIONS || over {
+                        let _ = write!(attrs, "@max_iterations({max}) ");
+                    }
+                }
                 format!(
-                    "{unroll}repeat {} as {clock_name} {{",
+                    "{attrs}repeat {} as {clock_name} {{",
                     self.feed_text(count, None)?
                 )
             }
@@ -2626,7 +2678,13 @@ impl<'a, 'c> Printer<'a, 'c> {
             Feed::Input(handle) => self.input_name(handle),
             Feed::Literal(value) => value_text(value),
             Feed::Typed(value, ty) => typed_text(value, *ty),
-            Feed::Variant(name) => Ok(name.clone()),
+            Feed::Variant(name, value) => {
+                if self.binds_number(name) {
+                    value_text(&InputValue::from(*value))
+                } else {
+                    Ok(name.clone())
+                }
+            }
             Feed::Node { node, handle } => {
                 let plan = self.plans[*node]
                     .as_ref()
@@ -2897,7 +2955,7 @@ fn parameter(name: &str, ty: &str, default: Option<String>) -> String {
 fn variant_union(variants: &[EnumVariant]) -> String {
     variants
         .iter()
-        .filter_map(|v| variant_name(&v.label).ok())
+        .filter_map(|v| variant_name(v).ok())
         .collect::<Vec<_>>()
         .join(" | ")
 }
@@ -2910,7 +2968,7 @@ fn variant_default(variants: &[EnumVariant], value: &InputValue) -> Option<Strin
     variants
         .iter()
         .find(|v| v.value as f64 == *n)
-        .and_then(|v| variant_name(&v.label).ok())
+        .and_then(|v| variant_name(v).ok())
 }
 
 /// An output's type in a signature. Where the node's output follows its family, it
@@ -3122,6 +3180,24 @@ fn output_types(reference: &str, doc: &GraphDocument) -> Vec<(String, WgslType)>
         .collect()
 }
 
+/// The type each output of the node `id` of a group resolves to, by output id.
+fn node_output_types(doc: &GraphDocument, id: &str) -> Vec<(String, WgslType)> {
+    const REFERENCE: &str = "printed";
+    let mut project = GraphProject::default();
+    project
+        .definitions
+        .insert(REFERENCE.to_owned(), doc.clone());
+    let mut model = GraphModel::with_ids(project, IdSource::sequential());
+    let Some(instance) = model.add_group_instance(REFERENCE, Point::default()) else {
+        return Vec::new();
+    };
+    model
+        .resolve_node_outputs_at(id, &[instance])
+        .into_iter()
+        .map(|o| (o.id, o.ty))
+        .collect()
+}
+
 /// The members of a union, joined as `a | b`.
 fn union(members: impl IntoIterator<Item = impl AsRef<str>>) -> String {
     members
@@ -3183,7 +3259,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             else {
                 continue;
             };
-            let name = variant_name(&variant.label)?;
+            let name = variant_name(variant)?;
             match arms.iter_mut().find(|(_, f)| *f == feed) {
                 Some((names, _)) => names.push(name),
                 None => arms.push((vec![name], feed)),
@@ -3511,7 +3587,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 .iter()
                 .find(|v| v.value == value)
                 .ok_or_else(|| format!("the widget's mode has no value {value}"))?;
-            let name = variant_name(&variant.label)?;
+            let name = variant_name(variant)?;
             if name != colour.space {
                 return Err(format!(
                     "the variant {name} is the colour mode {}, which text can't name",

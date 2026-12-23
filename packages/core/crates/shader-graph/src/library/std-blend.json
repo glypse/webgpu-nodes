@@ -7829,7 +7829,8 @@
 					},
 					{
 						"value": 10,
-						"label": "Linear Dodge (Add)"
+						"label": "Linear Dodge (Add)",
+						"key": "linear_dodge"
 					},
 					{
 						"value": 11,

@@ -228,6 +228,9 @@ pub enum ColorDisplay {
 pub struct EnumVariant {
     pub value: i64,
     pub label: String,
+    /// The name text calls the variant, where it isn't the label in snake case.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// On an enum input with `variants_by`: the types of that variable the
     /// variant is offered for, all of them without.
     #[serde(
@@ -244,6 +247,7 @@ impl EnumVariant {
         Self {
             value,
             label: label.into(),
+            key: None,
             types: None,
         }
     }

@@ -7,10 +7,11 @@ use std::collections::BTreeMap;
 
 use group_builder::{OpenZone, Operand, Ref, RepeatItem, Size};
 use shader_graph::passes::TextureFormat;
-use shader_graph::types::{BufferMode, HandleType, WgslType};
+use shader_graph::types::{BufferMode, HandleType, InputValue, ScalarValue, WgslType};
 use shader_graph::zones::{
-    DEFAULT_WORKGROUP, TEXEL_HANDLE, TEXELS_PER_WORKGROUP, TEXELS_SETTING, UV_HANDLE,
-    WORKGROUP_SETTING, WORKGROUP_SIZES, ZoneKind, check_compute_settings,
+    DEFAULT_MAX_ITERATIONS, DEFAULT_WORKGROUP, MAX_ITERATIONS, MAX_PASS_ITERATIONS, TEXEL_HANDLE,
+    TEXELS_PER_WORKGROUP, TEXELS_SETTING, UV_HANDLE, WORKGROUP_SETTING, WORKGROUP_SIZES, ZoneKind,
+    check_compute_settings,
 };
 
 use super::{Lowerer, Role, Val, names};
@@ -45,6 +46,50 @@ pub(super) struct ComputeAttrs {
 }
 
 impl Lowerer<'_> {
+    /// The cap `@max_iterations(n)` states, where the zone has one.
+    fn max_iterations(&mut self, kind: ZoneKind, attr: &Attr) -> Option<u32> {
+        if kind != ZoneKind::Repeat {
+            let message = match kind {
+                ZoneKind::Passes => format!(
+                    "@max_iterations is for repeat zones: a passes zone always runs at most {MAX_PASS_ITERATIONS} times"
+                ),
+                _ => "@max_iterations is for repeat zones".to_owned(),
+            };
+            self.error(attr.pos, Code::Unsupported, message);
+            return None;
+        }
+        let args = attr.args.as_deref().unwrap_or(&[]);
+        let n = self.single_number(attr, args)?;
+        if n.fract() != 0.0 || !(0.0..=f64::from(MAX_ITERATIONS)).contains(&n) {
+            self.error(
+                attr.pos,
+                Code::Type,
+                format!("@max_iterations takes a whole number from 0 to {MAX_ITERATIONS}"),
+            );
+            return None;
+        }
+        Some(n as u32)
+    }
+
+    /// Refuses a count written out that the zone would silently cut.
+    fn check_count(&mut self, kind: ZoneKind, pos: Pos, count: &InputValue, max: Option<u32>) {
+        let InputValue::Scalar(ScalarValue::Num(count)) = *count else {
+            return;
+        };
+        let message = match kind {
+            ZoneKind::Repeat if max.is_none() && count > f64::from(DEFAULT_MAX_ITERATIONS) => {
+                format!(
+                    "repeat {count} is over the zone's maximum of {DEFAULT_MAX_ITERATIONS} iterations; write @max_iterations({count}) before repeat"
+                )
+            }
+            ZoneKind::Passes if count > f64::from(MAX_PASS_ITERATIONS) => {
+                format!("passes runs at most {MAX_PASS_ITERATIONS} times, not {count}")
+            }
+            _ => return,
+        };
+        self.error(pos, Code::Type, message);
+    }
+
     pub(super) fn zone(&mut self, stmt: &Stmt, zone: &Zone) {
         let kind = match zone.kind {
             Kind::Repeat => ZoneKind::Repeat,
@@ -53,9 +98,12 @@ impl Lowerer<'_> {
             Kind::Compute => return self.compute_zone(stmt, zone),
         };
         let mut unroll = None;
+        let mut max = None;
         for attr in &stmt.attrs {
             if attr.name.text == "unroll" && attr.args.is_none() {
                 unroll = Some(attr.pos);
+            } else if attr.name.text == "max_iterations" {
+                max = self.max_iterations(kind, attr);
             } else {
                 self.error(
                     attr.pos,
@@ -84,6 +132,11 @@ impl Lowerer<'_> {
                 prepared.push(self.prepare_state(kind, ty, init.as_ref()));
             }
         }
+        if let (Some(written), Some(Operand::Value(value) | Operand::Stated(value, _))) =
+            (zone.count.as_ref(), count.as_ref())
+        {
+            self.check_count(kind, written.pos, value, max);
+        }
         let zone_id = self.zone_ids;
         self.zone_ids += 1;
         let outer_scope = std::mem::replace(&mut self.scope, self.bindings.len());
@@ -91,6 +144,9 @@ impl Lowerer<'_> {
         self.zones.push(zone_id);
 
         let mut open = self.record(stmt.pos, |g| g.start_zone(kind, count));
+        if let Some(max) = max {
+            self.record(stmt.pos, |g| g.cap_zone(&open, max));
+        }
         if let Some(at) = unroll {
             if kind == ZoneKind::Repeat {
                 self.record(stmt.pos, |g| g.unroll_zone(&open));
