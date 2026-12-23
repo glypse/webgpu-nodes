@@ -7,8 +7,8 @@ use frame_ir::Program;
 use player_core::commands::{BIND_BUFFERS, CREATE_BUFFER, FILL_BUFFER, FREE_TEXTURE};
 use player_core::player::{ColourSpace, FrameInputs, Player};
 use player_plan::{
-    Arg, Binding, Block, Dispatch, DispatchOver, Format, Loop, Node, Pass, Plan, Resource, Size,
-    Source, TARGET,
+    Arg, Base, Binding, Block, Dispatch, DispatchOver, Format, Loop, Node, Pass, Plan, Resource,
+    Size, Source, TARGET,
 };
 use player_wgpu::{
     BufferBinding, Entries, FrameRequest, PassShader, PlanInput, Renderer, shaders_from_render,
@@ -224,6 +224,86 @@ fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
 }
 ";
 
+/// The shaders of `plan`'s two passes.
+fn shaders() -> Vec<PassShader> {
+    let compute = shader(
+        COMPUTE,
+        json!({ "entry": "main", "storage": [{ "binding": 3, "format": "rgba16float" }] }),
+        true,
+    );
+    let render = shader(
+        RENDER,
+        json!({ "vertexEntry": "vs", "fragmentEntry": "fs" }),
+        false,
+    );
+    vec![compute, render]
+}
+
+fn request(canvas: (u32, u32)) -> FrameRequest<'static> {
+    FrameRequest {
+        inputs: FrameInputs {
+            time: 0.0,
+            delta: 0.0,
+            frame: 0.0,
+        },
+        canvas,
+        colour: ColourSpace::Srgb,
+        present: None,
+        exact_media: false,
+        surface: None,
+    }
+}
+
+#[test]
+fn a_new_canvas_size_frees_the_textures_of_the_last() {
+    let mut renderer = match Renderer::headless() {
+        Ok(renderer) => renderer,
+        Err(error) => {
+            println!("SKIP: {error}");
+            return;
+        }
+    };
+    if renderer.device().generate_allocator_report().is_none() {
+        println!("SKIP: the backend doesn't report its allocations");
+        return;
+    }
+    let mut plan = plan(None);
+    plan.resources[0] = Resource::Transient {
+        id: "domain".into(),
+        size: Size::Scale {
+            scale: Arg::Literal(1.0),
+            of: Base::Canvas,
+        },
+        format: Format::Rgba16Float,
+        mips: false,
+    };
+    let mut compiled = renderer
+        .compile(PlanInput {
+            player: player(plan),
+            shaders: shaders(),
+            media: HashMap::new(),
+            videos: HashSet::new(),
+        })
+        .expect("the plan compiles");
+    let mut allocated = |width| {
+        renderer
+            .draw(&mut compiled, request((width, 256)))
+            .expect("the frame draws");
+        renderer
+            .device()
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("the frame finishes");
+        let report = renderer.device().generate_allocator_report();
+        report.expect("a report").total_allocated_bytes
+    };
+    allocated(512);
+    let before = allocated(256);
+    for _ in 0..8 {
+        allocated(512);
+    }
+    assert_eq!(allocated(256), before);
+}
+
 #[test]
 fn a_compute_pass_writes_what_a_render_pass_reads() {
     let mut renderer = match Renderer::headless() {
@@ -233,11 +313,8 @@ fn a_compute_pass_writes_what_a_render_pass_reads() {
             return;
         }
     };
-    let compute = shader(
-        COMPUTE,
-        json!({ "entry": "main", "storage": [{ "binding": 3, "format": "rgba16float" }] }),
-        true,
-    );
+    let shaders = shaders();
+    let compute = &shaders[0];
     assert!(matches!(compute.entries, Entries::Compute { .. }));
     assert_eq!(
         compute.buffers,
@@ -246,16 +323,11 @@ fn a_compute_pass_writes_what_a_render_pass_reads() {
             write: true
         }]
     );
-    let render = shader(
-        RENDER,
-        json!({ "vertexEntry": "vs", "fragmentEntry": "fs" }),
-        false,
-    );
     for iterations in [None, Some(3)] {
         let mut compiled = renderer
             .compile(PlanInput {
                 player: player(plan(iterations)),
-                shaders: vec![compute.clone(), render.clone()],
+                shaders: shaders.clone(),
                 media: HashMap::new(),
                 videos: HashSet::new(),
             })
@@ -263,21 +335,7 @@ fn a_compute_pass_writes_what_a_render_pass_reads() {
         // Twice: the second frame reads the buffer and the bind groups again.
         for _ in 0..2 {
             renderer
-                .draw(
-                    &mut compiled,
-                    FrameRequest {
-                        inputs: FrameInputs {
-                            time: 0.0,
-                            delta: 0.0,
-                            frame: 0.0,
-                        },
-                        canvas: (4, 1),
-                        colour: ColourSpace::Srgb,
-                        present: None,
-                        exact_media: false,
-                        surface: None,
-                    },
-                )
+                .draw(&mut compiled, request((4, 1)))
                 .expect("the frame draws");
             let target = compiled.target().expect("a target");
             let pixels = renderer

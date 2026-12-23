@@ -148,8 +148,14 @@ impl Renderer {
                 // A buffer too: the two are numbered together.
                 FREE_TEXTURE => {
                     let [id] = fixed::<1>(fields)?;
-                    store(textures, id, None);
-                    store(buffers, id, None);
+                    let texture = take(textures, id).map(|t| t.uid);
+                    let freed = texture.or(take(buffers, id).map(|b| b.uid));
+                    // A bind group keeps what it binds alive.
+                    if let Some(uid) = freed {
+                        for slot in programs.iter_mut() {
+                            slot.bind_groups.retain(|uids, _| !uids.contains(&uid));
+                        }
+                    }
                 }
                 CREATE_BUFFER => {
                     let [id, size] = fixed::<2>(fields)?;
@@ -592,6 +598,10 @@ fn store<T>(list: &mut Vec<Option<T>>, id: u32, value: Option<T>) {
         list.resize_with(index + 1, || None);
     }
     list[index] = value;
+}
+
+fn take<T>(list: &mut [Option<T>], id: u32) -> Option<T> {
+    list.get_mut(id as usize)?.take()
 }
 
 fn program_slot(programs: &mut [ProgramSlot], index: u32) -> Result<&mut ProgramSlot, Error> {
