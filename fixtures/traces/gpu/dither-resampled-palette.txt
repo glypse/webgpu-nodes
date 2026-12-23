@@ -15,9 +15,9 @@ createTexture texture=5 width=4 height=1 format=3 levels=1 copySource=0 storage=
 createTexture texture=6 width=4 height=1 format=3 levels=1 copySource=0 storage=0
 draw program=0 width=40 height=23 frame=80 values=0 targetCount=1 textureCount=1 targets=[3] textures=[1]
 draw program=1 width=14 height=8 frame=112 values=144 targetCount=1 textureCount=1 targets=[4] textures=[3]
-draw program=2 width=4 height=1 frame=160 values=192 targetCount=1 textureCount=1 targets=[5] textures=[4]
-draw program=3 width=4 height=1 frame=208 values=256 targetCount=1 textureCount=2 targets=[6] textures=[4 5]
-draw program=4 width=40 height=23 frame=272 values=320 targetCount=1 textureCount=3 targets=[2] textures=[4 6 5]
+draw program=2 width=4 height=1 frame=160 values=0 targetCount=1 textureCount=0 targets=[5] textures=[]
+draw program=3 width=4 height=1 frame=192 values=0 targetCount=1 textureCount=1 targets=[6] textures=[5]
+draw program=4 width=40 height=23 frame=224 values=272 targetCount=1 textureCount=3 targets=[2] textures=[4 6 5]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
@@ -26,10 +26,8 @@ draw program=4 width=40 height=23 frame=272 values=320 targetCount=1 textureCoun
   frame block: 
   frame block: runtime_texture_0_levels=[1]
   frame values: f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__b6412029_070f_4f5a_ad69_8c4b0ea9b2ed__3ec30664_739d_4e8f_b94f_803e0695f8d6_value=[40 23]
+  frame block: 
   frame block: runtime_texture_0_levels=[1]
-  frame values: f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__ec0be92d_70e8_4eab_b748_808b3986b5fc__d0a390be_a177_439e_ada2_caae13a7a790_out=[4 1]
-  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
-  frame values: f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__ec0be92d_70e8_4eab_b748_808b3986b5fc__d0a390be_a177_439e_ada2_caae13a7a790_out=[4 1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
   frame values: f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__ec0be92d_70e8_4eab_b748_808b3986b5fc__d0a390be_a177_439e_ada2_caae13a7a790_out=[40 23]
 

@@ -2,7 +2,7 @@
 //! returning a struct of its outputs, each repeat zone a `for` loop.
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::Range;
 use std::rc::Rc;
@@ -48,9 +48,9 @@ use crate::nodes::{
 };
 use crate::passes::texel_type;
 use crate::passes::{
-    BufferSource, DispatchDomain, FrameArg, Instance, LoopRead, SimulationRef, StateItem,
-    StateRead, TextureFormat, TextureSize, TextureSource, TextureSources, item_size_input_ids,
-    loop_source, pack_state, same_size, state_source, unpack_state,
+    BufferSource, DispatchDomain, Instance, LoopRead, SimulationRef, StateItem, StateRead,
+    TextureFormat, TextureSize, TextureSource, TextureSources, item_size_input_ids, loop_source,
+    pack_state, same_size, state_source, unpack_state,
 };
 use crate::topo::topological_order;
 use crate::types::{
@@ -261,8 +261,14 @@ type LiveItems<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
 /// A group instance's fingerprint, and what making it read.
 type Fingerprint = (Rc<str>, Rc<[TextureRead]>, Rc<[BufferRead]>);
 
+/// The inputs of a group node that computing its outputs `read` uses; `None`
+/// where they are all to be followed.
+type LiveInputs<'f> = dyn FnMut(&GraphNode, &BTreeSet<&str>) -> Option<Rc<FxHashSet<String>>> + 'f;
+
 struct Needed<'a> {
     edges: Vec<&'a GraphEdge>,
+    /// Whether a link into a group node was left out as its input is unused.
+    pruned: bool,
     /// The reachable nodes, in the order `find_reachable` found them.
     reachable_order: Vec<&'a str>,
     live_items: LiveItems<'a>,
@@ -273,7 +279,10 @@ struct Needed<'a> {
 /// its final value is read, or when its current value is read inside the loop
 /// by something needed: others are left out, with what only they used. A
 /// simulation's items are all computed by the passes computing its state.
-/// `read` holds zone items read without a link, by Repeat Output id.
+/// Likewise, a link into a group node is needed only where the group uses the
+/// input for the outputs read, as `live_inputs` says.
+/// `read` holds zone items and group outputs read without a link, by node id
+/// (a Repeat Output's for its zone's items).
 fn needed_edges<'a>(
     doc: &'a GraphDocument,
     edges: &[&'a GraphEdge],
@@ -281,6 +290,7 @@ fn needed_edges<'a>(
     seeds: &FxHashSet<&str>,
     read: &LiveItems<'a>,
     computes: &dyn Fn(&GraphNode) -> bool,
+    live_inputs: &mut LiveInputs<'_>,
 ) -> Needed<'a> {
     // Nodes by index: the document's, then ids links name that it doesn't have.
     let nodes = doc.nodes();
@@ -343,11 +353,22 @@ fn needed_edges<'a>(
         // The nodes reaching a seed, seeds first in document order, then breadth first.
         let mut reverse: Vec<Vec<usize>> = vec![Vec::new(); count];
         for &k in &active {
-            reverse[ends[k].1].push(ends[k].0);
+            reverse[ends[k].1].push(k);
         }
+        let mut paired_into: Vec<Vec<usize>> = vec![Vec::new(); count];
         for &(output, input) in &paired {
-            reverse[output].push(input);
+            paired_into[output].push(input);
         }
+        // What is read of each node so far: a group node's grows as its readers
+        // are found, and it's gone through again for the inputs that adds.
+        let mut read_of: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); count];
+        for (node, handles) in read {
+            if let Some(i) = doc.node_index(node) {
+                read_of[i].clone_from(handles);
+            }
+        }
+        let mut followed = vec![false; edges.len()];
+        let mut pruned = false;
         let mut reachable = vec![false; count];
         let mut order: Vec<usize> = Vec::new();
         let mut queue: VecDeque<usize> = VecDeque::new();
@@ -359,19 +380,40 @@ fn needed_edges<'a>(
             queue.push_back(i);
         }
         while let Some(current) = queue.pop_front() {
-            for &source in &reverse[current] {
+            let used = nodes
+                .get(current)
+                .filter(|n| n.is(NODE_GROUP) && !reverse[current].is_empty())
+                .and_then(|n| live_inputs(n, &read_of[current]));
+            let linked = reverse[current].iter().filter_map(|&k| {
+                let used = used
+                    .as_ref()
+                    .is_none_or(|used| used.contains(&edges[k].target_handle));
+                pruned |= !used;
+                if !used || followed[k] {
+                    return None;
+                }
+                followed[k] = true;
+                Some((ends[k].0, Some(edges[k].source_handle.as_str())))
+            });
+            let linked: Vec<(usize, Option<&str>)> = linked
+                .chain(paired_into[current].iter().map(|&input| (input, None)))
+                .collect();
+            for (source, handle) in linked {
+                let more = handle.is_some_and(|h| read_of[source].insert(h));
                 if !reachable[source] {
                     reachable[source] = true;
                     order.push(source);
+                    queue.push_back(source);
+                } else if more && nodes.get(source).is_some_and(|n| n.is(NODE_GROUP)) {
                     queue.push_back(source);
                 }
             }
         }
         let mut grew = false;
         for &k in &active {
-            let (source, target) = ends[k];
+            let (source, _) = ends[k];
             let e = edges[k];
-            if !reachable[target] || is_live(&live_items, source, &e.source_handle) {
+            if !followed[k] || is_live(&live_items, source, &e.source_handle) {
                 continue;
             }
             let Some(owner) = item_owner(source, &e.source_handle) else {
@@ -386,11 +428,12 @@ fn needed_edges<'a>(
         if !grew {
             let needed = active
                 .into_iter()
-                .filter(|&k| reachable[ends[k].0] && reachable[ends[k].1])
+                .filter(|&k| followed[k])
                 .map(|k| edges[k])
                 .collect();
             return Needed {
                 edges: needed,
+                pruned,
                 reachable_order: order.into_iter().map(id_of).collect(),
                 live_items,
             };
@@ -748,6 +791,11 @@ struct BodyEmitter<'a> {
     incoming: FxHashMap<&'a str, Vec<&'a GraphEdge>>,
     /// WGSL variables standing for zone boundary outputs, by node id then handle id.
     zone_vars: FxHashMap<String, FxHashMap<String, String>>,
+    /// The links left out of `edges` as they feed inputs no group uses, by
+    /// target: what a socket is linked to is still decided by them.
+    left_out: FxHashMap<&'a str, Vec<&'a GraphEdge>>,
+    /// Every valid link, when some are left out.
+    all_links: Option<Vec<&'a GraphEdge>>,
     absent_inputs: &'a BTreeSet<String>,
     constants: &'a BTreeMap<String, i64>,
     uniforms: bool,
@@ -873,7 +921,7 @@ impl<'a> BodyEmitter<'a> {
     fn enum_document(&self) -> EnumDocument<'_> {
         EnumDocument {
             nodes: self.doc.nodes(),
-            edges: EdgeList::Refs(&self.edges),
+            edges: EdgeList::Refs(self.all_links.as_deref().unwrap_or(&self.edges)),
             inputs: &self.doc.inputs,
             input_type: None,
         }
@@ -896,27 +944,18 @@ impl<'a> BodyEmitter<'a> {
             .collect()
     }
 
-    fn is_present(&self, node: &str, input: &str) -> bool {
-        let mut edge = self
-            .incoming(node)
+    fn link_into(&self, node: &str, input: &str) -> Option<&'a GraphEdge> {
+        self.incoming(node)
             .iter()
-            .find(|e| e.target_handle == input);
-        // A reroute's value is present where the one it passes on is.
-        while let Some(e) = edge {
-            if self.node(&e.source).is_some_and(|n| n.is(REROUTE)) {
-                edge = self
-                    .incoming(&e.source)
-                    .iter()
-                    .find(|x| x.target_handle == "in");
-            } else {
-                break;
-            }
-        }
-        let Some(edge) = edge else {
-            return input == SAMPLE_TEXTURE_UV && self.node(node).is_some_and(has_stored_uv);
-        };
-        !(self.node(&edge.source).is_some_and(|n| n.is(GROUP_INPUT))
-            && self.absent_inputs.contains(&edge.source_handle))
+            .chain(self.left_out.get(node).into_iter().flatten())
+            .copied()
+            .find(|e| e.target_handle == input)
+    }
+
+    fn is_present(&self, node: &str, input: &str) -> bool {
+        input_present(self.doc, self.absent_inputs, node, input, |node, input| {
+            self.link_into(node, input)
+        })
     }
 
     /// The type an edge's source has, a texture's included.
@@ -1028,6 +1067,9 @@ impl<'a> BodyEmitter<'a> {
             }
             let (ty, value) = self.known_edge(state, edge)?;
             return Some(crate::nodes::cpu::convert(&value, ty, target));
+        }
+        if self.link_into(&node.id, input).is_some() {
+            return None;
         }
         let value = node.data.values.get(input).or(fallback);
         if self.uniforms {
@@ -1205,6 +1247,8 @@ impl<'a> BodyEmitter<'a> {
             edges,
             incoming,
             zone_vars: FxHashMap::default(),
+            left_out: FxHashMap::default(),
+            all_links: None,
             absent_inputs: &absent,
             constants: &constants,
             uniforms: state.uniform_scopes.contains(definition_ref),
@@ -1927,13 +1971,7 @@ impl<'a> BodyEmitter<'a> {
         };
         let project = state.graph.project;
         let descriptor = self.instance.descriptor(node);
-        // Fallback inputs this call leaves without a value pick the group's own default.
-        let absent: BTreeSet<String> = descriptor
-            .inputs
-            .iter()
-            .filter(|i| i.fallback && !self.is_present(&node.id, &i.id))
-            .map(|i| i.id.clone())
-            .collect();
+        let absent = absent_fallbacks(&descriptor, |input| self.is_present(&node.id, input));
         let resolved = self.instance.types(node);
         // Enum values known here are compiled into the call's function.
         let group_bindings = resolved.bindings.clone().unwrap_or_default();
@@ -2685,6 +2723,44 @@ impl CtxEnv for NodeEnv<'_, '_, '_, '_> {
     }
 }
 
+/// Whether a node's input has a value: a link (through reroutes, and not from
+/// a group input the call leaves absent) or a stored one that stands for it.
+fn input_present<'a>(
+    doc: &GraphDocument,
+    absent_inputs: &BTreeSet<String>,
+    node: &str,
+    input: &str,
+    link_into: impl Fn(&str, &str) -> Option<&'a GraphEdge>,
+) -> bool {
+    let mut edge = link_into(node, input);
+    // A reroute's value is present where the one it passes on is.
+    while let Some(e) = edge {
+        if doc.node(&e.source).is_some_and(|n| n.is(REROUTE)) {
+            edge = link_into(&e.source, "in");
+        } else {
+            break;
+        }
+    }
+    let Some(edge) = edge else {
+        return input == SAMPLE_TEXTURE_UV && doc.node(node).is_some_and(has_stored_uv);
+    };
+    !(doc.node(&edge.source).is_some_and(|n| n.is(GROUP_INPUT))
+        && absent_inputs.contains(&edge.source_handle))
+}
+
+/// The fallback inputs a group call leaves without a value, which pick the group's own defaults.
+fn absent_fallbacks(
+    descriptor: &NodeDescriptor,
+    is_present: impl Fn(&str) -> bool,
+) -> BTreeSet<String> {
+    descriptor
+        .inputs
+        .iter()
+        .filter(|i| i.fallback && !is_present(&i.id))
+        .map(|i| i.id.clone())
+        .collect()
+}
+
 /// The group instance a document's body is emitted for: the group nodes it's
 /// computed through, and what its inputs have.
 #[derive(Clone, Copy)]
@@ -2707,6 +2783,14 @@ struct BodyScope<'a> {
     hoists: bool,
 }
 
+/// What a body reads from the frame values block: the outputs, by node id then
+/// handle id, and the block's fields they're in.
+#[derive(Default)]
+struct Hoisted {
+    values: FxHashMap<String, BTreeMap<String, HoistedValue>>,
+    uses: Vec<FrameValueUse>,
+}
+
 /// The frame values pixel computations read, to be read from the frame block:
 /// the outputs of nodes outside zones that are frame values depending on
 /// something the runtime knows (not only literals) and that something computed
@@ -2722,9 +2806,9 @@ fn hoist_frame_values<'g>(
     edges: &[&GraphEdge],
     reachable: &[&str],
     seeds: &FxHashSet<&str>,
-) -> FxHashMap<String, BTreeMap<String, HoistedValue>> {
+) -> Hoisted {
     let path = scope.path;
-    let mut hoisted = FxHashMap::default();
+    let mut hoisted = Hoisted::default();
     if !state.hoisting || (!path.is_empty() && !scope.hoists) {
         return hoisted;
     }
@@ -2805,10 +2889,8 @@ fn hoist_frame_values<'g>(
         if values.len() != handles.len() {
             continue;
         }
-        hoisted.insert(node.id.clone(), values);
-        for used in uses {
-            state.frame_values.insert(used.name.clone(), used);
-        }
+        hoisted.values.insert(node.id.clone(), values);
+        hoisted.uses.extend(uses);
     }
     hoisted
 }
@@ -2859,34 +2941,28 @@ fn base_edges<'g>(
     enum_doc.live_edges(valid.iter().copied(), constants)
 }
 
-/// Emit the nodes of a document needed to compute the `seed_type` nodes
-/// and the probe's.
-///
-/// Nodes are grouped by scope: the document's top level, then each zone.
-/// Within a scope, nodes and child zones are emitted in dependency order; a
-/// child repeat zone becomes a `for` loop whose body is its own scope. Loop
-/// invariants live in the enclosing scope, so they are computed once before
-/// the loop. A simulation zone is computed by passes of its own, its state
-/// read from the textures keeping it, but where the probe is in it (see
-/// `SimulationMode`). Invalid links, and links to sockets the nodes don't
-/// have with the instance's bindings, are ignored (inputs fall back to their stored values).
-fn emit_document_body<'a, 'g: 'a>(
+/// What computing the `seed_type` nodes of a document and the probe's takes.
+struct ScopeNeeds<'a> {
+    zones: Rc<ZoneAnalysis>,
+    simulations: FxHashMap<String, SimulationMode>,
+    /// The simulation zone something of which is computed here, if one is.
+    computed_simulation: Option<String>,
+    needed: Needed<'a>,
+    /// The valid links the needed ones are of.
+    used: Vec<&'a GraphEdge>,
+    hoisted: Hoisted,
+}
+
+fn scope_needs<'a, 'g: 'a>(
     state: &mut ShaderState<'_, 'g>,
     doc: &'a GraphDocument,
+    instance: &Rc<Instance<'g>>,
     seed_type: &str,
     scope: &BodyScope<'a>,
-    uniforms: bool,
     seed_handles: Option<&BTreeSet<String>>,
     probe: Option<&'a Probe>,
-) -> Option<BodyEmitter<'a>> {
-    let BodyScope {
-        path,
-        absent_inputs,
-        constants,
-        workgroup_scope,
-        ..
-    } = *scope;
-    let instance = state.sources.instance(path)?;
+) -> ScopeNeeds<'a> {
+    let BodyScope { constants, .. } = *scope;
     let zones = instance.zones.clone();
 
     // The node the probe is computed at, here: the group node it goes through,
@@ -2918,6 +2994,7 @@ fn emit_document_body<'a, 'g: 'a>(
         }
     });
     let mut simulations: FxHashMap<String, SimulationMode> = FxHashMap::default();
+    let mut computed_simulation = None;
     for zone in zones
         .zones
         .values()
@@ -2951,13 +3028,7 @@ fn emit_document_body<'a, 'g: 'a>(
         };
         simulations.insert(zone.id.clone(), mode);
         if mode != SimulationMode::Opaque && zone.kind == ZoneKind::Simulation {
-            state.simulation = Some(
-                SimulationRef {
-                    path: path.to_vec(),
-                    zone: zone.id.clone(),
-                }
-                .id(),
-            );
+            computed_simulation = Some(zone.id.clone());
         }
     }
     // The boundary inputs the probe computes.
@@ -3019,18 +3090,15 @@ fn emit_document_body<'a, 'g: 'a>(
         !matches!(probe, Some(Probe { path, kind: ProbeKind::Textures { node, items } })
             if path.is_empty() && *node == e.target && items.iter().any(|i| i.item == e.target_handle))
     };
-    // What every pass may follow is found once per instance, while its constants are the instance's.
-    let base: Rc<[&'g GraphEdge]> = if *constants == instance.constants {
-        match state.memo.base_edges.get(&instance.id) {
-            Some(known) => known.clone(),
-            None => {
-                let found: Rc<[&'g GraphEdge]> = base_edges(state, &instance, constants).into();
-                state.memo.base_edges.insert(instance.id, found.clone());
-                found
-            }
+    let known = state.memo.base_edges.entry(instance.id).or_default();
+    let base = match known.iter().find(|(with, _)| with == constants) {
+        Some((_, found)) => found.clone(),
+        None => {
+            let found: Rc<[&'g GraphEdge]> = base_edges(state, instance, constants).into();
+            let known = state.memo.base_edges.entry(instance.id).or_default();
+            known.push((constants.clone(), found.clone()));
+            found
         }
-    } else {
-        base_edges(state, &instance, constants).into()
     };
     let used: Vec<&'a GraphEdge> = base
         .iter()
@@ -3049,7 +3117,11 @@ fn emit_document_body<'a, 'g: 'a>(
         Some(Probe {
             path,
             kind: ProbeKind::Socket { node, handle },
-        }) if path.is_empty() && doc.node(node).is_some_and(|n| n.is(REPEAT_OUTPUT)) => {
+        }) if path.is_empty()
+            && doc
+                .node(node)
+                .is_some_and(|n| n.is(REPEAT_OUTPUT) || n.is(NODE_GROUP)) =>
+        {
             BTreeMap::from([(node.as_str(), BTreeSet::from([handle.as_str()]))])
         }
         _ => LiveItems::new(),
@@ -3060,7 +3132,253 @@ fn emit_document_body<'a, 'g: 'a>(
             Some(SimulationMode::Opaque | SimulationMode::Start)
         )
     };
-    let mut needed = needed_edges(doc, &used, seed_type, &seeds, &viewed, &computes);
+    // What every link says of the sockets, whether or not its value is needed.
+    let links = DocumentLinks {
+        doc,
+        instance,
+        edges: &used,
+        scope,
+        probe,
+        incoming: OnceCell::new(),
+    };
+    let mut live_inputs =
+        |node: &GraphNode, read: &BTreeSet<&str>| links.live_inputs(state, node, read);
+    let mut needed = needed_edges(
+        doc,
+        &used,
+        seed_type,
+        &seeds,
+        &viewed,
+        &computes,
+        &mut live_inputs,
+    );
+    let hoisted = hoist_frame_values(
+        state,
+        scope,
+        instance,
+        &zones,
+        &needed.edges,
+        &needed.reachable_order,
+        &seeds,
+    );
+    // What only a hoisted value read is no longer needed.
+    if !hoisted.values.is_empty() {
+        let kept: Vec<&'a GraphEdge> = used
+            .iter()
+            .copied()
+            .filter(|e| !hoisted.values.contains_key(&e.target))
+            .collect();
+        let mut live_inputs =
+            |node: &GraphNode, read: &BTreeSet<&str>| links.live_inputs(state, node, read);
+        needed = needed_edges(
+            doc,
+            &kept,
+            seed_type,
+            &seeds,
+            &viewed,
+            &computes,
+            &mut live_inputs,
+        );
+    }
+    ScopeNeeds {
+        zones,
+        simulations,
+        computed_simulation,
+        needed,
+        used,
+        hoisted,
+    }
+}
+
+/// A document's links while what's needed of it is found.
+struct DocumentLinks<'s, 'a, 'g> {
+    doc: &'a GraphDocument,
+    instance: &'s Rc<Instance<'g>>,
+    edges: &'s [&'a GraphEdge],
+    scope: &'s BodyScope<'a>,
+    probe: Option<&'a Probe>,
+    /// `edges` by target, made for the first group node.
+    incoming: OnceCell<FxHashMap<&'a str, Vec<&'a GraphEdge>>>,
+}
+
+impl<'a, 'g: 'a> DocumentLinks<'_, 'a, 'g> {
+    fn link_into(&self, node: &str, input: &str) -> Option<&'a GraphEdge> {
+        let incoming = self.incoming.get_or_init(|| {
+            let mut incoming: FxHashMap<&'a str, Vec<&'a GraphEdge>> = FxHashMap::default();
+            for &e in self.edges {
+                incoming.entry(e.target.as_str()).or_default().push(e);
+            }
+            incoming
+        });
+        incoming
+            .get(node)?
+            .iter()
+            .find(|e| e.target_handle == input)
+            .copied()
+    }
+
+    /// The inputs the body of a group node's call reads to give its outputs
+    /// `read` and what the probe computes in it. `None` where it isn't looked
+    /// into, or has no definition, which is refused where it's emitted.
+    fn live_inputs(
+        &self,
+        state: &mut ShaderState<'_, 'g>,
+        node: &GraphNode,
+        read: &BTreeSet<&str>,
+    ) -> Option<Rc<FxHashSet<String>>> {
+        let definition_ref = node.definition_ref()?;
+        let project = state.graph.project;
+        let definition = project.document(definition_ref)?;
+        let path: Vec<String> = self
+            .scope
+            .path
+            .iter()
+            .cloned()
+            .chain([node.id.clone()])
+            .collect();
+        let child = state.sources.instance(&path)?;
+        let descriptor = self.instance.descriptor(node);
+        let absent = absent_fallbacks(&descriptor, |input| {
+            input_present(
+                self.doc,
+                self.scope.absent_inputs,
+                &node.id,
+                input,
+                |node, input| self.link_into(node, input),
+            )
+        });
+        let bindings = self
+            .instance
+            .types(node)
+            .bindings
+            .clone()
+            .unwrap_or_default();
+        let constants = group_constants(
+            &EnumDocument {
+                nodes: self.doc.nodes(),
+                edges: EdgeList::Refs(self.edges),
+                inputs: &self.doc.inputs,
+                input_type: None,
+            },
+            node,
+            project,
+            &bindings,
+            self.scope.constants,
+        );
+        let probe = self
+            .probe
+            .filter(|p| p.path.first() == Some(&node.id))
+            .map(Probe::inner);
+        // Looking into a group costs about what emitting it does. A call with no
+        // probe in it, nothing decided and every output read leaves nothing out.
+        if probe.is_none()
+            && constants.is_empty()
+            && definition
+                .outputs
+                .iter()
+                .all(|o| read.contains(o.id.as_str()))
+        {
+            return None;
+        }
+        let hoists = probe.is_none() && hoists_in(state, definition_ref, &path);
+        let key = LiveInputsCall {
+            definition: definition_ref.to_owned(),
+            bindings: bindings.clone(),
+            textures: texture_fingerprint(state, definition_ref, &path),
+            hoisting: hoists.then(|| child.id),
+            constants: constants.clone(),
+            absent: absent.clone(),
+            read: read.iter().map(|h| (*h).to_owned()).collect(),
+            probe: probe.as_ref().map_or_else(String::new, Probe::key),
+        };
+        if let Some(live) = state.memo.live_inputs.get(&key) {
+            return Some(live.clone());
+        }
+        let scope = BodyScope {
+            path: &path,
+            absent_inputs: &absent,
+            constants: &constants,
+            workgroup_scope: "",
+            hoists,
+        };
+        let needs = scope_needs(
+            state,
+            definition,
+            &child,
+            GROUP_OUTPUT,
+            &scope,
+            Some(&key.read),
+            probe.as_ref(),
+        );
+        let live: Rc<FxHashSet<String>> = Rc::new(
+            group_inputs_read(definition, &needs.needed.edges, probe.as_ref())
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        );
+        state.memo.live_inputs.insert(key, live.clone());
+        Some(live)
+    }
+}
+
+/// The group inputs a body's links and its probe read.
+fn group_inputs_read<'e>(
+    definition: &GraphDocument,
+    edges: &[&'e GraphEdge],
+    probe: Option<&'e Probe>,
+) -> FxHashSet<&'e str> {
+    let is_input = |id: &str| definition.node(id).is_some_and(|n| n.is(GROUP_INPUT));
+    let probed = match probe {
+        Some(Probe {
+            path,
+            kind: ProbeKind::Socket { node, handle },
+        }) if path.is_empty() && is_input(node) => Some(handle.as_str()),
+        _ => None,
+    };
+    edges
+        .iter()
+        .filter(|e| is_input(&e.source))
+        .map(|e| e.source_handle.as_str())
+        .chain(probed)
+        .collect()
+}
+
+/// Emit the nodes of a document needed to compute the `seed_type` nodes
+/// and the probe's.
+///
+/// Nodes are grouped by scope: the document's top level, then each zone.
+/// Within a scope, nodes and child zones are emitted in dependency order; a
+/// child repeat zone becomes a `for` loop whose body is its own scope. Loop
+/// invariants live in the enclosing scope, so they are computed once before
+/// the loop. A simulation zone is computed by passes of its own, its state
+/// read from the textures keeping it, but where the probe is in it (see
+/// `SimulationMode`). Invalid links, and links to sockets the nodes don't
+/// have with the instance's bindings, are ignored (inputs fall back to their stored values).
+fn emit_document_body<'a, 'g: 'a>(
+    state: &mut ShaderState<'_, 'g>,
+    doc: &'a GraphDocument,
+    seed_type: &str,
+    scope: &BodyScope<'a>,
+    uniforms: bool,
+    seed_handles: Option<&BTreeSet<String>>,
+    probe: Option<&'a Probe>,
+) -> Option<BodyEmitter<'a>> {
+    let BodyScope {
+        path,
+        absent_inputs,
+        constants,
+        workgroup_scope,
+        ..
+    } = *scope;
+    let instance = state.sources.instance(path)?;
+    let ScopeNeeds {
+        zones,
+        simulations,
+        computed_simulation,
+        needed,
+        used,
+        hoisted,
+    } = scope_needs(state, doc, &instance, seed_type, scope, seed_handles, probe);
     {
         let mut nodes: FxHashSet<String> = needed
             .reachable_order
@@ -3075,29 +3393,37 @@ fn emit_document_body<'a, 'g: 'a>(
             nodes.insert(zone.input_id.clone());
             nodes.insert(zone.output_id.clone());
         }
+        if needed.pruned {
+            let reroutes = used
+                .iter()
+                .filter(|e| doc.node(&e.target).is_some_and(|n| n.is(REROUTE)));
+            nodes.extend(reroutes.map(|e| e.target.clone()));
+        }
         state.reads.borrow_mut().bodies.push(BodyRead {
             path: path.to_vec(),
             nodes,
         });
     }
-    let hoisted = hoist_frame_values(
-        state,
-        scope,
-        &instance,
-        &zones,
-        &needed.edges,
-        &needed.reachable_order,
-        &seeds,
-    );
-    // What only a hoisted value read is no longer needed.
-    if !hoisted.is_empty() {
-        let pruned: Vec<&'a GraphEdge> = used
-            .iter()
-            .copied()
-            .filter(|e| !hoisted.contains_key(&e.target))
-            .collect();
-        needed = needed_edges(doc, &pruned, seed_type, &seeds, &viewed, &computes);
+    if let Some(zone) = computed_simulation {
+        state.simulation = Some(
+            SimulationRef {
+                path: path.to_vec(),
+                zone,
+            }
+            .id(),
+        );
     }
+    for value in hoisted.uses {
+        state.frame_values.insert(value.name.clone(), value);
+    }
+    let mut left_out: FxHashMap<&'a str, Vec<&'a GraphEdge>> = FxHashMap::default();
+    if needed.pruned {
+        let kept: FxHashSet<&str> = needed.edges.iter().map(|e| e.id.as_str()).collect();
+        for &e in used.iter().filter(|e| !kept.contains(e.id.as_str())) {
+            left_out.entry(e.target.as_str()).or_default().push(e);
+        }
+    }
+    let all_links = needed.pruned.then_some(used);
     let mut incoming: FxHashMap<&'a str, Vec<&'a GraphEdge>> = FxHashMap::default();
     let mut read_handles: FxHashMap<&'a str, BTreeSet<&'a str>> = FxHashMap::default();
     for &e in &needed.edges {
@@ -3115,6 +3441,8 @@ fn emit_document_body<'a, 'g: 'a>(
         edges: needed.edges,
         incoming,
         zone_vars: FxHashMap::default(),
+        left_out,
+        all_links,
         absent_inputs,
         constants,
         uniforms,
@@ -3127,7 +3455,7 @@ fn emit_document_body<'a, 'g: 'a>(
         simulations,
         read_handles,
         simulation_fields: Vec::new(),
-        hoisted,
+        hoisted: hoisted.values,
         unrolling: Vec::new(),
         folded: FxHashMap::default(),
         known_states: FxHashMap::default(),
@@ -3340,6 +3668,22 @@ fn instance_fingerprint<'g>(
     fingerprint
 }
 
+/// What decides the inputs a group call reads: what its function would be
+/// emitted for, with the instance itself where its values are compiled in.
+#[derive(PartialEq, Eq, Hash)]
+struct LiveInputsCall {
+    definition: String,
+    bindings: TypeBindings,
+    textures: Rc<str>,
+    hoisting: Option<u32>,
+    constants: BTreeMap<String, i64>,
+    absent: BTreeSet<String>,
+    read: BTreeSet<String>,
+    probe: String,
+}
+
+type ConstantEdges<'g> = (BTreeMap<String, i64>, Rc<[&'g GraphEdge]>);
+
 /// What a plan's shaders decide alike, kept from one to the next: the frame
 /// values of its group instances (whether a definition holds a frame source,
 /// and whether an instance hoists), the links each instance's bodies may
@@ -3350,8 +3694,10 @@ pub struct PlanMemo<'g> {
     instances: FxHashMap<String, bool>,
     /// Whether each instance hoists, by `Instance::id`.
     hoists: FxHashMap<u32, bool>,
-    /// See `base_edges`, by `Instance::id`.
-    base_edges: FxHashMap<u32, Rc<[&'g GraphEdge]>>,
+    /// See `base_edges`, by `Instance::id`, then for each set of constants.
+    base_edges: FxHashMap<u32, Vec<ConstantEdges<'g>>>,
+    /// See `DocumentLinks::live_inputs`.
+    live_inputs: FxHashMap<LiveInputsCall, Rc<FxHashSet<String>>>,
     reads_textures: FxHashMap<String, bool>,
     /// See `texture_fingerprint`, by `Instance::id`.
     fingerprints: FxHashMap<u32, Fingerprint>,
@@ -3463,12 +3809,7 @@ fn hoists_in_decided<'g>(
         (Some(caller), Some((_, node))) => definition
             .inputs
             .iter()
-            .filter(|h| {
-                matches!(
-                    frame.input_arg_in(caller, node as usize, &h.id, 0),
-                    Some(FrameArg::Frame(_))
-                )
-            })
+            .filter(|h| frame.input_may_vary_in(caller, node as usize, &h.id))
             .map(|h| h.id.clone())
             .collect(),
         _ => Vec::new(),
@@ -3760,6 +4101,12 @@ fn emit_group_function(
             )
         })
         .filter(|(_, ty)| !ty.is_resource())
+        .collect();
+    // An input the body doesn't read is no parameter: callers don't compute it.
+    let read_inputs = group_inputs_read(definition, &body.edges, probe);
+    let inputs: Vec<(&GroupHandleDef, WgslType)> = inputs
+        .into_iter()
+        .filter(|(h, _)| read_inputs.contains(h.id.as_str()))
         .collect();
     // Outputs the caller doesn't read keep their struct field, zeroed.
     let mut field_values = Vec::new();

@@ -28,6 +28,7 @@ mod nodes;
 mod passes;
 mod preview;
 mod props;
+mod reachable;
 mod reroute;
 mod scatter;
 mod settings;

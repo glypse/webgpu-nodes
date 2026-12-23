@@ -5,9 +5,9 @@ createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=
 writeUniforms program=0 offset=0 length=16
 createTexture texture=1 width=4 height=4 format=0 levels=1 copySource=1 storage=0
 draw program=0 width=4 height=4 frame=16 values=48 targetCount=1 textureCount=0 targets=[1] textures=[]
-  uniforms: u_blended_f23a9cd3_9c8b_4e03_a1da_bfd403190e41=[1] u_blended_71d95e24_18f2_4b8e_b042_694f47888212=[0]
+  uniforms: unused=[0 0 0 0]
   frame block: 
-  frame values: f_read_value=[1 1 1 1] f_blend_value=[0.5 0.25 0.75 1] f_blended__559d8964_6832_4307_aafb_c4176e78436b_value=[0.4999999 0.24999991 0.7499999 1] f_blended__8d56d42a_1373_4338_acc1_069a3cfa94cd_out=[0.73535687 0.53709865 0.8808249] f_blended__840497c7_f1e9_495a_a701_82cd014859f1_out=[0.5 0.25 0.75] f_blended__0e4a2a47_15a1_4ee6_a12b_95a0ea23accd_out=[1 1 1]
+  frame values: f_blended__559d8964_6832_4307_aafb_c4176e78436b_value=[0.4999999 0.24999991 0.7499999 1] f_blended__8d56d42a_1373_4338_acc1_069a3cfa94cd_out=[0.73535687 0.53709865 0.8808249] f_blended__840497c7_f1e9_495a_a701_82cd014859f1_out=[0.5 0.25 0.75] f_blended__0e4a2a47_15a1_4ee6_a12b_95a0ea23accd_out=[1 1 1]
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
 

@@ -19,8 +19,8 @@ draw program=3 width=64 height=24 frame=176 values=224 targetCount=1 textureCoun
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   frame block: 
-  frame block: resolution=[300 1] runtime_texture_0_levels=[1]
-  frame block: resolution=[300 1] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
   frame block: resolution=[64 24] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
   frame values: f_test__1b1454e2_d966_4937_a1f0_fbc08bac692a__9deb5539_0405_4edf_aefd_9911aac2bf10_out=[1] f_test__1b1454e2_d966_4937_a1f0_fbc08bac692a__1effc8d4_c714_48e4_9cdb_9405df0d544c_result=[0] f_test__1b1454e2_d966_4937_a1f0_fbc08bac692a__1f7690db_b41e_44f8_ac10_b4a288a1f3ab_out=[300] f_test__1b1454e2_d966_4937_a1f0_fbc08bac692a__40a8f1a8_a1c4_497b_bf71_a5b87dedc57b_out=[300]
 

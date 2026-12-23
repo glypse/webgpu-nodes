@@ -1110,6 +1110,39 @@ impl<'g> FrameCompiler<'g> {
         Some(self.as_arg(&value, component))
     }
 
+    /// Whether an input may be a value that varies with what the runtime knows,
+    /// found without compiling it: what's compiled for an input that no pass
+    /// ends up reading would stay in the plan.
+    pub fn input_may_vary_in(&self, instance: &Rc<Instance<'g>>, node: usize, input: &str) -> bool {
+        let edge = instance
+            .feeds_at(node)
+            .find(|(e, _)| e.target_handle == input);
+        match edge {
+            Some((edge, source)) if !self.analysis.is_refused_at(instance, edge, source, node) => {
+                source.is_some_and(|source| {
+                    self.analysis
+                        .output_at(instance, Some(source), &edge.source_handle)
+                        .is_frame()
+                })
+            }
+            _ => {
+                let Some(found) = instance.doc.nodes().get(node) else {
+                    return false;
+                };
+                let descriptor = instance.descriptor(found);
+                let ty = instance.types(found).input_type(input);
+                ty.filter(|t| !t.is_resource()).is_some_and(|ty| {
+                    self.scoped(instance)
+                        && descriptor
+                            .inputs
+                            .iter()
+                            .find(|i| i.id == input)
+                            .is_none_or(|d| input_control(d, ty).is_uniform())
+                })
+            }
+        }
+    }
+
     /// `input_arg` for the node at `node` of an instance already looked up.
     pub fn input_arg_in(
         &self,

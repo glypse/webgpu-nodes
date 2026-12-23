@@ -162,13 +162,17 @@ fn sample_texture_wgsl(ctx: &mut WgslCtx<'_>) -> Vec<String> {
         Some(i) => sample(ctx, sampler_filter(i)),
     };
 
-    let outside = format!("{}({coords})", ctx.define_fn(OUTSIDE_FN, OUTSIDE_SOURCE));
+    let outside =
+        |ctx: &mut WgslCtx<'_>| format!("{}({coords})", ctx.define_fn(OUTSIDE_FN, OUTSIDE_SOURCE));
     let transparent = match extension {
-        None => Some(format!(
-            "{} == {EXTENSION_TRANSPARENT}u && {outside}",
-            ctx.promote_input("extension")
-        )),
-        Some(EXTENSION_TRANSPARENT) => Some(outside),
+        None => {
+            let outside = outside(ctx);
+            Some(format!(
+                "{} == {EXTENSION_TRANSPARENT}u && {outside}",
+                ctx.promote_input("extension")
+            ))
+        }
+        Some(EXTENSION_TRANSPARENT) => Some(outside(ctx)),
         Some(_) => None,
     };
     lines.push(match transparent {

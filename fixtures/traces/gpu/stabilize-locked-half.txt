@@ -103,7 +103,7 @@ draw program=23 width=1 height=1 frame=1424 values=0 targetCount=1 textureCount=
 draw program=24 width=1 height=1 frame=1456 values=0 targetCount=1 textureCount=1 targets=[4] textures=[40]
 draw program=25 width=1 height=1 frame=1488 values=0 targetCount=1 textureCount=6 targets=[41] textures=[27 37 28 38 17 5]
 draw program=26 width=1 height=1 frame=1552 values=0 targetCount=1 textureCount=4 targets=[42] textures=[9 39 4 41]
-draw program=27 width=1 height=1 frame=1600 values=0 targetCount=1 textureCount=3 targets=[3] textures=[9 42 4]
+draw program=27 width=1 height=1 frame=1600 values=0 targetCount=1 textureCount=2 targets=[3] textures=[42 4]
 draw program=28 width=384 height=256 frame=1632 values=1664 targetCount=1 textureCount=2 targets=[2] textures=[3 9]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
@@ -146,8 +146,8 @@ draw program=28 width=384 height=256 frame=1632 values=1664 targetCount=1 textur
   frame block: 
   frame block: 
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1] runtime_texture_4_levels=[1] runtime_texture_5_levels=[1]
-  frame block: simulation_delta=[0] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
-  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
+  frame block: 
   frame block: runtime_texture_0_levels=[1]
   frame values: f_test__f864955e_3d9d_4cd7_b1c9_a2723d5f8859_x=[384] f_test__5e3cf9e0_93c8_4a18_b22e_2a43de6ad2aa_y=[256] f_test__3517c694_7228_4742_b171_88ecf217559a__55bd295b_451e_43e4_a480_ac44556cffeb_value=[1.5 1] f_test__3517c694_7228_4742_b171_88ecf217559a__4a76284d_69bf_46f6_892e_39ac8d353caf_value=[1.5 1]
 
@@ -180,7 +180,7 @@ dispatch program=21 groupsX=1 groupsY=1 frame=1296 values=0 storageCount=2 textu
 draw program=22 width=1 height=1 frame=1344 values=0 targetCount=1 textureCount=4 targets=[39] textures=[28 38 27 37]
 draw program=25 width=1 height=1 frame=1424 values=0 targetCount=1 textureCount=6 targets=[41] textures=[27 37 28 38 17 6]
 draw program=26 width=1 height=1 frame=1488 values=0 targetCount=1 textureCount=4 targets=[42] textures=[9 39 3 41]
-draw program=27 width=1 height=1 frame=1536 values=0 targetCount=1 textureCount=3 targets=[4] textures=[9 42 3]
+draw program=27 width=1 height=1 frame=1536 values=0 targetCount=1 textureCount=2 targets=[4] textures=[42 3]
 draw program=28 width=384 height=256 frame=1568 values=1600 targetCount=1 textureCount=2 targets=[2] textures=[4 9]
   frame block: time=[0.016666668] frame=[1]
   frame block: 
@@ -191,8 +191,8 @@ draw program=28 width=384 height=256 frame=1568 values=1600 targetCount=1 textur
   frame block: runtime_texture_0_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1] runtime_texture_4_levels=[1] runtime_texture_5_levels=[1]
-  frame block: simulation_delta=[0.016666668] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
-  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
+  frame block: 
   frame block: runtime_texture_0_levels=[1]
   frame values: f_test__f864955e_3d9d_4cd7_b1c9_a2723d5f8859_x=[384] f_test__5e3cf9e0_93c8_4a18_b22e_2a43de6ad2aa_y=[256] f_test__3517c694_7228_4742_b171_88ecf217559a__55bd295b_451e_43e4_a480_ac44556cffeb_value=[1.5 1] f_test__3517c694_7228_4742_b171_88ecf217559a__4a76284d_69bf_46f6_892e_39ac8d353caf_value=[1.5 1]
 
@@ -225,7 +225,7 @@ dispatch program=21 groupsX=1 groupsY=1 frame=1296 values=0 storageCount=2 textu
 draw program=22 width=1 height=1 frame=1344 values=0 targetCount=1 textureCount=4 targets=[39] textures=[28 38 27 37]
 draw program=25 width=1 height=1 frame=1424 values=0 targetCount=1 textureCount=6 targets=[41] textures=[27 37 28 38 17 5]
 draw program=26 width=1 height=1 frame=1488 values=0 targetCount=1 textureCount=4 targets=[42] textures=[9 39 4 41]
-draw program=27 width=1 height=1 frame=1536 values=0 targetCount=1 textureCount=3 targets=[3] textures=[9 42 4]
+draw program=27 width=1 height=1 frame=1536 values=0 targetCount=1 textureCount=2 targets=[3] textures=[42 4]
 draw program=28 width=384 height=256 frame=1568 values=1600 targetCount=1 textureCount=2 targets=[2] textures=[3 9]
   frame block: time=[0.033333335] frame=[2]
   frame block: 
@@ -236,7 +236,7 @@ draw program=28 width=384 height=256 frame=1568 values=1600 targetCount=1 textur
   frame block: runtime_texture_0_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1] runtime_texture_4_levels=[1] runtime_texture_5_levels=[1]
-  frame block: simulation_delta=[0.016666668] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
-  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
+  frame block: 
   frame block: runtime_texture_0_levels=[1]
   frame values: f_test__f864955e_3d9d_4cd7_b1c9_a2723d5f8859_x=[384] f_test__5e3cf9e0_93c8_4a18_b22e_2a43de6ad2aa_y=[256] f_test__3517c694_7228_4742_b171_88ecf217559a__55bd295b_451e_43e4_a480_ac44556cffeb_value=[1.5 1] f_test__3517c694_7228_4742_b171_88ecf217559a__4a76284d_69bf_46f6_892e_39ac8d353caf_value=[1.5 1]

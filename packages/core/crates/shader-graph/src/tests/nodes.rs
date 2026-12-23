@@ -385,7 +385,16 @@ mod aspect_uv {
                 ("a", leak(&i.out), "out", "color"),
             ],
         );
-        let code = valid_shader(&model);
+        // In the shader, rather than in the frame program.
+        let code = model
+            .generate_with(&ShaderOptions {
+                no_hoisting: true,
+                ..ShaderOptions::default()
+            })
+            .expect("generates")
+            .program
+            .code;
+        validate_wgsl(&code);
         assert!(code.contains("u32(v_t_seconds))"), "{code}");
     }
 }
