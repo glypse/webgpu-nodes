@@ -7,14 +7,14 @@
 //! expression, when building the text makes it at the same point; any other node
 //! is a `let`. Constructs the text can't write yet are refused with their name.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 
 use crate::enums::{
     CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
 };
-use crate::graph::group_literals::{Carried, carried, constant_value};
+use crate::graph::group_literals::{Carried, carried, constant_value, standalone};
 use crate::graph::group_order::{Kind, Order};
 use crate::graph::{ColorWidgetMode, GroupWidget};
 use crate::graph::{
@@ -31,8 +31,8 @@ use crate::nodes::{
 use crate::passes::item_size_handles;
 use crate::types::{
     BufferMode, ColorDisplay, EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue,
-    NodeData, NodeDescriptor, NodeOutputDef, ScalarKind, ScalarValue, WgslType, ZoneItem,
-    input_family_key, is_connection_compatible, toggle_variants,
+    NodeData, NodeDescriptor, NodeOutputDef, ScalarKind, ScalarValue, TypeBindings, TypeResolver,
+    WgslType, ZoneItem, input_family_key, is_connection_compatible, toggle_variants,
 };
 use crate::zones::{
     DEFAULT_DOMAIN_SIZE, DEFAULT_MAX_ITERATIONS, DEFAULT_WORKGROUP, DELTA_TIME_HANDLE,
@@ -322,7 +322,10 @@ impl Plan {
             Plan::WidthMatch { value, arms, .. } => std::iter::once(value)
                 .chain(arms.iter().map(|(_, f)| f))
                 .collect(),
-            Plan::Index { index, cases, .. } => std::iter::once(index).chain(cases).collect(),
+            // In the order reading the text makes them: the cases, then the index.
+            Plan::Index { index, cases, .. } => {
+                cases.iter().chain(std::iter::once(index)).collect()
+            }
             Plan::Select {
                 condition,
                 when_false,
@@ -431,6 +434,8 @@ struct Printer<'a, 'c> {
     doc: &'a GraphDocument,
     order: Order<'a>,
     carried: Carried,
+    /// What socket types are resolved in, made when first asked for.
+    resolving: OnceCell<(GraphProject, TypeResolver)>,
     /// The key of each group input, by handle id: its name in text.
     keys: HashMap<String, String>,
     plans: Vec<Option<Plan>>,
@@ -752,6 +757,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             doc,
             order,
             carried,
+            resolving: OnceCell::new(),
             keys,
             plans: vec![None; n],
             output_feeds: Vec::new(),
@@ -833,14 +839,77 @@ impl<'a, 'c> Printer<'a, 'c> {
             .get(handle)
             .filter(|value| self.is_changed(node, handle, value))
             .cloned()
-            .map(
-                |value| match self.carried.stored.get(&(node, handle.to_owned())) {
-                    Some(&ty) => Feed::Typed(value, ty),
-                    None => Feed::Literal(value),
-                },
-            )
+            .map(|value| self.stored_feed(node, handle, value))
             .into_iter()
             .collect()
+    }
+
+    /// A value stored on a socket. A vector is written with the socket's type where
+    /// that isn't a float's, since written bare it reads as `vecNf`.
+    fn stored_feed(&self, node: usize, handle: &str, value: InputValue) -> Feed {
+        if let Some(&ty) = self.carried.stored.get(&(node, handle.to_owned())) {
+            return Feed::Typed(value, ty);
+        }
+        if matches!(value, InputValue::Vector(_))
+            && let Some(ty) = self.socket_type(node, handle)
+            && ty.components() > 1
+            && ty.kind() != ScalarKind::F32
+        {
+            return Feed::Typed(value, ty);
+        }
+        // A select's text has no place for its type, so its values state the integer one.
+        if (self.order.nodes[node].node_type == SWITCH || self.is_operator(node))
+            && let Some(ty) = self.picked_integer(node, handle)
+        {
+            return Feed::Typed(value, ty);
+        }
+        Feed::Literal(value)
+    }
+
+    fn is_operator(&self, node: usize) -> bool {
+        matches!(
+            self.order.nodes[node].node_type.as_str(),
+            "compare" | "boolean-math" | "bitwise" | "bit-shift"
+        )
+    }
+
+    /// The i32 or u32 picked for an input's family, where no link into the family states it.
+    fn picked_integer(&self, node: usize, handle: &str) -> Option<WgslType> {
+        let data = &self.order.nodes[node];
+        let inputs = &registered(&data.node_type)?.inputs;
+        let family = |id: &str| {
+            let input = inputs.iter().find(|i| i.id == id)?;
+            Some(input_family_key(input, inputs))
+        };
+        let own = family(handle)?;
+        let ty = *data.data.types.get(&own)?;
+        let linked = self.order.incoming[node]
+            .iter()
+            .any(|e| family(&e.target_handle).as_ref() == Some(&own));
+        (!linked && matches!(ty, WgslType::I32 | WgslType::U32)).then_some(ty)
+    }
+
+    /// The type of an input of a node, as its links and picked types give it.
+    fn socket_type(&self, node: usize, handle: &str) -> Option<WgslType> {
+        let data = &self.order.nodes[node];
+        if data.is(GROUP_OUTPUT) {
+            return self
+                .doc
+                .outputs
+                .iter()
+                .find(|o| o.id == handle)
+                .and_then(|o| o.ty.fixed());
+        }
+        let (project, resolver) = self.resolving.get_or_init(|| {
+            (
+                standalone(self.doc, self.context.lookup),
+                TypeResolver::new(),
+            )
+        });
+        let node = project.resolve_node(&data.id)?;
+        resolver
+            .resolve(project, node, &TypeBindings::new())
+            .input_type(handle)
     }
 
     /// Whether a stored literal is written: in a document, one at its node type's default is left out.
@@ -1028,7 +1097,8 @@ impl<'a, 'c> Printer<'a, 'c> {
                 .iter()
                 .find(|h| h.id == handle)
                 .and_then(|h| h.variants.as_deref());
-            let feed = variant_feeds(vec![Feed::Literal(value)], variants).remove(0);
+            let stored = self.stored_feed(i, &handle, value);
+            let feed = variant_feeds(vec![stored], variants).remove(0);
             args.push(Arg {
                 name: Some(key.clone()),
                 feed,
@@ -1312,7 +1382,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                         .values
                         .get(&output.id)
                         .cloned()
-                        .map(Feed::Literal),
+                        .map(|value| self.stored_feed(home, &output.id, value)),
                 },
                 Err(_) => None,
             };
@@ -3354,7 +3424,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 .copied()
                 .or_else(|| self.default_of(node, handle))
             {
-                return Ok(Feed::Literal(value));
+                return Ok(self.stored_feed(node, handle, value));
             }
         }
         if feeds.len() == 1 {
@@ -3411,24 +3481,25 @@ impl<'a, 'c> Printer<'a, 'c> {
         let nodes: &'a [GraphNode] = self.order.nodes;
         let node = &nodes[i];
         let value = self.one_feed(i, WIDTH_SWITCH_VALUE, "a width match's value")?;
+        // `as T` converts every case, so it's written only where all four have that type.
+        let case_type = |width: i64| node.data.types.get(&case_handle(width)).copied();
+        let typed = case_type(1).filter(|&ty| (2..=4).all(|w| case_type(w) == Some(ty)));
         let mut arms: Vec<(Vec<usize>, Feed)> = Vec::new();
         for width in 1..=4usize {
-            let feed = self.one_feed(
-                i,
-                &case_handle(width as i64),
-                &format!("the case for {width} components"),
-            )?;
+            let handle = case_handle(width as i64);
+            let what = format!("the case for {width} components");
+            let feed = match self.one_feed(i, &handle, &what)? {
+                Feed::Literal(value) if typed.is_none() => match self.picked_integer(i, &handle) {
+                    Some(ty) => Feed::Typed(value, ty),
+                    None => Feed::Literal(value),
+                },
+                other => other,
+            };
             match arms.iter_mut().find(|(_, f)| *f == feed) {
                 Some((widths, _)) => widths.push(width),
                 None => arms.push((vec![width], feed)),
             }
         }
-        let typed = node
-            .data
-            .types
-            .iter()
-            .find(|(k, _)| k.starts_with("case-"))
-            .map(|(_, ty)| *ty);
         Ok(Plan::WidthMatch { value, typed, arms })
     }
 
@@ -3611,6 +3682,10 @@ impl<'a, 'c> Printer<'a, 'c> {
         match case {
             Feed::Literal(InputValue::Scalar(scalar)) if ty != WgslType::F32 => {
                 Ok(format!("{}({})", ty.id(), scalar_text(*scalar)?))
+            }
+            // Components past the type's width can be stored, but aren't read.
+            Feed::Literal(value @ InputValue::Vector(_)) if ty.components() > 1 => {
+                typed_text(value, ty)
             }
             _ => self.feed_text(case, None),
         }

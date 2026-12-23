@@ -244,3 +244,37 @@ fn an_edit_gives_a_socket_the_type_it_writes() {
         .collect();
     assert_eq!(constants.len(), 2, "{project}");
 }
+
+#[test]
+fn every_literal_keeps_its_type_where_bare_text_would_change_it() {
+    let source = "group a {
+  in slot: i32 = 1
+  in w: vec2i
+  in mode: enum { a, b } = a
+  let winner = w + 1
+  out a = winner + [vec2i(-1, 0), vec2i(1, 0)][slot]
+  out b = [vec3u(1, 2, 3), vec3u(4, 5, 6)][slot]
+  out c = match mode { a => vec2i(-1, 2), _ => vec2i(3) }
+  out d = select(vec2i(1, 2), vec2i(3, 4), slot > 0)
+  out e = vec2i(1, 2) << vec2u(1, 1)
+  out f = match width(winner) { 1 => 0.5, 2 => vec2i(1, 2), 3 | 4 => 4u }
+  repeat 2 as i {
+    state n: vec2i = vec2i(5, 6)
+    n += vec2i(1, -1)
+  }
+  out n = n
+}";
+    printed(source);
+}
+
+#[test]
+fn an_index_bound_before_its_cases_stays_before_them() {
+    let source = "group a {
+  in x: f32 = 0.5
+  in kept: vec4f
+  let found = u32(x > 0.000001)
+  out a = [kept, vec4f(x, x, x, 1)][found]
+}";
+    let text = printed(source);
+    assert!(text.contains("= u32(x > 0.000001)"), "{text}");
+}

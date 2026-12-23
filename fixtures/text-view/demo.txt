@@ -37,7 +37,9 @@ group scene-moving-picture "Moving Picture" {
   in speed: f32 "Speed" = 1
   let resolution_value = resolution()
   let resolution_value_x = resolution_value.x
-  let sub_value = uv() - vec2f(0.5, 0.5)
+  let uv_value = uv()
+  let constant = vec2f(0.5, 0.5)
+  let sub_value = uv_value - constant
   let mul_value = sub_value.x * (resolution_value_x / resolution_value.y)
   let vector = vec2f(mul_value, sub_value.y)
   let mul_value2 = time().seconds * speed
@@ -46,9 +48,9 @@ group scene-moving-picture "Moving Picture" {
     let vector2 = vec2f(mul_value2 * -0.12, cos(mul_value2) * 0.05)
     let mul_value3 = vector * add_value
     let add_value2 = mul_value3 + vector2
-    let constant = vec3f(0.01, 0.02, 0.05)
-    let constant2 = vec3f(0.35, 0.5, 0.6)
-    let background = mix(constant, constant2, smoothstep(0.25, 0.75, fractal_noise_2(add_value2, detail = 5, seed = 1, scale = 4).fac))
+    let constant2 = vec3f(0.01, 0.02, 0.05)
+    let constant3 = vec3f(0.35, 0.5, 0.6)
+    let background = mix(constant2, constant3, smoothstep(0.25, 0.75, fractal_noise_2(add_value2, detail = 5, seed = 1, scale = 4).fac))
   }
   frame "Disc" "Circles the centre, turning about its own." {
     let mul_value4 = mul_value2 * 0.8
@@ -58,9 +60,9 @@ group scene-moving-picture "Moving Picture" {
     let cos_value = cos(mul_value5)
     let sin_value = sin(mul_value5)
     let mul_value6 = vec2f(sub_value2_x * cos_value - sub_value2.y * sin_value, sub_value2_x * sin_value + sub_value2.y * cos_value) * 1.5
-    let constant3 = vec3f(0.12, 0.015, 0.01)
-    let constant4 = vec3f(1, 0.55, 0.12)
-    let mix_value = mix(constant3, constant4, smoothstep(0.25, 0.75, fractal_noise_2(mul_value6, detail = 5, seed = 7, scale = 4).fac))
+    let constant4 = vec3f(0.12, 0.015, 0.01)
+    let constant5 = vec3f(1, 0.55, 0.12)
+    let mix_value = mix(constant4, constant5, smoothstep(0.25, 0.75, fractal_noise_2(mul_value6, detail = 5, seed = 7, scale = 4).fac))
     let disc = 1 - smoothstep(0.19, 0.196, length(vec2f(sub_value2_x, sub_value2.y)))
   }
   let mix_value2 = mix(background, mix_value, disc)
@@ -72,7 +74,9 @@ group flow-legend-2 "Flow Legend" {
   let vector = vec2f(resolution_value.x / resolution_value.y, 1)
   let div_value = 1 / resolution_value.y
   frame "Offset" "From the centre, in fractions of the height." {
-    let offset = (uv() - vec2f(0.5, 0.5)) * vector
+    let uv_value = uv()
+    let constant = vec2f(0.5, 0.5)
+    let offset = (uv_value - constant) * vector
   }
   let flow_wheel_value = flow_wheel(offset, 0.5)
   let flow_wheel_value_x = flow_wheel_value.x
@@ -99,9 +103,7 @@ group optical-flow-2 "Optical Flow" {
       @format(r16float) out luma: f32 = log(max(luma(sample_texture_value2.color.xyz), 0) + 0.02)
     }
   }
-  let min_value = min(levels, texture_size(textures, 0).levels)
-  let constant = i32(1)
-  let max_value = max(min_value, constant)
+  let max_value = max(min(levels, texture_size(textures, 0).levels), 1)
   passes max_value as i {
     let sub_value = (max_value - 1) - i
     let pow_value = pow(2, -f32(sub_value))
@@ -248,12 +250,14 @@ group scene-texels "Magnify Texels" {
   let uv_value_y = uv_value.y
   let vector = vec2f(texels_across, texels_across * (texture_size_value_y / texture_size_value.size.x))
   let mul_value = vec2f(texture_size_value.size.x, texture_size_value_y) * 0.5
-  let sub_value = vec2f(uv_value.x, 1 - uv_value_y) - vec2f(0.5, 0.5)
+  let vector2 = vec2f(uv_value.x, 1 - uv_value_y)
+  let constant = vec2f(0.5, 0.5)
+  let sub_value = vector2 - constant
   let mul_value2 = sub_value * vector
   let add_value = mul_value + mul_value2
   let load_texel_value = load_texel(texture, vec2i(i32(floor(add_value.x)), i32(floor(add_value.y))), 0)
-  let vector2 = vec2f(fract(add_value.x), fract(add_value.y))
-  let mul_value3 = step(0.06, vector2.x) * step(0.06, vector2.y)
+  let vector3 = vec2f(fract(add_value.x), fract(add_value.y))
+  let mul_value3 = step(0.06, vector3.x) * step(0.06, vector3.y)
   let mul_value4 = load_texel_value.xyz * mix(0.25, 1, mul_value3)
   out color: vec4f "Color" = vec4f(mul_value4.xyz, 1)
 }
@@ -275,7 +279,17 @@ group scene-contact-sheet "Contact Sheet" {
   let vector = vec2f(fract(mul_value.x), fract(mul_value.y))
   let chosen = select(vector, uv(), compare_value)
   let sub_value = view - 1
-  let item = [sample_texture(tile_1, chosen, linear, clamp, 0).color, sample_texture(tile_2, chosen, linear, clamp, 0).color, sample_texture(tile_3, chosen, linear, clamp, 0).color, sample_texture(tile_4, chosen, linear, clamp, 0).color, sample_texture(tile_5, chosen, linear, clamp, 0).color, sample_texture(tile_6, chosen, linear, clamp, 0).color, sample_texture(tile_7, chosen, linear, clamp, 0).color, sample_texture(tile_8, chosen, linear, clamp, 0).color, sample_texture(tile_9, chosen, linear, clamp, 0).color][select(to_int_value, sub_value, compare_value)]
+  let chosen2 = select(to_int_value, sub_value, compare_value)
+  let sample_texture_value = sample_texture(tile_1, chosen, linear, clamp, 0)
+  let sample_texture_value2 = sample_texture(tile_2, chosen, linear, clamp, 0)
+  let sample_texture_value3 = sample_texture(tile_3, chosen, linear, clamp, 0)
+  let sample_texture_value4 = sample_texture(tile_4, chosen, linear, clamp, 0)
+  let sample_texture_value5 = sample_texture(tile_5, chosen, linear, clamp, 0)
+  let sample_texture_value6 = sample_texture(tile_6, chosen, linear, clamp, 0)
+  let sample_texture_value7 = sample_texture(tile_7, chosen, linear, clamp, 0)
+  let sample_texture_value8 = sample_texture(tile_8, chosen, linear, clamp, 0)
+  let sample_texture_value9 = sample_texture(tile_9, chosen, linear, clamp, 0)
+  let item = [sample_texture_value.color, sample_texture_value2.color, sample_texture_value3.color, sample_texture_value4.color, sample_texture_value5.color, sample_texture_value6.color, sample_texture_value7.color, sample_texture_value8.color, sample_texture_value9.color][chosen2]
   frame "Gaps" "Dark lines between the tiles." {
     let sub_value2 = 1 - vector.x
     let gaps = select(step(0.008, min(min(vector.x, sub_value2), min(vector.y, 1 - vector.y))), 1, compare_value)

@@ -5,7 +5,10 @@ use std::collections::{HashMap, HashSet};
 
 use crate::enums::{CASES_FAMILY, MATCH, case_value};
 use crate::graph::group_order::Order;
-use crate::graph::{GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphProject, ROOT_ID};
+use crate::graph::{
+    DefinitionMap, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphProject, ROOT_ID,
+};
+use crate::library;
 use crate::nodes::resolve_descriptor;
 use crate::types::{
     FeedType, HandleType, InputValue, SOCKET_TYPES, ScalarKind, Slot, TypeBindings, TypeResolver,
@@ -58,6 +61,30 @@ pub(crate) fn constant_value(order: &Order<'_>, i: usize) -> Option<(WgslType, I
     (ty.is_value() && held >= ty.components() && !negative_zero).then_some((ty, value))
 }
 
+/// A project of `doc` as its root and the groups it calls, to resolve its types in.
+pub(crate) fn standalone<'d>(
+    doc: &GraphDocument,
+    lookup: &dyn Fn(&str) -> Option<&'d GraphDocument>,
+) -> GraphProject {
+    let mut definitions = DefinitionMap::default();
+    let mut pending: Vec<&str> = doc
+        .nodes()
+        .iter()
+        .filter_map(|n| n.definition_ref())
+        .collect();
+    while let Some(reference) = pending.pop() {
+        if !definitions.contains_key(reference)
+            && let Some(definition) = lookup(reference)
+                .or_else(|| library::entry_for_ref(reference).map(|e| &e.definition))
+        {
+            pending.extend(definition.nodes().iter().filter_map(|n| n.definition_ref()));
+            definitions.insert(reference.to_owned(), definition.clone());
+        }
+    }
+    definitions.insert(ROOT_ID.to_owned(), doc.clone());
+    GraphProject::from_definitions(definitions)
+}
+
 pub(crate) fn carried<'d>(
     order: &Order<'_>,
     lookup: &dyn Fn(&str) -> Option<&'d GraphDocument>,
@@ -76,24 +103,7 @@ pub(crate) fn carried<'d>(
     if constants.is_empty() {
         return found;
     }
-    let mut project = GraphProject::default();
-    let mut pending: Vec<&str> = doc
-        .nodes()
-        .iter()
-        .filter_map(|n| n.definition_ref())
-        .collect();
-    while let Some(reference) = pending.pop() {
-        if !project.definitions.contains_key(reference)
-            && let Some(definition) = lookup(reference)
-        {
-            pending.extend(definition.nodes().iter().filter_map(|n| n.definition_ref()));
-            project
-                .definitions
-                .insert(reference.to_owned(), definition.clone());
-        }
-    }
-    project.definitions.insert(ROOT_ID.to_owned(), doc.clone());
-    project.reindex();
+    let project = standalone(doc, lookup);
     let resolver = TypeResolver::new();
     let bindings = TypeBindings::new();
     // The builder's order is the document's own.
