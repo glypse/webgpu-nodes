@@ -1,6 +1,6 @@
 {
 	"definitions": {
-		"probe@51b7f2367b74766e": {
+		"probe@c32740418827fd0c": {
 			"nodes": [
 				{
 					"id": "e8611ca2-b4ab-4c17-8ae4-e1c119360507",
@@ -144,7 +144,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-dithering@d4a2a15d4a60a302",
+						"definitionRef": "std-dithering@6be3ae2579322c78",
 						"locked": true
 					}
 				},
@@ -445,7 +445,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "probe@51b7f2367b74766e",
+						"definitionRef": "probe@c32740418827fd0c",
 						"locked": false
 					}
 				}

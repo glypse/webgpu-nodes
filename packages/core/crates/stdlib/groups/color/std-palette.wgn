@@ -16,8 +16,8 @@ group std-palette "Palette" {
   in space: enum { oklab "OKLab", oklch "OKLch", srgb "sRGB", linear_rgb "Linear RGB", hsv "HSV", luma "Luma" } "Distance In" = oklab
   in weights: vec3f "Weights" = vec3f(1, 1, 1)
   @min(0) @max(1) in threshold: f32 "Threshold" = 0.5
-  in average: enum { light "Light", values "Values" } "Average In" = light
   in method: enum { between_two "Between Two", offset "Offset" } "Dither By" = between_two
+  @show_if(method == between_two) in average: enum { light "Light", values "Values" } "Average In" = light
   @min(0) @show_if(method == between_two) in pair_penalty: f32 "Pair Penalty" = 0.25
   @min(0) @show_if(method == offset) in spread: f32 "Spread" = 0.5
   frame "Palette" "A texture holds a color a texel, read row by row; transparent texels are left out. A count of 0 takes every texel.\nEvery pixel searches the whole palette, so hundreds of colors cost tens of milliseconds a frame." {

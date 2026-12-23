@@ -1,0 +1,26 @@
+@helper("Dithering") @category(texture)
+group std-dither-cells "Dither Cells" {
+  in x: vec3f "X"
+  in y: vec3f "Y"
+  in seed: i32 "Seed" = 0
+  frame "Points" "One point in each square, off its edges, so the two nearest are among the nine squares around." {
+    let ix = vec3i(floor(x))
+    let iy = vec3i(floor(y))
+    @unroll repeat 9 as k {
+      state first: vec3f = vec3f(9)
+      state second: vec3f = vec3f(9)
+      let ci = ix + vec3i(k % 3 - 1)
+      let cj = iy + vec3i(k / 3 - 1)
+      let p = hash(vec2i(ci.x, cj.x), seed)
+      let q = hash(vec2i(ci.y, cj.y), seed)
+      let r = hash(vec2i(ci.z, cj.z), seed)
+      let dx = x - vec3f(ci) - 0.15 - 0.7 * vec3f(p.x, q.x, r.x)
+      let dy = y - vec3f(cj) - 0.15 - 0.7 * vec3f(p.y, q.y, r.y)
+      let d = sqrt(dx * dx + dy * dy)
+      second = min(second, max(first, d))
+      first = min(first, d)
+    }
+  }
+  out nearest: vec3f "Nearest" = first
+  out gap: vec3f "Gap" = second - first
+}

@@ -1,0 +1,48 @@
+# gpu dither-mix-mask-mean: 640x64 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+writeUniforms program=3 offset=48 length=16
+writeUniforms program=4 offset=64 length=16
+writeUniforms program=5 offset=80 length=16
+createTexture texture=3 width=640 height=64 format=0 levels=1 copySource=1 storage=0
+createBuffer buffer=4 size=16384
+createTexture texture=5 width=64 height=64 format=3 levels=1 copySource=0 storage=0
+createTexture texture=6 width=640 height=64 format=0 levels=1 copySource=0 storage=0
+requestMedia texture=1 asset=0 flags=0 time=NaN
+createTexture texture=7 width=640 height=64 format=0 levels=1 copySource=0 storage=0
+createTexture texture=8 width=640 height=64 format=3 levels=1 copySource=0 storage=0
+requestMedia texture=2 asset=1 flags=0 time=NaN
+fillBuffer buffer=4 value=0
+bindBuffers count=1 buffers=[4]
+dispatch program=0 groupsX=1 groupsY=1 frame=96 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
+bindBuffers count=1 buffers=[4]
+draw program=1 width=64 height=64 frame=128 values=0 targetCount=1 textureCount=0 targets=[5] textures=[]
+draw program=2 width=640 height=64 frame=160 values=0 targetCount=1 textureCount=1 targets=[6] textures=[1]
+draw program=3 width=640 height=64 frame=192 values=224 targetCount=1 textureCount=1 targets=[7] textures=[6]
+draw program=4 width=640 height=64 frame=240 values=288 targetCount=1 textureCount=3 targets=[8] textures=[5 2 7]
+draw program=5 width=640 height=64 frame=320 values=0 targetCount=1 textureCount=2 targets=[3] textures=[1 8]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame values: f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__b6412029_070f_4f5a_ad69_8c4b0ea9b2ed__3ec30664_739d_4e8f_b94f_803e0695f8d6_value=[640 64]
+  frame block: display_p3=[0] runtime_texture_0_levels=[1] runtime_texture_2_levels=[1]
+  frame values: f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__ec0be92d_70e8_4eab_b748_808b3986b5fc__d0a390be_a177_439e_ada2_caae13a7a790_out=[640 64] f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__ec0be92d_70e8_4eab_b748_808b3986b5fc__9e9416aa_e655_460b_a512_0f8103bbaa00_y=[64] f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__ec0be92d_70e8_4eab_b748_808b3986b5fc__098ab618_3a93_4595_9a95_fca54ded3e6f_result=[639.5 63.5]
+  frame block: resolution=[640 64] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN

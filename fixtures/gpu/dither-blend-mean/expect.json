@@ -1,0 +1,248 @@
+{
+	"description": "Grey patches dithered to black and white with two patterns mixed evenly average to their light: Bayer 8 and blue noise, halftone dots and white noise, diamonds at 17 degrees and gradient noise, Bayer 4 twice.",
+	"size": {
+		"width": 640,
+		"height": 64
+	},
+	"backends": {
+		"webgl2": "The blue noise tile is filled by a compute pass, which WebGL 2 doesn't have."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.007,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 8,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 9,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.016,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 8,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 9,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.019,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 8,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 9,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.031,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 8,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 9,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				}
+			]
+		}
+	]
+}

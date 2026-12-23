@@ -1,0 +1,6 @@
+{
+	"node": "std-dither-screen",
+	"skip": "reads textures (the blue noise tile, a threshold map): covered by the dither-* GPU fixtures",
+	"cases": [],
+	"sweeps": []
+}

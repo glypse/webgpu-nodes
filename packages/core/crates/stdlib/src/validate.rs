@@ -16,6 +16,10 @@ use crate::layout::{alias, project_of};
 /// pair of them is compiled.
 const MAX_COMBINATIONS: usize = 4096;
 
+/// Two choices with more values than this each aren't paired: a group with two
+/// such lists hands each to the same helper, which is covered alone.
+const MAX_PAIRED: usize = 16;
+
 /// The cases to compile for choices of `sizes` values each, a value's index a
 /// choice: every combination up to `limit` of them, else a set in which every
 /// value, and every pair of values of two choices, occurs.
@@ -47,6 +51,9 @@ fn pairs(sizes: &[usize]) -> Vec<Vec<usize>> {
     let mut open: BTreeSet<[(usize, usize); 2]> = BTreeSet::new();
     for (i, &first) in sizes.iter().enumerate() {
         for (j, &second) in sizes.iter().enumerate().skip(i + 1) {
+            if first > MAX_PAIRED && second > MAX_PAIRED {
+                continue;
+            }
             for a in 0..first {
                 open.extend((0..second).map(|b| [(i, a), (j, b)]));
             }
@@ -354,6 +361,24 @@ mod tests {
         assert_eq!((cases.len(), distinct.len()), (24, 24));
         assert_eq!(cover(&[], 24), [Vec::<usize>::new()]);
         assert_eq!(cover(&[30], 24).len(), 30);
+    }
+
+    #[test]
+    fn choices_over_the_paired_limit_are_not_paired_together() {
+        let sizes = [40, 40, 3];
+        let cases = cover(&sizes, 0);
+        for (i, &size) in sizes.iter().enumerate() {
+            for a in 0..size {
+                assert!(cases.iter().any(|case| case[i] == a), "{i}={a}");
+            }
+        }
+        for a in 0..40 {
+            for b in 0..3 {
+                assert!(cases.iter().any(|case| case[0] == a && case[2] == b));
+                assert!(cases.iter().any(|case| case[1] == a && case[2] == b));
+            }
+        }
+        assert!(cases.len() < 40 * 40);
     }
 
     #[test]

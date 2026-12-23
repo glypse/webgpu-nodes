@@ -464,6 +464,18 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("library/std-dither-light.json"),
     ),
     (
+        "std-dither-noise",
+        include_str!("library/std-dither-noise.json"),
+    ),
+    (
+        "std-dither-cells",
+        include_str!("library/std-dither-cells.json"),
+    ),
+    (
+        "std-dither-screen",
+        include_str!("library/std-dither-screen.json"),
+    ),
+    (
         "std-dither-pattern",
         include_str!("library/std-dither-pattern.json"),
     ),

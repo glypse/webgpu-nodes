@@ -6563,7 +6563,7 @@
 					],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-palette@dca670269a3833ad",
+					"definitionRef": "std-palette@98d003148fb692f6",
 					"choices": [
 						[
 							{
@@ -6636,26 +6636,6 @@
 								"data": {
 									"values": {
 										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 5.0
-									}
-								},
-								"isDefault": false
-							}
-						],
-						[
-							{
-								"label": "Light",
-								"data": {
-									"values": {
-										"eab4041e-3890-485f-93a2-97882ad90f6d": 0.0
-									}
-								},
-								"isDefault": true
-							},
-							{
-								"label": "Values",
-								"data": {
-									"values": {
-										"eab4041e-3890-485f-93a2-97882ad90f6d": 1.0
 									}
 								},
 								"isDefault": false
@@ -10797,15 +10777,16 @@
 						"Ordered Dither Pattern",
 						"Blue Noise",
 						"Halftone Screen",
-						"Line Screen"
+						"Line Screen",
+						"Pattern Blend"
 					],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-dither-pattern@8f299c507bfcbb52",
+					"definitionRef": "std-dither-pattern@3a777b3e3ec7790d",
 					"choices": [
 						[
 							{
-								"label": "Bayer 2",
+								"label": "Pattern Bayer 2",
 								"data": {
 									"values": {
 										"120be65c-3595-41be-bdd0-b986ecdcc70f": 0.0
@@ -10814,7 +10795,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "Bayer 4",
+								"label": "Pattern Bayer 4",
 								"data": {
 									"values": {
 										"120be65c-3595-41be-bdd0-b986ecdcc70f": 1.0
@@ -10823,7 +10804,7 @@
 								"isDefault": true
 							},
 							{
-								"label": "Bayer 8",
+								"label": "Pattern Bayer 8",
 								"data": {
 									"values": {
 										"120be65c-3595-41be-bdd0-b986ecdcc70f": 2.0
@@ -10832,7 +10813,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "Blue Noise",
+								"label": "Pattern Blue Noise",
 								"data": {
 									"values": {
 										"120be65c-3595-41be-bdd0-b986ecdcc70f": 3.0
@@ -10841,7 +10822,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "Gradient Noise",
+								"label": "Pattern Gradient Noise",
 								"data": {
 									"values": {
 										"120be65c-3595-41be-bdd0-b986ecdcc70f": 4.0
@@ -10850,7 +10831,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "Halftone Dots",
+								"label": "Pattern Halftone Dots",
 								"data": {
 									"values": {
 										"120be65c-3595-41be-bdd0-b986ecdcc70f": 5.0
@@ -10859,7 +10840,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "Lines",
+								"label": "Pattern Lines",
 								"data": {
 									"values": {
 										"120be65c-3595-41be-bdd0-b986ecdcc70f": 6.0
@@ -10868,7 +10849,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "White Noise",
+								"label": "Pattern White Noise",
 								"data": {
 									"values": {
 										"120be65c-3595-41be-bdd0-b986ecdcc70f": 7.0
@@ -10877,30 +10858,334 @@
 								"isDefault": false
 							},
 							{
-								"label": "Threshold Map",
+								"label": "Pattern Threshold Map",
 								"data": {
 									"values": {
 										"120be65c-3595-41be-bdd0-b986ecdcc70f": 8.0
 									}
 								},
 								"isDefault": false
-							}
-						],
-						[
-							{
-								"label": "Separate Channels Off",
-								"data": {
-									"values": {
-										"882a70e0-4f17-48e4-b945-4e5662902416": 0.0
-									}
-								},
-								"isDefault": true
 							},
 							{
-								"label": "Separate Channels On",
+								"label": "Pattern Diamonds",
 								"data": {
 									"values": {
-										"882a70e0-4f17-48e4-b945-4e5662902416": 1.0
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 9.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Squares",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Ellipses",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Triangles",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Hexagons",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Plus Signs",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Crosses",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Stars",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Hearts",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 17.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Rings",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 18.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Corner Wipe",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 19.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Clock Wipe",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 20.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Crosshatch",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 21.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Waves",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 22.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Zigzag",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 23.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Plaid",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 24.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Weave",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 25.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Bricks",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 26.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Scales",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 27.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Stairs",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 28.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Wood Grain",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 29.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Circles",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 30.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Rays",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 31.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Spiral",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 32.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Bayer 16",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 33.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Bayer 3",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 34.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Spiral Dots",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 35.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Mixed Dots",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 36.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Checkerboard",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 37.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Stipple",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 38.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Cells",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 39.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Blotches",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 40.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Truchet",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 41.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Maze",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 42.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Streaks",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 43.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Random Blocks",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 44.0
 									}
 								},
 								"isDefault": false
@@ -10921,6 +11206,442 @@
 								"data": {
 									"values": {
 										"5555cfa1-b09c-413b-bed9-c1f878af5800": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "None",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 45.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Second Pattern Bayer 2",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 4",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 8",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Blue Noise",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Gradient Noise",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Halftone Dots",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Lines",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern White Noise",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Threshold Map",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Diamonds",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 9.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Squares",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Ellipses",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Triangles",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Hexagons",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Plus Signs",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Crosses",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Stars",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Hearts",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 17.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Rings",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 18.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Corner Wipe",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 19.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Clock Wipe",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 20.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Crosshatch",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 21.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Waves",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 22.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Zigzag",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 23.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Plaid",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 24.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Weave",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 25.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bricks",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 26.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Scales",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 27.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Stairs",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 28.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Wood Grain",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 29.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Circles",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 30.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Rays",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 31.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Spiral",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 32.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 16",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 33.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 3",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 34.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Spiral Dots",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 35.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Mixed Dots",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 36.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Checkerboard",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 37.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Stipple",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 38.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Cells",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 39.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Blotches",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 40.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Truchet",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 41.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Maze",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 42.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Streaks",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 43.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Random Blocks",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 44.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Separate Channels Off",
+								"data": {
+									"values": {
+										"882a70e0-4f17-48e4-b945-4e5662902416": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Separate Channels On",
+								"data": {
+									"values": {
+										"882a70e0-4f17-48e4-b945-4e5662902416": 1.0
 									}
 								},
 								"isDefault": false
@@ -18043,7 +18764,7 @@
 					],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-palette@dca670269a3833ad",
+					"definitionRef": "std-palette@98d003148fb692f6",
 					"choices": [
 						[
 							{
@@ -18116,26 +18837,6 @@
 								"data": {
 									"values": {
 										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 5.0
-									}
-								},
-								"isDefault": false
-							}
-						],
-						[
-							{
-								"label": "Light",
-								"data": {
-									"values": {
-										"eab4041e-3890-485f-93a2-97882ad90f6d": 0.0
-									}
-								},
-								"isDefault": true
-							},
-							{
-								"label": "Values",
-								"data": {
-									"values": {
-										"eab4041e-3890-485f-93a2-97882ad90f6d": 1.0
 									}
 								},
 								"isDefault": false
@@ -23807,26 +24508,47 @@
 					"deletable": false
 				},
 				{
-					"key": "group:std-dither-pattern",
-					"label": "Dither Pattern",
-					"aliases": [
-						"Threshold Matrix",
-						"Bayer Matrix",
-						"Ordered Dither Pattern",
-						"Blue Noise",
-						"Halftone Screen",
-						"Line Screen"
-					],
+					"key": "group:std-dither-noise",
+					"label": "Dither Noise",
+					"aliases": [],
 					"heading": "Texture",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-dither-pattern@8f299c507bfcbb52",
+					"definitionRef": "std-dither-noise@ad230fea2a52c720",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-dither-cells",
+					"label": "Dither Cells",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-dither-cells@98d4baffbe441592",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-dither-screen",
+					"label": "Dither Screen",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-dither-screen@2a2ed90bf809840b",
 					"choices": [
 						[
 							{
 								"label": "Bayer 2",
 								"data": {
 									"values": {
-										"120be65c-3595-41be-bdd0-b986ecdcc70f": 0.0
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 0.0
 									}
 								},
 								"isDefault": false
@@ -23835,7 +24557,7 @@
 								"label": "Bayer 4",
 								"data": {
 									"values": {
-										"120be65c-3595-41be-bdd0-b986ecdcc70f": 1.0
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 1.0
 									}
 								},
 								"isDefault": true
@@ -23844,7 +24566,7 @@
 								"label": "Bayer 8",
 								"data": {
 									"values": {
-										"120be65c-3595-41be-bdd0-b986ecdcc70f": 2.0
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 2.0
 									}
 								},
 								"isDefault": false
@@ -23853,7 +24575,7 @@
 								"label": "Blue Noise",
 								"data": {
 									"values": {
-										"120be65c-3595-41be-bdd0-b986ecdcc70f": 3.0
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 3.0
 									}
 								},
 								"isDefault": false
@@ -23862,7 +24584,7 @@
 								"label": "Gradient Noise",
 								"data": {
 									"values": {
-										"120be65c-3595-41be-bdd0-b986ecdcc70f": 4.0
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 4.0
 									}
 								},
 								"isDefault": false
@@ -23871,7 +24593,7 @@
 								"label": "Halftone Dots",
 								"data": {
 									"values": {
-										"120be65c-3595-41be-bdd0-b986ecdcc70f": 5.0
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 5.0
 									}
 								},
 								"isDefault": false
@@ -23880,7 +24602,7 @@
 								"label": "Lines",
 								"data": {
 									"values": {
-										"120be65c-3595-41be-bdd0-b986ecdcc70f": 6.0
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 6.0
 									}
 								},
 								"isDefault": false
@@ -23889,7 +24611,7 @@
 								"label": "White Noise",
 								"data": {
 									"values": {
-										"120be65c-3595-41be-bdd0-b986ecdcc70f": 7.0
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 7.0
 									}
 								},
 								"isDefault": false
@@ -23898,7 +24620,331 @@
 								"label": "Threshold Map",
 								"data": {
 									"values": {
-										"120be65c-3595-41be-bdd0-b986ecdcc70f": 8.0
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Diamonds",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 9.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Squares",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Ellipses",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Triangles",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hexagons",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Plus Signs",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Crosses",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Stars",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hearts",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 17.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Rings",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 18.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Corner Wipe",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 19.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Clock Wipe",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 20.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Crosshatch",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 21.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Waves",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 22.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Zigzag",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 23.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Plaid",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 24.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Weave",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 25.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Bricks",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 26.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Scales",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 27.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Stairs",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 28.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Wood Grain",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 29.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Circles",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 30.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Rays",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 31.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Spiral",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 32.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Bayer 16",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 33.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Bayer 3",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 34.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Spiral Dots",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 35.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mixed Dots",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 36.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Checkerboard",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 37.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Stipple",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 38.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Cells",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 39.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blotches",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 40.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Truchet",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 41.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Maze",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 42.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Streaks",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 43.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Random Blocks",
+								"data": {
+									"values": {
+										"6f66ed00-8d62-4d7c-9219-8630f6721247": 44.0
 									}
 								},
 								"isDefault": false
@@ -23909,7 +24955,7 @@
 								"label": "Separate Channels Off",
 								"data": {
 									"values": {
-										"882a70e0-4f17-48e4-b945-4e5662902416": 0.0
+										"42a5c28e-4b77-4b30-bbbb-2e7b1f8c7292": 0.0
 									}
 								},
 								"isDefault": true
@@ -23918,7 +24964,494 @@
 								"label": "Separate Channels On",
 								"data": {
 									"values": {
-										"882a70e0-4f17-48e4-b945-4e5662902416": 1.0
+										"42a5c28e-4b77-4b30-bbbb-2e7b1f8c7292": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Image",
+								"data": {
+									"values": {
+										"fc3e154a-cf3c-43af-98ad-376133c4f281": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Data",
+								"data": {
+									"values": {
+										"fc3e154a-cf3c-43af-98ad-376133c4f281": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Even Tones Off",
+								"data": {
+									"values": {
+										"d751f6bd-3fef-41c4-8786-a73cc5717678": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Even Tones On",
+								"data": {
+									"values": {
+										"d751f6bd-3fef-41c4-8786-a73cc5717678": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Invert Off",
+								"data": {
+									"values": {
+										"e26389a3-588d-4344-8c8d-370f8aecb99e": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Invert On",
+								"data": {
+									"values": {
+										"e26389a3-588d-4344-8c8d-370f8aecb99e": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-dither-pattern",
+					"label": "Dither Pattern",
+					"aliases": [
+						"Threshold Matrix",
+						"Bayer Matrix",
+						"Ordered Dither Pattern",
+						"Blue Noise",
+						"Halftone Screen",
+						"Line Screen",
+						"Pattern Blend"
+					],
+					"heading": "Texture",
+					"kind": "group",
+					"definitionRef": "std-dither-pattern@3a777b3e3ec7790d",
+					"choices": [
+						[
+							{
+								"label": "Pattern Bayer 2",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Bayer 4",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 1.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Pattern Bayer 8",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Blue Noise",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Gradient Noise",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Halftone Dots",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Lines",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern White Noise",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Threshold Map",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Diamonds",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 9.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Squares",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Ellipses",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Triangles",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Hexagons",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Plus Signs",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Crosses",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Stars",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Hearts",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 17.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Rings",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 18.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Corner Wipe",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 19.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Clock Wipe",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 20.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Crosshatch",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 21.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Waves",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 22.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Zigzag",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 23.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Plaid",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 24.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Weave",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 25.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Bricks",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 26.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Scales",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 27.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Stairs",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 28.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Wood Grain",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 29.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Circles",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 30.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Rays",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 31.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Spiral",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 32.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Bayer 16",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 33.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Bayer 3",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 34.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Spiral Dots",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 35.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Mixed Dots",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 36.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Checkerboard",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 37.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Stipple",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 38.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Cells",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 39.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Blotches",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 40.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Truchet",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 41.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Maze",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 42.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Streaks",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 43.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Random Blocks",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 44.0
 									}
 								},
 								"isDefault": false
@@ -23939,6 +25472,442 @@
 								"data": {
 									"values": {
 										"5555cfa1-b09c-413b-bed9-c1f878af5800": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "None",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 45.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Second Pattern Bayer 2",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 4",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 8",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Blue Noise",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Gradient Noise",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Halftone Dots",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Lines",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern White Noise",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Threshold Map",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Diamonds",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 9.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Squares",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Ellipses",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Triangles",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Hexagons",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Plus Signs",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Crosses",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Stars",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Hearts",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 17.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Rings",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 18.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Corner Wipe",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 19.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Clock Wipe",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 20.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Crosshatch",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 21.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Waves",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 22.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Zigzag",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 23.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Plaid",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 24.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Weave",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 25.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bricks",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 26.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Scales",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 27.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Stairs",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 28.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Wood Grain",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 29.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Circles",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 30.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Rays",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 31.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Spiral",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 32.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 16",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 33.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 3",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 34.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Spiral Dots",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 35.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Mixed Dots",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 36.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Checkerboard",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 37.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Stipple",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 38.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Cells",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 39.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Blotches",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 40.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Truchet",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 41.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Maze",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 42.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Streaks",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 43.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Random Blocks",
+								"data": {
+									"values": {
+										"fb630389-cd7b-4d30-b277-1094afa917cd": 44.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Separate Channels Off",
+								"data": {
+									"values": {
+										"882a70e0-4f17-48e4-b945-4e5662902416": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Separate Channels On",
+								"data": {
+									"values": {
+										"882a70e0-4f17-48e4-b945-4e5662902416": 1.0
 									}
 								},
 								"isDefault": false
@@ -24055,11 +26024,11 @@
 					],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-dithering@18b1d12483036d64",
+					"definitionRef": "std-dithering@6be3ae2579322c78",
 					"choices": [
 						[
 							{
-								"label": "Bayer 2",
+								"label": "Pattern Bayer 2",
 								"data": {
 									"values": {
 										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 0.0
@@ -24068,7 +26037,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "Bayer 4",
+								"label": "Pattern Bayer 4",
 								"data": {
 									"values": {
 										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 1.0
@@ -24077,7 +26046,7 @@
 								"isDefault": true
 							},
 							{
-								"label": "Bayer 8",
+								"label": "Pattern Bayer 8",
 								"data": {
 									"values": {
 										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 2.0
@@ -24086,7 +26055,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "Blue Noise",
+								"label": "Pattern Blue Noise",
 								"data": {
 									"values": {
 										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 3.0
@@ -24095,7 +26064,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "Gradient Noise",
+								"label": "Pattern Gradient Noise",
 								"data": {
 									"values": {
 										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 4.0
@@ -24104,7 +26073,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "Halftone Dots",
+								"label": "Pattern Halftone Dots",
 								"data": {
 									"values": {
 										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 5.0
@@ -24113,7 +26082,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "Lines",
+								"label": "Pattern Lines",
 								"data": {
 									"values": {
 										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 6.0
@@ -24122,7 +26091,7 @@
 								"isDefault": false
 							},
 							{
-								"label": "White Noise",
+								"label": "Pattern White Noise",
 								"data": {
 									"values": {
 										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 7.0
@@ -24131,30 +26100,334 @@
 								"isDefault": false
 							},
 							{
-								"label": "Threshold Map",
+								"label": "Pattern Threshold Map",
 								"data": {
 									"values": {
 										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 8.0
 									}
 								},
 								"isDefault": false
-							}
-						],
-						[
-							{
-								"label": "Separate Channels Off",
-								"data": {
-									"values": {
-										"70d4c875-e40c-4844-93dc-7ecef9754e40": 0.0
-									}
-								},
-								"isDefault": true
 							},
 							{
-								"label": "Separate Channels On",
+								"label": "Pattern Diamonds",
 								"data": {
 									"values": {
-										"70d4c875-e40c-4844-93dc-7ecef9754e40": 1.0
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 9.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Squares",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Ellipses",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Triangles",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Hexagons",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Plus Signs",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Crosses",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Stars",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Hearts",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 17.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Rings",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 18.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Corner Wipe",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 19.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Clock Wipe",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 20.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Crosshatch",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 21.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Waves",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 22.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Zigzag",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 23.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Plaid",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 24.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Weave",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 25.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Bricks",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 26.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Scales",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 27.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Stairs",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 28.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Wood Grain",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 29.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Circles",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 30.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Rays",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 31.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Spiral",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 32.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Bayer 16",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 33.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Bayer 3",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 34.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Spiral Dots",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 35.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Mixed Dots",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 36.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Checkerboard",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 37.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Stipple",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 38.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Cells",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 39.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Blotches",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 40.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Truchet",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 41.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Maze",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 42.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Streaks",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 43.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pattern Random Blocks",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 44.0
 									}
 								},
 								"isDefault": false
@@ -24162,7 +26435,7 @@
 						],
 						[
 							{
-								"label": "Invert Off",
+								"label": "Off",
 								"data": {
 									"values": {
 										"073c656d-9f23-4a7f-a69e-cb481c04f663": 0.0
@@ -24171,10 +26444,426 @@
 								"isDefault": true
 							},
 							{
-								"label": "Invert On",
+								"label": "On",
 								"data": {
 									"values": {
 										"073c656d-9f23-4a7f-a69e-cb481c04f663": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "None",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 45.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Second Pattern Bayer 2",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 4",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 8",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Blue Noise",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Gradient Noise",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Halftone Dots",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Lines",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern White Noise",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Threshold Map",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Diamonds",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 9.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Squares",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Ellipses",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Triangles",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Hexagons",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Plus Signs",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Crosses",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Stars",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Hearts",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 17.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Rings",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 18.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Corner Wipe",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 19.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Clock Wipe",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 20.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Crosshatch",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 21.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Waves",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 22.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Zigzag",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 23.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Plaid",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 24.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Weave",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 25.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bricks",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 26.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Scales",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 27.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Stairs",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 28.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Wood Grain",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 29.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Circles",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 30.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Rays",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 31.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Spiral",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 32.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 16",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 33.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Bayer 3",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 34.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Spiral Dots",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 35.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Mixed Dots",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 36.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Checkerboard",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 37.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Stipple",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 38.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Cells",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 39.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Blotches",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 40.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Truchet",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 41.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Maze",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 42.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Streaks",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 43.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Second Pattern Random Blocks",
+								"data": {
+									"values": {
+										"8b8ccc1a-b3b4-44ad-ad08-9818d4cab0ca": 44.0
 									}
 								},
 								"isDefault": false
@@ -24258,7 +26947,7 @@
 					"heading": "Texture",
 					"section": ["Compute"],
 					"kind": "group",
-					"definitionRef": "std-error-diffusion@63b52c9a13b40722",
+					"definitionRef": "std-error-diffusion@1288b4bf4f878744",
 					"choices": [
 						[
 							{

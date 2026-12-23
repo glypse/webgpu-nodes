@@ -8,7 +8,7 @@
 		{
 			"kind": "pixels",
 			"tolerance": {
-				"abs": 0.006,
+				"abs": 0.015,
 				"rel": 0
 			},
 			"pixels": [
@@ -61,65 +61,6 @@
 					"x": 9,
 					"y": 0,
 					"rgba": [0, null, null, null]
-				}
-			]
-		},
-		{
-			"kind": "pixels",
-			"tolerance": {
-				"abs": 0.026,
-				"rel": 0
-			},
-			"pixels": [
-				{
-					"x": 0,
-					"y": 0,
-					"rgba": [null, 0, null, null]
-				},
-				{
-					"x": 1,
-					"y": 0,
-					"rgba": [null, 0, null, null]
-				},
-				{
-					"x": 2,
-					"y": 0,
-					"rgba": [null, 0, null, null]
-				},
-				{
-					"x": 3,
-					"y": 0,
-					"rgba": [null, 0, null, null]
-				},
-				{
-					"x": 4,
-					"y": 0,
-					"rgba": [null, 0, null, null]
-				},
-				{
-					"x": 5,
-					"y": 0,
-					"rgba": [null, 0, null, null]
-				},
-				{
-					"x": 6,
-					"y": 0,
-					"rgba": [null, 0, null, null]
-				},
-				{
-					"x": 7,
-					"y": 0,
-					"rgba": [null, 0, null, null]
-				},
-				{
-					"x": 8,
-					"y": 0,
-					"rgba": [null, 0, null, null]
-				},
-				{
-					"x": 9,
-					"y": 0,
-					"rgba": [null, 0, null, null]
 				}
 			]
 		},
@@ -133,6 +74,65 @@
 				{
 					"x": 0,
 					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 8,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 9,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.015,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
 					"rgba": [null, null, 0, null]
 				},
 				{
@@ -185,7 +185,7 @@
 		{
 			"kind": "pixels",
 			"tolerance": {
-				"abs": 0.002,
+				"abs": 0.003,
 				"rel": 0
 			},
 			"pixels": [

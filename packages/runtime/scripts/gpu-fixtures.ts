@@ -2140,7 +2140,7 @@ function meanFixture(
 	description: string,
 	dithered: string[],
 	tolerances: number[],
-	backends?: GpuFixture["backends"],
+	{ backends, images = [] }: { backends?: GpuFixture["backends"]; images?: Painted[] } = {},
 ): Fixture {
 	const size: Size = { width: PATCH * GREYS.length, height: PATCH };
 	const image = byteImage(
@@ -2171,7 +2171,7 @@ function meanFixture(
 		let grey = load_texel(image, vec2i(at.x * ${String(PATCH)}, 0), 0).x
 		out result = total / ${String(PATCH * PATCH)}.0 - vec4f(grey)`,
 		{
-			images: [image],
+			images: [image, ...images],
 			...(backends ? { backends } : {}),
 			pixels: tolerances.map((tolerance, channel) => [
 				tolerance,
@@ -2192,8 +2192,8 @@ const BLUE_NOISE_BACKENDS = {
 function patternFixtures(): Fixture[] {
 	const eight: Size = { width: 8, height: 8 };
 	const matrix = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-	const call = (pattern: string, levels = 2) =>
-		`dithering(image, pattern = ${pattern}, pixel_size = 1, levels = ${String(levels)}).x`;
+	const call = (pattern: string, levels = 2, extra = "") =>
+		`dithering(image, pattern = ${pattern}, pixel_size = 1, levels = ${String(levels)}${extra}).x`;
 	const tile: Size = { width: 64, height: 64 };
 	return [
 		ditherFixture(
@@ -2216,13 +2216,75 @@ function patternFixtures(): Fixture[] {
 			"Grey patches dithered with blue noise to 2 and 3 levels average to their light.",
 			[call("blue_noise"), call("blue_noise", 3)],
 			[0.0005, 0.0005],
-			BLUE_NOISE_BACKENDS,
+			{ backends: BLUE_NOISE_BACKENDS },
 		),
 		meanFixture(
 			"dither-pattern-mean",
 			"Grey patches dithered with halftone dots, lines, white noise and gradient noise to black and white average to their light.",
 			["halftone_dots", "lines", "white_noise", "gradient_noise"].map((p) => call(p)),
-			[0.006, 0.026, 0.024, 0.002],
+			[0.015, 0.024, 0.015, 0.003],
+		),
+		meanFixture(
+			"dither-shapes-mean",
+			"Grey patches dithered to black and white with diamonds, hearts, stars and scales, at 17 degrees and a period of 8, average to their light.",
+			["diamonds", "hearts", "stars", "scales"].map((p) =>
+				call(p, 2, ", rotation = 17.0, period = 8.0"),
+			),
+			[0.005, 0.009, 0.009, 0.007],
+		),
+		meanFixture(
+			"dither-blend-mean",
+			"Grey patches dithered to black and white with two patterns mixed evenly average to their light: Bayer 8 and blue noise, halftone dots and white noise, diamonds at 17 degrees and gradient noise, Bayer 4 twice.",
+			[
+				call("bayer_8", 2, ", second_pattern = blue_noise, mix = 0.5"),
+				call("halftone_dots", 2, ", second_pattern = white_noise, mix = 0.5"),
+				call(
+					"diamonds",
+					2,
+					", rotation = 17.0, second_pattern = gradient_noise, mix = 0.5",
+				),
+				call("bayer_4", 2, ", second_pattern = bayer_4, mix = 0.5"),
+			],
+			[0.007, 0.016, 0.019, 0.031],
+			{ backends: BLUE_NOISE_BACKENDS },
+		),
+		meanFixture(
+			"dither-mix-mask-mean",
+			"Grey patches dithered with Bayer 4 mixed with blue noise by a left-to-right ramp average to their light.",
+			[call("bayer_4", 2, ", second_pattern = blue_noise, mix_from = mask, mix_mask = ramp")],
+			[0.006],
+			{
+				backends: BLUE_NOISE_BACKENDS,
+				images: [
+					painted("ramp", { width: PATCH * GREYS.length, height: PATCH }, (x) => {
+						const shade = Math.round((255 * x) / (PATCH * GREYS.length - 1));
+						return [shade, shade, shade, 255];
+					}),
+				],
+			},
+		),
+		meanFixture(
+			"dither-even-tones-mean",
+			"Grey patches dithered to black and white with squares, plus signs, weave and bricks, each with Even Tones at a period of 8, average to their light.",
+			["squares", "plus_signs", "weave", "bricks"].map((p) =>
+				call(p, 2, ", period = 8.0, even_tones = true"),
+			),
+			[0.004, 0.004, 0.005, 0.004],
+		),
+		ditherFixture(
+			"dither-pattern-symmetric",
+			"Dither Pattern's squares at a period of 8, a pixel a cell: the thresholds rise from the centre in square rings.",
+			eight,
+			`out result = vec4f(dither_pattern(pattern = squares, period = 8.0, pixel_size = 1).threshold, 1)`,
+			{
+				expected: [
+					expectedImage(eight, (x, y) => {
+						const value = (Math.max(Math.abs(x - 3.5), Math.abs(y - 3.5)) / 4) ** 2;
+						return [value, value, value];
+					}),
+					{ maxError: 0.000001 },
+				],
+			},
 		),
 		ditherFixture(
 			"blue-noise-tile",

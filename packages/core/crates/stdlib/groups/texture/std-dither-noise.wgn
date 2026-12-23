@@ -1,0 +1,19 @@
+@helper("Dithering") @category(texture)
+group std-dither-noise "Dither Noise" {
+  in x: vec3f "X"
+  in y: vec3f "Y"
+  in seed: i32 "Seed" = 0
+  frame "Value noise" "A random value at each whole point, smoothly between them, once for each channel." {
+    let ix = vec3i(floor(x))
+    let iy = vec3i(floor(y))
+    let tx = fract(x)
+    let ty = fract(y)
+    let u = tx * tx * (3 - 2 * tx)
+    let v = ty * ty * (3 - 2 * ty)
+    let a = vec3f(hash(vec2i(ix.x, iy.x), seed).x, hash(vec2i(ix.y, iy.y), seed).x, hash(vec2i(ix.z, iy.z), seed).x)
+    let b = vec3f(hash(vec2i(ix.x + 1, iy.x), seed).x, hash(vec2i(ix.y + 1, iy.y), seed).x, hash(vec2i(ix.z + 1, iy.z), seed).x)
+    let c = vec3f(hash(vec2i(ix.x, iy.x + 1), seed).x, hash(vec2i(ix.y, iy.y + 1), seed).x, hash(vec2i(ix.z, iy.z + 1), seed).x)
+    let d = vec3f(hash(vec2i(ix.x + 1, iy.x + 1), seed).x, hash(vec2i(ix.y + 1, iy.y + 1), seed).x, hash(vec2i(ix.z + 1, iy.z + 1), seed).x)
+  }
+  out value: vec3f "Value" = mix(mix(a, b, u), mix(c, d, u), v)
+}

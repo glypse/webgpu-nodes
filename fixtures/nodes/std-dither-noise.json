@@ -1,0 +1,6 @@
+{
+	"node": "std-dither-noise",
+	"skip": "a helper of Dither Pattern: the patterns built on it (blotches, streaks, random blocks) have no GPU fixture yet, and stdlib goldens check its WGSL",
+	"cases": [],
+	"sweeps": []
+}

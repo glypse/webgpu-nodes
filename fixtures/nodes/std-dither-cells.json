@@ -1,0 +1,6 @@
+{
+	"node": "std-dither-cells",
+	"skip": "a helper of Dither Pattern: the patterns built on it (cells, stipple) have no GPU fixture yet, and stdlib goldens check its WGSL",
+	"cases": [],
+	"sweeps": []
+}

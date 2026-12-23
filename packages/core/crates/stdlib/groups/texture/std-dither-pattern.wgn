@@ -1,15 +1,43 @@
-@category(texture) @aliases("Threshold Matrix", "Bayer Matrix", "Ordered Dither Pattern", "Blue Noise", "Halftone Screen", "Line Screen")
+@category(texture) @aliases("Threshold Matrix", "Bayer Matrix", "Ordered Dither Pattern", "Blue Noise", "Halftone Screen", "Line Screen", "Pattern Blend")
 group std-dither-pattern "Dither Pattern" {
-  in pattern: enum { bayer_2 "Bayer 2", bayer_4 "Bayer 4", bayer_8 "Bayer 8", blue_noise "Blue Noise", gradient_noise "Gradient Noise", halftone_dots "Halftone Dots", lines "Lines", white_noise "White Noise", threshold_map "Threshold Map" } "Pattern" = bayer_4
-  @min(1) in pixel_size: i32 "Pixel Size" = 2
-  @min(0) in strength: f32 "Strength" = 1
-  @min(2) @show_if(pattern: halftone_dots | lines) in period: f32 "Period" = 8
+  in pattern: enum { bayer_2 "Bayer 2", bayer_4 "Bayer 4", bayer_8 "Bayer 8", blue_noise "Blue Noise", gradient_noise "Gradient Noise", halftone_dots "Halftone Dots", lines "Lines", white_noise "White Noise", threshold_map "Threshold Map", diamonds "Diamonds", squares "Squares", ellipses "Ellipses", triangles "Triangles", hexagons "Hexagons", plus_signs "Plus Signs", crosses "Crosses", stars "Stars", hearts "Hearts", rings "Rings", corner_wipe "Corner Wipe", clock_wipe "Clock Wipe", crosshatch "Crosshatch", waves "Waves", zigzag "Zigzag", plaid "Plaid", weave "Weave", bricks "Bricks", scales "Scales", stairs "Stairs", wood_grain "Wood Grain", circles "Circles", rays "Rays", spiral "Spiral", bayer_16 "Bayer 16", bayer_3 "Bayer 3", spiral_dots "Spiral Dots", mixed_dots "Mixed Dots", checkerboard "Checkerboard", stipple "Stipple", cells "Cells", blotches "Blotches", truchet "Truchet", maze "Maze", streaks "Streaks", random_blocks "Random Blocks" } "Pattern" = bayer_4
+  @min(2) @show_if(pattern: halftone_dots | lines | diamonds | squares | ellipses | triangles | hexagons | plus_signs | crosses | stars | hearts | rings | corner_wipe | clock_wipe | crosshatch | waves | zigzag | plaid | weave | bricks | scales | stairs | wood_grain | circles | rays | spiral | spiral_dots | mixed_dots | checkerboard | stipple | cells | blotches | truchet | maze | streaks | random_blocks) in period: f32 "Period" = 24
   @show_if(pattern: halftone_dots | lines) in angle: f32 "Angle" = 45
+  @show_if(pattern: diamonds | squares | ellipses | triangles | hexagons | plus_signs | crosses | stars | hearts | rings | corner_wipe | clock_wipe | crosshatch | waves | zigzag | plaid | weave | bricks | scales | stairs | wood_grain | rays | spiral | spiral_dots | mixed_dots | checkerboard | stipple | cells | blotches | truchet | maze | streaks | random_blocks) in rotation: f32 "Angle" = 0
+  @show_if(pattern: circles | rays | spiral) in focus: vec2f "Centre" = vec2f(0.5, 0.5)
+  @min(3) @max(16) @show_if(pattern == stars) in points: i32 "Points" = 5
+  @min(1) @show_if(pattern == spiral) in arms: i32 "Arms" = 1
+  @min(0) @show_if(pattern: waves | zigzag | wood_grain) in amplitude: f32 "Amplitude" = 1
+  @min(0.25) @show_if(pattern: ellipses | bricks | streaks | random_blocks) in stretch: f32 "Stretch" = 1
+  @min(0) @max(1) @show_if(pattern == rings) in ring_size: f32 "Ring Size" = 0.62
   @show_if(pattern == threshold_map) in map: texture "Threshold Map"
   @show_if(pattern == threshold_map) in map_values: enum { image "Image", data "Data" } "Map Values" = image
-  @min(0) @show_if(pattern: blue_noise | gradient_noise | white_noise | threshold_map) in seed: i32 "Seed" = 0
-  in separate_channels: bool "Separate Channels" = false
+  @min(0) @show_if(pattern: blue_noise | gradient_noise | white_noise | threshold_map | stipple | cells | blotches | truchet | maze | streaks | random_blocks) in seed: i32 "Seed" = 0
+  @show_if(pattern: halftone_dots | lines | diamonds | squares | ellipses | triangles | hexagons | plus_signs | crosses | stars | hearts | rings | corner_wipe | clock_wipe | crosshatch | waves | zigzag | plaid | weave | bricks | scales | stairs | wood_grain | circles | rays | spiral | spiral_dots | mixed_dots | checkerboard | stipple | cells | blotches | truchet | maze | streaks | random_blocks) in even_tones: bool "Even Tones" = false
   in invert: bool "Invert" = false
+  in second_pattern: enum { none = 45 "None", bayer_2 = 0 "Bayer 2", bayer_4 "Bayer 4", bayer_8 "Bayer 8", blue_noise "Blue Noise", gradient_noise "Gradient Noise", halftone_dots "Halftone Dots", lines "Lines", white_noise "White Noise", threshold_map "Threshold Map", diamonds "Diamonds", squares "Squares", ellipses "Ellipses", triangles "Triangles", hexagons "Hexagons", plus_signs "Plus Signs", crosses "Crosses", stars "Stars", hearts "Hearts", rings "Rings", corner_wipe "Corner Wipe", clock_wipe "Clock Wipe", crosshatch "Crosshatch", waves "Waves", zigzag "Zigzag", plaid "Plaid", weave "Weave", bricks "Bricks", scales "Scales", stairs "Stairs", wood_grain "Wood Grain", circles "Circles", rays "Rays", spiral "Spiral", bayer_16 "Bayer 16", bayer_3 "Bayer 3", spiral_dots "Spiral Dots", mixed_dots "Mixed Dots", checkerboard "Checkerboard", stipple "Stipple", cells "Cells", blotches "Blotches", truchet "Truchet", maze "Maze", streaks "Streaks", random_blocks "Random Blocks" } "Second Pattern" = none
+  @min(2) @show_if(second_pattern: halftone_dots | lines | diamonds | squares | ellipses | triangles | hexagons | plus_signs | crosses | stars | hearts | rings | corner_wipe | clock_wipe | crosshatch | waves | zigzag | plaid | weave | bricks | scales | stairs | wood_grain | circles | rays | spiral | spiral_dots | mixed_dots | checkerboard | stipple | cells | blotches | truchet | maze | streaks | random_blocks) in second_period: f32 "Second Period" = 24
+  @show_if(second_pattern: halftone_dots | lines) in second_angle: f32 "Second Angle" = 45
+  @show_if(second_pattern: diamonds | squares | ellipses | triangles | hexagons | plus_signs | crosses | stars | hearts | rings | corner_wipe | clock_wipe | crosshatch | waves | zigzag | plaid | weave | bricks | scales | stairs | wood_grain | rays | spiral | spiral_dots | mixed_dots | checkerboard | stipple | cells | blotches | truchet | maze | streaks | random_blocks) in second_rotation: f32 "Second Angle" = 0
+  @show_if(second_pattern: circles | rays | spiral) in second_focus: vec2f "Second Centre" = vec2f(0.5, 0.5)
+  @min(3) @max(16) @show_if(second_pattern == stars) in second_points: i32 "Second Points" = 5
+  @min(1) @show_if(second_pattern == spiral) in second_arms: i32 "Second Arms" = 1
+  @min(0) @show_if(second_pattern: waves | zigzag | wood_grain) in second_amplitude: f32 "Second Amplitude" = 1
+  @min(0.25) @show_if(second_pattern: ellipses | bricks | streaks | random_blocks) in second_stretch: f32 "Second Stretch" = 1
+  @min(0) @max(1) @show_if(second_pattern == rings) in second_ring_size: f32 "Second Ring Size" = 0.62
+  @show_if(second_pattern == threshold_map) in second_map: texture "Second Threshold Map"
+  @show_if(second_pattern == threshold_map) in second_map_values: enum { image "Image", data "Data" } "Second Map Values" = image
+  @min(0) @show_if(second_pattern: blue_noise | gradient_noise | white_noise | threshold_map | stipple | cells | blotches | truchet | maze | streaks | random_blocks) in second_seed: i32 "Second Seed" = 0
+  @show_if(second_pattern: halftone_dots | lines | diamonds | squares | ellipses | triangles | hexagons | plus_signs | crosses | stars | hearts | rings | corner_wipe | clock_wipe | crosshatch | waves | zigzag | plaid | weave | bricks | scales | stairs | wood_grain | circles | rays | spiral | spiral_dots | mixed_dots | checkerboard | stipple | cells | blotches | truchet | maze | streaks | random_blocks) in second_even_tones: bool "Second Even Tones" = false
+  @show_if(second_pattern: bayer_2 | bayer_4 | bayer_8 | blue_noise | gradient_noise | halftone_dots | lines | white_noise | threshold_map | diamonds | squares | ellipses | triangles | hexagons | plus_signs | crosses | stars | hearts | rings | corner_wipe | clock_wipe | crosshatch | waves | zigzag | plaid | weave | bricks | scales | stairs | wood_grain | circles | rays | spiral | bayer_16 | bayer_3 | spiral_dots | mixed_dots | checkerboard | stipple | cells | blotches | truchet | maze | streaks | random_blocks) in second_invert: bool "Second Invert" = false
+  @show_if(second_pattern: bayer_2 | bayer_4 | bayer_8 | blue_noise | gradient_noise | halftone_dots | lines | white_noise | threshold_map | diamonds | squares | ellipses | triangles | hexagons | plus_signs | crosses | stars | hearts | rings | corner_wipe | clock_wipe | crosshatch | waves | zigzag | plaid | weave | bricks | scales | stairs | wood_grain | circles | rays | spiral | bayer_16 | bayer_3 | spiral_dots | mixed_dots | checkerboard | stipple | cells | blotches | truchet | maze | streaks | random_blocks) in mix_from: enum { number "Value", mask "Mask" } "Mix From" = number
+  @min(0) @max(1) @show_if(mix_from == number) in mix: f32 "Mix" = 0.5
+  @show_if(mix_from == mask) in mix_mask: texture "Mix Mask"
+  @show_if(mix_from == mask) in mask_values: enum { image "Image", data "Data" } "Mask Values" = image
+  @show_if(mix_from == mask) in invert_mask: bool "Invert Mask" = false
+  @min(1) in pixel_size: i32 "Pixel Size" = 2
+  @min(0) in strength: f32 "Strength" = 1
+  in separate_channels: bool "Separate Channels" = false
   frame "Blocks" "Blocks of pixel size start at the top left corner, so the right and bottom ones may be cut. The block's centre, kept on\nthe canvas, is where to sample what's dithered." {
     let canvas = resolution()
     let size = max(pixel_size, 1)
@@ -18,59 +46,25 @@ group std-dither-pattern "Dither Pattern" {
     let centre = min((vec2f(cell) + 0.5) * f32(size), canvas - 0.5)
     let block_uv = vec2f(centre.x, canvas.y - centre.y) / canvas
   }
-  frame "Channels" "Where each of the three thresholds is read: the same place, or places apart when channels are separate. A seed moves them too." {
-    let apart = select(0, 1, separate_channels)
-    let moved = hash(vec2i(seed, 7), 0)
-    let shift = vec2i(floor(moved.xy * 64)) * vec2i(select(0, 1, seed != 0))
-    let xs = vec3i(cell.x + shift.x) + vec3i(0, 23, 47) * apart
-    let ys = vec3i(cell.y + shift.y) + vec3i(0, 41, 17) * apart
+  frame "Patterns" "Every threshold of a pattern is equally common, so a flat grey lights that share of the cells." {
+    let noise_tile = blue_noise_tile()
+    let own = dither_screen(tile = noise_tile, pattern = pattern, pixel_size = size, even_tones = even_tones, cell = cell, centre = centre, canvas = canvas, separate_channels = separate_channels, period = period, angle = angle, rotation = rotation, focus = focus, points = points, arms = arms, amplitude = amplitude, stretch = stretch, ring_size = ring_size, map = map, map_values = map_values, seed = seed, invert = invert)
+    let other = dither_screen(tile = noise_tile, pattern = second_pattern, pixel_size = size, even_tones = second_even_tones, cell = cell, centre = centre, canvas = canvas, separate_channels = separate_channels, period = second_period, angle = second_angle, rotation = second_rotation, focus = second_focus, points = second_points, arms = second_arms, amplitude = second_amplitude, stretch = second_stretch, ring_size = second_ring_size, map = second_map, map_values = second_map_values, seed = second_seed, invert = second_invert)
   }
-  frame "Bayer" "The recursive matrix, a bit of the position at a time: the lowest bits give the largest part of the value,\nso neighbours differ most." {
-    let order = match pattern { bayer_2 => 1, bayer_4 => 2, _ => 3 }
-    let bayer_xs = vec3i(cell.x) + vec3i(0, 1, 3) * apart
-    let bayer_ys = vec3i(cell.y) + vec3i(0, 3, 2) * apart
-    @unroll repeat 3 as i {
-      state rank: vec3i = vec3i(0, 0, 0)
-      let x_bit = (bayer_xs >> vec3u(u32(i))) & vec3i(1)
-      let y_bit = (bayer_ys >> vec3u(u32(i))) & vec3i(1)
-      rank = select(rank, rank * 4 + (x_bit ^ y_bit) * 2 + y_bit, i < order)
-    }
-    let bayer = (vec3f(rank) + 0.5) / f32(1 << u32(order * 2))
-  }
-  frame "Blue noise" "A generated tile, 64 cells across, repeated." {
-    let tile = blue_noise_tile()
-    let blue = vec3f(load_texel(tile, vec2i(xs.x % 64, ys.x % 64), 0).x, load_texel(tile, vec2i(xs.y % 64, ys.y % 64), 0).x, load_texel(tile, vec2i(xs.z % 64, ys.z % 64), 0).x)
-  }
-  frame "Gradient noise" "Jimenez's interleaved gradient noise: no texture, and its values differ along every short run of pixels." {
-    let gradient = fract(52.9829189 * fract((vec3f(xs) + 0.5) * 0.06711056 + (vec3f(ys) + 0.5) * 0.00583715))
-  }
-  frame "White noise" "An independent random value in every cell." {
-    let random = hash(cell, seed)
-    let white = select(vec3f(random.x), random.xyz, separate_channels)
-  }
-  frame "Screens" "Halftone dots and lines are measured in canvas pixels, at the centre of each cell. The value at a place is the share\nof a period nearer to a dot's centre (or a line) than it is, so every threshold is equally common." {
-    let turn = (vec3f(angle) + vec3f(0, 30, 60) * f32(apart)) * 0.017453292519943295
-    let across = (centre.x * cos(turn) + centre.y * sin(turn)) / max(period, 2)
-    let along = (centre.y * cos(turn) - centre.x * sin(turn)) / max(period, 2)
-    let dot_x = fract(across) - 0.5
-    let dot_y = fract(along) - 0.5
-    let radius = sqrt(dot_x * dot_x + dot_y * dot_y)
-    let disc = 3.141592653589793 * radius * radius
-    let outside = max(radius, vec3f(0.5))
-    let beyond = 4 * (outside * outside * atan2(sqrt(max(vec3f(1) - 0.25 / (outside * outside), vec3f(0))), vec3f(0.5) / outside) - 0.5 * sqrt(max(outside * outside - 0.25, vec3f(0))))
-    let halftone = disc - beyond
-    let line = abs(fract(along) - 0.5) * 2
-  }
-  frame "Threshold map" "The map's first channel, repeated, a texel per cell. An image's values are taken as stored in the file." {
-    let map_size = max(vec2i(texture_size(map, 0).size), vec2i(1))
-    let stored = vec3f(load_texel(map, vec2i(xs.x % map_size.x, ys.x % map_size.y), 0).x, load_texel(map, vec2i(xs.y % map_size.x, ys.y % map_size.y), 0).x, load_texel(map, vec2i(xs.z % map_size.x, ys.z % map_size.y), 0).x)
-    let map_value = match map_values { image => srgb_encode(stored), data => stored }
-    let mapped = clamp(map_value, vec3f(0), vec3f(1)) * 0.99609375 + 0.001953125
+  frame "Mix" "A mask is read once a cell, at its centre, so a block stays one colour; a linked Mix is read per pixel and can differ inside a block.\nA mixed value crowds towards the middle;\nmapping it by the distribution of two independent values spreads it out again, with each cell's own share.\nPatterns that aren't independent stay somewhat off; where both give one value it is kept, so a pattern mixed with\nitself is itself." {
+    let masked = sample_texture(mix_mask, block_uv, linear, clamp, 0).color.x
+    let stored = match mask_values { image => srgb_encode(vec3f(masked)), data => vec3f(masked) }
+    let share = clamp(match mix_from { number => vec3f(mix), mask => select(stored, 1 - stored, invert_mask) }, vec3f(0), vec3f(1))
+    let sum = own * (1 - share) + other * share
+    let low = min(share, 1 - share)
+    let high = max(share, 1 - share)
+    let ends = max(2 * low * high, vec3f(0.000001))
+    let spread = select(select((sum - low / 2) / high, sum * sum / ends, sum < low), 1 - (1 - sum) * (1 - sum) / ends, sum > high)
+    let blended = select(spread, own, abs(own - other) < vec3f(0.00001))
+    let mixed = match second_pattern { none => own, _ => select(blended, own, share <= vec3f(0)) }
   }
   frame "Strength" "Thresholds move towards the middle as the strength falls: at 0 every value goes to its nearest level." {
-    let raw = match pattern { bayer_2 | bayer_4 | bayer_8 => bayer, blue_noise => blue, gradient_noise => gradient, halftone_dots => halftone, lines => line, white_noise => white, threshold_map => mapped }
-    let turned = select(raw, 1 - raw, invert)
-    let scaled = 0.5 + (turned - 0.5) * max(strength, 0)
+    let scaled = 0.5 + (mixed - 0.5) * max(strength, 0)
   }
   out threshold: vec3f "Threshold" = scaled
   out value: f32 "Value" = scaled.x

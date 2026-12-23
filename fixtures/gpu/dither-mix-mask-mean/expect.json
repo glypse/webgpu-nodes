@@ -1,0 +1,71 @@
+{
+	"description": "Grey patches dithered with Bayer 4 mixed with blue noise by a left-to-right ramp average to their light.",
+	"size": {
+		"width": 640,
+		"height": 64
+	},
+	"backends": {
+		"webgl2": "The blue noise tile is filled by a compute pass, which WebGL 2 doesn't have."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.006,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 8,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 9,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				}
+			]
+		}
+	]
+}

@@ -1,0 +1,348 @@
+@helper("Dithering") @category(texture)
+group std-dither-screen "Dither Screen" {
+  in pattern: enum { bayer_2 "Bayer 2", bayer_4 "Bayer 4", bayer_8 "Bayer 8", blue_noise "Blue Noise", gradient_noise "Gradient Noise", halftone_dots "Halftone Dots", lines "Lines", white_noise "White Noise", threshold_map "Threshold Map", diamonds "Diamonds", squares "Squares", ellipses "Ellipses", triangles "Triangles", hexagons "Hexagons", plus_signs "Plus Signs", crosses "Crosses", stars "Stars", hearts "Hearts", rings "Rings", corner_wipe "Corner Wipe", clock_wipe "Clock Wipe", crosshatch "Crosshatch", waves "Waves", zigzag "Zigzag", plaid "Plaid", weave "Weave", bricks "Bricks", scales "Scales", stairs "Stairs", wood_grain "Wood Grain", circles "Circles", rays "Rays", spiral "Spiral", bayer_16 "Bayer 16", bayer_3 "Bayer 3", spiral_dots "Spiral Dots", mixed_dots "Mixed Dots", checkerboard "Checkerboard", stipple "Stipple", cells "Cells", blotches "Blotches", truchet "Truchet", maze "Maze", streaks "Streaks", random_blocks "Random Blocks" } "Pattern" = bayer_4
+  in cell: vec2i "Cell"
+  in centre: vec2f "Cell Centre"
+  in canvas: vec2f "Canvas"
+  in pixel_size: i32 "Pixel Size" = 1
+  in tile: texture "Blue Noise Tile"
+  in separate_channels: bool "Separate Channels" = false
+  in period: f32 "Period" = 8
+  in angle: f32 "Angle" = 45
+  in rotation: f32 "Angle" = 0
+  in focus: vec2f "Centre" = vec2f(0.5, 0.5)
+  in points: i32 "Points" = 5
+  in arms: i32 "Arms" = 1
+  in amplitude: f32 "Amplitude" = 1
+  in stretch: f32 "Stretch" = 1
+  in ring_size: f32 "Ring Size" = 0.62
+  in map: texture "Threshold Map"
+  in map_values: enum { image "Image", data "Data" } "Map Values" = image
+  in seed: i32 "Seed" = 0
+  in even_tones: bool "Even Tones" = false
+  in invert: bool "Invert" = false
+  frame "Channels" "Where each of the three thresholds is read: the same place, or places apart when channels are separate. A seed moves them too." {
+    let apart = select(0, 1, separate_channels)
+    let moved = hash(vec2i(seed, 7), 0)
+    let shift = vec2i(floor(moved.xy * 64)) * vec2i(select(0, 1, seed != 0))
+    let xs = vec3i(cell.x + shift.x) + vec3i(0, 23, 47) * apart
+    let ys = vec3i(cell.y + shift.y) + vec3i(0, 41, 17) * apart
+  }
+  frame "Bayer" "The recursive matrix, a bit of the position at a time: the lowest bits give the largest part of the value,\nso neighbours differ most." {
+    let order = match pattern { bayer_2 => 1, bayer_4 => 2, bayer_16 => 4, _ => 3 }
+    let bayer_xs = vec3i(cell.x) + vec3i(0, 1, 3) * apart
+    let bayer_ys = vec3i(cell.y) + vec3i(0, 3, 2) * apart
+    @unroll repeat 4 as i {
+      state rank: vec3i = vec3i(0, 0, 0)
+      let x_bit = (bayer_xs >> vec3u(u32(i))) & vec3i(1)
+      let y_bit = (bayer_ys >> vec3u(u32(i))) & vec3i(1)
+      rank = select(rank, rank * 4 + (x_bit ^ y_bit) * 2 + y_bit, i < order)
+    }
+    let bayer = (vec3f(rank) + 0.5) / f32(1 << u32(order * 2))
+    let nine_at = (vec3i(cell.y) + vec3i(0, 2, 1) * apart) % vec3i(3) * 3 + (vec3i(cell.x) + vec3i(0, 1, 2) * apart) % vec3i(3)
+    let u_bayer_3 = (vec3f([0.0, 7.0, 3.0, 6.0, 5.0, 2.0, 4.0, 1.0, 8.0][i32(nine_at.x)], [0.0, 7.0, 3.0, 6.0, 5.0, 2.0, 4.0, 1.0, 8.0][i32(nine_at.y)], [0.0, 7.0, 3.0, 6.0, 5.0, 2.0, 4.0, 1.0, 8.0][i32(nine_at.z)]) + 0.5) / 9
+  }
+  frame "Blue noise" "A generated tile, 64 cells across, repeated." {
+    let blue = vec3f(load_texel(tile, vec2i(xs.x % 64, ys.x % 64), 0).x, load_texel(tile, vec2i(xs.y % 64, ys.y % 64), 0).x, load_texel(tile, vec2i(xs.z % 64, ys.z % 64), 0).x)
+  }
+  frame "Gradient noise" "Jimenez's interleaved gradient noise: no texture, and its values differ along every short run of pixels." {
+    let gradient = fract(52.9829189 * fract((vec3f(xs) + 0.5) * 0.06711056 + (vec3f(ys) + 0.5) * 0.00583715))
+  }
+  frame "White noise" "An independent random value in every cell." {
+    let random = hash(cell, seed)
+    let white = select(vec3f(random.x), random.xyz, separate_channels)
+  }
+  frame "Even tones" "Mirrored cells of a shape get one value and turn on together. Here each cell reads its shape at its own\nplace within itself, so their values spread over what a cell covers and greys keep their brightness. The places\nnever repeat with the period, which a matrix's would." {
+    let jitter_x = fract(f32(cell.x) * 0.7548776662 + f32(cell.y) * 0.5698402909) - 0.5
+    let jitter_y = fract(f32(cell.x) * 0.5698402909 - f32(cell.y) * 0.7548776662) - 0.5
+    let at_x = centre.x + select(0, jitter_x, even_tones) * f32(pixel_size)
+    let at_y = centre.y + select(0, jitter_y, even_tones) * f32(pixel_size)
+  }
+  frame "Screens" "Halftone dots and lines are measured in canvas pixels, at the centre of each cell. The value at a place is the share\nof a period nearer to a dot's centre (or a line) than it is, so every threshold is equally common." {
+    let turn = (vec3f(angle) + vec3f(0, 30, 60) * f32(apart)) * 0.017453292519943295
+    let across = (at_x * cos(turn) + at_y * sin(turn)) / max(period, 2)
+    let along = (at_y * cos(turn) - at_x * sin(turn)) / max(period, 2)
+    let dot_x = fract(across) - 0.5
+    let dot_y = fract(along) - 0.5
+    let radius = sqrt(dot_x * dot_x + dot_y * dot_y)
+    let disc = 3.141592653589793 * radius * radius
+    let outside = max(radius, vec3f(0.5))
+    let beyond = 4 * (outside * outside * atan2(sqrt(max(vec3f(1) - 0.25 / (outside * outside), vec3f(0))), vec3f(0.5) / outside) - 0.5 * sqrt(max(outside * outside - 0.25, vec3f(0))))
+    let halftone = disc - beyond
+    let line = abs(fract(along) - 0.5) * 2
+  }
+  frame "Threshold map" "The map's first channel, repeated, a texel per cell. An image's values are taken as stored in the file." {
+    let map_size = max(vec2i(texture_size(map, 0).size), vec2i(1))
+    let kept = vec3f(load_texel(map, vec2i(xs.x % map_size.x, ys.x % map_size.y), 0).x, load_texel(map, vec2i(xs.y % map_size.x, ys.y % map_size.y), 0).x, load_texel(map, vec2i(xs.z % map_size.x, ys.z % map_size.y), 0).x)
+    let map_value = match map_values { image => srgb_encode(kept), data => kept }
+    let mapped = clamp(map_value, vec3f(0), vec3f(1)) * 0.99609375 + 0.001953125
+  }
+  frame "Place" "Shapes are measured in canvas pixels, turned by the angle. A period is the distance at which a pattern\nrepeats. A period of few cells gives few levels, since mirrored cells tie; Even Tones, a slight angle or an uneven\nperiod gives more. Separate channels read places apart, or for circles, rays and spirals, a third of a ring apart." {
+    let size = max(period, 2)
+    let spin = rotation * 0.017453292519943295
+    let px = vec3f(at_x * cos(spin) + at_y * sin(spin)) + vec3f(0, 0.31, 0.62) * (f32(apart) * size)
+    let py = vec3f(at_y * cos(spin) - at_x * sin(spin)) + vec3f(0, 0.57, 0.23) * (f32(apart) * size)
+    let nx = px / size
+    let ny = py / size
+    let cx = (2 * (px - size * floor(nx)) - size) / size
+    let cy = (2 * (py - size * floor(ny)) - size) / size
+    let ax = abs(cx)
+    let ay = abs(cy)
+    let larger = max(ax, ay)
+    let smaller = min(ax, ay)
+    let column = vec3i(floor(nx))
+    let row = vec3i(floor(ny))
+    let odd_row = vec3f(row & vec3i(1))
+    let parity = vec3f((column + row) & vec3i(1))
+  }
+  frame "Dots" "Each shape's value is the share of its cell that a smaller value covers." {
+    let sum = ax + ay
+    let u_diamonds = select(1 - (2 - sum) * (2 - sum) / 2, sum * sum / 2, sum <= vec3f(1))
+    let u_squares = larger * larger
+    let u_checkerboard = (parity + u_squares) / 2
+  }
+  frame "Ellipses" "Rows of ellipses, every other one moved by half: the area of a circle inside a rectangle, after squeezing." {
+    let long = size * max(stretch, 0.25)
+    let egg_x = px + long * odd_row
+    let egg_c = (egg_x - 2 * long * floor(egg_x / (2 * long)) - long) / long
+    let egg_r = sqrt(egg_c * egg_c + 0.8 * cy * cy)
+    let over_x = max(egg_r, vec3f(1))
+    let over_y = max(egg_r, vec3f(0.894427191))
+    let cap_x = over_x * over_x * atan2(sqrt(max(over_x * over_x - 1, vec3f(0))), vec3f(1)) - sqrt(max(over_x * over_x - 1, vec3f(0)))
+    let cap_y = over_y * over_y * atan2(sqrt(max(over_y * over_y - 0.8, vec3f(0))), vec3f(0.894427191)) - 0.894427191 * sqrt(max(over_y * over_y - 0.8, vec3f(0)))
+    let u_ellipses = select((3.141592653589793 * egg_r * egg_r - 2 * cap_x - 2 * cap_y) / 3.577708764, vec3f(1), egg_r * egg_r >= vec3f(1.8))
+  }
+  frame "Triangles" "The area under two sloped sides and over the base, as a difference of two ramps." {
+    let tri_x = nx + 0.5 * odd_row
+    let tri_c = abs(2 * fract(tri_x) - 1)
+    let tri_v = max(tri_c * 1.5 - cy * 0.75, cy * 1.1)
+    let tri_from = (tri_v - 0.75 * max(0 - tri_v / 1.1, vec3f(-1))) / 1.5
+    let tri_to = (tri_v - 0.75) / 1.5
+    let ramp_from = clamp(tri_from, vec3f(0), vec3f(1))
+    let ramp_to = clamp(tri_to, vec3f(0), vec3f(1))
+    let u_triangles = 0.5 * ramp_from * ramp_from + max(tri_from - 1, vec3f(0)) - 0.5 * ramp_to * ramp_to - max(tri_to - 1, vec3f(0))
+  }
+  frame "Hexagons" "Two lattices half a cell apart; a hexagon's share of its cell is its size squared." {
+    let tall = ny / 1.7320508075688772
+    let hex_a = abs(2 * fract(nx) - 1)
+    let hex_b = abs(2 * fract(tall) - 1) * 1.7320508075688772
+    let hex_c = abs(2 * fract(nx + 0.5) - 1)
+    let hex_d = abs(2 * fract(tall + 0.5) - 1) * 1.7320508075688772
+    let near_hex = min(max(hex_a, hex_a * 0.5 + hex_b * 0.8660254037844386), max(hex_c, hex_c * 0.5 + hex_d * 0.8660254037844386))
+    let u_hexagons = near_hex * near_hex
+  }
+  frame "Plus signs" "Arms widen until they are squares, then the corners fill." {
+    let plus_v = select(max(smaller, vec3f(0.35)) + larger, smaller, larger < vec3f(0.8))
+    let plus_left = max(0.8 - plus_v, vec3f(0))
+    let plus_end = clamp(plus_v - 0.35, vec3f(0.8), vec3f(1))
+    let plus_split = clamp(plus_v / 2, vec3f(0.8), plus_end)
+    let plus_rest = 2 * plus_split * plus_split - 0.64 + 2 * plus_v * (plus_end - plus_split) - plus_end * plus_end
+    let u_plus_signs = select(0.64 + max(plus_rest, vec3f(0)), 0.64 - plus_left * plus_left, plus_v <= vec3f(0.8))
+  }
+  frame "Crosses" "Plus signs on the diagonals of the cell." {
+    let skew_p = abs(cx + cy) / 1.4142135623730951
+    let skew_q = abs(cx - cy) / 1.4142135623730951
+    let skew_high = max(skew_p, skew_q)
+    let skew_low = min(skew_p, skew_q)
+    let cross_v = select(max(skew_low, vec3f(0.3)) + skew_high, skew_low, skew_high < vec3f(0.95))
+    let cross_in = min(cross_v, vec3f(0.75))
+    let cross_square = (0.95 - cross_in) * (0.95 - cross_in) - 0.1179942
+    let cross_point = max(1.4142135623730951 - 2 * cross_in, vec3f(0))
+    let cross_rest = select(cross_point * cross_point / 2, cross_square, cross_in <= vec3f(0.4642136))
+    let cross_top = min(cross_v, vec3f(1.4142135623730951))
+    let cross_end = clamp(cross_v - 0.3, vec3f(0.95), vec3f(1.4142135623730951))
+    let u_crosses = 0.7845058 - cross_rest + (cross_top - 0.95) * (cross_top - 0.95) - (cross_top - cross_end) * (cross_top - cross_end)
+  }
+  frame "Stars" "The area of the star inside its square, summed over samples of an eighth of a turn and its seven mirror images,\nso it holds for any number of points." {
+    let tips = f32(clamp(points, 3, 16))
+    let star_v = sqrt(cx * cx + cy * cy) / (1 + 0.55 * cos(tips * atan2(cx, 0 - cy)))
+    let quarter = vec4f(0, 1, 2, 3) * (tips * 1.5707963267948966)
+    repeat 16 as j {
+      state area: vec3f = vec3f(0)
+      let theta = (f32(j) + 0.5) * 0.04908738521234052
+      let edge = 1 / cos(theta)
+      let out_a = 1 + 0.55 * cos(tips * theta + quarter)
+      let out_b = 1 + 0.55 * cos(quarter - tips * theta)
+      let x_a = min(out_a * star_v.x, vec4f(edge))
+      let x_b = min(out_b * star_v.x, vec4f(edge))
+      let y_a = min(out_a * star_v.y, vec4f(edge))
+      let y_b = min(out_b * star_v.y, vec4f(edge))
+      let z_a = min(out_a * star_v.z, vec4f(edge))
+      let z_b = min(out_b * star_v.z, vec4f(edge))
+      area += vec3f(dot(x_a, x_a) + dot(x_b, x_b), dot(y_a, y_a) + dot(y_b, y_b), dot(z_a, z_a) + dot(z_b, z_b))
+    }
+    let u_stars = area * 0.006135923151542565
+  }
+  frame "Hearts" "The share of the cell has no closed form: a polynomial fitted to it, within 0.007." {
+    let heart_c = cx * 1.1
+    let heart_d = 0 - cy * 1.1 - 0.12 - 0.75 * sqrt(abs(heart_c)) + 0.2
+    let heart_x = min((heart_c * heart_c + heart_d * heart_d) / 4.41895, vec3f(1))
+    let u_hearts = clamp((((((15.99827 * heart_x + -52.15708) * heart_x + 63.54019) * heart_x + -33.61947) * heart_x + 4.50339) * heart_x + 2.73594) * heart_x, vec3f(0), vec3f(1))
+  }
+  frame "Rings" "A ring widens to both sides: the area of the larger disc in the cell less that of the smaller." {
+    let ring_off = abs(sqrt(cx * cx + cy * cy) - ring_size)
+    let ring_out = ring_size + ring_off
+    let ring_in = max(ring_size - ring_off, vec3f(0))
+    let out_far = max(ring_out, vec3f(1))
+    let in_far = max(ring_in, vec3f(1))
+    let out_cap = out_far * out_far * atan2(sqrt(max(out_far * out_far - 1, vec3f(0))), vec3f(1)) - sqrt(max(out_far * out_far - 1, vec3f(0)))
+    let in_cap = in_far * in_far * atan2(sqrt(max(in_far * in_far - 1, vec3f(0))), vec3f(1)) - sqrt(max(in_far * in_far - 1, vec3f(0)))
+    let out_disc = select(0.7853981633974483 * ring_out * ring_out - out_cap, vec3f(1), ring_out >= vec3f(1.4142135623730951))
+    let in_disc = select(0.7853981633974483 * ring_in * ring_in - in_cap, vec3f(1), ring_in >= vec3f(1.4142135623730951))
+    let u_rings = out_disc - in_disc
+  }
+  frame "Wipes" "Across a cell's diagonal, and round its centre by the way along the square's edge." {
+    let slant = cx + cy
+    let u_corner_wipe = select(1 - (2 - slant) * (2 - slant) / 8, (slant + 2) * (slant + 2) / 8, slant < vec3f(0))
+    let reach = max(larger, vec3f(0.000001))
+    let upright = ax <= ay
+    let upper = 0 - cx / reach
+    let round_at = select(select(6 - cy / reach, 2 + cy / reach, cx < vec3f(0)), select(4 + cx / reach, select(upper, upper + 8, upper < vec3f(0)), cy < vec3f(0)), upright)
+    let u_clock_wipe = fract(round_at / 8)
+  }
+  frame "Spiral dots" "A square spiral from the middle of the cell, ring by ring." {
+    let turn_at = select(select(7 - cy / reach, 3 + cy / reach, cx > vec3f(0)), select(5 - cx / reach, 1 + cx / reach, cy < vec3f(0)), upright)
+    let coil = min(floor(larger * 4), vec3f(3))
+    let u_spiral_dots = (coil * coil + fract(turn_at / 8) * (2 * coil + 1)) / 16
+  }
+  frame "Mixed dots" "Four round dots to a square that fill one after another." {
+    let spot_x = fract(nx) - 0.5
+    let spot_y = fract(ny) - 0.5
+    let spot_r = sqrt(spot_x * spot_x + spot_y * spot_y)
+    let spot_far = max(spot_r, vec3f(0.5))
+    let spot_cap = 4 * (spot_far * spot_far * atan2(sqrt(max(vec3f(1) - 0.25 / (spot_far * spot_far), vec3f(0))), vec3f(0.5) / spot_far) - 0.5 * sqrt(max(spot_far * spot_far - 0.25, vec3f(0))))
+    let u_mixed_dots = (2 * parity + odd_row + 3.141592653589793 * spot_r * spot_r - spot_cap) / 4
+  }
+  frame "Line patterns" "Lines and their gaps: a triangle wave across them is evenly spread however they bend." {
+    let hatch_a = 1 - abs(2 * fract((px + py) / (1.4142135623730951 * size)) - 1)
+    let hatch_b = 1 - abs(2 * fract((px - py) / (1.4142135623730951 * size) + 0.05) - 1)
+    let u_crosshatch = select(0.65 * (1 - hatch_b), 1 - hatch_a, hatch_a < vec3f(0.35))
+    let sway = 0.375 * amplitude * size * sin(px / size * 2.0943951023931953)
+    let u_waves = 1 - abs(2 * fract((py + sway) / size) - 1)
+    let kink = 0.75 * amplitude * size * (1 - abs(2 * fract(px / (2 * size)) - 1))
+    let u_zigzag = 1 - abs(2 * fract((py + kink) / size) - 1)
+  }
+  frame "Plaid" "Three thin lines and a solid band each way, their sum spread as that of two even values." {
+    let plaid_x = fract(nx)
+    let plaid_y = fract(ny)
+    let warp_x = select(0.5 + 0.5 * abs(2 * fract(plaid_x * 2) - 1), 0.5 - 0.5 * abs(2 * fract(plaid_x * 6) - 1), plaid_x < vec3f(0.5))
+    let warp_y = select(0.5 + 0.5 * abs(2 * fract(plaid_y * 2) - 1), 0.5 - 0.5 * abs(2 * fract(plaid_y * 6) - 1), plaid_y < vec3f(0.5))
+    let crossed = warp_x + warp_y
+    let u_plaid = select(1 - (2 - crossed) * (2 - crossed) / 2, crossed * crossed / 2, crossed < vec3f(1))
+  }
+  frame "Weave" "Squares of three threads, turned by turns, with a gap between threads that run the same way." {
+    let lying = parity < vec3f(0.5)
+    let thread_at = select(nx, ny, lying)
+    let thread = 1 - abs(2 * fract(3 * thread_at + 0.5) - 1)
+    let selvage = select(ay, ax, lying)
+    let u_weave = select(0.8 * thread, 0.8 + 0.2 * thread, selvage > vec3f(0.8))
+  }
+  frame "Bricks" "Bricks fill from their middles; the mortar comes last." {
+    let brick = 2 * size * max(stretch, 0.25)
+    let brick_x = px + 0.5 * brick * odd_row
+    let in_x = brick_x - brick * floor(brick_x / brick)
+    let in_y = py - size * floor(ny)
+    let inset = min(min(in_x, brick - in_x), min(in_y, size - in_y))
+    let u_bricks = (1 - 2 * inset / brick) * (1 - 2 * inset / size)
+  }
+  frame "Scales" "Discs in rows, each row over the one above. What shows of a disc is it less the two below." {
+    let under = floor(ny) + 1
+    let low_row = vec3f(vec3i(under) & vec3i(1))
+    let high_row = 1 - low_row
+    let low_x = 2 * fract((nx + low_row) / 2) * 2 - 2
+    let high_x = 2 * fract((nx + high_row) / 2) * 2 - 2
+    let half_low = low_x / 2
+    let half_high = high_x / 2
+    let low_at = fract((nx + low_row) / 2) * 2 - 1
+    let high_at = fract((nx + high_row) / 2) * 2 - 1
+    let low_far = sqrt(low_at * low_at + (ny - under) * (ny - under))
+    let high_far = sqrt(high_at * high_at + (ny - under + 1) * (ny - under + 1))
+    let scale_t = min(select(high_far, low_far, low_far <= vec3f(1)), vec3f(1))
+    let safe_t = max(scale_t, vec3f(0.000001))
+    let angle_t = clamp((1 + scale_t * scale_t) / (2.8284271247461903 * safe_t), vec3f(-1), vec3f(1))
+    let angle_o = clamp((3 - scale_t * scale_t) / 2.8284271247461903, vec3f(-1), vec3f(1))
+    let kite = max((scale_t + 1 - 1.4142135623730951) * (scale_t - 1 + 1.4142135623730951) * (1.4142135623730951 - scale_t + 1) * (1.4142135623730951 + scale_t + 1), vec3f(0))
+    let lens = scale_t * scale_t * atan2(sqrt(max(1 - angle_t * angle_t, vec3f(0))), angle_t) + atan2(sqrt(max(1 - angle_o * angle_o, vec3f(0))), angle_o) - 0.5 * sqrt(kite)
+    let u_scales = 1.5707963267948966 * scale_t * scale_t - lens
+  }
+  frame "Stairs" "Steps half a period wide and a period apart, filling from their edges." {
+    let tread = 2 * px / size
+    let step_up = 2 * py / size + floor(tread)
+    let in_step = step_up - 2 * floor(step_up / 2)
+    let stair_v = select(2 - in_step, min(in_step, fract(tread)), in_step < vec3f(1))
+    let u_stairs = 0.5 * stair_v + 0.5 * (1 - (1 - stair_v) * (1 - stair_v))
+  }
+  frame "Wood grain" "Lines bent by two sizes of noise." {
+    let grain_wide = dither_noise(nx / 4.3, ny / 2, seed)
+    let grain_fine = dither_noise(nx / 1.6, ny, seed + 1)
+    let u_wood_grain = 1 - abs(2 * fract(ny + amplitude * (2 * grain_wide + 0.7 * grain_fine)) - 1)
+  }
+  frame "Radial" "Circles, rays and spirals round the centre. There are as many rays as keep them a period apart a quarter of the\nshorter side from the centre. The innermost disc is spread by its area." {
+    let from_x = at_x - focus.x * canvas.x
+    let from_y = at_y - (1 - focus.y) * canvas.y
+    let far = sqrt(from_x * from_x + from_y * from_y)
+    let bearing = (atan2(from_x, from_y + 0.000001) - spin) * 0.15915494309189535
+    let phase = vec3f(0, 0.3333333333, 0.6666666667) * f32(apart)
+    let rings_at = far / size + phase
+    let nearest = floor(rings_at + 0.5)
+    let off_ring = abs(rings_at - nearest)
+    let outer = max(nearest - phase + off_ring, vec3f(0))
+    let inner = max(nearest - phase - off_ring, vec3f(0))
+    let band_out = max(nearest - phase + 0.5, vec3f(0))
+    let band_in = max(nearest - phase - 0.5, vec3f(0))
+    let u_circles = (outer * outer - inner * inner) / max(band_out * band_out - band_in * band_in, vec3f(0.000001))
+    let spokes = max(round(1.5707963267948966 * min(canvas.x, canvas.y) / size), 1)
+    let u_rays = 1 - abs(2 * fract(vec3f(bearing * spokes) + phase) - 1)
+    let u_spiral = 1 - abs(2 * fract(rings_at + bearing * f32(max(arms, 1))) - 1)
+  }
+  frame "Cells" "Stipples grow from scattered points, cells from between them. Shares fitted by polynomials." {
+    let scattered = dither_cells(nx, ny, seed)
+    let stipple_x = min(scattered.nearest / 0.94517, vec3f(1))
+    let u_stipple = clamp(((((((-25.74378 * stipple_x + 87.64043) * stipple_x + -108.09083) * stipple_x + 57.66225) * stipple_x + -15.01055) * stipple_x + 4.61719) * stipple_x + -0.07479) * stipple_x, vec3f(0), vec3f(1))
+    let cells_x = min(scattered.gap / 1.08802, vec3f(1))
+    let u_cells = 1 - clamp((((((-3.48103 * cells_x + 11.72346) * cells_x + -13.89238) * cells_x + 7.13752) * cells_x + -3.07158) * cells_x + 2.58413) * cells_x, vec3f(0), vec3f(1))
+  }
+  frame "Blotches" "Two sizes of noise, their sum's share fitted by a polynomial." {
+    let soft = dither_noise(nx, ny, seed)
+    let fine = dither_noise(2 * nx, 2 * ny, seed + 1)
+    let blotch_x = min((soft + 0.4 * fine) / 1.35309, vec3f(1))
+    let u_blotches = clamp(((((10.31951 * blotch_x + -26.61542) * blotch_x + 20.51813) * blotch_x + -3.40594) * blotch_x + 0.18352) * blotch_x, vec3f(0), vec3f(1))
+  }
+  frame "Tiles" "Each square is turned one of two ways: quarter circles about opposite corners, or a diagonal." {
+    let coin = vec3f(hash(vec2i(column.x, row.x), seed).x, hash(vec2i(column.y, row.y), seed).x, hash(vec2i(column.z, row.z), seed).x)
+    let turned_x = select(0 - cx, cx, coin < vec3f(0.5))
+    let arc_a = sqrt((turned_x + 1) * (turned_x + 1) + (cy + 1) * (cy + 1))
+    let arc_b = sqrt((turned_x - 1) * (turned_x - 1) + (cy - 1) * (cy - 1))
+    let arc_off = abs(min(arc_a, arc_b) - 1)
+    let arc_out = 1 + arc_off
+    let arc_in = 1 - arc_off
+    let joined = max(arc_out, vec3f(1.4142135623730951))
+    let joined_root = sqrt(max(joined * joined - 2, vec3f(0)))
+    let overlap = 2 * joined * joined * atan2(joined_root, vec3f(1.4142135623730951)) - 2.8284271247461903 * joined_root
+    let u_truchet = (1.5707963267948966 * (arc_out * arc_out - arc_in * arc_in) - overlap) / 4
+    let slash = abs(turned_x - cy) / 2
+    let u_maze = 1 - (1 - slash) * (1 - slash)
+  }
+  frame "Streaks" "Narrow columns, each a random shade that swells and fades along it." {
+    let lane = vec3i(floor(8 * nx))
+    let drawn_x = hash(vec2i(lane.x, 0), seed)
+    let drawn_y = hash(vec2i(lane.y, 0), seed)
+    let drawn_z = hash(vec2i(lane.z, 0), seed)
+    let shade = vec3f(drawn_x.x, drawn_y.x, drawn_z.x)
+    let begun = vec3f(drawn_x.y, drawn_y.y, drawn_z.y)
+    let swell = 1 - abs(2 * fract(ny / (1.5 * max(stretch, 0.25)) + begun) - 1)
+    let streak = shade + 0.35 * swell
+    let u_streaks = select(select((streak - 0.175), streak * streak / 0.7, streak < vec3f(0.35)), 1 - (1.35 - streak) * (1.35 - streak) / 0.7, streak > vec3f(1))
+  }
+  frame "Random blocks" "Rows a third of a period high, each moved by its own amount." {
+    let lath = vec3i(floor(3 * ny))
+    let slid = vec3f(hash(vec2i(0, lath.x), seed + 1).x, hash(vec2i(0, lath.y), seed + 1).x, hash(vec2i(0, lath.z), seed + 1).x)
+    let block = vec3i(floor(nx / max(stretch, 0.25) + slid))
+    let u_random_blocks = vec3f(hash(vec2i(block.x, lath.x), seed).x, hash(vec2i(block.y, lath.y), seed).x, hash(vec2i(block.z, lath.z), seed).x)
+  }
+  frame "Result" "A shape's threshold stays off 0 and 1, so black stays black and white white." {
+    let raw = match pattern { bayer_2 | bayer_4 | bayer_8 | bayer_16 => bayer, blue_noise => blue, gradient_noise => gradient, halftone_dots => halftone, lines => line, white_noise => white, threshold_map => mapped, diamonds => u_diamonds, squares => u_squares, ellipses => u_ellipses, triangles => u_triangles, hexagons => u_hexagons, plus_signs => u_plus_signs, crosses => u_crosses, stars => u_stars, hearts => u_hearts, rings => u_rings, corner_wipe => u_corner_wipe, clock_wipe => u_clock_wipe, crosshatch => u_crosshatch, waves => u_waves, zigzag => u_zigzag, plaid => u_plaid, weave => u_weave, bricks => u_bricks, scales => u_scales, stairs => u_stairs, wood_grain => u_wood_grain, circles => u_circles, rays => u_rays, spiral => u_spiral, bayer_3 => u_bayer_3, spiral_dots => u_spiral_dots, mixed_dots => u_mixed_dots, checkerboard => u_checkerboard, stipple => u_stipple, cells => u_cells, blotches => u_blotches, truchet => u_truchet, maze => u_maze, streaks => u_streaks, random_blocks => u_random_blocks }
+    let exact = match pattern { bayer_2 | bayer_4 | bayer_8 | bayer_16 | bayer_3 | blue_noise | gradient_noise | halftone_dots | lines | white_noise | threshold_map => raw, _ => clamp(raw, vec3f(0.001953125), vec3f(0.998046875)) }
+  }
+  out value: vec3f "Value" = select(exact, 1 - exact, invert)
+}
