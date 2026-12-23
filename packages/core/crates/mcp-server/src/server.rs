@@ -98,6 +98,8 @@ pub struct PathArgs {
 pub struct SaveArgs {
     /// Where to write. Omit to save over the open file. A .wgnodes path saves a bundle; any other saves JSON.
     pub path: Option<String>,
+    /// Replace an existing file that isn't a project (a .wgnodes, .wggroups or JSON project). Off by default.
+    pub overwrite: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -154,8 +156,10 @@ pub struct RenderArgs {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct ExportComponentArgs {
-    /// Folder to write into; created if missing. Files already there are overwritten.
+    /// Folder to write into; created if missing. Files there from an earlier export are replaced; any other file that the export would write needs `overwrite`.
     pub out_dir: String,
+    /// Replace files in `out_dir` that an earlier export didn't write. Off by default.
+    pub overwrite: Option<bool>,
     /// The custom element's tag, such as "my-shader". Its file is <name>.ts and its class is the name in PascalCase.
     pub name: String,
     /// A framework wrapper written beside the element. Omit for the element alone.
@@ -224,13 +228,14 @@ impl Server {
     )]
     async fn project_save(&self, Parameters(args): Parameters<SaveArgs>) -> Result<String, String> {
         let notice = self.begin().await;
+        let overwrite = args.overwrite.unwrap_or(false);
         let result = if self.attached() {
             match args.path {
                 Some(_) => Err(SAVE_PATH_WHILE_ATTACHED.to_owned()),
                 None => live_ops::save(&self.live).await,
             }
         } else {
-            self.on_session(move |s| s.project_save(args.path.as_deref()))
+            self.on_session(move |s| s.project_save(args.path.as_deref(), overwrite))
                 .await
         };
         noticed(notice, result)
@@ -411,6 +416,7 @@ impl Server {
         if let Some(message) = self.headless_only("export_component") {
             return noticed(notice, Err(message));
         }
+        let overwrite = args.overwrite.unwrap_or(false);
         let options = shader_graph::export::ExportOptions {
             tag: args.name,
             renderers: args
@@ -424,7 +430,7 @@ impl Server {
         };
         let out_dir = std::path::PathBuf::from(args.out_dir);
         let result = self
-            .on_session(move |s| s.export_component(&out_dir, &options))
+            .on_session(move |s| s.export_component(&out_dir, &options, overwrite))
             .await;
         noticed(notice, result)
     }

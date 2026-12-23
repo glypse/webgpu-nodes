@@ -176,7 +176,7 @@ async function fileMenu(view: Bun.WebView, item: string): Promise<void> {
 
 /** The pairing code, from the server's `live_status`. */
 function codeIn(status: string): string {
-	const match = /pairing code: (\d{6})/.exec(status);
+	const match = /pairing code: ([A-HJ-NP-Z2-9]{8})/.exec(status);
 	if (!match?.[1]) throw new Error(`no pairing code in live_status:\n${status}`);
 	return match[1];
 }
@@ -224,7 +224,7 @@ describe("the live bridge", () => {
 			"the connect dialog",
 		);
 		await typeInto(view, `${DIALOG} input[type="number"]`, String(livePort));
-		await typeInto(view, `${DIALOG} input[inputmode="numeric"]`, code);
+		await typeInto(view, `${DIALOG} input:not([type="number"])`, code);
 		await view.evaluate(
 			`document.querySelector(${JSON.stringify(`${DIALOG} button[type="submit"]`)}).click()`,
 		);

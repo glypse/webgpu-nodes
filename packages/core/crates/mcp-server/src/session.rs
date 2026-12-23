@@ -85,7 +85,7 @@ impl Session {
         ))
     }
 
-    pub fn project_save(&mut self, path: Option<&str>) -> Result<String, String> {
+    pub fn project_save(&mut self, path: Option<&str>, overwrite: bool) -> Result<String, String> {
         let loaded = self.open.as_mut().ok_or_else(no_project_message)?;
         let target = match path {
             Some(path) => PathBuf::from(path),
@@ -93,6 +93,7 @@ impl Session {
                 "The project has no file yet. Pass `path` to save it, e.g. \"my-project.wgnodes\".",
             )?,
         };
+        check_overwrite(&target, overwrite)?;
         let format = Format::of_path(&target);
         let json = project_json_text(&loaded.model).map_err(|e| e.to_string())?;
         let project = loaded.model.project();
@@ -220,9 +221,10 @@ impl Session {
         &self,
         out_dir: &Path,
         options: &shader_graph::export::ExportOptions,
+        overwrite: bool,
     ) -> Result<String, String> {
         let loaded = self.open.as_ref().ok_or_else(no_project_message)?;
-        crate::component::write(loaded, out_dir, options)
+        crate::component::write(loaded, out_dir, options, overwrite)
     }
 
     pub fn groups_list(&self, path: Option<&str>) -> Result<String, String> {
@@ -364,6 +366,29 @@ fn project_error(path: &Path, error: &shader_graph::graph::LoadError) -> String 
     )
 }
 
+/// Refuses to replace an existing file that isn't a project, unless `overwrite` is set. A prompt
+/// steering the agent must not be able to replace any file the user can write.
+pub(crate) fn check_overwrite(path: &Path, overwrite: bool) -> Result<(), String> {
+    if overwrite || !path.exists() {
+        return Ok(());
+    }
+    let project = match path.extension().and_then(|ext| ext.to_str()) {
+        Some("wgnodes" | "wggroups") => true,
+        Some("json") => {
+            fs::read_to_string(path).is_ok_and(|text| GraphProject::from_json(&text).is_ok())
+        }
+        _ => false,
+    };
+    if project {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} exists and isn't a project file. Pass `overwrite: true` to replace it.",
+            path.display()
+        ))
+    }
+}
+
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fs::write(path, bytes).map_err(|e| format!("Can't write {}: {e}", path.display()))
 }
@@ -431,5 +456,39 @@ impl Worker {
             ),
             Err(_) => Err("The project thread stopped before answering.".to_owned()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_overwrite;
+    use std::fs;
+
+    #[test]
+    fn a_file_that_isnt_a_project_is_kept_unless_overwrite_is_set() {
+        let dir = std::env::temp_dir().join(format!("wgn-overwrite-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("a folder");
+        let notes = dir.join("notes.txt");
+        let package = dir.join("package.json");
+        let bundle = dir.join("mine.wgnodes");
+        fs::write(&notes, "keep").expect("a file");
+        fs::write(&package, "{}").expect("a file");
+        fs::write(&bundle, "not read here").expect("a file");
+
+        let results = [
+            check_overwrite(&notes, false),
+            check_overwrite(&package, false),
+            check_overwrite(&bundle, false),
+            check_overwrite(&dir.join("new.json"), false),
+            check_overwrite(&notes, true),
+        ];
+        fs::remove_dir_all(&dir).expect("cleanup");
+        let [text, json, saved, fresh, forced] = results;
+        assert!(text.is_err(), "a text file is kept");
+        assert!(json.is_err(), "a JSON file that isn't a project is kept");
+        assert!(saved.is_ok(), "a bundle is a project");
+        assert!(fresh.is_ok(), "a new file needs no option");
+        assert!(forced.is_ok(), "the option replaces anything");
     }
 }

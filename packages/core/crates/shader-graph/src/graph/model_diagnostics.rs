@@ -165,6 +165,12 @@ fn issue_diagnostic(issue: &GraphIssue, paths: &BTreeMap<String, Vec<String>>) -
             "Groups are nested too deeply.".to_owned(),
             &root,
         ),
+        GraphIssue::TooManyGroupInstances => problem(
+            Severity::Error,
+            "too-many-group-instances",
+            "The groups expand to too many instances: a group nested in a group multiplies the copies it makes.".to_owned(),
+            &root,
+        ),
         GraphIssue::RootInstance { definition } => problem(
             Severity::Error,
             "root-instance",

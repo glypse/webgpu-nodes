@@ -71,16 +71,18 @@ export class LiveBridge {
 
 	/**
 	 * Pairs with the server on `port` with the pairing code it printed. A
-	 * connection already open is left as it is.
+	 * connection already open is left as it is. Case, spaces and dashes in the code don't matter.
 	 */
-	pair(port: number, code: string): void {
+	pair(port: number, typed: string): void {
 		if (this.socket) return;
 		if (!Number.isInteger(port) || port < 1 || port > 65535) {
 			this.problem = "The port is a number from 1 to 65535.";
 			return;
 		}
-		if (!/^\d{6}$/.test(code)) {
-			this.problem = "The pairing code is six digits: the one live_status shows.";
+		const code = typed.toUpperCase().replace(/[\s-]/g, "");
+		if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
+			this.problem =
+				"The pairing code is eight letters and digits: the one live_status shows.";
 			return;
 		}
 		const url = `ws://127.0.0.1:${String(port)}`;

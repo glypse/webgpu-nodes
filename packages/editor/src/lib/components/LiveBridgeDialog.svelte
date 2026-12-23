@@ -76,10 +76,8 @@
 				<label class="flex flex-col gap-1.5 text-sm">
 					<span class="font-medium">Pairing code</span>
 					<Input
-						inputmode="numeric"
 						autocomplete="off"
-						maxlength={6}
-						placeholder="123456"
+						placeholder="K7QM2XP4"
 						bind:value={code}
 						disabled={bridge.status.kind !== "idle"}
 					/>

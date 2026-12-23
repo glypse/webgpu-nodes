@@ -227,6 +227,7 @@ export type GraphIssue =
 	| { kind: "chain-too-long"; definition: string }
 	| { kind: "group-cycle" }
 	| { kind: "groups-too-deep" }
+	| { kind: "too-many-group-instances" }
 	| { kind: "root-instance"; definition: string }
 	| { kind: "reserved-definition"; definition: string }
 	| { kind: "duplicate-asset"; id: string }

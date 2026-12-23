@@ -169,6 +169,38 @@ fn rejects_groups_nested_too_deep_or_too_many_definitions() {
     assert!(schema_error(&json!({ "definitions": many }).to_string()).contains("definitions"));
 }
 
+/// Each definition holds two groups of the next, so the root expands to 2^(depth+1) instances,
+/// all within the depth limit.
+fn doubling_groups(depth: usize) -> String {
+    let mut definitions = serde_json::Map::new();
+    definitions.insert(
+        ROOT_ID.into(),
+        json!({ "nodes": [group("ra", "d0"), group("rb", "d0")], "edges": [] }),
+    );
+    for i in 0..=depth {
+        let nodes = if i < depth {
+            let next = format!("d{}", i + 1);
+            vec![
+                group(&format!("l{i}a"), &next),
+                group(&format!("l{i}b"), &next),
+            ]
+        } else {
+            vec![]
+        };
+        definitions.insert(format!("d{i}"), json!({ "nodes": nodes, "edges": [] }));
+    }
+    json!({ "definitions": definitions }).to_string()
+}
+
+#[test]
+fn rejects_groups_that_multiply_past_the_instance_cap() {
+    assert!(
+        issues_of(&doubling_groups(18)).contains(&GraphIssue::TooManyGroupInstances),
+        "2^20 instances, past the cap, are refused without expanding them"
+    );
+    assert!(GraphProject::from_json(&doubling_groups(17)).is_ok());
+}
+
 #[test]
 fn rejects_definitions_posing_as_the_standard_librarys() {
     let entry = &library::entries()[0];

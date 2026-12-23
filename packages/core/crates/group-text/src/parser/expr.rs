@@ -14,8 +14,31 @@ struct Operator {
     refusal: Option<&'static str>,
 }
 
+/// Nesting levels of expressions and unary operators the parser recurses through. Each level is
+/// several stack frames, so a longer chain is refused as an error rather than overflowing the
+/// stack. The printer keeps its own output well inside this (see `MAX_GROUP_INLINE_DEPTH`).
+const MAX_EXPR_DEPTH: usize = 256;
+
 impl Parser<'_> {
+    /// Runs `parse` one nesting level deeper, or refuses when the text nests too deep.
+    fn nested<T>(&mut self, parse: fn(&mut Self) -> R<T>) -> R<T> {
+        if self.depth >= MAX_EXPR_DEPTH {
+            return Err(syntax(
+                self.cur().pos,
+                "this expression is nested too deeply",
+            ));
+        }
+        self.depth += 1;
+        let result = parse(self);
+        self.depth -= 1;
+        result
+    }
+
     pub(super) fn expr(&mut self) -> R<Expr> {
+        self.nested(Self::expr_inner)
+    }
+
+    fn expr_inner(&mut self) -> R<Expr> {
         let cond = self.binary(0)?;
         if !self.is_op("?") {
             return Ok(cond);
@@ -127,6 +150,10 @@ impl Parser<'_> {
     }
 
     fn unary(&mut self) -> R<Expr> {
+        self.nested(Self::unary_inner)
+    }
+
+    fn unary_inner(&mut self) -> R<Expr> {
         let t = self.cur().clone();
         let op = match &t.tok {
             Tok::Op("-") => Some(UnOp::Neg),

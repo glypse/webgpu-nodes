@@ -40,6 +40,7 @@ pub enum GraphIssue {
     },
     GroupCycle,
     GroupsTooDeep,
+    TooManyGroupInstances,
     RootInstance {
         definition: String,
     },
@@ -428,6 +429,41 @@ pub(super) fn longest_path(ids: &[&str], links: &[(&str, &str)]) -> Option<usize
     (visited == incoming.len()).then_some(longest)
 }
 
+/// Whether any of `roots` expands to more than `MAX_GROUP_INSTANCES`. The recursion follows
+/// chains of groups, so it may only run on definitions within `MAX_GROUP_DEPTH`.
+pub(super) fn instances_exceed_cap<'a>(
+    mut roots: impl Iterator<Item = &'a str>,
+    document: &impl Fn(&str) -> Option<&'a GraphDocument>,
+) -> bool {
+    let mut memo = FxHashMap::default();
+    roots.any(|root| instances_below(root, document, &mut memo) > MAX_GROUP_INSTANCES)
+}
+
+/// The instances a definition expands to, counted as a tree: each group node is one, and so is
+/// every instance inside it. Memoised per definition, so the work follows the definitions'
+/// size rather than the tree's, which can have 2^depth leaves.
+fn instances_below<'a>(
+    definition: &'a str,
+    document: &impl Fn(&str) -> Option<&'a GraphDocument>,
+    memo: &mut FxHashMap<&'a str, u64>,
+) -> u64 {
+    if let Some(&known) = memo.get(definition) {
+        return known;
+    }
+    // Stored before the children are counted, so a cycle ends here rather than recursing forever.
+    memo.insert(definition, 0);
+    let Some(doc) = document(definition) else {
+        return 0;
+    };
+    let total = doc.group_refs().fold(0u64, |total, child| {
+        total
+            .saturating_add(1)
+            .saturating_add(instances_below(child, document, memo))
+    });
+    memo.insert(definition, total);
+    total
+}
+
 fn duplicates<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut seen = FxHashSet::default();
     ids.filter(|id| !seen.insert(*id))
@@ -626,7 +662,12 @@ pub fn project_issues(project: &GraphProject) -> Vec<GraphIssue> {
     match longest_path(&ids, &links) {
         None => issues.push(GraphIssue::GroupCycle),
         Some(d) if d > MAX_GROUP_DEPTH => issues.push(GraphIssue::GroupsTooDeep),
-        _ => {}
+        _ => {
+            let lookup = |key: &str| project.document(key);
+            if instances_exceed_cap(project.definitions.keys().map(String::as_str), &lookup) {
+                issues.push(GraphIssue::TooManyGroupInstances);
+            }
+        }
     }
     issues
 }

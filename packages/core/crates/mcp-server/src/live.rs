@@ -34,8 +34,8 @@ pub const DEFAULT_ORIGINS: [&str; 5] = [
 /// Wrong codes in a row before the code is replaced.
 const MAX_WRONG_CODES: u32 = 5;
 /// A wrong code is answered after this delay, and each wrong code in a row waits twice as long
-/// as the one before it, up to `MAX_PAIRING_DELAY`. The code is a few digits, so the delay is
-/// what makes guessing it slow for a program on the machine.
+/// as the one before it, up to `MAX_PAIRING_DELAY`. Guesses are judged one at a time, and the
+/// delay is served before the next is judged, so opening more connections doesn't speed them up.
 const PAIRING_DELAY: Duration = Duration::from_millis(250);
 const MAX_PAIRING_DELAY: Duration = Duration::from_secs(30);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
@@ -96,11 +96,18 @@ pub struct Live {
     pairing: tokio::sync::Mutex<()>,
 }
 
-/// A six-digit pairing code from the system's randomness.
+/// The symbols a pairing code is written in: no look-alikes (0, 1, I, O). A power of two, so
+/// each random byte picks a symbol without bias.
+const CODE_SYMBOLS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/// An eight-symbol pairing code from the system's randomness: 2^40 codes.
 pub fn new_code() -> String {
-    let mut bytes = [0u8; 4];
+    let mut bytes = [0u8; 8];
     getrandom::fill(&mut bytes).expect("the system has randomness");
-    format!("{:06}", u32::from_le_bytes(bytes) % 1_000_000)
+    bytes
+        .iter()
+        .map(|byte| char::from(CODE_SYMBOLS[usize::from(byte % 32)]))
+        .collect()
 }
 
 impl Live {
@@ -268,8 +275,14 @@ impl Live {
     /// Checks a page's `hello`, and attaches it if it may. A refusal is the reason.
     async fn pair(&self, hello: &str) -> Result<Admission, String> {
         let value = parse_hello(hello)?;
-        let _turn = self.pairing.lock().await;
-        let wrong = judge_code(&mut self.lock(), value["code"].as_str().unwrap_or(""));
+        let given = value["code"].as_str().unwrap_or("");
+        // A right code doesn't queue behind wrong guesses that are serving their delay.
+        let _turn = if same_code(given, &self.lock().code) {
+            None
+        } else {
+            Some(self.pairing.lock().await)
+        };
+        let wrong = judge_code(&mut self.lock(), given);
         if let Some(wrong) = wrong {
             tokio::time::sleep(pairing_delay(wrong)).await;
             return Err(
@@ -523,7 +536,10 @@ async fn pump(live: &Live, socket: &mut WebSocketStream<TcpStream>, mut admissio
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_PAIRING_DELAY, PAIRING_DELAY, State, judge_code, pairing_delay, same_code};
+    use super::{
+        CODE_SYMBOLS, MAX_PAIRING_DELAY, PAIRING_DELAY, State, judge_code, new_code, pairing_delay,
+        same_code,
+    };
     use std::time::Duration;
 
     #[test]
@@ -540,35 +556,68 @@ mod tests {
     #[test]
     fn a_right_code_clears_the_wrong_ones() {
         let mut state = State {
-            code: "123456".to_owned(),
+            code: "AAAAAAAA".to_owned(),
             ..State::default()
         };
-        assert_eq!(judge_code(&mut state, "000000"), Some(1));
-        assert_eq!(judge_code(&mut state, "000001"), Some(2));
-        assert_eq!(judge_code(&mut state, "123456"), None);
+        assert_eq!(judge_code(&mut state, "BBBBBBBB"), Some(1));
+        assert_eq!(judge_code(&mut state, "BBBBBBBC"), Some(2));
+        assert_eq!(judge_code(&mut state, "AAAAAAAA"), None);
         assert_eq!(state.wrong_codes, 0);
-        assert_eq!(judge_code(&mut state, "000000"), Some(1));
+        assert_eq!(judge_code(&mut state, "BBBBBBBB"), Some(1));
     }
 
     #[test]
     fn the_code_changes_every_fifth_wrong_one_without_resetting_the_delay() {
         let mut state = State {
-            code: "123456".to_owned(),
+            code: "AAAAAAAA".to_owned(),
             ..State::default()
         };
         for _ in 0..4 {
-            judge_code(&mut state, "000000");
+            judge_code(&mut state, "BBBBBBBB");
         }
-        assert_eq!(state.code, "123456");
-        assert_eq!(judge_code(&mut state, "000000"), Some(5));
-        assert_ne!(state.code, "123456");
-        assert_eq!(judge_code(&mut state, "000000"), Some(6));
+        assert_eq!(state.code, "AAAAAAAA");
+        assert_eq!(judge_code(&mut state, "BBBBBBBB"), Some(5));
+        assert_ne!(state.code, "AAAAAAAA");
+        assert_eq!(judge_code(&mut state, "BBBBBBBB"), Some(6));
+    }
+
+    #[test]
+    fn wrong_codes_never_lock_out_the_right_one() {
+        let mut state = State {
+            code: "AAAAAAAA".to_owned(),
+            ..State::default()
+        };
+        for _ in 0..100 {
+            assert!(judge_code(&mut state, "BBBBBBBB").is_some());
+        }
+        let code = state.code.clone();
+        assert_eq!(judge_code(&mut state, &code), None);
+    }
+
+    #[test]
+    fn a_code_is_eight_symbols_from_the_alphabet() {
+        let code = new_code();
+        assert_eq!(code.len(), 8);
+        assert!(code.bytes().all(|byte| CODE_SYMBOLS.contains(&byte)));
     }
 
     #[test]
     fn codes_compare_exactly() {
-        assert!(same_code("123456", "123456"));
-        assert!(!same_code("123457", "123456"));
-        assert!(!same_code("12345", "123456"));
+        assert!(same_code("ABCDEFGH", "ABCDEFGH"));
+        assert!(!same_code("ABCDEFGJ", "ABCDEFGH"));
+        assert!(!same_code("ABCDEFG", "ABCDEFGH"));
+    }
+
+    #[tokio::test]
+    async fn a_right_code_is_admitted_while_wrong_guesses_hold_the_queue() {
+        let live = super::Live::new();
+        let code = live.lock().code.clone();
+        let _queued_guess = live.pairing.lock().await;
+        let hello = format!(
+            r#"{{"event":"hello","protocol":{},"code":"{code}"}}"#,
+            super::PROTOCOL
+        );
+        let admitted = tokio::time::timeout(Duration::from_secs(1), live.pair(&hello)).await;
+        assert!(matches!(admitted, Ok(Ok(_))));
     }
 }

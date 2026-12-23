@@ -35,6 +35,7 @@ pub fn parse_recovering(source: &str) -> (File, Vec<Error>) {
         errors: lexed.errors,
         notes: Vec::new(),
         nl_ignore: Vec::new(),
+        depth: 0,
     };
     let items = parser.items();
     let mut errors = parser.errors;
@@ -57,6 +58,8 @@ pub(crate) struct Parser<'a> {
     notes: Vec<Note>,
     /// One entry per open bracket: true when newlines don't end a statement inside it.
     nl_ignore: Vec<bool>,
+    /// How many expressions and unary operators are open around the one being parsed.
+    depth: usize,
 }
 
 /// A printer's handle: `_` and two or three lower-case letters.

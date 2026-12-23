@@ -15,6 +15,9 @@ pub const MAX_PROJECT_NODES: usize = 100_000;
 pub const MAX_CHAIN_LENGTH: usize = 2000;
 /// Groups nested in a row, for the same reason.
 pub const MAX_GROUP_DEPTH: usize = 64;
+/// Instances a project expands to. Each group node is one instance, and nested groups multiply:
+/// depth alone doesn't bound the work, since every level can double it.
+pub const MAX_GROUP_INSTANCES: u64 = 1_000_000;
 /// Sockets, zone items, curve points, type variables and the like, on one node or document.
 pub const MAX_LIST_LENGTH: usize = 1024;
 /// The longest fixed-length array a socket can carry, in elements.

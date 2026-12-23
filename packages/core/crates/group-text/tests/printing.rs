@@ -125,3 +125,26 @@ fn an_input_shown_for_several_variants_prints_and_reads_back() {
     assert!(first.contains("@show_if(mode == low) in b"), "{first}");
     assert_eq!(printed_group(&first), first);
 }
+
+/// A long chain of single-use nodes prints as several expressions, each within the parser's
+/// nesting limit, and the text reads back unchanged.
+#[test]
+fn a_long_chain_prints_within_the_nesting_limit_and_reads_back() {
+    let mut source = String::from("group chain \"Chain\" {\n  in a: f32\n");
+    let mut previous = "a".to_owned();
+    for i in 0..300 {
+        let step = if i % 2 == 0 {
+            format!("add({previous}, 0.5)")
+        } else {
+            format!("{previous} * 0.5 + a")
+        };
+        source.push_str(&format!("  let n{i} = {step}\n"));
+        previous = format!("n{i}");
+    }
+    source.push_str(&format!("  out y = {previous}\n}}\n"));
+
+    let first = printed_group(&source);
+    assert!(build(&first).is_ok(), "{first}");
+    let second = printed_group(&first);
+    assert_eq!(second, first);
+}

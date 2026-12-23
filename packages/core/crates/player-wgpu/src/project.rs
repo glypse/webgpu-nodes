@@ -15,6 +15,25 @@ use crate::shader::PassShader;
 /// The tag `project.bin` wears when its bytes after it are deflated.
 const COMPRESSED: &[u8; 4] = b"WGNZ";
 
+/// The most a project file inflates to. Its sections are addressed by 32-bit offsets and
+/// lengths, so no valid file is larger; the cap stops a small file that inflates without end.
+const MAX_INFLATED_BYTES: u64 = u32::MAX as u64;
+
+/// Inflates `bytes` to at most `limit` bytes.
+fn inflate(bytes: &[u8], limit: u64) -> Result<Vec<u8>, Error> {
+    let mut out = Vec::new();
+    flate2::read::DeflateDecoder::new(bytes)
+        .take(limit + 1)
+        .read_to_end(&mut out)
+        .map_err(|e| Error::Project(format!("the file doesn't inflate: {e}")))?;
+    if out.len() as u64 > limit {
+        return Err(Error::Project(format!(
+            "the file inflates to more than {limit} bytes"
+        )));
+    }
+    Ok(out)
+}
+
 /// A project file, read but not yet loaded into a player.
 pub struct Project {
     pub plan: player_plan::Plan,
@@ -33,11 +52,7 @@ impl Project {
     pub fn read(bytes: &[u8]) -> Result<Self, Error> {
         let inflated;
         let bytes = if bytes.starts_with(COMPRESSED) {
-            let mut out = Vec::new();
-            flate2::read::DeflateDecoder::new(&bytes[COMPRESSED.len()..])
-                .read_to_end(&mut out)
-                .map_err(|e| Error::Project(format!("the file doesn't inflate: {e}")))?;
-            inflated = out;
+            inflated = inflate(&bytes[COMPRESSED.len()..], MAX_INFLATED_BYTES)?;
             inflated.as_slice()
         } else {
             bytes
@@ -124,4 +139,23 @@ fn collect_shaders(nodes: &Value, out: &mut Vec<PassShader>) -> Result<(), Error
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inflate;
+    use flate2::Compression;
+    use flate2::write::DeflateEncoder;
+    use std::io::Write;
+
+    #[test]
+    fn inflation_stops_past_the_limit() {
+        let payload = vec![7u8; 1000];
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&payload).expect("compresses");
+        let packed = encoder.finish().expect("compresses");
+
+        assert_eq!(inflate(&packed, 1000).expect("within the limit"), payload);
+        assert!(inflate(&packed, 999).is_err());
+    }
 }

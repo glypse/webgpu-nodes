@@ -3,7 +3,7 @@
 //! an older edit. A panic in the analysis is caught: the file keeps its last good
 //! analysis and the server goes on.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::error::Error;
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -216,8 +216,9 @@ impl Server {
     /// Scans the folders for `.wgn` files, as the workspace's files on disk.
     fn load_folders(&mut self, folders: &[PathBuf]) {
         let mut paths = Vec::new();
+        let mut visited = HashSet::new();
         for folder in folders {
-            collect_wgn(folder, &mut paths);
+            collect_wgn(folder, &mut visited, &mut paths);
         }
         paths.sort();
         let files = paths.iter().filter_map(|path| {
@@ -659,8 +660,17 @@ fn cast<T: DeserializeOwned>(value: serde_json::Value) -> Result<T, Failure> {
     Ok(serde_json::from_value(value)?)
 }
 
-/// The `.wgn` files under `dir`, skipping hidden directories and build output.
-fn collect_wgn(dir: &Path, out: &mut Vec<PathBuf>) {
+/// The `.wgn` files under `dir`, skipping hidden directories and build output. Links are
+/// followed, since shared group folders are often linked in. `visited` holds the canonical path of
+/// each folder and file already taken, so a link back up the tree ends there and a folder linked
+/// twice is read once.
+fn collect_wgn(dir: &Path, visited: &mut HashSet<PathBuf>, out: &mut Vec<PathBuf>) {
+    let Ok(canonical) = fs::canonicalize(dir) else {
+        return;
+    };
+    if !visited.insert(canonical) {
+        return;
+    }
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -672,10 +682,46 @@ fn collect_wgn(dir: &Path, out: &mut Vec<PathBuf>) {
             if !name.starts_with('.')
                 && !matches!(name.as_ref(), "node_modules" | "target" | "dist")
             {
-                collect_wgn(&path, out);
+                collect_wgn(&path, visited, out);
             }
-        } else if path.extension().is_some_and(|e| e == "wgn") {
+        } else if path.extension().is_some_and(|e| e == "wgn")
+            && fs::canonicalize(&path).is_ok_and(|file| visited.insert(file))
+        {
             out.push(path);
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::collect_wgn;
+    use std::collections::HashSet;
+    use std::fs;
+    use std::path::PathBuf;
+
+    #[test]
+    fn links_are_followed_once_and_a_loop_ends() {
+        let root: PathBuf = std::env::temp_dir().join(format!("wgn-scan-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("sub")).expect("a folder");
+        fs::create_dir_all(root.join("lib")).expect("a folder");
+        fs::write(root.join("a.wgn"), "").expect("a file");
+        fs::write(root.join("sub/b.wgn"), "").expect("a file");
+        fs::write(root.join("lib/c.wgn"), "").expect("a file");
+        std::os::unix::fs::symlink(&root, root.join("sub/up")).expect("a link");
+        std::os::unix::fs::symlink(root.join("lib"), root.join("shared")).expect("a link");
+
+        let mut found = Vec::new();
+        collect_wgn(&root, &mut HashSet::new(), &mut found);
+        fs::remove_dir_all(&root).expect("cleanup");
+        found.sort();
+        let names: Vec<String> = found
+            .iter()
+            .map(|p| p.strip_prefix(&root).unwrap_or(p).display().to_string())
+            .collect();
+        assert_eq!(found.len(), 3, "{names:?}");
+        assert!(names.contains(&"a.wgn".to_owned()), "{names:?}");
+        assert!(names.contains(&"sub/b.wgn".to_owned()), "{names:?}");
+        assert!(names.iter().any(|n| n.ends_with("c.wgn")), "{names:?}");
     }
 }

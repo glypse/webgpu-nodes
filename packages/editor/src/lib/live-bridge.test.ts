@@ -60,7 +60,7 @@ async function settle(): Promise<void> {
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
-/** A bridge over a fresh graph and a fake socket, attached with the code 123456. */
+/** A bridge over a fresh graph and a fake socket, attached with the code K7QM2XP4. */
 function attached(changeDelayMs = 1) {
 	const graph = new GraphManager();
 	const { transport, sockets, urls } = fakeTransport();
@@ -74,7 +74,7 @@ function attached(changeDelayMs = 1) {
 			return Promise.resolve(new Blob([PNG], { type: "image/png" }));
 		},
 	});
-	bridge.pair(47821, "123456");
+	bridge.pair(47821, "K7QM2XP4");
 	const socket = sockets[0];
 	if (!socket) throw new Error("no socket was opened");
 	socket.onopen?.();
@@ -108,12 +108,39 @@ describe("LiveBridge pairing", () => {
 			transport,
 			render: () => Promise.reject(new Error()),
 		});
-		bridge.pair(47821, "123456");
+		bridge.pair(47821, "K7QM2XP4");
 		expect(urls).toEqual(["ws://127.0.0.1:47821"]);
 		expect(bridge.status.kind).toBe("connecting");
 		sockets[0]?.onopen?.();
 		expect(sockets[0]?.sent).toEqual([
-			{ event: "hello", protocol: 1, app: "editor", projectName: "Untitled", code: "123456" },
+			{
+				event: "hello",
+				protocol: 1,
+				app: "editor",
+				projectName: "Untitled",
+				code: "K7QM2XP4",
+			},
+		]);
+	});
+
+	it("takes the code in any case, with spaces or a dash", () => {
+		const graph = new GraphManager();
+		const { transport, sockets } = fakeTransport();
+		const bridge = new LiveBridge({
+			graph,
+			transport,
+			render: () => Promise.reject(new Error()),
+		});
+		bridge.pair(47821, " k7qm-2xp4 ");
+		sockets[0]?.onopen?.();
+		expect(sockets[0]?.sent).toEqual([
+			{
+				event: "hello",
+				protocol: 1,
+				app: "editor",
+				projectName: "Untitled",
+				code: "K7QM2XP4",
+			},
 		]);
 	});
 
@@ -131,7 +158,7 @@ describe("LiveBridge pairing", () => {
 			transport,
 			render: () => Promise.reject(new Error()),
 		});
-		bridge.pair(47821, "000000");
+		bridge.pair(47821, "ZZZZZZZZ");
 		const socket = sockets[0];
 		socket?.onopen?.();
 		socket?.deliver({ event: "refused", reason: "The pairing code is wrong." });
@@ -148,10 +175,10 @@ describe("LiveBridge pairing", () => {
 			transport,
 			render: () => Promise.reject(new Error()),
 		});
-		bridge.pair(70000, "123456");
+		bridge.pair(70000, "K7QM2XP4");
 		expect(bridge.problem).toContain("port");
 		bridge.pair(47821, "12345");
-		expect(bridge.problem).toContain("six digits");
+		expect(bridge.problem).toContain("eight letters");
 		expect(urls).toEqual([]);
 		expect(bridge.status.kind).toBe("idle");
 	});

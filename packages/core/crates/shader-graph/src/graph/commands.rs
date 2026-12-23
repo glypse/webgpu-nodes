@@ -941,6 +941,7 @@ fn issue_json(issue: &GraphIssue) -> Value {
         }
         GraphIssue::GroupCycle => json!({ "kind": "group-cycle" }),
         GraphIssue::GroupsTooDeep => json!({ "kind": "groups-too-deep" }),
+        GraphIssue::TooManyGroupInstances => json!({ "kind": "too-many-group-instances" }),
         GraphIssue::RootInstance { definition } => {
             json!({ "kind": "root-instance", "definition": definition })
         }

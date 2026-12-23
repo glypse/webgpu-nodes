@@ -14,7 +14,12 @@ use shader_graph::export::{ExportContents, ExportMode, ExportOptions};
 
 use crate::session::Loaded;
 
-pub fn write(loaded: &Loaded, out_dir: &Path, options: &ExportOptions) -> Result<String, String> {
+pub fn write(
+    loaded: &Loaded,
+    out_dir: &Path,
+    options: &ExportOptions,
+    overwrite: bool,
+) -> Result<String, String> {
     if options.mode == ExportMode::Inline {
         return Err(
             "An inline export carries the player's bundle, which the editor builds with `player:build-inline`. The MCP server doesn't have that bundle, so use mode \"npm\", which imports the player from its package."
@@ -89,6 +94,21 @@ pub fn write(loaded: &Loaded, out_dir: &Path, options: &ExportOptions) -> Result
         "manifest.json".to_owned(),
         Cow::Owned(manifest_text.into_bytes()),
     ));
+
+    // A folder an earlier export wrote is refreshed; a file of anyone else's in the way is kept
+    // unless `overwrite` says otherwise.
+    if !overwrite && !out_dir.join("manifest.json").is_file() {
+        let taken = writes
+            .iter()
+            .map(|(path, _)| out_dir.join(path))
+            .find(|file| file.exists());
+        if let Some(file) = taken {
+            return Err(format!(
+                "{} exists and wasn't written by an export. Pass `overwrite: true` to replace it.",
+                file.display()
+            ));
+        }
+    }
 
     for (path, bytes) in &writes {
         let file = out_dir.join(path);

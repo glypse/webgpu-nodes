@@ -15,7 +15,7 @@ The open editor connects out to `webgpu-nodes-mcp`, so the agent's edits land in
 The page's first message, within 10 s:
 
 ```json
-{ "event": "hello", "protocol": 1, "app": "editor", "projectName": "My shader", "code": "123456" }
+{ "event": "hello", "protocol": 1, "app": "editor", "projectName": "My shader", "code": "K7QM2XP4" }
 ```
 
 The server answers with one of:

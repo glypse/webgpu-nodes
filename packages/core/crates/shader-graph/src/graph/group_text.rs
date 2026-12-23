@@ -1549,6 +1549,8 @@ impl<'a, 'c> Printer<'a, 'c> {
     fn decide_inline(&mut self) -> Result<(), String> {
         let n = self.order.nodes.len();
         let mut candidate = vec![false; n];
+        // Levels of inline nodes in each node's expression, its own included.
+        let mut depth = vec![1usize; n];
         for k in 0..n {
             let Some(plan) = self.plans[k].clone() else {
                 continue;
@@ -1627,12 +1629,17 @@ impl<'a, 'c> Printer<'a, 'c> {
                 continue;
             }
             let lo = first.unwrap_or(j);
-            let fits = contiguous && expect == Some(j) && roots.iter().all(|&r| r < lo);
+            let deepest = accepted.iter().map(|&k| depth[k]).max().unwrap_or(0);
+            let fits = contiguous
+                && expect == Some(j)
+                && roots.iter().all(|&r| r < lo)
+                && deepest < MAX_GROUP_INLINE_DEPTH;
             if fits {
                 for k in accepted {
                     self.inline[k] = true;
                 }
                 self.start[j] = lo;
+                depth[j] = deepest + 1;
             }
         }
         // Outputs: an inline source ends just before its output's position.
@@ -4200,6 +4207,11 @@ pub fn document_as_text<'a>(
 
 /// The nesting a document's inline expressions may reach, in levels of operators.
 const INLINE_DEPTH: usize = 3;
+
+/// The nesting a group's inline expressions may reach, in levels of inline nodes. Past it, a node
+/// is a `let` of its own, so a long chain prints as several expressions. Each level takes a few
+/// of the parser's nesting levels (its limit is 256), so this leaves room.
+const MAX_GROUP_INLINE_DEPTH: usize = 32;
 
 impl<'a, 'c> Printer<'a, 'c> {
     /// Whether node `k` is a sink: a node with no outputs, written as a call statement.

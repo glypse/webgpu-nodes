@@ -212,7 +212,11 @@ async fn wrong_pairing_code_is_refused_and_the_right_one_still_works() {
     let client = connect(port).await;
     let code = pairing_code(&text_of(&call(&client, "live_status", json!({})).await));
 
-    let wrong = if code == "000000" { "111111" } else { "000000" };
+    let wrong = if code == "AAAAAAAA" {
+        "BBBBBBBB"
+    } else {
+        "AAAAAAAA"
+    };
     let refused = finished(spawn_page(port, ALLOWED_ORIGIN, wrong)).await;
     let reason = refused.expect_err("a wrong code is refused");
     assert!(reason.contains("pairing code is wrong"), "{reason}");

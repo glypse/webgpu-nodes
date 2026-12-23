@@ -10,7 +10,9 @@ use thiserror::Error;
 
 use super::hydrate::normalise_project;
 use super::limits::{MAX_DEFINITIONS, MAX_GROUP_DEPTH, MAX_JSON_BYTES, MAX_PROJECT_NODES};
-use super::validate::{GraphIssue, LoadError, document_issues, longest_path, schema_issues};
+use super::validate::{
+    GraphIssue, LoadError, document_issues, instances_exceed_cap, longest_path, schema_issues,
+};
 use super::{GraphDocument, GraphModel, GraphProject, GroupWidget, ROOT_ID};
 use crate::assets::{Asset, BundleError, BundleKind, asset_file, unpack_bundle, verified_files};
 use crate::library::{self, is_library_ref};
@@ -226,7 +228,12 @@ fn reference_issues(definitions: &BTreeMap<&str, &GraphDocument>) -> Vec<GraphIs
     match longest_path(&ids, &links) {
         None => issues.push(GraphIssue::GroupCycle),
         Some(depth) if depth > MAX_GROUP_DEPTH => issues.push(GraphIssue::GroupsTooDeep),
-        Some(_) => {}
+        Some(_) => {
+            let lookup = |key: &str| definitions.get(key).copied();
+            if instances_exceed_cap(definitions.keys().copied(), &lookup) {
+                issues.push(GraphIssue::TooManyGroupInstances);
+            }
+        }
     }
     issues
 }

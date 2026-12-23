@@ -22,7 +22,8 @@ use crate::assets::{DEFAULT_PLAYBACK, VideoEnd, VideoPlayback};
 use crate::codegen::CodegenGraph;
 use crate::enums::{EdgeList, EnumDocument, MATCH, case_handle, group_constants};
 use crate::graph::{
-    GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, NODE_GROUP, REROUTE,
+    GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, MAX_GROUP_INSTANCES,
+    NODE_GROUP, REROUTE,
 };
 use crate::nodes::block::ARRAY_TO_TEXTURE;
 use crate::nodes::{
@@ -694,7 +695,14 @@ impl<'g> TextureSources<'g> {
         if let Some(found) = found {
             return found.map(|id| self.get(id));
         }
-        let instance = self.create_instance(path);
+        // Validation refuses a project over the cap; this stops an edit that skipped it from
+        // expanding without bound. The caller then sees no instance, as for a missing definition.
+        let full = self.arena.borrow().len() as u64 >= MAX_GROUP_INSTANCES;
+        let instance = if full {
+            None
+        } else {
+            self.create_instance(path)
+        };
         let id = instance.map(|instance| {
             let mut arena = self.arena.borrow_mut();
             let id = arena.len() as u32;
