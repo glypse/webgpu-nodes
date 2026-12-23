@@ -26,6 +26,7 @@ import {
 import { createContext, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
+import { AfterPaint } from "./after-paint";
 import { AudioAnalysis, type AudioSource } from "./audio/analysis";
 import { LiveSession } from "./audio/live";
 import { AudioPlayback } from "./audio/playback";
@@ -161,6 +162,9 @@ export class Preview {
 	/** The plans being compiled. */
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- never displayed
 	private compiling = new Set<RenderPlan>();
+	private readonly afterPaint = new AfterPaint();
+	/** Settles once the newest plan has compiled, or failed to. */
+	private compilation: Promise<void> = Promise.resolve();
 	/** The plan's key (see `GraphModel.planKey`): equal keys share a compiled program. */
 	private sourceKey = "";
 	private program: CompiledPlan | undefined;
@@ -307,6 +311,25 @@ export class Preview {
 	}
 
 	/**
+	 * Runs `update`, which gives the preview its plan, once the edit calling for
+	 * it has been painted. A later call takes its place.
+	 */
+	sourceAfterPaint(update: () => void) {
+		this.afterPaint.schedule(update);
+	}
+
+	/** Forgets a plan still to be made: the one shown is what the project asks for. */
+	dropPendingSource() {
+		this.afterPaint.cancel();
+	}
+
+	/** Resolves once the program is made from the project as it is now. Await before reading a frame. */
+	async upToDate(): Promise<void> {
+		this.afterPaint.flush();
+		await this.compilation;
+	}
+
+	/**
 	 * Show a newly generated plan; uniform-only changes skip recompiling. The
 	 * preview takes the plan's frame program and frees it. Given what the project
 	 * can't run on the backend in use, nothing is drawn until that changes.
@@ -339,7 +362,7 @@ export class Preview {
 		this.programCode = key;
 		this.compiling.add(source);
 		const input = planInput(source);
-		void this.ensureRenderer()
+		this.compilation = this.ensureRenderer()
 			.then((renderer) => renderer.compile(input))
 			.finally(() => this.compiling.delete(source))
 			.then(
@@ -403,13 +426,15 @@ export class Preview {
 	}
 
 	/**
-	 * Analyse the audio of `project` (its JSON) from `sources`, and play `sources`
-	 * with the clock. The analysis follows edits; playback starts at the next transport action.
+	 * Analyse the audio of the project from `sources`, and play `sources` with the
+	 * clock. The analysis follows edits; playback starts at the next transport action.
+	 * `project` gives the project's JSON, and is only asked for it when there is
+	 * audio to run; `microphone` tells whether it has a microphone input.
 	 */
-	setAudio(project: string, sources: AudioSource[]) {
+	setAudio(project: () => string, sources: AudioSource[], microphone: boolean) {
 		this.audioSources = sources;
 		this.audio.update(project, sources);
-		void this.live.update(project).then((reason) => {
+		void this.live.update(microphone ? project() : "").then((reason) => {
 			if (this.destroyed) return;
 			this.liveNotice =
 				reason === null ? null : { title: "Live audio unavailable", message: reason };
@@ -488,6 +513,7 @@ export class Preview {
 
 	/** The frame shown, as a PNG at the canvas resolution. */
 	async captureFrame(): Promise<Blob> {
+		await this.upToDate();
 		const { size, colorSpace } = this.output;
 		const pixels = await this.readFrame(this.player.now);
 		const canvas = new OffscreenCanvas(size.width, size.height);
@@ -499,6 +525,7 @@ export class Preview {
 
 	destroy() {
 		this.destroyed = true;
+		this.afterPaint.cancel();
 		clearInterval(this.liveRedraw);
 		void this.live.stop();
 		this.audio.destroy();

@@ -19,7 +19,7 @@
 
 - `GraphModel` is not `Send` (it holds `Rc`s), so every model and renderer call runs on the project thread through `Worker::run`. Tool futures hold no model.
 - `graph_apply` sends one `Batch` command to the core, which applies it all or nothing as one undo step, with refs resolved there (`graph/batch.rs`). `dry_run` is the batch's `dryRun`: the core restores the model, and the diff is read from the patch it returned.
-- Session commands (`loadFromString`, `undo`, `redo`, gestures, `recordHistory`, `markSaved`) are refused in `graph_apply`; they have their own tools.
+- Session commands (`loadFromString`, `undo`, `redo`, gestures, `markSaved`) are refused in `graph_apply`; they have their own tools.
 - Errors are tool errors (`isError`) whose text says the fix. Don't return a bare internal message.
 - Read-only tools carry `read_only_hint = true`. Only `render`, `graph_read`, `catalog_search`, `project_info`, `diagnostics`, `groups_list`, `live_status` and `live_attach_wait` are read-only. `export_component`, `groups_export` and `groups_import` write files or change the project, so they aren't.
 - While a page is attached, the project tools go to it (`live_ops.rs`), not the headless session. `document` reads, `render` with `document`, and the file-only tools (`project_open`, `export_component`, `groups_*`) stay headless or are refused. `Server::begin` runs first in every tool: it drops the headless project after a disconnect and attaches the notices (disconnect, changes made in the editor) to the answer.

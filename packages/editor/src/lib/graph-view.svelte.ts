@@ -24,6 +24,10 @@ import type { GraphManager } from "./graph-manager.svelte";
 
 const NO_PATH: string[] = [];
 
+function sameItems(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((item, i) => item === b[i]);
+}
+
 /**
  * One graph area's view of the project: the document its path leads to,
  * edited through the model. Reads follow the area's own path, so areas show
@@ -66,7 +70,12 @@ export class GraphView implements DocumentView {
 		private graph: GraphManager,
 		readonly areaId: string,
 	) {
-		this.path = $derived(graph.graphArea(areaId)?.editor.path ?? NO_PATH);
+		let path = NO_PATH;
+		this.path = $derived.by(() => {
+			const next = graph.graphArea(areaId)?.editor.path ?? NO_PATH;
+			if (!sameItems(next, path)) path = next;
+			return path;
+		});
 		this.document = $derived(graph.documentAt(this.path));
 		this.definitionRef = $derived(graph.definitionRefAt(this.path));
 		this.locked = $derived(graph.isLockedAt(this.path));
@@ -220,23 +229,32 @@ export class GraphView implements DocumentView {
 			return;
 		}
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this call, never read reactively
-		const shift = new Map<string, Point>();
+		const shift = new Map<string, { drawn: Point; stored: Point; by: Point }>();
 		for (const [i, node] of placed.entries()) {
 			const was = stored[i];
 			if (was && node !== was) {
 				shift.set(node.id, {
-					x: node.position.x - was.position.x,
-					y: node.position.y - was.position.y,
+					drawn: node.position,
+					stored: was.position,
+					by: {
+						x: node.position.x - was.position.x,
+						y: node.position.y - was.position.y,
+					},
 				});
 			}
 		}
 		this.graph.syncNodes(
 			this.definitionRef,
 			value.map((n) => {
-				const by = shift.get(n.id);
-				return by
-					? { ...n, position: { x: n.position.x - by.x, y: n.position.y - by.y } }
-					: n;
+				const moved = shift.get(n.id);
+				if (!moved) return n;
+				const { drawn, stored: was, by } = moved;
+				// Taking the shift off an unmoved frame could leave it off by a rounding.
+				const position =
+					n.position.x === drawn.x && n.position.y === drawn.y
+						? was
+						: { x: n.position.x - by.x, y: n.position.y - by.y };
+				return { ...n, position };
 			}),
 		);
 	}

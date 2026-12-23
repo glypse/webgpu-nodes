@@ -28,13 +28,14 @@ export class AudioAnalysis implements BlockSource {
 	private ready: Promise<Worker> | undefined;
 	private generation = 0;
 	private timer: ReturnType<typeof setTimeout> | undefined;
-	private pending: { project: string; sources: AudioSource[] } | undefined;
+	private pending: { project: () => string; sources: AudioSource[] } | undefined;
 
 	/**
-	 * Analyse `project` (its JSON) with `sources`' files, once edits settle. Nothing
-	 * is analysed without audio; an analysis still running is superseded.
+	 * Analyse the project with `sources`' files, once edits settle. Nothing is
+	 * analysed without audio, and `project` (giving its JSON) isn't called; an
+	 * analysis still running is superseded.
 	 */
-	update(project: string, sources: readonly AudioSource[]) {
+	update(project: () => string, sources: readonly AudioSource[]) {
 		this.pending = { project, sources: [...sources] };
 		clearTimeout(this.timer);
 		this.timer = setTimeout(() => void this.run(), SETTLE_MS);
@@ -75,7 +76,7 @@ export class AudioAnalysis implements BlockSource {
 				files.push({ id: source.id, mime: source.mime, bytes });
 			}
 			if (id !== this.generation) return;
-			const reply = await this.ask({ id, project: request.project, files });
+			const reply = await this.ask({ id, project: request.project(), files });
 			if (id !== this.generation) return;
 			if ("error" in reply) throw new Error(reply.error);
 			this.track?.free();

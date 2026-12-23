@@ -45,6 +45,13 @@
 	let view: EditorView | undefined;
 	/** The target the text was printed from. Checks, completions and applies go to it, not to the editor's path now. */
 	let loaded: Target = { path: [] };
+	/** When the text was last printed, and the timer of a print waiting. */
+	let printedAt = 0;
+	let waiting: ReturnType<typeof setTimeout> | undefined;
+	/** Whether any of the pane is on screen; hidden, its text isn't kept up to date. */
+	let visible = $state(true);
+	/** The least time between two prints of one target: a dragged value edits far more often. */
+	const REPRINT_MS = 125;
 	/** The text as the model printed it last. The editor's text differs from it only by unsaved edits. */
 	let printedText = "";
 
@@ -58,9 +65,34 @@
 			: graph.documentAsText(graph.definitionRefAt(target.path));
 	}
 
+	/** Replaces what differs, so the cursor and the scroll stay where they are. */
 	function replaceText(text: string) {
 		if (!view) return;
-		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+		const old = view.state.doc.toString();
+		let from = 0;
+		while (from < old.length && old[from] === text[from]) from++;
+		let to = old.length;
+		let end = text.length;
+		while (to > from && end > from && old[to - 1] === text[end - 1]) {
+			to--;
+			end--;
+		}
+		if (from === to && from === end) return;
+		view.dispatch({ changes: { from, to, insert: text.slice(from, end) } });
+	}
+
+	/** Whether the editor's text has edits the model hasn't got. */
+	function hasUnsavedEdits(): boolean {
+		return view !== undefined && view.state.doc.toString() !== printedText;
+	}
+
+	/** Prints `target` over the pane's text, unless that has unsaved edits. */
+	function reprint(target: Target) {
+		if (hasUnsavedEdits()) return;
+		printedAt = performance.now();
+		loaded = target;
+		printedText = printTarget(target);
+		replaceText(printedText);
 	}
 
 	/** Applies the editor's text to the model. Errors keep the text and show as diagnostics. */
@@ -77,50 +109,73 @@
 
 	$effect(() => {
 		if (!host) return;
+		const shown = new IntersectionObserver((entries) => {
+			visible = entries.at(-1)?.isIntersecting ?? visible;
+		});
+		shown.observe(host);
+		return () => {
+			shown.disconnect();
+		};
+	});
+
+	$effect(() => {
+		const parent = host;
+		if (!parent || !visible) return;
 		const target = currentTarget();
-		const text = printTarget(target);
+		// eslint-disable-next-line @typescript-eslint/no-unused-expressions -- the text follows every edit
+		graph.contentRevision;
 		untrack(() => {
+			clearTimeout(waiting);
 			if (!view) {
 				loaded = target;
-				printedText = text;
-				view = new EditorView({
-					parent: host,
-					state: EditorState.create({
-						doc: text,
-						extensions: [
-							basicSetup,
-							codeTheme,
-							codeHighlight,
-							groupTextHighlighting,
-							groupTextLinter(graph, () => loaded.path),
-							groupTextHover(graph, () => loaded.path),
-							groupTextDefinitions(graph, () => loaded.path),
-							autocompletion({
-								override: [groupTextCompletionSource(graph, () => loaded.path)],
-							}),
-							keymap.of([
-								{
-									key: "Mod-Enter",
-									run: () => {
-										applyNow();
-										return true;
-									},
-								},
-							]),
-						],
-					}),
-				});
+				printedText = printTarget(target);
+				view = createView(parent, printedText);
 				return;
 			}
-			// Outside changes reprint the text only when the editor has no unsaved edits.
-			if (view.state.doc.toString() !== printedText) return;
-			loaded = target;
-			printedText = text;
-			if (view.state.doc.toString() !== text) replaceText(text);
+			const same = target.group === loaded.group && target.path.join() === loaded.path.join();
+			const wait = same ? REPRINT_MS - (performance.now() - printedAt) : 0;
+			if (wait > 0) {
+				waiting = setTimeout(() => {
+					reprint(target);
+				}, wait);
+			} else {
+				reprint(target);
+			}
 		});
 	});
 
+	function createView(parent: HTMLElement, doc: string): EditorView {
+		return new EditorView({
+			parent,
+			state: EditorState.create({
+				doc,
+				extensions: [
+					basicSetup,
+					codeTheme,
+					codeHighlight,
+					groupTextHighlighting,
+					groupTextLinter(graph, () => loaded.path),
+					groupTextHover(graph, () => loaded.path),
+					groupTextDefinitions(graph, () => loaded.path),
+					autocompletion({
+						override: [groupTextCompletionSource(graph, () => loaded.path)],
+					}),
+					keymap.of([
+						{
+							key: "Mod-Enter",
+							run: () => {
+								applyNow();
+								return true;
+							},
+						},
+					]),
+				],
+			}),
+		});
+	}
+
 	onDestroy(() => {
+		clearTimeout(waiting);
 		view?.destroy();
 	});
 </script>

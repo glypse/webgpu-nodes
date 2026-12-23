@@ -7,11 +7,8 @@ import { SOCKET_TYPES } from "./static";
 import type { GraphDocumentEdge, GraphProject } from "./wire";
 
 /**
- * A scenario is run the way the editor edits: each command is applied to a
- * model built with sequential ids (`id1`, `id2`…), and `recordHistory` is
- * the step the editor's debounced effect records after a change (see
- * `Editor.svelte`). Commands don't record history themselves, so a scenario
- * that checks undo lists `recordHistory` after each edit it means to undo.
+ * A scenario's commands are applied to a model built with sequential ids
+ * (`id1`, `id2`…).
  */
 
 /** A value as JSON holds it: what a command takes and what a result gives. */

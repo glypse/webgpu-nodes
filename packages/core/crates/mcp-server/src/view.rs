@@ -26,7 +26,7 @@ fn is_session_command(command: &Command) -> Option<&'static str> {
         Command::BeginGesture | Command::EndGesture => {
             "graph_apply already groups its commands into one step"
         }
-        Command::RecordHistory | Command::MarkSaved => "project_save marks the project saved",
+        Command::MarkSaved => "project_save marks the project saved",
         _ => return None,
     })
 }

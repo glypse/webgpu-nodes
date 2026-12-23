@@ -398,7 +398,8 @@ export class GraphModel {
 		if (change.settings) this.state.settings = change.settings;
 		if (change.assets) this.state.assets = change.assets;
 		if (change.screen) this.state.screen = change.screen;
-		if (change.path) this.state.path = change.path;
+		// Kept while the ids are, so nothing reading it runs again.
+		if (change.path && !sameItems(change.path, this.state.path)) this.state.path = change.path;
 		if (change.activeArea !== undefined) this.state.activeArea = change.activeArea;
 		if (change.selection) this.mirrorSelection(change.selection);
 		if (change.history) {
@@ -490,10 +491,6 @@ export class GraphModel {
 		this.structure.value++;
 		this.content.value++;
 		return ok(undefined);
-	}
-
-	recordHistory() {
-		this.apply({ kind: "recordHistory" });
 	}
 
 	undo() {
@@ -649,7 +646,16 @@ export class GraphModel {
 	}
 
 	getPrunableGroups(): PrunableGroupWire[] {
-		return this.read("getPrunableGroups");
+		return this.memo(
+			"getPrunableGroups",
+			() => this.read<PrunableGroupWire[]>("getPrunableGroups"),
+			this.content.value,
+		);
+	}
+
+	/** Whether an Audio In of the project is set to the microphone, linked or not. */
+	usesMicrophone(): boolean {
+		return this.memo("usesMicrophone", () => this.handle.usesMicrophone(), this.content.value);
 	}
 
 	// ── Areas and navigation ────────────────────────────────────────────────
@@ -1498,19 +1504,25 @@ function mergeDocument(doc: HydratedGraphDocument, change: DocumentChange) {
 		doc.nodesById,
 		change.nodes.map(hydrateNode),
 		change.removedNodeIds,
-		(previous, next) =>
-			previous.selected === undefined &&
-			previous.width === undefined &&
-			previous.height === undefined &&
-			previous.measured === undefined
-				? next
+		(previous, next) => {
+			const kept = {
+				...next,
+				data: keepEqual(previous.data, next.data),
+				...(next.group ? { group: keepEqual(previous.group, next.group) } : {}),
+			};
+			return previous.selected === undefined &&
+				previous.width === undefined &&
+				previous.height === undefined &&
+				previous.measured === undefined
+				? kept
 				: {
-						...next,
+						...kept,
 						selected: previous.selected,
 						width: previous.width,
 						height: previous.height,
 						measured: previous.measured,
-					},
+					};
+		},
 	);
 	if (nodes !== doc.nodes) {
 		doc.nodes = nodes;
@@ -1527,6 +1539,15 @@ function mergeDocument(doc: HydratedGraphDocument, change: DocumentChange) {
 		);
 		indexDocument(doc);
 	}
+}
+
+/** `previous` while `next` says the same, so what was derived from it stays. */
+function keepEqual<T>(previous: T | undefined, next: T): T {
+	return JSON.stringify(previous) === JSON.stringify(next) ? (previous as T) : next;
+}
+
+function sameItems(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((item, i) => item === b[i]);
 }
 
 function mergeById<T extends { id: string }>(

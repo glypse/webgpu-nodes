@@ -99,6 +99,7 @@ export async function encodeVideo(
 		frame,
 	});
 	// Simulations run from the start, so the frames before the first are drawn too.
+	await preview.upToDate();
 	const state = preview.forkProgram();
 	try {
 		if (preview.simulates) {
@@ -152,6 +153,7 @@ export async function renderFrame(
 ): Promise<Blob> {
 	const frameAt = (frame: number) => ({ time: frame / fps, delta: 1 / fps, frame });
 	const frame = Math.round(time * fps);
+	await preview.upToDate();
 	const state = preview.forkProgram();
 	let pixels: Uint8ClampedArray<ArrayBuffer>;
 	try {

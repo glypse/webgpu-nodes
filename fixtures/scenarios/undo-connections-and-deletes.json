@@ -66,16 +66,10 @@
 			}
 		},
 		{
-			"kind": "recordHistory"
-		},
-		{
 			"kind": "deleteNodes",
 			"args": {
 				"nodeIds": ["r"]
 			}
-		},
-		{
-			"kind": "recordHistory"
 		},
 		{
 			"kind": "setNodeLabel",
@@ -83,9 +77,6 @@
 				"nodeId": "t2",
 				"label": "Second"
 			}
-		},
-		{
-			"kind": "recordHistory"
 		}
 	],
 	"expect": {

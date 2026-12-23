@@ -55,16 +55,10 @@
 			}
 		},
 		{
-			"kind": "recordHistory"
-		},
-		{
 			"kind": "groupSelection",
 			"args": {
 				"selected": ["sum"]
 			}
-		},
-		{
-			"kind": "recordHistory"
 		},
 		{
 			"kind": "addZoneItem",
@@ -73,9 +67,6 @@
 				"ty": "f32",
 				"label": "Extra"
 			}
-		},
-		{
-			"kind": "recordHistory"
 		}
 	],
 	"expect": {

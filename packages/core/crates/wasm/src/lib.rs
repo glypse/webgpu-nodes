@@ -196,6 +196,12 @@ impl Core {
         serde_json::to_string(&self.model.project().definitions).map_err(js_error)
     }
 
+    /// Whether an Audio In of the project is set to the microphone.
+    #[wasm_bindgen(js_name = usesMicrophone)]
+    pub fn uses_microphone(&self) -> bool {
+        shader_graph::frame::uses_microphone(self.model.project())
+    }
+
     /// The key identifying a render plan's programs: equal keys compile to the same pipelines.
     #[wasm_bindgen(js_name = planKey)]
     pub fn plan_key(&self, options_json: &str) -> Result<String, JsError> {

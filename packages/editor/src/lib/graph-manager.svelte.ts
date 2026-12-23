@@ -3,6 +3,7 @@ import {
 	type Bundle,
 	BUNDLE_EXTENSIONS,
 	type BundleKind,
+	type Command,
 	defaultScene,
 	defaultScreen,
 	defaultSettings,
@@ -33,6 +34,7 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { AssetFiles, describeAsset } from "./assets";
 import type { SettingsPage } from "./components/settings/pages";
 import { ReactiveGraphDocument } from "./reactive-document.svelte";
+import { UndoGestures } from "./undo-gestures";
 import { downloadFile } from "./utils";
 
 /**
@@ -73,6 +75,17 @@ export class GraphManager extends GraphModel {
 	protected override createHistoryCounts(): HistoryCounts {
 		const counts = $state({ undo: 0, redo: 0 });
 		return counts;
+	}
+
+	// ── Undo ────────────────────────────────────────────────────────────────
+
+	readonly gestures = new UndoGestures((kind) => {
+		super.applied({ kind });
+	});
+
+	override applied(command: Command): { result: unknown; patch: unknown } {
+		this.gestures.before(command.kind);
+		return super.applied(command);
 	}
 
 	// ── Sheets ──────────────────────────────────────────────────────────────
@@ -122,26 +135,17 @@ export class GraphManager extends GraphModel {
 	syncNodes(definitionRef: string, nodes: readonly GraphNode[]) {
 		const current = this.project.definitions.get(definitionRef);
 		if (!current) return;
-		const moves: { offset: Point; from: Record<string, Point> }[] = [];
+		const moved: Record<string, Point> = {};
 		const selected: string[] = [];
 		for (const node of nodes) {
 			const before = current.nodesById.get(node.id);
 			if (!before) continue;
 			if (node.selected) selected.push(node.id);
-			const offset = {
-				x: node.position.x - before.position.x,
-				y: node.position.y - before.position.y,
-			};
-			if (offset.x === 0 && offset.y === 0) continue;
-			let move = moves.find((m) => m.offset.x === offset.x && m.offset.y === offset.y);
-			if (!move) {
-				move = { offset, from: {} };
-				moves.push(move);
-			}
-			move.from[node.id] = before.position;
+			const { x, y } = node.position;
+			if (x !== before.position.x || y !== before.position.y) moved[node.id] = node.position;
 		}
-		for (const { offset, from } of moves) {
-			this.apply({ kind: "moveNodes", args: { from, offset } });
+		if (Object.keys(moved).length > 0) {
+			this.apply({ kind: "moveNodes", args: { from: moved, offset: { x: 0, y: 0 } } });
 		}
 		const selectedBefore = current.nodes.filter((n) => n.selected).map((n) => n.id);
 		if (!sameIds(selectedBefore, selected)) {
@@ -170,7 +174,8 @@ export class GraphManager extends GraphModel {
 	private mirrorSizes(definitionRef: string, nodes: readonly GraphNode[]) {
 		const current = this.project.definitions.get(definitionRef);
 		if (!current) return;
-		const sized = new SvelteMap(nodes.map((n) => [n.id, n]));
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this call, never read reactively
+		const sized = new Map(nodes.map((n) => [n.id, n]));
 		const next = current.nodes.map((node) => {
 			const value = sized.get(node.id);
 			if (!value) return node;
@@ -190,7 +195,8 @@ export class GraphManager extends GraphModel {
 		});
 		if (next.every((node, i) => node === current.nodes[i])) return;
 		current.nodes = next;
-		current.nodesById = new SvelteMap(next.map((n) => [n.id, n]));
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- reassigned, not mutated
+		current.nodesById = new Map(next.map((n) => [n.id, n]));
 	}
 
 	// ── Layout ──────────────────────────────────────────────────────────────

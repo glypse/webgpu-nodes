@@ -10,7 +10,7 @@ use thiserror::Error;
 use super::block::{BlockTier, BlockTierError, lower_block_tier};
 use crate::assets::DecodedAudio;
 use crate::graph::GraphProject;
-use crate::nodes::block::{ARRAY_TO_TEXTURE, BLOCK_LENGTH, BLOCK_RATE};
+use crate::nodes::block::{ARRAY_TO_TEXTURE, AUDIO_IN, BLOCK_LENGTH, BLOCK_RATE};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum TrackError {
@@ -347,6 +347,17 @@ pub struct LiveLayout {
 struct LiveHold {
     node: String,
     reduction: Reduce,
+}
+
+/// Whether an Audio In of any definition is set to the microphone: a project without one
+/// has no live tier to lower.
+pub fn uses_microphone(project: &GraphProject) -> bool {
+    project.definitions.values().any(|definition| {
+        definition.nodes().iter().any(|node| {
+            node.is(AUDIO_IN)
+                && node.data.settings.get("source").map(String::as_str) == Some("microphone")
+        })
+    })
 }
 
 /// The program a live reader runs block by block, and the layout of its slots.

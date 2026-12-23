@@ -564,8 +564,8 @@ fn resource_format(resource: Option<&ResourceDecl>) -> String {
     }
 }
 
-/// What a plan's compiled pipelines and bind group layouts are made from: two
-/// plans with the same key share them, taking the other's sizes, uniforms,
+/// A digest of what a plan's compiled pipelines and bind group layouts are made
+/// from: two plans with the same key share them, taking the other's sizes, uniforms,
 /// iteration counts and frame values by an update. Pass ids are in it, in the
 /// order the passes run, because a plan's programs are matched to the passes
 /// of its updates by it.
@@ -621,7 +621,8 @@ pub fn plan_key(plan: &RenderPlan) -> String {
         })
         .collect();
     resource_keys.sort_by(|a, b| a[0].as_str().cmp(&b[0].as_str()));
-    json!([passes, resource_keys]).to_string()
+    let text = json!([passes, resource_keys]).to_string();
+    format!("{:032x}", xxhash_rust::xxh3::xxh3_128(text.as_bytes()))
 }
 
 fn texture_key(texture: &ProgramTexture) -> Value {

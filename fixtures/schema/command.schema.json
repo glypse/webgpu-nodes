@@ -107,18 +107,6 @@
 			"additionalProperties": false
 		},
 		{
-			"description": "Does nothing. Kept for scenarios written for a debounced recording, as every command records its own step.",
-			"type": "object",
-			"properties": {
-				"kind": {
-					"type": "string",
-					"const": "recordHistory"
-				}
-			},
-			"required": ["kind"],
-			"additionalProperties": false
-		},
-		{
 			"description": "Marks the current content as saved, so `hasUnsavedChanges` reads false.",
 			"type": "object",
 			"properties": {
@@ -3168,22 +3156,6 @@
 											"kind": {
 												"type": "string",
 												"const": "endGesture"
-											},
-											"ref": {
-												"type": "string",
-												"description": "Names what this op creates, for later ops of the batch to refer to."
-											}
-										},
-										"required": ["kind"],
-										"additionalProperties": false
-									},
-									{
-										"description": "Does nothing. Kept for scenarios written for a debounced recording, as every command records its own step.",
-										"type": "object",
-										"properties": {
-											"kind": {
-												"type": "string",
-												"const": "recordHistory"
 											},
 											"ref": {
 												"type": "string",

@@ -224,8 +224,11 @@ export class LiveBridge {
 		const command = value as Command;
 		if (command.kind === "batch") {
 			const before: unknown = JSON.parse(this.graph.getProjectJson());
-			const applied = this.graph.applied(command);
-			if (command.args.dryRun !== true) this.graph.apply({ kind: "recordHistory" });
+			// An edit arriving in the middle of the user's drag or typing is its own step.
+			const applied =
+				command.args.dryRun === true
+					? this.graph.applied(command)
+					: this.graph.gestures.separately(() => this.graph.applied(command));
 			return { applied, before };
 		}
 		if (command.kind === "undo" || command.kind === "redo") {

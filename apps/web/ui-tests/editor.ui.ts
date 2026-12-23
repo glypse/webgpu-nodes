@@ -1093,6 +1093,291 @@ describe("deleting after a project is loaded over the open one", () => {
 	});
 });
 
+describe("one undo step per action", () => {
+	const SPEED = "[data-ui-speed]";
+
+	/** Where the nodes `ids` are, as their elements are placed. */
+	async function positions(ids: string[]): Promise<string[]> {
+		return evaluateJson<string[]>(
+			view,
+			`JSON.stringify(${JSON.stringify(ids)}.map((id) => document.querySelector('.svelte-flow__node[data-id="' + id + '"]').style.transform))`,
+		);
+	}
+
+	async function waitForPositions(ids: string[], expected: string[], what: string) {
+		await waitFor(
+			view,
+			`JSON.stringify(${JSON.stringify(ids)}.map((id) => document.querySelector('.svelte-flow__node[data-id="' + id + '"]').style.transform)) === ${JSON.stringify(JSON.stringify(expected))}`,
+			what,
+		);
+	}
+
+	/** A point on a node's header, clear of its controls. */
+	async function header(id: string): Promise<{ x: number; y: number }> {
+		return evaluateJson<{ x: number; y: number }>(
+			view,
+			`JSON.stringify((() => { const r = document.querySelector('.svelte-flow__node[data-id="${id}"]').getBoundingClientRect(); return { x: r.left + 3, y: r.top + r.height / 2 }; })())`,
+		);
+	}
+
+	/** Removes what a test added, one undo step each, and checks the scene is back. */
+	async function undoAll(steps: number) {
+		for (let i = 0; i < steps; i++) await undo();
+		await expectDrawn(loaded, "the scene back");
+		await expectNoErrors();
+	}
+
+	async function markSpeed(): Promise<string> {
+		await view.evaluate(
+			`[...document.querySelectorAll(".svelte-flow__node-declare")].find((n) => n.textContent.includes("Speed"))?.querySelector("input[aria-label='Numeric value']")?.setAttribute("data-ui-speed", "")`,
+		);
+		await waitFor(view, `document.querySelector("${SPEED}")`, "the Speed value");
+		return String(await view.evaluate(`document.querySelector("${SPEED}").value`));
+	}
+
+	async function waitForSpeed(value: string) {
+		await waitFor(
+			view,
+			`document.querySelector("${SPEED}").value === ${JSON.stringify(value)}`,
+			`Speed to be ${value}`,
+		);
+	}
+
+	test("undoes a whole scrub of a value at once", async () => {
+		await startTest();
+		const original = await markSpeed();
+		const from = await centerOf(view, SPEED);
+		await drag(view, from, { x: from.x + 60, y: from.y }, 20);
+		await settleFrames(view);
+		expect(await view.evaluate(`document.querySelector("${SPEED}").value`)).not.toBe(original);
+
+		await undo();
+		await waitForSpeed(original);
+		await expectNoErrors();
+	});
+
+	test("undoes a value typed character by character at once", async () => {
+		await startTest();
+		const original = await markSpeed();
+		await view.click(SPEED);
+		await view.evaluate(`document.querySelector("${SPEED}").select()`);
+		await view.type("1");
+		await view.type("2");
+		await view.type("5");
+		await view.press("Tab");
+		await waitForSpeed("125.000");
+
+		await undo();
+		await waitForSpeed(original);
+		await expectNoErrors();
+	});
+
+	// Nodes are too small to drag by parts at the fitted zoom, and the canvas is full.
+	describe("on new nodes, up close", () => {
+		/** Points of the empty canvas the view is zoomed in over. */
+		let spots: { x: number; y: number }[] = [];
+
+		beforeAll(async () => {
+			const pane = await evaluateJson<{ left: number; top: number; width: number }>(
+				view,
+				`JSON.stringify(document.querySelector(".svelte-flow__pane").getBoundingClientRect())`,
+			);
+			const over = { x: pane.left + pane.width / 2, y: pane.top + 40 };
+			for (let i = 0; i < 4; i++) {
+				await view.cdp("Input.dispatchMouseEvent", {
+					type: "mouseWheel",
+					...over,
+					deltaX: 0,
+					deltaY: -340,
+				});
+				await settleFrames(view);
+			}
+			spots = [0.2, 0.65].map((at) => ({
+				x: pane.left + pane.width * at,
+				y: pane.top + 120,
+			}));
+		});
+
+		afterAll(async () => {
+			await view.click(".svelte-flow__controls-fitview");
+		});
+
+		/** Adds a node at the spot `at`, and returns its id. */
+		async function addNodeAt(search: string, at: number): Promise<string> {
+			const selector = `.svelte-flow__node-${search}`;
+			const ids = `JSON.stringify([...document.querySelectorAll("${selector}")].map((n) => n.dataset.id))`;
+			const existing = new Set(await evaluateJson<string[]>(view, ids));
+			const spot = spots[at] ?? { x: 0, y: 0 };
+			await view.click(spot.x, spot.y);
+			await view.press("A", { modifiers: ["Shift"] });
+			await view.click(ADD_SEARCH);
+			await view.type(search);
+			await view.press("Enter");
+			await waitFor(
+				view,
+				`document.querySelectorAll("${selector}").length === ${String(existing.size + 1)} && !document.querySelector('${ADD_SEARCH}')`,
+				`a new ${search} node`,
+			);
+			const added = (await evaluateJson<string[]>(view, ids)).find((id) => !existing.has(id));
+			if (added === undefined) throw new Error(`the added ${search} node has no id`);
+			return added;
+		}
+
+		/** G by its key code, which is what the canvas goes by; 4 is Meta. */
+		async function pressG(modifiers = 0) {
+			const key = { key: "g", code: "KeyG", windowsVirtualKeyCode: 71, modifiers };
+			await view.cdp("Input.dispatchKeyEvent", { type: "keyDown", ...key });
+			await view.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+		}
+
+		async function addTwoSins(): Promise<[string, string]> {
+			return [await addNodeAt("sin", 0), await addNodeAt("sin", 1)];
+		}
+
+		test("undoes a whole node drag at once", async () => {
+			await startTest();
+			const [id] = await addTwoSins();
+			const before = await positions([id]);
+			const from = await header(id);
+			await drag(view, from, { x: from.x + 60, y: from.y + 40 });
+			await settleFrames(view);
+			expect(await positions([id])).not.toEqual(before);
+
+			await undo();
+			await waitForPositions([id], before, "the node back where it was");
+			await undoAll(2);
+		});
+
+		test("undoes a drag of several nodes at once", async () => {
+			await startTest();
+			const ids = await addTwoSins();
+			const [first, second] = ids;
+			await selectNode(`${NODE}[data-id="${first}"]`);
+			const other = await header(second);
+			// The canvas follows the key itself, not the click's modifiers.
+			const meta = { key: "Meta", code: "MetaLeft", windowsVirtualKeyCode: 91 };
+			await view.cdp("Input.dispatchKeyEvent", { type: "keyDown", ...meta, modifiers: 4 });
+			await view.click(other.x, other.y, { modifiers: ["Meta"] });
+			await view.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...meta });
+			await waitFor(
+				view,
+				`document.querySelectorAll(${JSON.stringify(`${SIN}.selected`)}).length === 2`,
+				"both nodes selected",
+			);
+			const before = await positions(ids);
+			const from = await header(first);
+			await drag(view, from, { x: from.x + 50, y: from.y - 40 });
+			await settleFrames(view);
+			const after = await positions(ids);
+			expect(after[0]).not.toEqual(before[0]);
+			expect(after[1]).not.toEqual(before[1]);
+
+			await undo();
+			await waitForPositions(ids, before, "both nodes back where they were");
+			await undoAll(2);
+		});
+
+		test("undoes a whole drag of a curve's point at once", async () => {
+			await startTest();
+			const CURVE = ".svelte-flow__node-curve svg[role='application']";
+			await addNodeAt("curve", 0);
+			const curve = `document.querySelector("${CURVE} path.stroke-foreground").getAttribute("d")`;
+			const before = String(await view.evaluate(curve));
+			// The linear curve's middle: pressing it adds a point, which the drag moves.
+			const from = await centerOf(view, CURVE);
+			await drag(view, from, { x: from.x + 20, y: from.y - 30 });
+			await settleFrames(view);
+			expect(await view.evaluate(curve)).not.toBe(before);
+
+			await undo();
+			await waitFor(
+				view,
+				`${curve} === ${JSON.stringify(before)}`,
+				"the curve back as it was",
+			);
+			await undoAll(1);
+		});
+
+		test("leaves no step open after a grab is cancelled", async () => {
+			await startTest();
+			const [id] = await addTwoSins();
+			const before = await positions([id]);
+			await selectNode(`${NODE}[data-id="${id}"]`);
+			const at = await header(id);
+			await view.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+			await pressG();
+			await view.cdp("Input.dispatchMouseEvent", {
+				type: "mouseMoved",
+				x: at.x + 40,
+				y: at.y + 30,
+			});
+			await view.press("Escape");
+			await waitForPositions([id], before, "the grab cancelled");
+
+			// A grab still holding its step would fold these two edits into one.
+			await addNodeAt("cos", 0);
+			await addNodeAt("cos", 1);
+			await undo();
+			await expectDrawn({ nodes: loaded.nodes + 3, edges: loaded.edges }, "one step undone");
+			await undoAll(3);
+		});
+
+		test("ends a drag's step when the window loses focus before the release", async () => {
+			await startTest();
+			const [id] = await addTwoSins();
+			const before = await positions([id]);
+			const from = await header(id);
+			const send = (type: string, x: number, y: number) =>
+				view.cdp("Input.dispatchMouseEvent", {
+					type,
+					x,
+					y,
+					button: "left",
+					buttons: type === "mouseReleased" ? 0 : 1,
+					clickCount: 1,
+				});
+			await send("mousePressed", from.x, from.y);
+			await send("mouseMoved", from.x + 30, from.y + 20);
+			await send("mouseMoved", from.x + 60, from.y + 40);
+			await view.evaluate(`window.dispatchEvent(new Event("blur"))`);
+			await send("mouseReleased", from.x + 60, from.y + 40);
+			await settleFrames(view);
+			expect(await positions([id])).not.toEqual(before);
+			await undo();
+			await waitForPositions([id], before, "the drag undone as one step");
+			await undoAll(2);
+		});
+
+		test("offers to remove a group once its last node is deleted", async () => {
+			await startTest();
+			const PRUNE = "Remove all unused group references";
+			const disabled = `[...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent.trim().startsWith("${PRUNE}"))?.hasAttribute("data-disabled")`;
+			const openEdit = () => openMenuWith(view, '[role="menubar"] button', "Edit", PRUNE);
+			await openEdit();
+			expect(await view.evaluate(disabled)).toBe(true);
+			await view.press("Escape");
+
+			const ids = `JSON.stringify([...document.querySelectorAll(${JSON.stringify(GROUP)})].map((n) => n.dataset.id))`;
+			const existing = new Set(await evaluateJson<string[]>(view, ids));
+			const [id] = await addTwoSins();
+			await selectNode(`${NODE}[data-id="${id}"]`);
+			await pressG(4);
+			await waitFor(
+				view,
+				`document.querySelectorAll(${JSON.stringify(GROUP)}).length === ${String(existing.size + 1)}`,
+				"the group",
+			);
+			const group = (await evaluateJson<string[]>(view, ids)).find((g) => !existing.has(g));
+			await selectNode(`${NODE}[data-id="${String(group)}"]`);
+			await view.press("Delete");
+			await openEdit();
+			expect(await view.evaluate(disabled)).toBe(false);
+			await view.press("Escape");
+			await undoAll(4);
+		});
+	});
+});
+
 describe("compute zones", () => {
 	const COMPUTE_OUTPUT = ".svelte-flow__node-compute-output";
 	const ZONE_BUBBLE = ".zone-bubble";

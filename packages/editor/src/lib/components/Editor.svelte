@@ -25,31 +25,7 @@
 	});
 	setDisplayGamut(() => graph.settings.colorSpace);
 
-	// Undo history: record a step once the documents stop changing for a
-	// moment, so a drag or a scrub becomes one step. Node/edge arrays, the
-	// settings and the assets are reassigned on every change, which is what
-	// this effect tracks.
-	const HISTORY_DEBOUNCE_MS = 300;
-	$effect(() => {
-		const tracked: unknown[] = [...graph.project.definitions.values()].map((doc) => [
-			doc.nodes,
-			doc.edges,
-			doc.label,
-			doc.locked,
-			doc.typeVariables,
-			doc.inputs,
-			doc.outputs,
-			doc.defaults,
-		]);
-		if (tracked.length === 0) return;
-		tracked.push(graph.settings, graph.assets);
-		const timer = setTimeout(() => {
-			graph.apply({ kind: "recordHistory" });
-		}, HISTORY_DEBOUNCE_MS);
-		return () => {
-			clearTimeout(timer);
-		};
-	});
+	$effect(() => graph.gestures.listen(window));
 
 	// Track the shader-relevant hash to avoid regenerating on position changes.
 	// Only hash the reachable subgraph so edits to disconnected nodes or unused
@@ -79,9 +55,19 @@
 		const shaderHash = () =>
 			`${kind}|${uniformScopes.join(",")}|${graph.planShaderHash(shader)}`;
 		if (shownHash === shaderHash()) {
+			preview.dropPendingSource();
 			preview.updateUniforms(graph.planUniformChanges(shader));
 			return;
 		}
+		const compile = () => {
+			showPlan(kind, shader, shaderHash);
+		};
+		// The first plan has no picture to leave up meanwhile.
+		if (shownHash === undefined) compile();
+		else preview.sourceAfterPaint(compile);
+	});
+
+	function showPlan(kind: string, shader: ShaderOptions, shaderHash: () => string) {
 		let generated: RenderPlan;
 		try {
 			generated = graph.renderPlan(shader);
@@ -96,16 +82,17 @@
 		const report =
 			kind === "webgl2" ? graph.compatibility().filter((i) => i.target === "webgl2") : [];
 		preview.setSource(generated, `${kind}|${graph.planKey(shader)}`, report);
+		if (!devTools.enabled) return;
 		const code = planPasses(generated.passes)
 			.map((p) => `// ${p.writes.join(", ")}\n${p.program.code}`)
 			.join("\n");
-		if (devTools.enabled && code !== prevCode) {
+		if (code !== prevCode) {
 			console.groupCollapsed("[shader debug]");
 			console.log("// Compiled passes:\n", code);
 			console.groupEnd();
 		}
 		prevCode = code;
-	});
+	}
 
 	// Media are decoded from the assets' files, which change outside the model.
 	$effect(() => {
@@ -123,8 +110,9 @@
 			const file = asset.kind === "audio" ? graph.assetFiles.get(asset.id) : undefined;
 			return file ? [{ id: asset.id, mime: asset.mime, file }] : [];
 		});
+		const microphone = graph.usesMicrophone();
 		untrack(() => {
-			preview.setAudio(graph.getProjectJson(), sources);
+			preview.setAudio(() => graph.getProjectJson(), sources, microphone);
 		});
 	});
 

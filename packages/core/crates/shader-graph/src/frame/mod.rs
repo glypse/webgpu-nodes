@@ -15,7 +15,7 @@ pub use block::{AudioInput, BlockTier, BlockTierError, lower_block_tier};
 pub use block_rate::{BlockLink, BlockRates, Rate};
 pub use block_track::{
     BlockTrack, LiveLayout, TrackError, analyse, analyse_project, array_taps, audio_samples,
-    live_tier,
+    live_tier, uses_microphone,
 };
 pub use lower::*;
 pub use program::*;

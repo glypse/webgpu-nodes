@@ -28,6 +28,7 @@
 	import LockSimpleIcon from "phosphor-svelte/lib/LockSimpleIcon";
 	import TreeViewIcon from "phosphor-svelte/lib/TreeViewIcon";
 	import WarningIcon from "phosphor-svelte/lib/WarningIcon";
+	import { untrack } from "svelte";
 
 	import { getDocumentView } from "../document-view";
 	import { getGraphManager } from "../graph-manager.svelte";
@@ -62,9 +63,16 @@
 
 	const isLocked = $derived(view.locked);
 
-	const fullNode = $derived(view.document.nodes.find((n) => n.id === id));
+	const fullNode = $derived(view.document.nodesById.get(id));
 	const data: NodeData = $derived(fullNode?.data ?? {});
-	const descriptor = $derived(fullNode ? graph.resolveDescriptor(fullNode) : undefined);
+	const group = $derived(fullNode?.group);
+	// A node that only moved keeps its data and group, and so its descriptor.
+	const descriptor = $derived.by(() => {
+		// eslint-disable-next-line @typescript-eslint/no-unused-expressions -- what the descriptor is read from
+		[data, group];
+		const node = untrack(() => fullNode);
+		return node ? graph.resolveDescriptor(node) : undefined;
+	});
 	/** Dispatch settings are set where the core's refusals are reported, not on the card. */
 	const cardSettings = $derived(
 		nodeType === "compute-output" || nodeType === "custom-compute"

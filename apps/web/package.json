@@ -8,7 +8,8 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"prepare": "bun --bun svelte-kit sync || echo ''"
+		"prepare": "bun --bun svelte-kit sync || echo ''",
+		"perf": "bun --conditions=webgpu-nodes-source scripts/perf-editor.ts"
 	},
 	"dependencies": {
 		"$core": "workspace:*",

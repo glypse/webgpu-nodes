@@ -45,7 +45,6 @@ export type Command =
 	| { kind: "redo" }
 	| { kind: "beginGesture" }
 	| { kind: "endGesture" }
-	| { kind: "recordHistory" }
 	| { kind: "markSaved" }
 	| { kind: "setActiveArea"; args: SetActiveAreaArgs | null }
 	| { kind: "updateSettings"; args: { settings: ProjectSettings } }

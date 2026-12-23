@@ -29,11 +29,13 @@ function time(run: () => void, reset?: () => void): [number, number] {
 }
 
 /**
- * What the editor does after an edit, as `Editor.svelte` and `graph-view.svelte.ts` do.
+ * What the editor does after an edit: the preview's plan and audio, and the graph area's
+ * analyses of its nodes and links.
  * With `laps`, each step's time is added to it under the step's name.
  */
 class Editor {
 	private hash = "";
+	private content = -1;
 	private shown: { plan: RenderPlan; hash: string } | undefined;
 
 	constructor(
@@ -49,9 +51,39 @@ class Editor {
 		return result;
 	}
 
+	/** What every node and link of the graph area reads again after a change of content. */
+	private analyses() {
+		const { model } = this;
+		const doc = model.activeDocument;
+		const link = (edge: (typeof doc.edges)[number]) => ({
+			id: edge.id,
+			source: edge.source,
+			sourceHandle: edge.sourceHandle,
+			target: edge.target,
+			targetHandle: edge.targetHandle,
+		});
+		this.lap("passLinks", () => {
+			const passes = model.passAnalysis();
+			for (const edge of doc.edges) passes.link(model.path, link(edge));
+		});
+		this.lap("frameValueAnalysis", () => {
+			const frames = model.frameValueAnalysis();
+			for (const edge of doc.edges) frames.link(model.path, link(edge));
+		});
+		this.lap("hiddenInputs", () => {
+			for (const node of doc.nodes) model.hiddenInputs(node.id, model.path);
+		});
+		// A project with no audio and no microphone has nothing more to do.
+		this.lap("audio", () => (model.usesMicrophone() ? model.getProjectJson() : ""));
+	}
+
 	recompute() {
 		const { model } = this;
 		const doc = model.activeDocument;
+		if (model.contentRevision !== this.content) {
+			this.content = model.contentRevision;
+			this.analyses();
+		}
 		this.lap("zoneAnalysis", () => model.zoneAnalysis(doc));
 		this.lap("frameAnalysis", () => model.frameAnalysis(doc));
 		this.lap("unavailableLinks", () => model.unavailableLinks(doc, model.path));
@@ -254,14 +286,28 @@ function measure(project: GraphProject) {
 		(height.get(n.id) ?? 0) > (height.get(best.id) ?? 0) ? n : best,
 	);
 	let tick = 0;
-	const valueEdit = time(() => {
+	const steps = new Map<string, number>();
+	const profiled = new Editor(model, steps);
+	const slide = () => {
 		tick++;
 		model.apply({
 			kind: "setInputValue",
 			args: { nodeId: deepest.id, input: "x", value: tick % 2 ? 0.75 : 0.25 },
 		});
+	};
+	const valueEdit = time(() => {
+		slide();
 		editor.recompute();
 	});
+	profiled.recompute();
+	steps.clear();
+	for (let i = 0; i < RUNS; i++) {
+		slide();
+		profiled.recompute();
+	}
+	const valueEditSteps = Object.fromEntries(
+		[...steps].map(([name, ms]) => [name, Number((ms / RUNS).toFixed(3))]),
+	);
 
 	// The same link made and undone each run: plans kept for undo answer the redo.
 	const [connection, ...others] = findConnections(model, root, height, 12);
@@ -302,7 +348,15 @@ function measure(project: GraphProject) {
 		editor.recompute();
 	});
 	model.dispose();
-	return { load, valueEdit, connect, connectNew, move, ...measureNodeEdits(project) };
+	return {
+		load,
+		valueEdit,
+		valueEditSteps,
+		connect,
+		connectNew,
+		move,
+		...measureNodeEdits(project),
+	};
 }
 
 const fixtures = join(import.meta.dir, "../../../fixtures/perf");

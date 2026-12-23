@@ -359,8 +359,6 @@ pub enum Command {
     BeginGesture,
     /// Ends the gesture `beginGesture` started, taking its one undo step.
     EndGesture,
-    /// Does nothing. Kept for scenarios written for a debounced recording, as every command records its own step.
-    RecordHistory,
     /// Marks the current content as saved, so `hasUnsavedChanges` reads false.
     MarkSaved,
     /// Makes an area of the screen the active one, or none when `id` is absent.
@@ -900,7 +898,6 @@ impl Command {
                 | Self::Redo
                 | Self::BeginGesture
                 | Self::EndGesture
-                | Self::RecordHistory
                 | Self::MarkSaved
                 | Self::SetActiveArea(_)
         )
@@ -1147,9 +1144,6 @@ impl GraphModel {
                 self.end_gesture();
                 nothing()
             }
-            // Kept so scenarios written for the debounced recording still run:
-            // every command already records its own step.
-            Command::RecordHistory => nothing(),
             Command::MarkSaved => {
                 self.mark_saved();
                 nothing()
@@ -1844,20 +1838,6 @@ mod tests {
                 json!({ "kind": "selectNodes", "args": { "nodeIds": [id] } }),
             ))
             .expect("selects");
-        assert_eq!(model.history_counts().undo, undo);
-    }
-
-    #[test]
-    fn record_history_is_a_no_op() {
-        let mut model = model();
-        add_node(&mut model);
-        let undo = model.history_counts().undo;
-        assert_eq!(
-            model
-                .apply(&Command::RecordHistory)
-                .map(|applied| applied.result),
-            Ok(Value::Null)
-        );
         assert_eq!(model.history_counts().undo, undo);
     }
 

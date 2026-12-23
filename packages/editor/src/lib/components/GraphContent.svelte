@@ -188,15 +188,26 @@
 		from: Map<string, { x: number; y: number }>;
 		start: { x: number; y: number };
 		cancel: () => void;
+		release: () => void;
 	} | null = null;
 
-	function startGrab(ids: string[], cancel: () => void) {
+	// The area can go while nodes are grabbed.
+	$effect(() => () => {
+		grab?.release();
+	});
+
+	/** `release` ends the grab's undo step, which began no later than the grab. */
+	function startGrab(ids: string[], cancel: () => void, release = graph.gestures.hold()) {
 		const from = new Map(
 			view.document.nodes.filter((n) => ids.includes(n.id)).map((n) => [n.id, n.position]),
 		);
-		if (from.size === 0) return;
+		if (from.size === 0) {
+			release();
+			return;
+		}
 		view.startDrag([...from.keys()]);
-		grab = { ids: [...from.keys()], from, start: screenToFlowPosition(pointer), cancel };
+		const start = screenToFlowPosition(pointer);
+		grab = { ids: [...from.keys()], from, start, cancel, release };
 	}
 
 	function moveSelection() {
@@ -205,14 +216,19 @@
 
 	function duplicateSelection() {
 		const originals = view.selectedNodeIds;
+		const release = graph.gestures.hold();
 		const ids = graph.apply({
 			kind: "duplicateNodes",
 			args: { nodeIds: originals },
 		}) as string[];
-		startGrab(ids, () => {
-			graph.apply({ kind: "deleteNodes", args: { nodeIds: ids } });
-			graph.apply({ kind: "selectNodes", args: { nodeIds: originals } });
-		});
+		startGrab(
+			ids,
+			() => {
+				graph.apply({ kind: "deleteNodes", args: { nodeIds: ids } });
+				graph.apply({ kind: "selectNodes", args: { nodeIds: originals } });
+			},
+			release,
+		);
 	}
 
 	function moveGrab(detach: boolean) {
@@ -239,6 +255,7 @@
 		} else {
 			view.endDrag();
 		}
+		grab.release();
 		grab = null;
 	}
 

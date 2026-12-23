@@ -17,3 +17,7 @@ Documents are `ReactiveGraphDocument`s whose node and edge arrays use `$state.ra
 ## Views
 
 Code that draws a document reads it through its area's view (`GraphView`, the `DocumentView` context: `path` and `document`) and passes that `path` to type queries. It must not assume the active area.
+
+## Undo
+
+One user action (a pointer press and whatever it drags, a stretch of typing, a grab) is one undo step: `UndoGestures` (`src/lib/undo-gestures.ts`) wraps the edits made during it in the model's gesture, so a control only has to send its commands. An action that isn't a press or typing takes a `hold`; an edit that isn't the user's goes through `separately`.
