@@ -272,14 +272,17 @@ const CAPTURE_ERRORS = `(() => {
  * Re-checked on DOM mutations and input events, so no timer drives it; the
  * timeout only bounds a failure. A condition set by a promise or a callback
  * that makes no DOM change needs `waitForJson` with a promise instead.
+ * A timeout reports the value `found` has then, which says more than the
+ * condition's own `false`.
  */
 export async function waitFor(
 	view: Bun.WebView,
 	condition: string,
 	what: string,
 	timeoutMs = 15_000,
+	found = condition,
 ): Promise<void> {
-	await waitForJson<true>(view, `(${condition}) ? true : false`, what, timeoutMs);
+	await waitForJson<true>(view, `(${condition}) ? true : false`, what, timeoutMs, found);
 }
 
 /**
@@ -292,9 +295,11 @@ export async function waitForJson<T>(
 	expression: string,
 	what: string,
 	timeoutMs = 15_000,
+	found = expression,
 ): Promise<T> {
 	const json: unknown = await view.evaluate(`new Promise((resolve) => {
 		const probe = () => { try { return ${expression}; } catch { return false; } };
+		const lastFound = () => { try { return String(JSON.stringify(${found})); } catch (error) { return String(error); } };
 		const finish = (result) => {
 			observer.disconnect();
 			for (const type of EVENTS) document.removeEventListener(type, check, true);
@@ -309,10 +314,13 @@ export async function waitForJson<T>(
 		const observer = new MutationObserver(check);
 		observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
 		for (const type of EVENTS) document.addEventListener(type, check, true);
-		const timer = setTimeout(() => finish(null), ${String(timeoutMs)});
+		const timer = setTimeout(() => finish({ last: lastFound() }), ${String(timeoutMs)});
 		check();
 	})`);
-	if (typeof json !== "string") throw new Error(`timed out waiting for ${what}`);
+	if (typeof json !== "string") {
+		const { last } = json as { last: string };
+		throw new Error(`timed out waiting for ${what}; last found ${last}`);
+	}
 	return JSON.parse(json) as T;
 }
 

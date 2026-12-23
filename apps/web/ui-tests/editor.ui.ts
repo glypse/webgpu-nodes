@@ -1142,6 +1142,8 @@ describe("one undo step per action", () => {
 			view,
 			`document.querySelector("${SPEED}").value === ${JSON.stringify(value)}`,
 			`Speed to be ${value}`,
+			undefined,
+			`document.querySelector("${SPEED}")?.value`,
 		);
 	}
 
@@ -1163,9 +1165,11 @@ describe("one undo step per action", () => {
 		const original = await markSpeed();
 		await view.click(SPEED);
 		await view.evaluate(`document.querySelector("${SPEED}").select()`);
-		await view.type("1");
-		await view.type("2");
-		await view.type("5");
+		// All in one task: keys sent one at a time can arrive a pause apart on a loaded machine,
+		// which ends the undo step.
+		await view.evaluate(
+			`[..."125"].map((key) => document.execCommand("insertText", false, key))`,
+		);
 		await view.press("Tab");
 		await waitForSpeed("125.000");
 
