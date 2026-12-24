@@ -223,11 +223,22 @@ pub struct GraphModel {
     pub(crate) plans: super::queries::PlanCache,
     /// The groups whose library versions stay out of the project, by id.
     replaced: Vec<String>,
+    /// Whether the project holds the whole library, or only what its documents reach.
+    whole_library: bool,
 }
 
 impl Default for GraphModel {
     fn default() -> Self {
         Self::new(GraphProject::default())
+    }
+}
+
+/// Gives `project` its library documents: all of them when `whole`, else those it reaches.
+fn register_library(project: &mut GraphProject, replaced: &[&str], whole: bool) {
+    if whole {
+        crate::library::register_replacing(project, replaced);
+    } else {
+        crate::library::register_reached_replacing(project, replaced);
     }
 }
 
@@ -250,8 +261,24 @@ impl GraphModel {
     /// `with_ids`, for a project holding groups in place of their library
     /// versions: the library's versions of the groups `replaced` names are left
     /// out, see `library::register_replacing`.
-    pub fn with_ids_replacing(mut project: GraphProject, ids: IdSource, replaced: &[&str]) -> Self {
-        crate::library::register_replacing(&mut project, replaced);
+    pub fn with_ids_replacing(project: GraphProject, ids: IdSource, replaced: &[&str]) -> Self {
+        Self::build(project, ids, replaced, true)
+    }
+
+    /// `with_ids_replacing`, holding only the library documents the project's own documents
+    /// reach through group refs (see `library::register_reached_replacing`). The model's
+    /// edits keep that set, so it is for checks that read the project and make no more than
+    /// the edits they need.
+    pub fn with_ids_replacing_reached(
+        project: GraphProject,
+        ids: IdSource,
+        replaced: &[&str],
+    ) -> Self {
+        Self::build(project, ids, replaced, false)
+    }
+
+    fn build(mut project: GraphProject, ids: IdSource, replaced: &[&str], whole: bool) -> Self {
+        register_library(&mut project, replaced, whole);
         project.layout.get_or_insert_with(default_screen);
         project.reindex();
         project.take_type_changes();
@@ -270,6 +297,7 @@ impl GraphModel {
             saved: ProjectSnapshot::default(),
             plans: super::queries::PlanCache::default(),
             replaced: replaced.iter().map(|id| (*id).to_owned()).collect(),
+            whole_library: whole,
         };
         let snapshot = model.snapshot();
         model.history.reset(snapshot.clone());
@@ -344,10 +372,13 @@ impl GraphModel {
         }
     }
 
+    fn replaced_refs(&self) -> Vec<&str> {
+        self.replaced.iter().map(String::as_str).collect()
+    }
+
     /// Replace the whole project, forgetting history and selection.
     pub fn set_project(&mut self, mut project: GraphProject) {
-        let replaced: Vec<&str> = self.replaced.iter().map(String::as_str).collect();
-        crate::library::register_replacing(&mut project, &replaced);
+        register_library(&mut project, &self.replaced_refs(), self.whole_library);
         project.layout.get_or_insert_with(default_screen);
         // The revisions carry over, so they keep moving on past the old project's and
         // nothing cached against them is mistaken for the new content. The new documents
@@ -460,7 +491,7 @@ impl GraphModel {
     /// plain value edit, which doesn't change them.
     fn changed_with(&mut self, retype: bool) {
         let replaced: Vec<&str> = self.replaced.iter().map(String::as_str).collect();
-        crate::library::register_replacing(&mut self.project, &replaced);
+        register_library(&mut self.project, &replaced, self.whole_library);
         self.project.reindex();
         self.settle_types(retype);
         let valid = self.valid_path(&self.path);

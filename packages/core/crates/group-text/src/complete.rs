@@ -4,6 +4,7 @@
 //! so a line that isn't finished yet still completes.
 
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 use serde_json::{Value, json};
 use shader_graph::graph::GraphDocument;
@@ -110,9 +111,9 @@ pub fn complete(text: &str, offset: usize, model: &GraphModel, path: &[String]) 
             kind: Kind::Variant,
             detail: Some(v.label.clone()),
         })),
-        Context::Statement => out.extend(callables()),
+        Context::Statement => out.extend(callables().iter().cloned()),
         Context::Expression => {
-            out.extend(callables());
+            out.extend(callables().iter().cloned());
             out.extend(names_in_scope(&significant, model, path));
         }
         Context::Arguments { callee } => {
@@ -189,7 +190,9 @@ fn open_call(significant: &[&Token]) -> Option<usize> {
     None
 }
 
-fn callables() -> Vec<Completion> {
+/// The nodes and library groups a position can call. They don't change while the program
+/// runs, so they're listed once.
+static CALLABLES: LazyLock<Vec<Completion>> = LazyLock::new(|| {
     signature_entries()
         .into_iter()
         .map(|(name, key, signature)| Completion {
@@ -202,6 +205,10 @@ fn callables() -> Vec<Completion> {
             detail: Some(signature),
         })
         .collect()
+});
+
+fn callables() -> &'static [Completion] {
+    &CALLABLES
 }
 
 /// The sockets of a registry node, or of a library group, by the name the text uses.

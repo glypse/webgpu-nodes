@@ -9,7 +9,7 @@ mod interface;
 mod operand;
 mod spec;
 
-pub use entry::{Menu, check_entry, check_entry_with, entry_of};
+pub use entry::{Menu, check_entry, check_entry_with, entry_of, set_whole_library_checks};
 pub use error::{BuildError, BuildErrors, ErrorKind};
 pub use group::{
     CustomCompute, CustomWgsl, Finished, Frame, GroupBuilder, Node, NodeBuilder, OpenZone, Raw,

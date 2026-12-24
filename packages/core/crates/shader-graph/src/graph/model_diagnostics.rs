@@ -343,6 +343,25 @@ impl GraphModel {
         scope: &[String],
         with_file: Option<&FxHashSet<String>>,
     ) -> Vec<DiagnosticWire> {
+        self.diagnostics_where(scope, with_file, None)
+    }
+
+    /// The problems of the documents placed as `key` (its instances and their nodes and links)
+    /// and the project-wide problems, without those of the documents `key` reaches: they are
+    /// reported where those groups are built.
+    pub fn diagnostics_of_document(&self, key: &str) -> Vec<DiagnosticWire> {
+        self.diagnostics_where(&[], None, Some(key))
+    }
+
+    /// `diagnostics`, for the documents `only` names (all of them when `None`), and the
+    /// project-wide problems.
+    fn diagnostics_where(
+        &self,
+        scope: &[String],
+        with_file: Option<&FxHashSet<String>>,
+        only: Option<&str>,
+    ) -> Vec<DiagnosticWire> {
+        let wanted = |key: &str| only.is_none_or(|o| o == key);
         let documents = document_paths(&self.project);
         let paths: BTreeMap<String, Vec<String>> = documents
             .iter()
@@ -356,7 +375,7 @@ impl GraphModel {
             project: &self.project,
             resolver: &self.resolver,
         });
-        for placed in documents.iter().filter(|p| p.reached) {
+        for placed in documents.iter().filter(|p| p.reached && wanted(&p.key)) {
             if let Some(doc) = self.project.document(&placed.key) {
                 self.document_diagnostics(doc, &placed.path, with_file, &mut found);
             }
@@ -365,6 +384,9 @@ impl GraphModel {
         // is reported at the first where it's invalid.
         let mut reported = FxHashSet::default();
         for (key, path) in instance_paths(&self.project) {
+            if !wanted(&key) {
+                continue;
+            }
             if let Some(doc) = self.project.document(&key) {
                 let mut links = Vec::new();
                 self.frame_link_diagnostics(&frames, doc, &path, &mut links);
@@ -372,7 +394,7 @@ impl GraphModel {
                 found.append(&mut links);
             }
         }
-        for placed in documents.iter().filter(|p| !p.reached) {
+        for placed in documents.iter().filter(|p| !p.reached && wanted(&p.key)) {
             if let Some(doc) = self.project.document(&placed.key) {
                 self.frame_link_diagnostics(&frames, doc, &placed.path, &mut found);
             }

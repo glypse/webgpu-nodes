@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use shader_graph::graph::query_results::DiagnosticWire;
 use shader_graph::graph::{
@@ -62,6 +63,18 @@ pub fn entry_of(
     Ok(entry)
 }
 
+/// Whether checks hold the whole library and report every document's problems, as the
+/// editor's model does. Off, a check holds what the entry reaches and reports its own
+/// problems only; the two answer the same, which the tests compare.
+static WHOLE_LIBRARY_CHECKS: AtomicBool = AtomicBool::new(false);
+
+/// Chooses how `check_entry_with` builds its model, for the test that compares the two: see
+/// `WHOLE_LIBRARY_CHECKS`.
+#[doc(hidden)]
+pub fn set_whole_library_checks(whole: bool) {
+    WHOLE_LIBRARY_CHECKS.store(whole, Ordering::Relaxed);
+}
+
 /// The diagnostics the core reports for an entry placed in a project, except
 /// those of its instance (an input it leaves unlinked is its user's to decide).
 pub fn check_entry(entry: &GroupEntry) -> Result<Vec<DiagnosticWire>, String> {
@@ -88,7 +101,12 @@ pub fn check_entry_with(
         let calls: HashSet<&str> = group.definition.group_refs().collect();
         held.extend(deps.iter().filter(|dep| calls.contains(dep.id.as_str())));
     }
-    let mut model = GraphModel::with_ids_replacing(project, IdSource::sequential(), &replaced);
+    let whole = WHOLE_LIBRARY_CHECKS.load(Ordering::Relaxed);
+    let mut model = if whole {
+        GraphModel::with_ids_replacing(project, IdSource::sequential(), &replaced)
+    } else {
+        GraphModel::with_ids_replacing_reached(project, IdSource::sequential(), &replaced)
+    };
     let Some(instance) = model.add_group_instance(&entry.id, Point::default()) else {
         return Err("the group can't be placed in a project".to_owned());
     };
@@ -105,8 +123,12 @@ pub fn check_entry_with(
         .iter()
         .map(|e| e.id.as_str())
         .collect();
-    Ok(model
-        .diagnostics(&[], None)
+    let found = if whole {
+        model.diagnostics(&[], None)
+    } else {
+        model.diagnostics_of_document(&entry.id)
+    };
+    Ok(found
         .into_iter()
         .filter(|found| found.node_id.as_deref() != Some(instance.as_str()))
         .filter(|found| {

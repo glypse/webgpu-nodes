@@ -144,14 +144,28 @@ async function applyScript() {
 /**
  * The pane's text, line by line, as the view draws it. The view draws only the lines
  * near its scroll position, so the pane is scrolled to the top first: the same text
- * then reads the same lines.
+ * then reads the same lines. The view may move its scroll position once it has measured
+ * new lines, so the first line has to stay drawn for a while before it's read.
  */
 async function scriptText(): Promise<string> {
 	return evaluateJson<string>(
 		view,
 		`JSON.stringify(await (async () => {
-			document.querySelector(".cm-scroller").scrollTop = 0;
-			await new Promise((resolve) => setTimeout(resolve, 200));
+			const scroller = document.querySelector(".cm-scroller");
+			const numbers = () => [...document.querySelectorAll(".cm-lineNumbers .cm-gutterElement")];
+			const atTop = () =>
+				scroller.scrollTop === 0 &&
+				numbers().some((e) => e.textContent === "1" && e.style.visibility !== "hidden");
+			const deadline = performance.now() + 10_000;
+			for (let still = 0; still < 10; ) {
+				if (performance.now() > deadline) throw new Error("the code pane didn't stay at its top");
+				if (atTop()) still++;
+				else {
+					still = 0;
+					scroller.scrollTop = 0;
+				}
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
 			return [...document.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\\n");
 		})())`,
 	);

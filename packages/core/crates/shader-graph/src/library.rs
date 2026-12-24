@@ -786,11 +786,20 @@ pub fn register(project: &mut GraphProject) {
 /// find the wrong one.
 pub fn register_replacing(project: &mut GraphProject, replaced: &[&str]) {
     if let Some(library) = loaded() {
-        register_in(project, library, replaced);
+        register_in(project, library, replaced, true);
     }
 }
 
-fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str]) {
+/// `register_replacing`, holding only the library entries the project's documents reach
+/// through their group refs. What the project's documents can read is the same, and
+/// it costs what they reach rather than the whole library.
+pub fn register_reached_replacing(project: &mut GraphProject, replaced: &[&str]) {
+    if let Some(library) = loaded() {
+        register_in(project, library, replaced, false);
+    }
+}
+
+fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str], whole: bool) {
     let mut left_out: FxHashSet<&str> = library
         .entries
         .iter()
@@ -811,7 +820,8 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str])
         left_out.extend(calling);
     }
     for entry in &library.entries {
-        if !left_out.contains(entry.reference.as_str())
+        if whole
+            && !left_out.contains(entry.reference.as_str())
             && !project.definitions.contains_key(&entry.reference)
         {
             project
@@ -877,7 +887,7 @@ pub fn library_with_older_version(id: &str) -> (Library, String) {
 
 #[cfg(test)]
 pub fn register_with(project: &mut GraphProject, library: &Library) {
-    register_in(project, library, &[]);
+    register_in(project, library, &[], true);
 }
 
 #[cfg(test)]
