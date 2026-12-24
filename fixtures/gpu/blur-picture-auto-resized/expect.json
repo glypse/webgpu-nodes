@@ -1,0 +1,22 @@
+{
+	"description": "A Gaussian blur of 0.3 of the height at auto quality, of an input 160 by 120 texels drawn over the canvas.",
+	"size": {
+		"width": 256,
+		"height": 256
+	},
+	"format": "rgba16float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 256,
+				"height": 256
+			},
+			"maxError": 0.00392156862745098,
+			"relativeError": 0.00392156862745098
+		}
+	]
+}

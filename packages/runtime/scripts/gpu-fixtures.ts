@@ -1862,8 +1862,9 @@ function blurModel(
 	call: string,
 	content: string,
 	premultiplied: boolean,
+	prelude = "",
 ): Fixture["model"] {
-	const source = `group test-blur {\n  in image: texture\n  let made = ${call}\n  out result = made.texture\n}`;
+	const source = `group test-blur {\n  in image: texture\n${prelude}  let made = ${call}\n  out result = made.texture\n}`;
 	const built = buildGroupText(source, []);
 	if (!built.ok) {
 		throw new Error(`${name}: ${built.errors.map((e) => JSON.stringify(e)).join("\n")}`);
@@ -1933,20 +1934,25 @@ function blurModel(
 	);
 }
 
-/** `natural` drawn at 1080p and timed: a blur's whole call at `radius` of the height, on noise. */
-function blurTimingFixture(kernel: keyof typeof BLUR_GROUPS, radius: number): Fixture {
+/** A blur drawn at 1080p and timed: a blur's whole call at `radius` of the height, on noise, at `quality` when a Gaussian has one. */
+function blurTimingFixture(
+	kernel: keyof typeof BLUR_GROUPS,
+	radius: number,
+	quality?: "auto" | "exact",
+): Fixture {
 	const size = { width: 1920, height: 1080 };
-	const name = `blur-time-1080p-${kernel}-${String(radius)}`;
+	const name = `blur-time-1080p-${kernel}-${String(radius)}${quality === "auto" ? "-auto" : ""}`;
+	const args = quality ? `, quality = ${quality}` : "";
 	return {
 		name,
 		model: blurModel(
 			name,
-			`${BLUR_GROUPS[kernel]}(image, radius = ${lit(radius)})`,
+			`${BLUR_GROUPS[kernel]}(image, radius = ${lit(radius)}${args})`,
 			BLUR_PATTERN,
 			false,
 		),
 		expect: {
-			description: `A ${kernel} blur of a 1920 by 1080 pattern of noise, radius ${String(radius)} of its height, measured and not checked.`,
+			description: `A ${kernel} blur of a 1920 by 1080 pattern of noise, radius ${String(radius)} of its height${quality ? `, ${quality} quality` : ""}, measured and not checked.`,
 			size,
 			format: FORMAT,
 			checks: [],
@@ -1969,6 +1975,7 @@ function blurPicture(
 	description: string,
 	content = BLUR_CONTENT,
 	relativeError = 1 / 255,
+	prelude = "",
 ): Fixture {
 	const checks = regions.map((region, i) => ({
 		kind: "image" as const,
@@ -1980,7 +1987,7 @@ function blurPicture(
 	}));
 	return {
 		name,
-		model: blurModel(name, call, content, true),
+		model: blurModel(name, call, content, true, prelude),
 		expect: { description, size, format: FORMAT, checks },
 	};
 }
@@ -1988,11 +1995,35 @@ function blurPicture(
 function blurFixtures(): Fixture[] {
 	const small = { width: 96, height: 64 };
 	const whole = (size: Size): Rect => ({ x: 0, y: 0, ...size });
+	const large = { width: 256, height: 256 };
 	return [
-		blurTimingFixture("gaussian", 0.01),
-		blurTimingFixture("gaussian", 0.1),
+		blurTimingFixture("gaussian", 0.01, "exact"),
+		blurTimingFixture("gaussian", 0.1, "exact"),
+		blurTimingFixture("gaussian", 0.1, "auto"),
 		blurTimingFixture("box", 0.01),
 		blurTimingFixture("box", 0.1),
+		// A radius over 64 pixels of the canvas (0.3 of 256 is 77): the auto blur, checked against
+		// the exact blur's picture of the same content.
+		...(["clamp", "transparent"] as const).map((edges) =>
+			blurPicture(
+				`blur-picture-auto-${edges}`,
+				`gaussian_blur(image, radius = 0.3, edges = ${edges}, quality = auto)`,
+				large,
+				[whole(large)],
+				`A Gaussian blur of 0.3 of the height at auto quality with ${edges} edges, of the colour the exact blur gives.`,
+			),
+		),
+		// An input of another size than the canvas: a 160 by 120 copy of the content, blurred at auto.
+		blurPicture(
+			"blur-picture-auto-resized",
+			"gaussian_blur(small.colour, radius = 0.3, edges = clamp, quality = auto)",
+			large,
+			[whole(large)],
+			"A Gaussian blur of 0.3 of the height at auto quality, of an input 160 by 120 texels drawn over the canvas.",
+			BLUR_CONTENT,
+			1 / 255,
+			"  let small = render @size(px(160, 120)) {\n    @format(rgba16float) out colour: vec4f = sample_texture(image, uv(), linear, clamp, 0).color\n  }\n",
+		),
 		...(["clamp", "repeat", "mirror", "transparent"] as const).map((edges) =>
 			blurPicture(
 				`blur-picture-gaussian-${edges}`,

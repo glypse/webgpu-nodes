@@ -4,13 +4,15 @@
 //! two-dimensional kernel does all of it in one go.
 
 mod kernel;
+mod reduced;
 
 use std::f64::consts::PI;
 
 use shader_graph::types::WgslType;
 
 use self::kernel::{BOX_BLUR_1D, BOX_BLUR_2D, GAUSSIAN_BLUR_1D, GAUSSIAN_BLUR_2D, edges};
-use crate::builder::{EnumRef, Frame, GroupBuilder, GroupSpec, Input, Output, Ref};
+use self::reduced::reduced_blur;
+use crate::builder::{EnumRef, Frame, GroupBuilder, GroupSpec, Input, Output, Ref, Variant};
 use crate::groups::helpers::resolution;
 
 pub const GAUSSIAN_BLUR: &str = "std-gaussian-blur";
@@ -23,6 +25,16 @@ const BLUR_INPUTS: [&str; 6] = [
     "direction",
     "angle",
 ];
+/// A Gaussian blur also has `quality`, which only a separable blur shows.
+const GAUSSIAN_INPUTS: [&str; 7] = [
+    "texture",
+    "radius",
+    "edges",
+    "separable",
+    "direction",
+    "angle",
+    "quality",
+];
 
 struct BlurInputs {
     texture: Ref,
@@ -31,9 +43,11 @@ struct BlurInputs {
     direction: EnumRef,
     separable: EnumRef,
     angle: Ref,
+    /// `auto` or `exact`, for a Gaussian blur.
+    quality: Option<EnumRef>,
 }
 
-fn blur_inputs(g: &GroupBuilder<'_>) -> BlurInputs {
+fn blur_inputs(g: &GroupBuilder<'_>, quality: bool) -> BlurInputs {
     let texture = g.input("texture", Input::new(WgslType::Texture).label("Texture"));
     let t = g.type_variable("t", "T", &[WgslType::F32, WgslType::Vec2f]);
     let radius = g.input(
@@ -55,6 +69,14 @@ fn blur_inputs(g: &GroupBuilder<'_>) -> BlurInputs {
             .default(0.0)
             .owner(&direction, &[1]),
     );
+    let quality = quality.then(|| {
+        g.enum_input(
+            "quality",
+            Input::enumeration([Variant::new(0, "Exact"), Variant::new(1, "Auto")], 0)
+                .label("Quality")
+                .owner(&separable, &[1]),
+        )
+    });
     BlurInputs {
         texture,
         radius,
@@ -62,12 +84,14 @@ fn blur_inputs(g: &GroupBuilder<'_>) -> BlurInputs {
         direction,
         separable,
         angle,
+        quality,
     }
 }
 
-/// A blur by `along`, a one-dimensional kernel, or `around`, a two-dimensional one.
-fn blur_body(g: &GroupBuilder<'_>, along: &str, around: &str) {
-    let inputs = blur_inputs(g);
+/// A blur by `along`, a one-dimensional kernel, or `around`, a two-dimensional one. `quality`
+/// adds the choice of reducing a large radius, for a Gaussian.
+fn blur_body(g: &GroupBuilder<'_>, along: &str, around: &str, quality: bool) {
+    let inputs = blur_inputs(g, quality);
     let (pixels, canvas) = g.frame(
         Frame::new("Pixels").note(
             "The radius is a fraction of the canvas' height, like UV,\nso any resolution blurs alike: in pixels, per axis.",
@@ -131,10 +155,21 @@ fn blur_body(g: &GroupBuilder<'_>, along: &str, around: &str) {
                 .out("color")
         },
     );
+    let separated = match &inputs.quality {
+        Some(quality) => {
+            let reduced = reduced_blur(g, along, &inputs);
+            g.match_on(quality)
+                .case(0, vertical)
+                .case(1, reduced)
+                .add()
+                .first()
+        }
+        None => vertical,
+    };
     let both_axes = g
         .match_on(&inputs.separable)
         .case(0, exact)
-        .case(1, vertical)
+        .case(1, separated)
         .add()
         .first();
     let color = g
@@ -157,9 +192,9 @@ pub fn all() -> Vec<GroupSpec> {
             GAUSSIAN_BLUR,
             "Gaussian Blur",
             "texture",
-            &BLUR_INPUTS,
+            &GAUSSIAN_INPUTS,
             &["texture"],
-            |g| blur_body(g, GAUSSIAN_BLUR_1D, GAUSSIAN_BLUR_2D),
+            |g| blur_body(g, GAUSSIAN_BLUR_1D, GAUSSIAN_BLUR_2D, true),
         )
         .aliases(&["Blur", "Soften", "Defocus", "Gaussian"])
         .section(&["Blur"]),
@@ -169,7 +204,7 @@ pub fn all() -> Vec<GroupSpec> {
             "texture",
             &BLUR_INPUTS,
             &["texture"],
-            |g| blur_body(g, BOX_BLUR_1D, BOX_BLUR_2D),
+            |g| blur_body(g, BOX_BLUR_1D, BOX_BLUR_2D, false),
         )
         .helper(&["Blur"]),
     ]);

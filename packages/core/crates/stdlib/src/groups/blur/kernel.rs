@@ -114,14 +114,14 @@ fn tap_spacing(g: &GroupBuilder<'_>, radius: Ref, reach: f64) -> Spacing {
 }
 
 /// `texture`'s colour at `at`, as stored.
-fn stored_tap(g: &GroupBuilder<'_>, texture: Ref, at: Ref, edges: Ref) -> Ref {
+pub(super) fn stored_tap(g: &GroupBuilder<'_>, texture: Ref, at: Ref, edges: Ref) -> Ref {
     g.op("sample-texture", (texture, at, 0, edges, 0))
         .out("color")
 }
 
 /// `texture`'s colour at `at`, premultiplied by its alpha: else transparent
 /// pixels would darken their neighbours.
-fn premultiplied_tap(g: &GroupBuilder<'_>, texture: Ref, at: Ref, edges: Ref) -> Ref {
+pub(super) fn premultiplied_tap(g: &GroupBuilder<'_>, texture: Ref, at: Ref, edges: Ref) -> Ref {
     let color = stored_tap(g, texture, at, edges);
     let split = g.op("separate-vector", color);
     let alpha = split.out("w");
@@ -138,7 +138,7 @@ fn premultiplied_tap(g: &GroupBuilder<'_>, texture: Ref, at: Ref, edges: Ref) ->
 }
 
 /// The straight colour of a premultiplied sum of taps weighing `total`.
-fn normalised(g: &GroupBuilder<'_>, sum: Ref, total: Ref) -> Ref {
+pub(super) fn normalised(g: &GroupBuilder<'_>, sum: Ref, total: Ref) -> Ref {
     g.frame(
         Frame::new("Normalised")
             .note("The sum over the weights' sum, its colour divided by its alpha again."),

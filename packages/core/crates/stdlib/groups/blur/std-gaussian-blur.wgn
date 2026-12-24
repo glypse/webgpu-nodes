@@ -8,6 +8,7 @@ group std-gaussian-blur {
   in direction: bool "Direction" = false
   @show_if(!direction) in separable: bool "Separable" = true
   @show_if(direction) in angle: f32 "Angle" = 0
+  @show_if(separable) in quality: enum { exact, auto } "Quality"
   frame "Pixels" "The radius is a fraction of the canvas' height, like UV,\nso any resolution blurs alike: in pixels, per axis." {
     let resolution_value = resolution()
     let pixels = (radius * vec2f(1)) * resolution_value.y
@@ -22,5 +23,81 @@ group std-gaussian-blur {
     let vector2 = vec2f(cos(mul_value), sin(mul_value))
     let along_the_angle = gaussian_blur_1d(texture, vector2 / resolution_value, length(pixels * vector2), edges)
   }
-  out texture: texture "Texture" = match direction { off => match separable { off => gaussian_blur_2d_value, on => gaussian_blur_1d_value }, on => along_the_angle }
+  let uv_value = uv()
+  let constant = f32(0)
+  let sample_texture_value = sample_texture(texture, uv_value, linear, constant, 0)
+  let mul_value2 = sample_texture_value.color.x * sample_texture_value.color.w
+  let mul_value3 = sample_texture_value.color.y * sample_texture_value.color.w
+  let mul_value4 = sample_texture_value.color.z * sample_texture_value.color.w
+  let textures = render {
+    out plain = vec4f(mul_value2, mul_value3, mul_value4, sample_texture_value.color.w)
+  }
+  frame "Reduction" "Auto blurs a copy of the picture reduced to at most 64 pixels of radius: the factor of each axis, its reduced radius and margin, and the copy's size in texels.\nChoose Auto for a large radius on a large canvas, where Exact is slow: it costs more passes at a small radius." {
+    let texture_size_value = texture_size(textures, 0)
+    let texture_size_value_y = texture_size_value.size.y
+    let mul_value5 = radius * vec2f(1)
+    let mul_value6 = mul_value5 * texture_size_value_y
+    let round_value = round(pow(2, max(ceil(log(max(mul_value6.x, 0.000000000000000000000000000001) / 64) / 0.6931471805599453 - 0.00001), 0)))
+    let div_value2 = ((round_value * round_value) * 9 - 3) / 4
+    let step_value = step(2, round_value)
+    let mul_value7 = step_value * div_value2
+    let mul_value8 = mul_value6.x * mul_value6.x
+    let div_value3 = sqrt(max(mul_value8 - mul_value7, 0)) / round_value
+    let add_value = ceil(div_value3) + 1
+    let add_value2 = ceil(texture_size_value.size.x / round_value) + add_value * 2
+    let round_value2 = round(pow(2, max(ceil(log(max(mul_value6.y, 0.000000000000000000000000000001) / 64) / 0.6931471805599453 - 0.00001), 0)))
+    let div_value4 = ((round_value2 * round_value2) * 9 - 3) / 4
+    let step_value2 = step(2, round_value2)
+    let mul_value9 = step_value2 * div_value4
+    let mul_value10 = mul_value6.y * mul_value6.y
+    let div_value5 = sqrt(max(mul_value10 - mul_value9, 0)) / round_value2
+    let add_value3 = ceil(div_value5) + 1
+    let add_value4 = ceil(texture_size_value_y / round_value2) + add_value3 * 2
+    let reduction = vec2u(u32(add_value2), u32(add_value4))
+  }
+  let uv_value2 = uv()
+  let floor_value = floor(uv_value2.x * add_value2)
+  let floor_value2 = floor(uv_value2.y * add_value4)
+  let mul_value11 = (floor_value - add_value) * round_value
+  let mul_value12 = (floor_value2 - add_value3) * round_value2
+  let mul_value13 = round_value * round_value2
+  let constant2 = vec4f(0)
+  repeat round_value2 as i {
+    state sum: vec4f = constant2
+    repeat round_value as i2 {
+      @label("sum") state sum2: vec4f = sum
+      let to_float_value = f32(i2)
+      let to_float_value2 = f32(i)
+      let add_value5 = mul_value11 + to_float_value
+      let add_value6 = mul_value12 + to_float_value2
+      let add_value7 = sum2 + sample_texture(textures, vec2f((add_value5 + 0.5) / texture_size_value.size.x, (add_value6 + 0.5) / texture_size_value_y), linear, edges, 0).color
+      sum2 = add_value7
+    }
+    sum = sum2
+  }
+  let textures2 = render @size(px(reduction)) {
+    out reduced = sum / mul_value13
+  }
+  let textures3 = render @size(px(reduction)) {
+    out color = gaussian_blur_1d(textures2, vec2f(1 / add_value2, 0), div_value3, clamp, paired = 1, premultiplied = 1)
+  }
+  let textures4 = render @size(px(reduction)) {
+    out color = gaussian_blur_1d(textures3, vec2f(0, 1 / add_value4), div_value5, clamp, paired = 1, premultiplied = 1)
+  }
+  frame "Upscale" "A picture pixel's place in the copy, its linear sample, and its colour from that sample's alpha." {
+    let uv_value3 = uv()
+    let vector3 = vec2f(((uv_value3.x * texture_size_value.size.x) / round_value + add_value) / add_value2, ((uv_value3.y * texture_size_value_y) / round_value2 + add_value3) / add_value4)
+    let constant3 = f32(0)
+    let sample_texture_value2 = sample_texture(textures4, vector3, linear, constant3, 0)
+    let upscale = f32(1)
+    frame "Normalised" "The sum over the weights' sum, its colour divided by its alpha again." {
+      let div_value6 = sample_texture_value2.color / upscale
+      let div_value7 = div_value6.x / div_value6.w
+      let div_value8 = div_value6.y / div_value6.w
+      let div_value9 = div_value6.z / div_value6.w
+      let normalised = vec4f(div_value7, div_value8, div_value9, div_value6.w)
+    }
+  }
+  let choice = match quality { exact => gaussian_blur_1d_value, auto => normalised }
+  out texture: texture "Texture" = match direction { off => match separable { off => gaussian_blur_2d_value, on => choice }, on => along_the_angle }
 }
