@@ -45,8 +45,8 @@ function playerCoreOf(handle: PlayerHandle): PlayerCore {
 			handle.setArrays(values);
 		},
 		fork: () => playerCoreOf(handle.fork()),
-		setCanvas: (width, height, maxDimension) => {
-			handle.setCanvas(width, height, maxDimension);
+		setCanvas: (width, height, maxDimension, blockAlignment) => {
+			handle.setCanvas(width, height, maxDimension, blockAlignment);
 		},
 		setUniforms: (values: readonly UniformEntry[], update: boolean) => {
 			handle.setUniforms(JSON.stringify(values), update);

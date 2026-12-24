@@ -19,7 +19,7 @@ use crate::commands::{
 use crate::player::{
     COMPUTE, ColourSpace, Dims, DrawRec, ERR_INVALID, ERR_RECURSIVE_LOOP, FrameInputs, ItemRun,
     Loaded, OWN_POOL, Pair, Player, Present, PresentTo, Spec, Step, StepKind, StepRecord,
-    VideoSample, align16, mip_levels, pixels, store_components,
+    VideoSample, align_to, mip_levels, pixels, store_components,
 };
 use crate::reuse::{mix, mix_bytes};
 
@@ -520,6 +520,11 @@ impl Player {
             );
         }
 
+        let values_size = if info.refs.is_empty() {
+            0
+        } else {
+            pass.values.size as usize
+        };
         let values_at = if info.refs.is_empty() {
             0
         } else {
@@ -545,12 +550,13 @@ impl Player {
             dims,
             frame_at,
             values_at,
+            frame_size: pass.frame.size as usize,
+            values_size,
             targets,
             textures,
             mips,
             buffers,
             fills,
-            blocks_end: self.data.len(),
             keep: pass.simulation.is_some_and(|s| s.start),
         });
         Ok(())
@@ -593,7 +599,8 @@ impl Player {
             mips: (at, at),
             buffers: (at, at + ids.len()),
             fills: (at, at),
-            blocks_end: 0,
+            frame_size: 0,
+            values_size: 0,
             keep: copy.simulation.is_some_and(|s| s.start),
         });
         Ok(())
@@ -609,9 +616,15 @@ impl Player {
         Ok(Spec::buffer(self.elements(l, stride, length)? * stride))
     }
 
-    /// Reserves a 16-byte aligned, zeroed block at the end of the frame's data; returns where it starts.
+    /// Reserves a zeroed block of a frame or frame value at the end of the frame's data, starting on
+    /// the device's block alignment; returns where it starts.
     fn alloc_block(&mut self, size: usize) -> usize {
-        let at = align16(self.data.len());
+        self.alloc(size, self.block_alignment)
+    }
+
+    /// Reserves `size` zeroed bytes at the end of the frame's data, starting on `alignment`; returns where they start.
+    fn alloc(&mut self, size: usize, alignment: usize) -> usize {
+        let at = align_to(self.data.len(), alignment);
         self.data.resize(at + size, 0);
         at
     }
@@ -847,7 +860,7 @@ impl Player {
             .position(|&r| r == index)
             .ok_or(ERR_INVALID)?;
         let length = *length as usize;
-        let at = self.alloc_block(length * 4);
+        let at = self.alloc(length * 4, 16);
         let values = self.arrays.get(slot);
         for (i, bytes) in self.data[at..at + length * 4]
             .as_chunks_mut::<4>()

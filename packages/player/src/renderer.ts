@@ -2,6 +2,7 @@ import type { ColorSpace, TextureFormat, UniformValue } from "$core";
 
 import type {
 	Backend,
+	BlockStore,
 	ComputeShader,
 	DeviceLost,
 	FrameTiming,
@@ -108,6 +109,7 @@ export class CompiledPlan {
 	private core: PlayerCore;
 	private plan: PlanInput;
 	private programs: ProgramSlot[];
+	private blocks: BlockStore;
 	private executor: Executor;
 	/** The media source of each of the core's assets, by index. */
 	private sources: readonly string[];
@@ -147,6 +149,7 @@ export class CompiledPlan {
 			frameSize: shader.program.frame.size,
 			valuesSize: shader.program.frameValues.size,
 		}));
+		this.blocks = renderer.backend.createBlocks();
 		this.executor = this.newExecutor();
 	}
 
@@ -159,6 +162,7 @@ export class CompiledPlan {
 			media,
 			String(this.scope),
 			(index) => this.renderer.surface(index),
+			this.blocks,
 		);
 	}
 
@@ -249,7 +253,12 @@ export class CompiledPlan {
 		},
 	): Promise<Drawn> {
 		const { backend, media } = this.renderer;
-		this.core.setCanvas(size.width, size.height, backend.maxTextureDimension);
+		this.core.setCanvas(
+			size.width,
+			size.height,
+			backend.maxTextureDimension,
+			backend.blockAlignment,
+		);
 		const known = () => this.sources.map((source) => media.info(source) !== undefined);
 		let current = presentation;
 		for (;;) {
@@ -337,6 +346,7 @@ export class CompiledPlan {
 	destroy() {
 		this.executor.reset();
 		for (const slot of this.programs) slot.instance.destroy();
+		this.blocks.destroy();
 		this.core.destroy();
 	}
 }

@@ -735,3 +735,54 @@ fn a_held_surface_is_presented_when_every_draw_runs() {
     let ops = presented(&mut player, 1.0, Some(PresentTo::Surface(0)), true);
     assert_eq!(presents_and_draws(&ops), (1, 3));
 }
+
+/// The draws of `frame` as (program, frame block offset, values block offset).
+fn draws(player: &mut Player, frame: f64) -> Vec<(u32, u32, u32)> {
+    let inputs = FrameInputs {
+        time: frame / 60.0,
+        delta: 1.0 / 60.0,
+        frame,
+    };
+    player
+        .frame(inputs, ColourSpace::Srgb, None, false)
+        .expect("the frame records");
+    let words = player.commands();
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < words.len() {
+        if words[at] == DRAW {
+            // The fields after the op and the length: program, width, height, frame, values.
+            out.push((words[at + 2], words[at + 5], words[at + 6]));
+        }
+        at += words[at + 1] as usize;
+    }
+    out
+}
+
+#[test]
+fn blocks_start_on_the_device_alignment_and_the_same_passes_are_drawn_at_any_alignment() {
+    let run = |alignment: u32| {
+        let mut player = branches(&["time"]);
+        player.set_limits(u32::MAX, alignment);
+        let mut drawn_at = Vec::new();
+        for frame in [0.0, 1.0, 1.0, 2.0] {
+            let draws = draws(&mut player, frame);
+            for &(_, frame_at, values_at) in &draws {
+                assert_eq!(
+                    frame_at % alignment,
+                    0,
+                    "a frame block starts on the alignment"
+                );
+                assert_eq!(
+                    values_at % alignment,
+                    0,
+                    "a value block starts on the alignment"
+                );
+            }
+            drawn_at.push(draws.iter().map(|d| d.0).collect::<Vec<_>>());
+        }
+        drawn_at
+    };
+    assert_eq!(run(16), run(256));
+    assert_eq!(run(16), [vec![0, 1, 2], vec![0, 2], vec![], vec![0, 2]]);
+}

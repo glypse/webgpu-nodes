@@ -1,4 +1,5 @@
 import type {
+	BlockBuffer,
 	ComputeInstance,
 	ComputeShader,
 	Dispatch,
@@ -9,7 +10,7 @@ import type {
 	Texture,
 } from "../backend";
 import type { ExportedCompute, ExportedShader } from "../exported";
-import { SlotBuffer } from "./slot-buffer";
+import { GpuBlockBuffer } from "./blocks";
 import { nativeOf } from "./texture";
 
 /** Bind groups kept for each program: one per set of textures it has read. */
@@ -67,13 +68,11 @@ const idOf = (object: object): number => {
 };
 
 /**
- * What a program's instances share: its uniform buffer, the slots of its frame
- * and value blocks, and the bind groups reading them.
+ * What a program's instances share: its uniform buffer and the bind groups
+ * reading the blocks, which are in the encode's block buffer.
  */
 class GpuBlocks {
 	readonly uniformBuffer: GPUBuffer;
-	readonly frameSlots: SlotBuffer;
-	readonly valueSlots: SlotBuffer;
 	private bindGroups = new Map<string, GPUBindGroup>();
 
 	constructor(
@@ -83,8 +82,6 @@ class GpuBlocks {
 		private empty: GPUTexture,
 		private samplers: readonly GPUSampler[],
 	) {
-		this.frameSlots = new SlotBuffer(device, program.frame.size);
-		this.valueSlots = new SlotBuffer(device, program.frameValues.size);
 		this.uniformBuffer = device.createBuffer({
 			size: program.uniforms.size,
 			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -95,16 +92,6 @@ class GpuBlocks {
 		this.device.queue.writeBuffer(this.uniformBuffer, 0, data);
 	}
 
-	begin() {
-		this.frameSlots.begin();
-		this.valueSlots.begin();
-	}
-
-	flush() {
-		this.frameSlots.flush();
-		this.valueSlots.flush();
-	}
-
 	/** Dynamic offsets for a draw's blocks, in the order of the bindings that have one. */
 	offsets(frame: number, values: number): number[] {
 		return this.program.frame.binding < this.program.frameValues.binding
@@ -112,18 +99,15 @@ class GpuBlocks {
 			: [values, frame];
 	}
 
-	/** The bind group reading `textures` and writing `storage`, with the blocks' current buffers. */
+	/** The bind group reading `textures` and writing `storage`, with the blocks in `blocks`. */
 	bindGroupOf(
+		blocks: GpuBlockBuffer,
 		storage: readonly GPUTexture[],
 		textures: readonly GPUTexture[],
 		buffers: readonly StorageBuffer[] = [],
 	): GPUBindGroup {
 		const { program } = this;
-		const frameBuffer = this.frameSlots.current;
-		const valuesBuffer = this.valueSlots.current;
-		const key = [frameBuffer, valuesBuffer, ...storage, ...textures, ...buffers]
-			.map(idOf)
-			.join(",");
+		const key = [blocks, ...storage, ...textures, ...buffers].map(idOf).join(",");
 		const known = this.bindGroups.get(key);
 		if (known) {
 			// Most recently used last, so eviction drops the least recently used.
@@ -137,7 +121,7 @@ class GpuBlocks {
 			entries: [
 				{
 					binding: program.frame.binding,
-					resource: { buffer: frameBuffer, size: program.frame.size },
+					resource: { buffer: blocks.native, size: program.frame.size },
 				},
 				{
 					binding: program.uniforms.binding,
@@ -145,7 +129,7 @@ class GpuBlocks {
 				},
 				{
 					binding: program.frameValues.binding,
-					resource: { buffer: valuesBuffer, size: program.frameValues.size },
+					resource: { buffer: blocks.native, size: program.frameValues.size },
 				},
 				...program.textures.map((t, i) => ({
 					binding: t.binding,
@@ -180,16 +164,20 @@ class GpuBlocks {
 	}
 
 	destroy() {
-		this.frameSlots.destroy();
-		this.valueSlots.destroy();
 		this.uniformBuffer.destroy();
 		this.bindGroups.clear();
 	}
 }
 
+/** The block buffer a draw was given, which only this backend's buffers are. */
+function gpuBlocksOf(blocks: BlockBuffer): GpuBlockBuffer {
+	if (!(blocks instanceof GpuBlockBuffer)) throw new Error("The blocks aren't a WebGPU buffer.");
+	return blocks;
+}
+
 /**
- * A render program's uniform buffer and slots, which its draws bind with dynamic
- * offsets: a pass runs many times in a command buffer when it's in a loop.
+ * A render program's uniform buffer and bind groups. Its draws bind their blocks
+ * at their offsets in the encode's block buffer.
  */
 export class GpuInstance implements ProgramInstance {
 	readonly kind = "render" as const;
@@ -208,29 +196,21 @@ export class GpuInstance implements ProgramInstance {
 		this.blocks.writeUniforms(data);
 	}
 
-	begin() {
-		this.blocks.begin();
-	}
-
-	flush() {
-		this.blocks.flush();
-	}
-
 	record(
 		targets: readonly Texture[],
 		textures: readonly Texture[],
-		frame: ArrayBufferView,
-		values: ArrayBufferView,
+		blocks: BlockBuffer,
+		frame: number,
+		values: number,
 		buffers?: readonly StorageBuffer[],
 	): GpuDraw {
-		const frameOffset = this.blocks.frameSlots.add(frame);
-		const valuesOffset = this.blocks.valueSlots.add(values);
-		const bindGroup = this.blocks.bindGroupOf([], textures.map(nativeOf), buffers);
+		const gpu = gpuBlocksOf(blocks);
+		const bindGroup = this.blocks.bindGroupOf(gpu, [], textures.map(nativeOf), buffers);
 		return new GpuDraw(
 			targets,
 			this.shader.pipeline,
 			bindGroup,
-			this.blocks.offsets(frameOffset, valuesOffset),
+			this.blocks.offsets(frame, values),
 		);
 	}
 
@@ -239,7 +219,7 @@ export class GpuInstance implements ProgramInstance {
 	}
 }
 
-/** A compute program's slots and bind groups, as a `GpuInstance` has for a render program. */
+/** A compute program's bind groups, as a `GpuInstance` has for a render program. */
 export class GpuComputeInstance implements ComputeInstance {
 	readonly kind = "compute" as const;
 	private blocks: GpuBlocks;
@@ -257,25 +237,17 @@ export class GpuComputeInstance implements ComputeInstance {
 		this.blocks.writeUniforms(data);
 	}
 
-	begin() {
-		this.blocks.begin();
-	}
-
-	flush() {
-		this.blocks.flush();
-	}
-
 	record(
 		storage: readonly Texture[],
 		textures: readonly Texture[],
 		groups: readonly [number, number],
-		frame: ArrayBufferView,
-		values: ArrayBufferView,
+		blocks: BlockBuffer,
+		frame: number,
+		values: number,
 		buffers?: readonly StorageBuffer[],
 	): GpuDispatch {
-		const frameOffset = this.blocks.frameSlots.add(frame);
-		const valuesOffset = this.blocks.valueSlots.add(values);
 		const bindGroup = this.blocks.bindGroupOf(
+			gpuBlocksOf(blocks),
 			storage.map(nativeOf),
 			textures.map(nativeOf),
 			buffers,
@@ -284,7 +256,7 @@ export class GpuComputeInstance implements ComputeInstance {
 			groups,
 			this.shader.pipeline,
 			bindGroup,
-			this.blocks.offsets(frameOffset, valuesOffset),
+			this.blocks.offsets(frame, values),
 		);
 	}
 

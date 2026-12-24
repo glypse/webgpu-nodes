@@ -4,6 +4,7 @@ import type { SamplerAddress, SamplerFilter, TextureFormat } from "$core";
 
 import {
 	type Backend,
+	type BlockStore,
 	type ComputeInstance,
 	type ComputeShader,
 	type DeviceLost,
@@ -19,6 +20,7 @@ import {
 	type TextureSpec,
 } from "../backend";
 import type { ExportedCompute, ExportedShader } from "../exported";
+import { GpuBlockStore } from "./blocks";
 import { MediaDecoder } from "./decode";
 import { GpuEncoder } from "./encoder";
 import type { GpuFrameTiming } from "./gpu-timer";
@@ -113,6 +115,14 @@ export class WebGpuBackend implements Backend {
 
 	get maxTextureDimension(): number {
 		return this.device.limits.maxTextureDimension2D;
+	}
+
+	get blockAlignment(): number {
+		return this.device.limits.minUniformBufferOffsetAlignment;
+	}
+
+	createBlocks(): BlockStore {
+		return new GpuBlockStore(this.device);
 	}
 
 	/** Resolves when the device is lost (e.g. a driver reset). */
@@ -292,7 +302,9 @@ export class WebGpuBackend implements Backend {
 	submit(encoder: Encoder) {
 		if (!(encoder instanceof GpuEncoder))
 			throw new Error("The encoder isn't a WebGPU encoder.");
+		encoder.writeUploads(this.device.queue);
 		this.device.queue.submit([encoder.native.finish()]);
+		encoder.releaseUploads();
 	}
 
 	done(): Promise<void> {

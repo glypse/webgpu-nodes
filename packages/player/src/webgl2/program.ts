@@ -1,6 +1,7 @@
 import type { GlslProgram, SamplerAddress, SamplerFilter, TextureFormat } from "$core";
 
 import {
+	type BlockBuffer,
 	type Draw,
 	ProgramError,
 	type ProgramInstance,
@@ -8,7 +9,7 @@ import {
 	type Texture,
 } from "../backend";
 import type { ExportedShader } from "../exported";
-import { alignUp, SlotData } from "../slots";
+import { GlBlockBuffer } from "./blocks";
 import { created, type GlContext } from "./context";
 import { finishLink, issueLink, type Link } from "./shader";
 import { type GlTexture, glTextureOf } from "./texture";
@@ -37,6 +38,7 @@ export class GlDraw implements Draw {
 	constructor(
 		readonly targets: readonly GlTexture[],
 		readonly instance: GlInstance,
+		readonly blocks: GlBlockBuffer,
 		readonly frameOffset: number,
 		readonly valuesOffset: number,
 		readonly textures: readonly GlTexture[],
@@ -157,19 +159,12 @@ function glslOf(program: ExportedShader): GlslProgram {
 }
 
 /**
- * A compiled program's uniform buffers and slots. Draws bind their own slot of
- * the frame and frame value blocks, and `flush` uploads all the slots an encode
- * recorded before its draws run.
+ * A compiled program's uniform buffer and samplers. Its draws bind their blocks
+ * as ranges of the encode's block buffer.
  */
 export class GlInstance implements ProgramInstance {
 	readonly kind = "render" as const;
-	private frameSlots: SlotData;
-	private valueSlots: SlotData;
-	private frameBuffer: WebGLBuffer;
-	private valueBuffer: WebGLBuffer;
 	private uniformBuffer: WebGLBuffer;
-	private frameCapacity = 0;
-	private valueCapacity = 0;
 	private samplers: WebGLSampler[];
 	private unfiltered: WebGLSampler[];
 
@@ -178,18 +173,8 @@ export class GlInstance implements ProgramInstance {
 		private readonly shader: GlShader,
 		private readonly empty: GlTexture,
 	) {
-		const { gl, limits } = ctx;
+		const { gl } = ctx;
 		const { program } = shader;
-		this.frameSlots = new SlotData(
-			program.frame.size,
-			alignUp(program.frame.size, limits.uniformAlignment),
-		);
-		this.valueSlots = new SlotData(
-			program.frameValues.size,
-			alignUp(program.frameValues.size, limits.uniformAlignment),
-		);
-		this.frameBuffer = createBuffer(gl);
-		this.valueBuffer = createBuffer(gl);
 		this.uniformBuffer = createBuffer(gl);
 		gl.bindBuffer(gl.UNIFORM_BUFFER, this.uniformBuffer);
 		gl.bufferData(gl.UNIFORM_BUFFER, program.uniforms.size, gl.DYNAMIC_DRAW);
@@ -204,33 +189,27 @@ export class GlInstance implements ProgramInstance {
 		gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
 	}
 
-	begin() {
-		this.frameSlots.reset();
-		this.valueSlots.reset();
-	}
-
-	flush() {
-		this.frameCapacity = this.upload(this.frameBuffer, this.frameSlots, this.frameCapacity);
-		this.valueCapacity = this.upload(this.valueBuffer, this.valueSlots, this.valueCapacity);
-	}
-
 	record(
 		targets: readonly Texture[],
 		textures: readonly Texture[],
-		frame: ArrayBufferView,
-		values: ArrayBufferView,
+		blocks: BlockBuffer,
+		frame: number,
+		values: number,
 	): GlDraw {
 		if (targets.length === 0) throw new Error("A draw needs a target.");
+		if (!(blocks instanceof GlBlockBuffer))
+			throw new Error("The blocks aren't a WebGL 2 buffer.");
 		return new GlDraw(
 			targets.map(glTextureOf),
 			this,
-			this.frameSlots.add(frame),
-			this.valueSlots.add(values),
+			blocks,
+			frame,
+			values,
 			textures.map(glTextureOf),
 		);
 	}
 
-	/** Bind what a draw reads: its blocks at its slots, and its textures on the units of its samplers. */
+	/** Bind what a draw reads: its blocks at its offsets, and its textures on the units of its samplers. */
 	bind(draw: GlDraw) {
 		const { gl } = this.ctx;
 		const { program } = this.shader;
@@ -238,7 +217,7 @@ export class GlInstance implements ProgramInstance {
 		gl.bindBufferRange(
 			gl.UNIFORM_BUFFER,
 			program.frame.binding,
-			this.frameBuffer,
+			draw.blocks.buffer,
 			draw.frameOffset,
 			program.frame.size,
 		);
@@ -252,7 +231,7 @@ export class GlInstance implements ProgramInstance {
 		gl.bindBufferRange(
 			gl.UNIFORM_BUFFER,
 			program.frameValues.binding,
-			this.valueBuffer,
+			draw.blocks.buffer,
 			draw.valuesOffset,
 			program.frameValues.size,
 		);
@@ -266,27 +245,7 @@ export class GlInstance implements ProgramInstance {
 	}
 
 	destroy() {
-		const gl = this.ctx.gl;
-		gl.deleteBuffer(this.frameBuffer);
-		gl.deleteBuffer(this.valueBuffer);
-		gl.deleteBuffer(this.uniformBuffer);
-	}
-
-	/**
-	 * Upload the slots an encode used, growing the buffer when they don't fit.
-	 * Returns the buffer's capacity in bytes.
-	 */
-	private upload(buffer: WebGLBuffer, slots: SlotData, capacity: number): number {
-		const gl = this.ctx.gl;
-		const used = slots.used;
-		if (used.byteLength === 0) return capacity;
-		gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
-		if (used.byteLength > capacity) {
-			gl.bufferData(gl.UNIFORM_BUFFER, used, gl.DYNAMIC_DRAW);
-			return used.byteLength;
-		}
-		gl.bufferSubData(gl.UNIFORM_BUFFER, 0, used);
-		return capacity;
+		this.ctx.gl.deleteBuffer(this.uniformBuffer);
 	}
 }
 

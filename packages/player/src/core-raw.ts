@@ -22,7 +22,12 @@ type RawExports = {
 	dealloc(pointer: number, len: number): void;
 	player_load(pointer: number, len: number): number;
 	player_unload(): void;
-	player_set_canvas(width: number, height: number, maxDimension: number): number;
+	player_set_canvas(
+		width: number,
+		height: number,
+		maxDimension: number,
+		blockAlignment: number,
+	): number;
 	player_set_target_format(format: number): number;
 	player_set_uniforms(pointer: number, len: number, update: number): number;
 	player_set_media(asset: number, width: number, height: number, duration: number): number;
@@ -180,8 +185,8 @@ export function loadRawPlayer(
 			if (values.length !== 0) throw new Error("Audio arrays aren't in exports yet.");
 		},
 		fork: () => loadRawPlayer(module, file).core,
-		setCanvas(width, height, maxDimension) {
-			wasm.player_set_canvas(width, height, maxDimension);
+		setCanvas(width, height, maxDimension, blockAlignment) {
+			wasm.player_set_canvas(width, height, maxDimension, blockAlignment);
 		},
 		setUniforms(values, update) {
 			const bytes = encodeUniforms(values);

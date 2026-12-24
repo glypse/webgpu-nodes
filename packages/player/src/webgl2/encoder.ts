@@ -1,4 +1,5 @@
-import type { Draw, Encoder, PresentOptions, Surface, Texture } from "../backend";
+import type { BlockBuffer, Draw, Encoder, PresentOptions, Surface, Texture } from "../backend";
+import { GlBlockBuffer, writeBlocks } from "./blocks";
 import type { GlContext } from "./context";
 import { GL_FORMATS } from "./formats";
 import type { MipGenerator } from "./mips";
@@ -24,10 +25,11 @@ const CLEAR_UINT = new Uint32Array(4);
 
 /**
  * Records one frame's commands. WebGL2 has no command buffers, so they run in
- * order when the encoder is submitted, after the encode has flushed its slots.
+ * order when the encoder is submitted, after its uploads.
  */
 export class GlEncoder implements Encoder {
 	private commands: Command[] = [];
+	private uploads: { blocks: GlBlockBuffer; bytes: Uint8Array }[] = [];
 
 	constructor(
 		private readonly ctx: GlContext,
@@ -42,6 +44,12 @@ export class GlEncoder implements Encoder {
 	draw(draw: Draw) {
 		if (!(draw instanceof GlDraw)) throw new Error("The draw isn't a WebGL 2 draw.");
 		this.commands.push({ kind: "draw", draw });
+	}
+
+	upload(blocks: BlockBuffer, bytes: Uint8Array) {
+		if (!(blocks instanceof GlBlockBuffer))
+			throw new Error("The blocks aren't a WebGL 2 buffer.");
+		this.uploads.push({ blocks, bytes });
 	}
 
 	generateMips(texture: Texture) {
@@ -60,6 +68,7 @@ export class GlEncoder implements Encoder {
 	/** Run the recorded commands. Called by the backend's `submit`. */
 	run() {
 		const { gl, vertexArray } = this.ctx;
+		for (const { blocks, bytes } of this.uploads) writeBlocks(gl, blocks, bytes);
 		gl.bindVertexArray(vertexArray);
 		this.timing?.startQuery();
 		for (const command of this.commands) {

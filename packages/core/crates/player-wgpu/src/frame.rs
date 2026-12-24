@@ -82,6 +82,7 @@ impl Renderer {
         let CompiledPlan {
             player,
             programs,
+            blocks,
             images,
             videos,
             textures,
@@ -96,37 +97,21 @@ impl Renderer {
         let commands = split(words)?;
         *presented = None;
 
-        for slot in programs.iter_mut() {
-            slot.frame.begin();
-            slot.values.begin();
-        }
-        let mut draw_offsets = Vec::new();
-        for &(op, fields) in &commands {
-            if op != DRAW && op != DISPATCH {
-                continue;
-            }
-            let draw = draw_fields(fields)?;
-            let slot = program_slot(programs, draw.program)?;
-            let frame = bytes_at(data, draw.frame, slot.shader.frame.size as usize);
-            let values = bytes_at(data, draw.values, slot.shader.frame_values.size as usize);
-            draw_offsets.push((slot.frame.add(frame), slot.values.add(values)));
-        }
-        for slot in programs.iter_mut() {
-            let device = &self.device;
-            let queue = &self.queue;
-            let made_frame = slot.frame.flush(device, queue)?;
-            let made_values = slot.values.flush(device, queue)?;
-            if made_frame || made_values {
+        // The region is written before the encoder is made, so the commands bind it whole.
+        if blocks.write(&self.device, &self.queue, data)? {
+            for slot in programs.iter_mut() {
                 slot.bind_groups.clear();
             }
         }
+        let block_buffer = blocks
+            .buffer()
+            .ok_or_else(|| Error::Frame("the frame's blocks aren't made".into()))?;
 
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("player frame"),
             });
-        let mut draw_index = 0;
         for &(op, fields) in &commands {
             match op {
                 CREATE_TEXTURE => {
@@ -238,8 +223,7 @@ impl Renderer {
                 DRAW => {
                     let bound = std::mem::take(&mut bound);
                     let draw = draw_fields(fields)?;
-                    let (frame_offset, values_offset) = draw_offsets[draw_index];
-                    draw_index += 1;
+                    let (frame_offset, values_offset) = (draw.frame as u32, draw.values as u32);
                     let targets = draw
                         .targets
                         .iter()
@@ -264,6 +248,7 @@ impl Renderer {
                             let group = self.bind_group(
                                 &empty,
                                 slot,
+                                block_buffer,
                                 &pipeline.layout,
                                 &[],
                                 &read,
@@ -298,8 +283,7 @@ impl Renderer {
                 DISPATCH => {
                     let bound = std::mem::take(&mut bound);
                     let draw = draw_fields(fields)?;
-                    let (frame_offset, values_offset) = draw_offsets[draw_index];
-                    draw_index += 1;
+                    let (frame_offset, values_offset) = (draw.frame as u32, draw.values as u32);
                     let storage = draw
                         .targets
                         .iter()
@@ -324,6 +308,7 @@ impl Renderer {
                             let group = self.bind_group(
                                 &empty,
                                 slot,
+                                block_buffer,
                                 &pipeline.layout,
                                 &storage,
                                 &read,
@@ -476,28 +461,22 @@ impl Renderer {
         encoder.copy_buffer_to_buffer(&source, 0, &target.buffer, 0, size);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn bind_group(
         &mut self,
         empty: &Texture,
         slot: &ProgramSlot,
+        blocks: &wgpu::Buffer,
         layout: &wgpu::BindGroupLayout,
         storage: &[&Texture],
         read: &[&Texture],
         buffers: &[Buffer],
     ) -> Result<wgpu::BindGroup, Error> {
         let shader = &slot.shader;
-        let frame = slot
-            .frame
-            .buffer()
-            .ok_or_else(|| Error::Frame("a program's frame slots aren't made".into()))?;
-        let values = slot
-            .values
-            .buffer()
-            .ok_or_else(|| Error::Frame("a program's value slots aren't made".into()))?;
         let mut entries = vec![
             wgpu::BindGroupEntry {
                 binding: shader.frame.binding,
-                resource: block_binding(frame, shader.frame.size),
+                resource: block_binding(blocks, shader.frame.size),
             },
             wgpu::BindGroupEntry {
                 binding: shader.uniforms.binding,
@@ -505,7 +484,7 @@ impl Renderer {
             },
             wgpu::BindGroupEntry {
                 binding: shader.frame_values.binding,
-                resource: block_binding(values, shader.frame_values.size),
+                resource: block_binding(blocks, shader.frame_values.size),
             },
         ];
         let samplers: Vec<wgpu::Sampler> = shader

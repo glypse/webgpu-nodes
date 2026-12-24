@@ -62,20 +62,42 @@ export type ComputeShader = {
 };
 
 /**
- * The blocks and bindings one program draws with. A draw writes its frame and
- * frame value blocks into slots, so an encode's draws each read their own.
+ * The buffer an encode's frame and frame value blocks are in: the same one for
+ * every draw of a plan. A backend makes its own (`Backend.createBlocks`), and
+ * `Encoder.upload` writes its bytes. `size` is what it holds. An encode that
+ * reserves one calls `release` once it's submitted, or once it has nothing to
+ * submit: until then the backend keeps the buffer, even when a later encode of
+ * the plan has made a larger one.
+ */
+export type BlockBuffer = { readonly size: number; release(): void };
+
+/**
+ * The blocks of a compiled plan's encodes, in one buffer. An encode reserves
+ * the size its frame needs before it records its draws, which bind the buffer
+ * at the offsets the core gave them.
+ */
+export type BlockStore = {
+	/** The buffer for an encode of `size` bytes, made larger or smaller when it doesn't suit. */
+	reserve(size: number): BlockBuffer;
+	destroy(): void;
+};
+
+/**
+ * The blocks and bindings one program draws with. Its draws bind their frame and
+ * frame value blocks at the offsets the core gave them, in the encode's block buffer.
  */
 export type ProgramInstance = ProgramBlocks & {
 	readonly kind: "render";
 	/**
 	 * Record a draw into `targets`, reading `textures` in the order of the
-	 * program's textures. `frame` and `values` are the blocks' bytes.
+	 * program's textures. `frame` and `values` are the byte offsets of its blocks in `blocks`.
 	 */
 	record(
 		targets: readonly Texture[],
 		textures: readonly Texture[],
-		frame: ArrayBufferView,
-		values: ArrayBufferView,
+		blocks: BlockBuffer,
+		frame: number,
+		values: number,
 		buffers?: readonly StorageBuffer[],
 	): Draw;
 };
@@ -94,20 +116,17 @@ export type ComputeInstance = ProgramBlocks & {
 		storage: readonly Texture[],
 		textures: readonly Texture[],
 		groups: readonly [number, number],
-		frame: ArrayBufferView,
-		values: ArrayBufferView,
+		blocks: BlockBuffer,
+		frame: number,
+		values: number,
 		buffers?: readonly StorageBuffer[],
 	): Dispatch;
 };
 
-/** What a program's instance holds for its draws: its uniform block and the slots of its frame blocks. */
+/** What a program's instance holds for its draws: its uniform block. */
 type ProgramBlocks = {
 	/** Write the uniform block, all of it. */
 	writeUniforms(data: ArrayBufferView): void;
-	/** Start recording the draws of a command buffer. */
-	begin(): void;
-	/** Write what was recorded; call after the last `record` and before submitting. */
-	flush(): void;
 	destroy(): void;
 };
 
@@ -138,6 +157,11 @@ export type Encoder = {
 	generateMips(texture: Texture): void;
 	/** Draw `source` into `target`, both the same size, encoded for presentation. */
 	present(source: Texture, target: Texture | Surface, options: PresentOptions): void;
+	/**
+	 * Write `bytes` at the start of `blocks` when the encoder is submitted, before its
+	 * commands run. `bytes` is taken as it is: the caller must not change it after.
+	 */
+	upload(blocks: BlockBuffer, bytes: Uint8Array): void;
 };
 
 /** Times a frame's passes on the GPU, where the backend can. */
@@ -176,6 +200,8 @@ export type Backend = {
 	/** Told what the GPU refused that nothing else was watching for. */
 	onError: (message: string) => void;
 	readonly maxTextureDimension: number;
+	/** The alignment of a dynamic offset into a uniform buffer: the blocks start on it. */
+	readonly blockAlignment: number;
 	/** A transparent 1×1 texture, read where there's nothing to read. */
 	readonly emptyTexture: Texture;
 	/** Resolves when the device is lost; a new backend is needed then. */
@@ -190,6 +216,8 @@ export type Backend = {
 	/** Compile a compute `program`; throws a `ProgramError`. Backends without compute throw. */
 	compileCompute(program: ExportedCompute): Promise<ComputeShader>;
 	instantiate(shader: Shader | ComputeShader): ProgramInstance | ComputeInstance;
+	/** The block buffer of one compiled plan's encodes. */
+	createBlocks(): BlockStore;
 	createSurface(canvas: HTMLCanvasElement): Surface;
 	createEncoder(timing?: FrameTiming): Encoder;
 	submit(encoder: Encoder): void;

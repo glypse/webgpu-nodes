@@ -2,6 +2,8 @@ import type { ColorSpace } from "$core";
 
 import type {
 	Backend,
+	BlockBuffer,
+	BlockStore,
 	ComputeInstance,
 	Encoder,
 	ProgramInstance,
@@ -9,6 +11,7 @@ import type {
 	Surface,
 	Texture,
 } from "./backend";
+import { wordsOf } from "./blocks";
 import type { CommandMemory } from "./core";
 import {
 	COLOUR_SPACES,
@@ -64,6 +67,8 @@ export class Executor {
 	/** The buffers of the next draw or dispatch. */
 	private bound: StorageBuffer[] = [];
 	private lastTarget: number | undefined;
+	/** The smallest block buffer an encode reserves: a draw at offset zero binds a whole block. */
+	private floor: number;
 
 	constructor(
 		private backend: Backend,
@@ -72,8 +77,10 @@ export class Executor {
 		private media: MediaLibrary,
 		private scope: string,
 		private surface: (index: number) => Surface,
+		private blocks: BlockStore,
 	) {
 		this.made = [];
+		this.floor = Math.max(0, ...programs.map((p) => Math.max(p.frameSize, p.valuesSize)));
 	}
 
 	/** The texture of `id`: a texture the commands made, or the transparent one. */
@@ -103,37 +110,44 @@ export class Executor {
 	/**
 	 * Records the commands into `encoder`, in order; `encoder` is needed when the
 	 * frame draws. Media requests that wait are awaited before the commands after
-	 * them; the blocks are copied then, since the core may be asked for another
-	 * frame meanwhile. Nothing else is awaited: a frame without waits takes the
-	 * samples it was signed with, so a sample decoded meanwhile can't be shown
-	 * under another's signature.
+	 * them. Nothing else is awaited: a frame without waits takes the samples it was
+	 * signed with, so a sample decoded meanwhile can't be shown under another's
+	 * signature.
+	 *
+	 * The frame's data is copied, and the copy is uploaded with the encoder, so the
+	 * draws bind it once it's submitted: the core may be asked for another frame
+	 * before then, and that frame's data must not reach this one's draws.
 	 */
 	async run({ memory, commands }: RecordedFrame, encoder: Encoder | undefined): Promise<void> {
-		const waits = commands.some(
-			(c) => c.op === "requestMedia" && (c.flags & MEDIA_FLAG.wait) !== 0,
-		);
-		const data = waits ? memory.data.slice() : memory.data;
+		// The region is as long as the encode reserves it: a draw binds a whole block at its offset, even one the frame wrote no data for.
+		const length = Math.max(wordsOf(memory.data.length), wordsOf(this.floor));
+		const data = new Uint8Array(length);
+		data.set(memory.data);
 		const draws = commands.flatMap((c, i) => (c.op === "draw" ? [i] : []));
 		const first = draws[0];
 		const last = draws.at(-1);
-		for (const slot of this.programs) slot.instance.begin();
+		const reads = commands.some((c) => c.op === "draw" || c.op === "dispatch");
+		const blocks = this.blocks.reserve(length);
 		for (const [index, command] of commands.entries()) {
 			if (command.op === "requestMedia") {
 				const view = this.viewOf(command);
 				if (command.flags & MEDIA_FLAG.wait) await this.media.ready(view);
 				this.borrowed[command.texture] = this.media.texture(view);
 			} else if (encoder) {
-				this.execute(command, data, encoder, index === first, index === last);
+				this.execute(command, data, blocks, encoder, index === first, index === last);
 			} else {
 				throw new Error("A frame that draws was run without an encoder.");
 			}
 		}
-		for (const slot of this.programs) slot.instance.flush();
+		// The encoder releases the blocks it uploads once it's submitted.
+		if (encoder && reads) encoder.upload(blocks, data);
+		else blocks.release();
 	}
 
 	private execute(
 		command: Command,
 		data: Uint8Array,
+		blocks: BlockBuffer,
 		encoder: Encoder,
 		first: boolean,
 		last: boolean,
@@ -188,8 +202,9 @@ export class Executor {
 				const draw = slot.instance.record(
 					command.targets.map((id) => this.texture(id)),
 					command.textures.map((id) => this.texture(id)),
-					data.subarray(command.frame, command.frame + slot.frameSize),
-					data.subarray(command.values, command.values + slot.valuesSize),
+					blocks,
+					command.frame,
+					command.values,
 					this.bound.splice(0),
 				);
 				encoder.draw(draw, first, last);
@@ -203,8 +218,9 @@ export class Executor {
 					command.storage.map((id) => this.texture(id)),
 					command.textures.map((id) => this.texture(id)),
 					[command.groupsX, command.groupsY],
-					data.subarray(command.frame, command.frame + slot.frameSize),
-					data.subarray(command.values, command.values + slot.valuesSize),
+					blocks,
+					command.frame,
+					command.values,
 					this.bound.splice(0),
 				);
 				encoder.dispatch(dispatch);

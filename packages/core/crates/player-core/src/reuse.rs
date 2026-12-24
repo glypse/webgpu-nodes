@@ -179,7 +179,12 @@ impl Reuse {
                 self.write(hash, target);
             } else {
                 hash = mix(hash, uniforms[draw.program as usize]);
-                hash = mix_bytes(hash, &data[draw.frame_at..draw.blocks_end]);
+                // The blocks' bytes, not the padding between them: the same at every alignment.
+                hash = mix_bytes(hash, &data[draw.frame_at..draw.frame_at + draw.frame_size]);
+                hash = mix_bytes(
+                    hash,
+                    &data[draw.values_at..draw.values_at + draw.values_size],
+                );
                 for &id in &draw_ids[draw.textures.0..draw.textures.1] {
                     hash = self.read(hash, id);
                 }

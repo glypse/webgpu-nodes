@@ -13,7 +13,6 @@ mod plan;
 mod project;
 mod renderer;
 mod shader;
-mod slots;
 mod texture;
 
 pub use error::Error;

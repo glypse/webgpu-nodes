@@ -66,7 +66,7 @@ export type BlockSource = {
 export type PlayerCore = {
 	/** The asset ids, by the number media requests name them with. */
 	readonly assets: readonly string[];
-	setCanvas(width: number, height: number, maxDimension: number): void;
+	setCanvas(width: number, height: number, maxDimension: number, blockAlignment: number): void;
 	/** Replace every uniform, or with `update`, change only those named. */
 	setUniforms(values: readonly UniformEntry[], update: boolean): void;
 	/** Sets the format the frame is drawn into, by its index in `FORMATS`. */

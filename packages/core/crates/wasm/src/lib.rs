@@ -432,9 +432,15 @@ impl PlayerCore {
     }
 
     #[wasm_bindgen(js_name = setCanvas)]
-    pub fn set_canvas(&mut self, width: u32, height: u32, max_dimension: u32) {
+    pub fn set_canvas(
+        &mut self,
+        width: u32,
+        height: u32,
+        max_dimension: u32,
+        block_alignment: u32,
+    ) {
         self.inner.set_canvas(width, height);
-        self.inner.set_limits(max_dimension);
+        self.inner.set_limits(max_dimension, block_alignment);
     }
 
     #[wasm_bindgen(js_name = setMedia)]

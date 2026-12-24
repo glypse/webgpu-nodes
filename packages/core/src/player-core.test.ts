@@ -23,7 +23,12 @@ type Shipped = {
 	dealloc(pointer: number, len: number): void;
 	player_load(pointer: number, len: number): number;
 	player_unload(): void;
-	player_set_canvas(width: number, height: number, maxDimension: number): number;
+	player_set_canvas(
+		width: number,
+		height: number,
+		maxDimension: number,
+		blockAlignment: number,
+	): number;
 	player_set_media(asset: number, width: number, height: number, duration: number): number;
 	player_frame(
 		time: number,
@@ -63,7 +68,7 @@ const ONCE: Step[] = [
 const STEPS: Step[] = [...ONCE, ...ONCE];
 
 /** The canvas every run draws into, and the media every asset reports. */
-const CANVAS = { width: 640, height: 360, maxDimension: 8192 };
+const CANVAS = { width: 640, height: 360, maxDimension: 8192, blockAlignment: 16 };
 const MEDIA = { width: 64, height: 48, duration: 2.5 };
 
 /** The frame is read back as pixels, as a preview of an export draws it. */
@@ -125,7 +130,14 @@ async function loadShipped(file: Uint8Array): Promise<Shipped> {
 
 /** Plays `STEPS` on the shipped player, recording each frame. */
 function playShipped(wasm: Shipped, assets: number): Recorded[] {
-	expect(wasm.player_set_canvas(CANVAS.width, CANVAS.height, CANVAS.maxDimension)).toBe(0);
+	expect(
+		wasm.player_set_canvas(
+			CANVAS.width,
+			CANVAS.height,
+			CANVAS.maxDimension,
+			CANVAS.blockAlignment,
+		),
+	).toBe(0);
 	for (let asset = 0; asset < assets; asset++) {
 		expect(wasm.player_set_media(asset, MEDIA.width, MEDIA.height, MEDIA.duration)).toBe(0);
 	}
@@ -162,7 +174,7 @@ function playCore(
 	assets: number,
 	timeOf: (index: number) => number,
 ): Recorded[] {
-	core.setCanvas(CANVAS.width, CANVAS.height, CANVAS.maxDimension);
+	core.setCanvas(CANVAS.width, CANVAS.height, CANVAS.maxDimension, CANVAS.blockAlignment);
 	for (let asset = 0; asset < assets; asset++) {
 		core.setMedia(asset, MEDIA.width, MEDIA.height, MEDIA.duration);
 	}

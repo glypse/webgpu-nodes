@@ -130,12 +130,17 @@ pub extern "C" fn player_set_target_format(format: u32) -> i32 {
     }
 }
 
-/// Sets the canvas size and the largest texture side. 0; 1 before `player_load`.
+/// Sets the canvas size, the largest texture side and the device's uniform block alignment. 0; 1 before `player_load`.
 #[unsafe(no_mangle)]
-pub extern "C" fn player_set_canvas(width: u32, height: u32, max_dimension: u32) -> i32 {
+pub extern "C" fn player_set_canvas(
+    width: u32,
+    height: u32,
+    max_dimension: u32,
+    block_alignment: u32,
+) -> i32 {
     let Some(player) = player() else { return 1 };
     player.set_canvas(width, height);
-    player.set_limits(max_dimension);
+    player.set_limits(max_dimension, block_alignment);
     0
 }
 

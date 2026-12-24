@@ -10,7 +10,6 @@ use crate::error::Error;
 use crate::media::{decode_image, media_error};
 use crate::renderer::Renderer;
 use crate::shader::PassShader;
-use crate::slots::SlotBuffer;
 use crate::texture::{Buffer, Texture};
 
 /// What a renderer compiles a plan from.
@@ -25,21 +24,96 @@ pub struct PlanInput {
     pub videos: HashSet<String>,
 }
 
-/// A program's GPU state: its shader, the blocks its draws bind, and its bind groups.
+/// A program's GPU state: its shader, its uniform block, and its bind groups.
 pub(crate) struct ProgramSlot {
     pub shader: PassShader,
     pub key: u64,
-    pub frame: SlotBuffer,
-    pub values: SlotBuffer,
     pub uniforms: wgpu::Buffer,
-    /// Keyed by the uids of the textures the draw reads; cleared when a slot buffer is made again.
+    /// Keyed by the uids of the textures the draw reads; cleared when the blocks are made again.
     pub bind_groups: HashMap<Vec<u64>, wgpu::BindGroup>,
+}
+
+/// Below this many bytes the blocks' buffer is never given back.
+const SHRINK_ABOVE: u64 = 16 * 1024;
+const SHRINK_RATIO: u64 = 4;
+
+/// The frame's data region, which every draw of a plan binds at its offsets. It's written whole,
+/// once a frame, before the frame's commands are encoded.
+#[derive(Default)]
+pub(crate) struct Blocks {
+    /// The smallest the region is: the largest frame or frame value block, which a draw at offset
+    /// zero binds whole even when the frame wrote no values.
+    floor: u64,
+    buffer: Option<wgpu::Buffer>,
+    capacity: u64,
+    /// The region's bytes padded with zeros, when they don't fill a whole number of words.
+    staging: Vec<u8>,
+}
+
+impl Blocks {
+    pub fn new(floor: u64) -> Self {
+        Self {
+            floor,
+            ..Self::default()
+        }
+    }
+
+    /// Writes `data` at the start of the region, making the buffer again when it's too small or
+    /// much too large for it. Returns whether it was made again, which invalidates bind groups on it.
+    pub fn write(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        data: &[u8],
+    ) -> Result<bool, Error> {
+        let needed = (data.len() as u64).max(self.floor).next_multiple_of(4);
+        let shrink = self.capacity > SHRINK_ABOVE && needed * SHRINK_RATIO < self.capacity;
+        let mut made = false;
+        if self.buffer.is_none() || needed > self.capacity || shrink {
+            let capacity = if shrink {
+                needed * 2
+            } else {
+                needed.max(self.capacity * 2)
+            };
+            if capacity > device.limits().max_buffer_size {
+                return Err(Error::Frame(
+                    "a frame draws more passes than the device has room for".into(),
+                ));
+            }
+            self.buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("player blocks"),
+                size: capacity,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+            self.capacity = capacity;
+            made = true;
+        }
+        if let Some(buffer) = &self.buffer {
+            if needed == data.len() as u64 {
+                queue.write_buffer(buffer, 0, data);
+            } else {
+                // Padded to a word, or to the floor, with zeros the frame didn't write.
+                self.staging.clear();
+                self.staging.extend_from_slice(data);
+                self.staging.resize(needed as usize, 0);
+                queue.write_buffer(buffer, 0, &self.staging);
+            }
+        }
+        Ok(made)
+    }
+
+    /// The buffer the region is in; `write` makes it.
+    pub fn buffer(&self) -> Option<&wgpu::Buffer> {
+        self.buffer.as_ref()
+    }
 }
 
 /// A plan compiled for a renderer: it draws a frame with `Renderer::draw` each time.
 pub struct CompiledPlan {
     pub(crate) player: Player,
     pub(crate) programs: Vec<ProgramSlot>,
+    pub(crate) blocks: Blocks,
     pub(crate) videos: HashSet<String>,
     /// Decoded images, by asset index, made when the plan is compiled.
     pub(crate) images: Vec<Option<Texture>>,
@@ -93,6 +167,12 @@ impl Renderer {
     /// Compiles a plan: its programs' GPU state, and the player that records its frames.
     pub fn compile(&mut self, input: PlanInput) -> Result<CompiledPlan, Error> {
         let alignment = self.device().limits().min_uniform_buffer_offset_alignment;
+        let floor = input
+            .shaders
+            .iter()
+            .map(|s| u64::from(s.frame.size.max(s.frame_values.size)))
+            .max()
+            .unwrap_or(0);
         let programs = input
             .shaders
             .into_iter()
@@ -106,8 +186,6 @@ impl Renderer {
                     mapped_at_creation: false,
                 });
                 ProgramSlot {
-                    frame: SlotBuffer::new(shader.frame.size, alignment),
-                    values: SlotBuffer::new(shader.frame_values.size, alignment),
                     key: hasher.finish(),
                     uniforms,
                     bind_groups: HashMap::new(),
@@ -116,7 +194,7 @@ impl Renderer {
             })
             .collect();
         let mut player = input.player;
-        player.set_limits(self.max_dimension());
+        player.set_limits(self.max_dimension(), alignment);
         // The player sizes what reads an image from the size it's told, so every
         // image is decoded and reported up front; the assets with no file are videos.
         let names = player.asset_names().to_vec();
@@ -142,6 +220,7 @@ impl Renderer {
         Ok(CompiledPlan {
             player,
             programs,
+            blocks: Blocks::new(floor),
             images,
             videos: input.videos,
             textures: Vec::new(),

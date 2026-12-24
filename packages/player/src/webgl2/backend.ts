@@ -2,6 +2,7 @@ import type { TextureFormat } from "$core";
 
 import {
 	type Backend,
+	type BlockStore,
 	type ComputeInstance,
 	type ComputeShader,
 	type DeviceLost,
@@ -15,6 +16,7 @@ import {
 	type TextureSpec,
 } from "../backend";
 import type { ExportedShader } from "../exported";
+import { GlBlockStore } from "./blocks";
 import { created, type GlContext, takeGlErrors } from "./context";
 import { GlEncoder } from "./encoder";
 import { GL_FORMATS } from "./formats";
@@ -57,6 +59,7 @@ export class WebGl2Backend implements Backend {
 	/** Resolves when the context is lost; a new backend is needed then. */
 	readonly lost: Promise<DeviceLost>;
 	readonly maxTextureDimension: number;
+	readonly blockAlignment: number;
 	private readonly ctx: GlContext;
 	private readonly presenter: Presenter;
 	private readonly mips: MipGenerator;
@@ -89,6 +92,7 @@ export class WebGl2Backend implements Backend {
 			},
 		};
 		this.maxTextureDimension = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE));
+		this.blockAlignment = this.ctx.limits.uniformAlignment;
 		this.presenter = new Presenter(gl);
 		this.mips = new MipGenerator(gl);
 		this.uploader = new MediaUploader(gl);
@@ -186,6 +190,10 @@ export class WebGl2Backend implements Backend {
 	instantiate(shader: Shader | ComputeShader): ProgramInstance | ComputeInstance {
 		if (!(shader instanceof GlShader)) throw new Error("The shader isn't a WebGL 2 shader.");
 		return new GlInstance(this.ctx, shader, this.emptyTexture);
+	}
+
+	createBlocks(): BlockStore {
+		return new GlBlockStore(this.ctx.gl);
 	}
 
 	createSurface(canvas: HTMLCanvasElement): Surface {

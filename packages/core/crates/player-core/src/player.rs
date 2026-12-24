@@ -288,8 +288,10 @@ pub(crate) struct DrawRec {
     pub buffers: (usize, usize),
     /// An (id, value) pair for each buffer filled and texture cleared before it.
     pub fills: (usize, usize),
-    /// Where its blocks end in the data region: they start at `frame_at`.
-    pub blocks_end: usize,
+    /// The byte sizes of its frame and frame value blocks, which start at `frame_at` and
+    /// `values_at`. A draw without values has none, and `values_at` is 0.
+    pub frame_size: usize,
+    pub values_size: usize,
     /// Runs even when nothing this frame reads it: a simulation's start.
     pub keep: bool,
 }
@@ -315,6 +317,9 @@ pub struct Player {
     pub(crate) uniforms_dirty: bool,
     pub(crate) last_key: Option<FrameKey>,
     pub(crate) max_dimension: u32,
+    /// The alignment of each frame and frame value block's start, at least 16: the device's
+    /// minimum offset for a uniform block, which a draw's dynamic offsets must be a multiple of.
+    pub(crate) block_alignment: usize,
     pub(crate) canvas: Dims,
     pub(crate) media: Vec<MediaInfo>,
     /// By asset index, as `set_media_version` reports them.
@@ -561,6 +566,7 @@ impl Player {
             uniforms_dirty: true,
             last_key: None,
             max_dimension: u32::MAX,
+            block_alignment: 16,
             canvas: (1, 1),
             media: vec![
                 MediaInfo {
@@ -619,9 +625,11 @@ impl Player {
         player
     }
 
-    /// Sets the largest texture side a size may take, in texels.
-    pub fn set_limits(&mut self, max_dimension: u32) {
+    /// Sets the largest texture side a size may take, in texels, and the alignment the device needs
+    /// for a uniform block's offset. An alignment under 16 is 16: the blocks keep that as well.
+    pub fn set_limits(&mut self, max_dimension: u32, block_alignment: u32) {
         self.max_dimension = max_dimension;
+        self.block_alignment = (block_alignment as usize).max(16);
     }
 
     /// Sets the format the frame is drawn into, from `Format::code`'s numbering through `Format::ALL`; the target is made again.
@@ -1117,7 +1125,12 @@ pub(crate) fn mip_levels((width, height): Dims) -> u32 {
 }
 
 pub(crate) fn align16(value: usize) -> usize {
-    value.div_ceil(16) * 16
+    align_to(value, 16)
+}
+
+/// `value` rounded up to a multiple of `alignment`.
+pub(crate) fn align_to(value: usize, alignment: usize) -> usize {
+    value.div_ceil(alignment) * alignment
 }
 
 fn frame_slots(block: &Block) -> FrameSlots {

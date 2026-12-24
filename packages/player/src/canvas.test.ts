@@ -75,10 +75,15 @@ type Fake = ReturnType<typeof fakeCore>;
 /** A backend counting the presents and submits its encoders make. */
 function fakeBackend() {
 	const counts = { presents: 0, submits: 0 };
-	const instance = { kind: "render", begin: () => undefined, flush: () => undefined };
+	const instance = { kind: "render", writeUniforms: () => undefined };
 	const backend = {
 		onError: () => undefined,
 		maxTextureDimension: 8192,
+		blockAlignment: 256,
+		createBlocks: () => ({
+			reserve: () => ({ size: 0, release: () => undefined }),
+			destroy: () => undefined,
+		}),
 		emptyTexture: { width: 1, height: 1, destroy: () => undefined },
 		lost: new Promise(() => undefined),
 		timer: undefined,
@@ -86,7 +91,6 @@ function fakeBackend() {
 		instantiate: () => ({
 			...instance,
 			record: () => ({}),
-			writeUniforms: () => undefined,
 			destroy: () => undefined,
 		}),
 		createSurface: (): Surface => ({ configure: () => undefined, destroy: () => undefined }),
@@ -94,6 +98,7 @@ function fakeBackend() {
 			draw: () => undefined,
 			dispatch: () => undefined,
 			generateMips: () => undefined,
+			upload: () => undefined,
 			present: () => {
 				counts.presents += 1;
 			},

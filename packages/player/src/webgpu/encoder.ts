@@ -1,4 +1,5 @@
 import type {
+	BlockBuffer,
 	Dispatch,
 	Draw,
 	Encoder,
@@ -7,6 +8,7 @@ import type {
 	Surface,
 	Texture,
 } from "../backend";
+import { GpuBlockBuffer } from "./blocks";
 import type { GpuFrameTiming } from "./gpu-timer";
 import type { MipGenerator } from "./mips";
 import type { Presenter } from "./present";
@@ -46,6 +48,7 @@ export type EncoderTools = {
 export class GpuEncoder implements Encoder {
 	readonly native: GPUCommandEncoder;
 	private writes: Required<GPURenderPassTimestampWrites> | undefined;
+	private uploads: { blocks: GpuBlockBuffer; bytes: Uint8Array }[] = [];
 
 	constructor(
 		private device: GPUDevice,
@@ -54,6 +57,23 @@ export class GpuEncoder implements Encoder {
 	) {
 		this.native = device.createCommandEncoder();
 		this.writes = timing?.pass();
+	}
+
+	/** Write the uploads, which must be done before the commands are submitted. */
+	writeUploads(queue: GPUQueue) {
+		for (const { blocks, bytes } of this.uploads) queue.writeBuffer(blocks.native, 0, bytes);
+	}
+
+	/** Release the blocks the uploads were made into; call once the commands are submitted. */
+	releaseUploads() {
+		for (const { blocks } of this.uploads) blocks.release();
+		this.uploads = [];
+	}
+
+	upload(blocks: BlockBuffer, bytes: Uint8Array) {
+		if (!(blocks instanceof GpuBlockBuffer))
+			throw new Error("The blocks aren't a WebGPU buffer.");
+		this.uploads.push({ blocks, bytes });
 	}
 
 	draw(draw: Draw, first: boolean, last: boolean) {
