@@ -26,6 +26,7 @@ import { Presenter } from "./present";
 import { finishShader, GlInstance, GlShader, issueShader } from "./program";
 import { SamplerCache } from "./sampler";
 import { whenLinked } from "./shader";
+import { soon } from "./soon";
 import { GlSurface } from "./surface";
 import { GlTexture, type GlTextureInfo, glTextureOf } from "./texture";
 import type { GlFrameTiming } from "./timer";
@@ -62,8 +63,9 @@ export class WebGl2Backend implements Backend {
 	readonly blockAlignment: number;
 	private readonly ctx: GlContext;
 	private readonly presenter: Presenter;
-	private readonly mips: MipGenerator;
-	private readonly uploader: MediaUploader;
+	/** Made on the first mip chain and the first media upload: most projects need neither. */
+	private mipTool: MipGenerator | undefined;
+	private mediaTool: MediaUploader | undefined;
 
 	protected constructor(
 		canvas: HTMLCanvasElement,
@@ -94,8 +96,6 @@ export class WebGl2Backend implements Backend {
 		this.maxTextureDimension = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE));
 		this.blockAlignment = this.ctx.limits.uniformAlignment;
 		this.presenter = new Presenter(gl);
-		this.mips = new MipGenerator(gl);
-		this.uploader = new MediaUploader(gl);
 
 		this.timer = timer?.(gl);
 
@@ -204,7 +204,17 @@ export class WebGl2Backend implements Backend {
 		if (timing !== undefined && !isGlFrameTiming(timing)) {
 			throw new Error("The timing isn't a WebGL 2 timing.");
 		}
-		return new GlEncoder(this.ctx, { mips: this.mips, presenter: this.presenter }, timing);
+		const mips = () => this.mipGenerator();
+		return new GlEncoder(
+			this.ctx,
+			{
+				get mips() {
+					return mips();
+				},
+				presenter: this.presenter,
+			},
+			timing,
+		);
 	}
 
 	submit(encoder: Encoder) {
@@ -282,13 +292,13 @@ export class WebGl2Backend implements Backend {
 
 	uploadImage(bitmap: ImageBitmap): Promise<Texture> {
 		return new Promise((resolve) => {
-			resolve(this.wrapUpload(this.uploader.image(bitmap)));
+			resolve(this.wrapUpload(this.mediaUploader().image(bitmap)));
 		});
 	}
 
 	uploadVideoFrame(frame: VideoFrame, quarterTurns: number, target?: Texture): Texture {
 		const reuse = target === undefined ? undefined : glTextureOf(target);
-		const uploaded = this.uploader.videoFrame(
+		const uploaded = this.mediaUploader().videoFrame(
 			frame,
 			quarterTurns,
 			reuse && { texture: reuse.native, width: reuse.width, height: reuse.height },
@@ -302,9 +312,19 @@ export class WebGl2Backend implements Backend {
 		this.ctx.framebuffers.destroy();
 		this.ctx.samplers.destroy();
 		this.presenter.destroy();
-		this.mips.destroy();
-		this.uploader.destroy();
+		this.mipTool?.destroy();
+		this.mediaTool?.destroy();
 		this.ctx.gl.deleteVertexArray(this.ctx.vertexArray);
+	}
+
+	private mipGenerator(): MipGenerator {
+		this.mipTool ??= new MipGenerator(this.ctx.gl);
+		return this.mipTool;
+	}
+
+	private mediaUploader(): MediaUploader {
+		this.mediaTool ??= new MediaUploader(this.ctx.gl);
+		return this.mediaTool;
 	}
 
 	private wrapUpload({ texture, width, height }: Uploaded): GlTexture {
@@ -322,21 +342,6 @@ export class WebGl2Backend implements Backend {
 const FAST_POLL_MS = 8;
 /** The interval a long wait is polled at. */
 const SLOW_POLL_MS = 4;
-
-let channel: MessageChannel | undefined;
-const queued: (() => void)[] = [];
-
-/** Runs `callback` in a later task, not clamped as a timer is. */
-function soon(callback: () => void) {
-	if (!channel) {
-		channel = new MessageChannel();
-		channel.port1.onmessage = () => {
-			for (const run of queued.splice(0)) run();
-		};
-	}
-	queued.push(callback);
-	channel.port2.postMessage(undefined);
-}
 
 function isGlFrameTiming(timing: FrameTiming): timing is GlFrameTiming {
 	return "startQuery" in timing && typeof timing.startQuery === "function";

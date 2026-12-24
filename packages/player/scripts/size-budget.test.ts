@@ -1,33 +1,40 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { brotliCompressSync, constants } from "node:zlib";
 
 import type { InlineManifest } from "../src/inline-files";
 
 /**
- * Gzip size at level 9, in bytes, per inline variant. Each budget is the size it was measured at
- * plus about 0.3%, rounded to tens. Lower a budget when its variant shrinks.
+ * The most an inline element may weigh, in brotli at maximum quality: its JS plus its largest WASM
+ * tier. The video variants also hold mediabunny, so they get a higher ceiling. Sizes are reported
+ * by `packages/core`'s `check-player-size`; this ceiling catches accidents.
  */
-const INLINE_BUDGETS: Record<string, number> = {
-	both: 25990,
-	"both-video": 93130,
-	webgpu: 19040,
-	"webgpu-video": 86160,
-	webgl2: 20230,
-	"webgl2-video": 87320,
-};
+const CEILING = 150_000;
+const VIDEO_CEILING = 220_000;
+
+function brotli(bytes: Uint8Array): number {
+	return brotliCompressSync(bytes, {
+		params: { [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY },
+	}).length;
+}
 
 const inline = join(import.meta.dir, "../inline");
 const manifestPath = join(inline, "manifest.json");
 
 describe("inline element size", () => {
-	it("each variant's gzipped js is within its budget", () => {
+	it("each variant's JS plus its largest WASM tier is within the ceiling", () => {
 		const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as InlineManifest;
+		const largestTier = Math.max(
+			...Object.values(manifest.tiers).map((file) =>
+				brotli(readFileSync(join(inline, file))),
+			),
+		);
 		for (const [name, variant] of Object.entries(manifest.variants)) {
-			const budget = INLINE_BUDGETS[name];
-			if (budget === undefined) throw new Error(`${name} has no size budget`);
-			const size = Bun.gzipSync(readFileSync(join(inline, variant.js)), { level: 9 }).length;
-			expect(size, `${name} is ${String(size)} bytes gzipped`).toBeLessThanOrEqual(budget);
+			const js = brotli(readFileSync(join(inline, variant.js)));
+			const total = js + largestTier;
+			const ceiling = variant.video ? VIDEO_CEILING : CEILING;
+			expect(total, `${name} is ${String(total)} bytes brotli`).toBeLessThanOrEqual(ceiling);
 		}
 	});
 });

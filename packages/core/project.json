@@ -167,7 +167,6 @@
 				{
 					"dependentTasksOutputFiles": "**/player-wasm/*.wasm"
 				},
-				"{workspaceRoot}/packages/core/crates/player-core/size-budget.json",
 				"{workspaceRoot}/packages/player/src/**/*",
 				"{projectRoot}/scripts/check-player-size.ts"
 			],

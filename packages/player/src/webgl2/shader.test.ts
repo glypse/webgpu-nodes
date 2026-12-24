@@ -166,6 +166,73 @@ describe("linking several programs", () => {
 		}
 	});
 
+	it("serves every waiting link with one poll, not one wake-up each", async () => {
+		const frames = globalThis as unknown as Record<string, unknown>;
+		const saved = {
+			requestAnimationFrame: frames.requestAnimationFrame,
+			cancelAnimationFrame: frames.cancelAnimationFrame,
+			setTimeout: frames.setTimeout,
+		};
+		let wakeUps = 0;
+		frames.requestAnimationFrame = () => {
+			wakeUps++;
+			return 1;
+		};
+		frames.cancelAnimationFrame = () => undefined;
+		const timer = saved.setTimeout as typeof setTimeout;
+		frames.setTimeout = (callback: () => void, ms: number) => {
+			wakeUps++;
+			return timer(callback, ms);
+		};
+		try {
+			const { gl } = fakeGl(3);
+			const links = Array.from({ length: 20 }, () => issueLink(gl, VERTEX, FRAGMENT));
+			await Promise.all(
+				links.map(
+					(link) =>
+						new Promise<void>((resolve) => {
+							whenLinked(gl, link, true, resolve);
+						}),
+				),
+			);
+			// Each link needs several checks: one wake-up per link would be far more than this.
+			expect(wakeUps).toBeLessThan(links.length);
+			for (const link of links) expect(finishLink(gl, link)).toBeDefined();
+		} finally {
+			frames.requestAnimationFrame = saved.requestAnimationFrame;
+			frames.cancelAnimationFrame = saved.cancelAnimationFrame;
+			frames.setTimeout = saved.setTimeout;
+		}
+	});
+
+	it("sees a compile that ends in the first milliseconds by a message, before any frame or timer", async () => {
+		const frames = globalThis as unknown as Record<string, unknown>;
+		const saved = {
+			requestAnimationFrame: frames.requestAnimationFrame,
+			cancelAnimationFrame: frames.cancelAnimationFrame,
+		};
+		let frameRequests = 0;
+		frames.requestAnimationFrame = () => {
+			frameRequests++;
+			return 1;
+		};
+		frames.cancelAnimationFrame = () => undefined;
+		try {
+			const { gl } = fakeGl(2);
+			const link = issueLink(gl, VERTEX, FRAGMENT);
+			const started = performance.now();
+			await new Promise<void>((resolve) => {
+				whenLinked(gl, link, true, resolve);
+			});
+			expect(performance.now() - started).toBeLessThan(40);
+			expect(frameRequests).toBe(0);
+			expect(finishLink(gl, link)).toBeDefined();
+		} finally {
+			frames.requestAnimationFrame = saved.requestAnimationFrame;
+			frames.cancelAnimationFrame = saved.cancelAnimationFrame;
+		}
+	});
+
 	it("stops waiting for a context that was lost, whose compiles never complete", async () => {
 		const { gl } = fakeGl(Number.POSITIVE_INFINITY, true);
 		await new Promise<void>((resolve) => {

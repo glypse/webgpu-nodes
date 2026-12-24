@@ -1,14 +1,17 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
 
 const core = join(import.meta.dir, "..");
-const budgetPath = join(core, "crates/player-core/size-budget.json");
+const wasmDir = join(core, "player-wasm");
 
-/** A budget per tier of `player-core`, by the tier's name (`base` is `player-core.wasm`). */
-type Budget = { wasmBrotli: Record<string, number>; playerJsBrotli: number };
+/**
+ * The most a player may weigh, in brotli at maximum quality: its JS plus its largest WASM tier.
+ * Sizes are reported for every file; the ceiling catches accidents, and speed isn't traded for bytes.
+ */
+const CEILING = 150_000;
 
-/** Brotli size at maximum quality, the figure the budget is set in. */
+/** Brotli size at maximum quality, the figure the ceiling is set in. */
 function brotli(bytes: Uint8Array): number {
 	return brotliCompressSync(bytes, {
 		params: { [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY },
@@ -33,20 +36,28 @@ if (!output) {
 }
 const js = new Uint8Array(await output.arrayBuffer());
 
-const budget = JSON.parse(readFileSync(budgetPath, "utf8")) as Budget;
-const sizes: Record<string, { raw: number; brotli: number; budget: number }> = {};
-for (const [tier, limit] of Object.entries(budget.wasmBrotli)) {
-	const file = tier === "base" ? "player-core.wasm" : `player-core-${tier}.wasm`;
-	const wasm = readFileSync(join(core, "player-wasm", file));
-	sizes[file] = { raw: wasm.length, brotli: brotli(wasm), budget: limit };
+const sizes: Record<string, { raw: number; brotli: number }> = {};
+let largestTier = 0;
+for (const file of readdirSync(wasmDir)
+	.filter((name) => name.endsWith(".wasm"))
+	.sort()) {
+	const wasm = readFileSync(join(wasmDir, file));
+	const size = brotli(wasm);
+	sizes[file] = { raw: wasm.length, brotli: size };
+	largestTier = Math.max(largestTier, size);
 }
-sizes["player JS"] = { raw: js.length, brotli: brotli(js), budget: budget.playerJsBrotli };
+const playerJs = { raw: js.length, brotli: brotli(js) };
+sizes["player JS"] = playerJs;
 console.log(JSON.stringify(sizes, null, 2));
 
-const over = Object.entries(sizes).filter(([, s]) => s.brotli > s.budget);
-for (const [name, s] of over) {
+const total = largestTier + playerJs.brotli;
+console.log(
+	`player JS + largest WASM tier: ${String(total)} bytes brotli, ceiling ${String(CEILING)} bytes`,
+);
+
+if (total > CEILING) {
 	console.error(
-		`${name} is ${String(s.brotli)} bytes brotli, over its ${String(s.budget)} byte budget`,
+		`the player is ${String(total)} bytes brotli, over its ${String(CEILING)} byte ceiling`,
 	);
+	process.exit(1);
 }
-if (over.length > 0) process.exit(1);

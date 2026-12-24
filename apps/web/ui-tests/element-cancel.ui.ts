@@ -55,14 +55,16 @@ async function removeElement(view: Bun.WebView) {
 }
 
 describe("a start cancelled while the project file loads", () => {
-	test("removed before its file arrives: no device is made, nothing is raised", async () => {
+	test("removed before its file arrives, its device requested: the device is freed once made, nothing is raised", async () => {
 		served.projectDelayMs = 800;
 		const view = await open("webgpu", "hold");
 		try {
+			await until(view, `window.__release !== undefined`, "the page's hook");
 			await removeElement(view);
+			await view.evaluate(`window.__release()`);
 			await Bun.sleep(1200);
 			const state = await leftBehind(view);
-			expect(state.made).toBe(0);
+			expect(state.live).toBe(0);
 			expect(state.errors).toEqual([]);
 			expect(state.unhandled).toEqual([]);
 		} finally {
@@ -90,6 +92,29 @@ describe("a start cancelled while the project file loads", () => {
 		}
 	});
 });
+
+describe.skipIf(!WEBGPU)(
+	"a WebGPU start cancelled while its file loads, after its device is made",
+	() => {
+		test("removed before its file arrives: the device made is freed, nothing is raised", async () => {
+			served.projectDelayMs = 800;
+			const view = await open("webgpu", "record");
+			try {
+				await until(view, `(window.__devices ?? []).length > 0`, "the device to be made");
+				await removeElement(view);
+				await Bun.sleep(1200);
+				const state = await leftBehind(view);
+				expect(state.made).toBe(1);
+				expect(state.live).toBe(0);
+				expect(state.errors).toEqual([]);
+				expect(state.unhandled).toEqual([]);
+			} finally {
+				served.projectDelayMs = 0;
+				view.close();
+			}
+		});
+	},
+);
 
 describe.skipIf(!WEBGPU)("a WebGPU start cancelled while its device is requested", () => {
 	test("removed while the device is pending: the device made later is freed, nothing is raised", async () => {

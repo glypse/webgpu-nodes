@@ -75,6 +75,11 @@ export type PlanInput = {
 	sources?: Readonly<Record<string, string>>;
 };
 
+/** A plan to compile, whose sources may still be loading: its programs compile meanwhile. */
+export type CompileInput = Omit<PlanInput, "sources"> & {
+	sources?: Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>;
+};
+
 type ExportedPass = Extract<ExportedNode, { kind: "render" | "compute" }>;
 
 /** The passes in the order they run, which is the order the core numbers them in. */
@@ -434,20 +439,27 @@ export class Renderer {
 		return this.backend.lost;
 	}
 
-	/** Compile a plan's programs; throws a `ProgramError` when one doesn't compile. */
-	async compile(plan: PlanInput): Promise<CompiledPlan> {
-		const resources = new Map(plan.resources.map((r) => [r.id, r]));
+	/**
+	 * Compile a plan's programs; throws a `ProgramError` when one doesn't compile. The plan's sources
+	 * may still be loading: the programs compile meanwhile, and the plan waits for the sources first, so
+	 * a failed asset is raised before a failed program, as when the assets came first.
+	 */
+	async compile(input: CompileInput): Promise<CompiledPlan> {
+		const resources = new Map(input.resources.map((r) => [r.id, r]));
 		const formatOf = (id: string): TextureFormat => {
 			return resources.get(id)?.format ?? LINEAR_FORMAT;
 		};
-		const shaders = await Promise.all(
-			passesInOrder(plan.passes).map((decl) =>
+		const shaders = Promise.all(
+			passesInOrder(input.passes).map((decl) =>
 				decl.kind === "compute"
 					? this.computeShaderOf(decl.program)
 					: this.shaderOf(decl.program, decl.writes.map(formatOf)),
 			),
 		);
-		return new CompiledPlan(this, shaders, plan, this.nextScope());
+		// Raised below, once the sources are in; until then a failure here must not be unhandled.
+		shaders.catch(() => undefined);
+		const sources = await input.sources;
+		return new CompiledPlan(this, await shaders, { ...input, sources }, this.nextScope());
 	}
 
 	/** Makes a canvas surface, presented to by its index from now on. */

@@ -292,27 +292,42 @@ export abstract class ShaderElement extends HTMLElement {
 		});
 	}
 
-	/** Makes the session for the project file, unless the element has been stopped or restarted meanwhile. */
+	/**
+	 * Makes the session for the project file, unless the element has been stopped or restarted meanwhile.
+	 * The page's renderer is started and the project file read at once, and the assets are read as soon
+	 * as the file names them: the plan compiles while they load.
+	 */
 	async #create(host: PageHost, generation: number) {
 		const live = () => generation === this.#generation;
 		const url = (this.constructor as typeof ShaderElement).projectUrl;
-		const { playerCoreUrl } = this.constructor as typeof ShaderElement;
-		const project = await loadProject(url, playerCoreUrl);
+		const { playerCoreUrl, assetUrls } = this.constructor as typeof ShaderElement;
+		// The file's requests go out first: making a renderer can block the page while it's set up.
+		const loading = loadProject(url, playerCoreUrl);
+		host.prepare(this.renderer);
+		const project = await loading;
 		if (!live()) {
 			project.core.destroy();
 			return;
 		}
-		const { renderer, kind } = await host
-			.rendererFor(this.renderer, project.meta.renderers)
-			.catch((error: unknown) => {
-				project.core.destroy();
-				throw error;
-			});
+		const sources = host.assetSources(
+			project.meta.assets,
+			(path) => assetUrls[path] ?? new URL(path, project.url).href,
+		);
+		// A failure is raised where the plan waits for the sources, or in #make, once; it's never unhandled.
+		sources.catch(() => undefined);
+		let picked: { renderer: Renderer; kind: RendererKind };
+		try {
+			picked = await host.rendererFor(this.renderer, project.meta.renderers);
+		} catch (error) {
+			project.core.destroy();
+			throw error;
+		}
+		const { renderer, kind } = picked;
 		if (!live()) {
 			project.core.destroy();
 			return;
 		}
-		await this.#make(host, project, renderer, kind, live);
+		await this.#make(host, project, renderer, kind, sources, live);
 	}
 
 	async #make(
@@ -320,25 +335,24 @@ export abstract class ShaderElement extends HTMLElement {
 		project: LoadedProject,
 		renderer: Renderer,
 		kind: RendererKind,
+		sources: Promise<Record<string, string>>,
 		live: () => boolean,
 	) {
 		let plan: CompiledPlan;
 		try {
-			const { assetUrls } = this.constructor as typeof ShaderElement;
-			const sources = await host.assetSources(
-				project.meta.assets,
-				(path) => assetUrls[path] ?? new URL(path, project.url).href,
-			);
-			if (!live()) {
-				project.core.destroy();
-				return;
-			}
 			plan = await renderer.compile({ ...project.plan, player: project.core, sources });
 			if (!live()) {
 				plan.destroy();
 				return;
 			}
-			this.#makeSession(host, project, renderer, kind, plan, new Set(Object.values(sources)));
+			this.#makeSession(
+				host,
+				project,
+				renderer,
+				kind,
+				plan,
+				new Set(Object.values(await sources)),
+			);
 		} catch (error) {
 			project.core.destroy();
 			throw error;

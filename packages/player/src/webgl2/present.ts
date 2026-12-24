@@ -1,6 +1,6 @@
 import type { PresentOptions } from "../backend";
 import { SRGB_TO_DISPLAY_P3 } from "../generated/colour";
-import { linkProgram } from "./shader";
+import { discardLink, finishLink, issueLink, type Link } from "./shader";
 import type { GlTexture } from "./texture";
 
 const VERTEX_SHADER = `#version 300 es
@@ -58,26 +58,38 @@ export type PresentTarget = {
 
 /** Encodes linear textures for a canvas or a texture. */
 export class Presenter {
-	private program: WebGLProgram;
-	private displayP3: WebGLUniformLocation | null;
-	private premultiply: WebGLUniformLocation | null;
-	private flip: WebGLUniformLocation | null;
+	/** Issued when the backend is made, and checked at the first `encode`, by when the driver has compiled it. */
+	private readonly link: Link;
+	private program: WebGLProgram | undefined;
+	private displayP3: WebGLUniformLocation | null = null;
+	private premultiply: WebGLUniformLocation | null = null;
+	private flip: WebGLUniformLocation | null = null;
 
 	constructor(private readonly gl: WebGL2RenderingContext) {
-		this.program = linkProgram(gl, VERTEX_SHADER, FRAGMENT_SHADER);
-		this.displayP3 = gl.getUniformLocation(this.program, "display_p3");
-		this.premultiply = gl.getUniformLocation(this.program, "premultiply");
-		this.flip = gl.getUniformLocation(this.program, "flip");
-		gl.useProgram(this.program);
-		gl.uniform1i(gl.getUniformLocation(this.program, "source"), 0);
+		this.link = issueLink(gl, VERTEX_SHADER, FRAGMENT_SHADER);
+	}
+
+	/** The program, checked and set up on its first use. A failed compile throws as a link does. */
+	private ready(): WebGLProgram {
+		if (this.program) return this.program;
+		const { gl } = this;
+		const program = finishLink(gl, this.link);
+		this.program = program;
+		this.displayP3 = gl.getUniformLocation(program, "display_p3");
+		this.premultiply = gl.getUniformLocation(program, "premultiply");
+		this.flip = gl.getUniformLocation(program, "flip");
+		gl.useProgram(program);
+		gl.uniform1i(gl.getUniformLocation(program, "source"), 0);
 		gl.useProgram(null);
+		return program;
 	}
 
 	encode(source: GlTexture, target: PresentTarget, { colorSpace, premultiply }: PresentOptions) {
 		const gl = this.gl;
+		const program = this.ready();
 		gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
 		gl.viewport(0, 0, target.width, target.height);
-		gl.useProgram(this.program);
+		gl.useProgram(program);
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindTexture(gl.TEXTURE_2D, source.native);
 		gl.bindSampler(0, null);
@@ -88,6 +100,7 @@ export class Presenter {
 	}
 
 	destroy() {
-		this.gl.deleteProgram(this.program);
+		if (this.program) this.gl.deleteProgram(this.program);
+		else discardLink(this.gl, this.link);
 	}
 }

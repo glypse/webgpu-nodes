@@ -21,7 +21,7 @@ GPU rows are the frame time of `fixtures/gpu/perf-demo` and `fixtures/gpu/perf-l
 
 - CPU, through the `$core` facade on Bun: `bun run perf` in `packages/core` (uses the release WASM build). Measure on a quiet machine: parallel builds or browsers double the numbers.
 - CPU, native: `cargo test --release -p shader-graph --test perf -- --ignored --nocapture` from `packages/core/crates`.
-- Player core, size: `bun scripts/build-player-wasm.ts` then `bun scripts/check-player-size.ts` in `packages/core` (the budget is `crates/player-core/size-budget.json`).
+- Player core, size: `bun scripts/build-player-wasm.ts` then `bun scripts/check-player-size.ts` in `packages/core` (the ceiling is in the script: the player's JS plus its largest tier, 150,000 bytes brotli).
 - Frame time: `cargo test --release -p shader-graph --test frame_compiled -- --ignored --nocapture frame_evaluation_time` from `packages/core/crates`.
 - GPU: with the web app served (`vite preview` or the dev server), open `/gpu-tests?only=perf` at 1920 by 1200 and read the `ms a frame` and `ms encoding` of each fixture.
 
@@ -92,7 +92,7 @@ Sizes, from `bun scripts/check-player-size.ts`:
 | `player-core.wasm`                                             | 152,161 B |     58,137 B |
 | Player JS (`packages/player`, minified, `mediabunny` external) |  89,096 B |     25,423 B |
 
-The size budgets are in `crates/player-core/size-budget.json`.
+Size is reported, and the one ceiling in `scripts/check-player-size.ts` catches accidents; speed isn't traded for bytes.
 
 The Rust command-list player (`player_load`, `player_frame` and the plan walk) is in this WASM, and adds about 30 KB brotli to the 38 KB of the frame evaluator alone. The JS figure is the player's own code (`mediabunny` is external), so it isn't a cost of the export's WASM.
 

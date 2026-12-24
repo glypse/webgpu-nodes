@@ -107,6 +107,18 @@ export class PageHost {
 	}
 
 	/**
+	 * Starts making the renderer the choice prefers, before the export's renderers are known, so its
+	 * device is ready about when the export's file is read. A failure stays for `rendererFor`, which
+	 * then takes the next renderer the export offers.
+	 */
+	prepare(choice: RendererChoice): void {
+		const kind = (["webgpu", "webgl2"] as const).find(
+			(known) => this.makers[known] !== undefined && (choice === "auto" || choice === known),
+		);
+		if (kind) this.rendererOf(kind).catch(() => undefined);
+	}
+
+	/**
 	 * Reads an export's assets once per page, and returns the media source of each asset ID:
 	 * `urlOf` gives the URL of an asset's path in the export. Elements reading the same file share
 	 * its decoded media.

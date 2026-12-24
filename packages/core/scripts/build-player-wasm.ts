@@ -17,7 +17,7 @@ const wasmOpt =
 	);
 
 // Tier name and the player-core features it builds with. Keep in step with `Tier` in
-// crates/shader-graph/src/compatibility.rs and the tiers in size-budget.json.
+// crates/shader-graph/src/compatibility.rs and the tiers in check-player-size.ts.
 const tiers: readonly (readonly [tier: string, features: string])[] = [
 	["base", ""],
 	["compute", "compute"],
