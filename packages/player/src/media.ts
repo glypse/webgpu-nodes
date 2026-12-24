@@ -1,7 +1,7 @@
 import type * as MB from "mediabunny";
 
 import type { Backend, Texture } from "./backend";
-import type { MediaInfo } from "./core";
+import type { MediaInfo, MediaSample } from "./core";
 import type * as Video from "./video";
 
 /**
@@ -62,6 +62,7 @@ export class MediaLibrary {
 	/** The file each asset had and the number of its latest change. */
 	private versions = new Map<string, { file: Blob | undefined; version: number }>();
 	private changes = 0;
+	private sampleIds = 0;
 
 	constructor(readonly backend: Backend) {}
 
@@ -102,6 +103,21 @@ export class MediaLibrary {
 		const version = ++this.changes;
 		this.versions.set(asset, { file: this.files(asset), version });
 		return version;
+	}
+
+	/**
+	 * The decoded samples of an asset's video, in order: what the core signs a
+	 * view by. None for an image, or for a video not decoded yet.
+	 */
+	samples(asset: string): MediaSample[] {
+		const stream = this.videos.get(asset);
+		return stream && stream.file === this.files(asset) ? stream.spans() : [];
+	}
+
+	/** An id no sample of this library has had: a sample keeps its id as long as it's held. */
+	newSampleId(): number {
+		this.sampleIds += 1;
+		return this.sampleIds;
 	}
 
 	/** The texture `view` shows, decoded so far. */
@@ -204,8 +220,11 @@ export class MediaLibrary {
 	}
 }
 
-/** What a stream keeps of a view showing it: its texture, and the sample that's in it. */
-type View = { texture?: Texture; shown?: MB.VideoSample; lastUsed: number };
+/** What a stream keeps of a view showing it: its texture, and the id of the sample that's in it. */
+type View = { texture?: Texture; shown?: number; lastUsed: number };
+
+/** A decoded sample a stream holds, and its id. */
+type Held = { id: number; sample: MB.VideoSample };
 
 /**
  * One video file, shared by every view showing it. Decodes the frames the
@@ -222,7 +241,7 @@ class VideoStream {
 	private views = new Map<string, View>();
 	private samples: AsyncGenerator<MB.VideoSample, void> | undefined;
 	/** The samples read most recently, in order: the last is the one read last. */
-	private recent: MB.VideoSample[] = [];
+	private recent: Held[] = [];
 	private capacity = RECENT_SAMPLES;
 	private decoding: Promise<void> | undefined;
 	/** The video time each view is waiting for. */
@@ -276,18 +295,27 @@ class VideoStream {
 
 	private current(key: string, t: number): Texture {
 		const entry = this.view(key);
-		const sample = Number.isNaN(t) ? undefined : this.sampleAt(t);
-		if (sample && sample !== entry.shown) {
-			const frame = sample.toVideoFrame();
+		const held = Number.isNaN(t) ? undefined : this.sampleAt(t);
+		if (held && held.id !== entry.shown) {
+			const frame = held.sample.toVideoFrame();
 			entry.texture = this.library.uploadFrame(
 				frame,
-				Math.round(sample.rotation / 90),
+				Math.round(held.sample.rotation / 90),
 				entry.texture,
 			);
 			frame.close();
-			entry.shown = sample;
+			entry.shown = held.id;
 		}
-		return entry.texture && sample ? entry.texture : this.library.backend.emptyTexture;
+		return entry.texture && held ? entry.texture : this.library.backend.emptyTexture;
+	}
+
+	/** The samples held, as the core signs them: id, and the video seconds each covers. */
+	spans(): MediaSample[] {
+		return this.recent.map(({ id, sample }) => ({
+			id,
+			start: sample.timestamp,
+			end: sampleEnd(sample),
+		}));
 	}
 
 	private view(key: string): View {
@@ -310,17 +338,20 @@ class VideoStream {
 		}
 	}
 
-	/** The sample showing at video time `t`, else the closest read before it, or after. */
-	private sampleAt(t: number): MB.VideoSample | undefined {
+	/**
+	 * The sample showing at video time `t`, else the closest read before it, or after.
+	 * The core's `sample_at` in `player-core`'s walk picks the same one; keep them in step.
+	 */
+	private sampleAt(t: number): Held | undefined {
 		const covering = this.covering(t);
 		if (covering) return covering;
-		let before: MB.VideoSample | undefined;
-		for (const sample of this.recent) if (sample.timestamp <= t) before = sample;
+		let before: Held | undefined;
+		for (const held of this.recent) if (held.sample.timestamp <= t) before = held;
 		return before ?? this.recent[0];
 	}
 
-	private covering(t: number): MB.VideoSample | undefined {
-		return this.recent.find((s) => t >= s.timestamp && t < sampleEnd(s));
+	private covering(t: number): Held | undefined {
+		return this.recent.find(({ sample }) => t >= sample.timestamp && t < sampleEnd(sample));
 	}
 
 	private async request(requests: readonly { key: string; seconds: number }[]): Promise<void> {
@@ -355,7 +386,7 @@ class VideoStream {
 	/** Read samples up to the one shown at video time `t`, from the last one or a seek. */
 	private async readTo(video: OpenVideo, t: number) {
 		if (this.covering(t)) return;
-		const from = this.recent.at(-1)?.timestamp;
+		const from = this.recent.at(-1)?.sample.timestamp;
 		if (!this.samples || from === undefined || t < from) {
 			await this.seek(video, t);
 		} else if (t > from + SEEK_AHEAD_SECONDS) {
@@ -367,36 +398,33 @@ class VideoStream {
 		}
 		for (;;) {
 			const ahead = this.recent.at(-1);
-			if (ahead && sampleEnd(ahead) > t) return;
+			if (ahead && sampleEnd(ahead.sample) > t) return;
 			const next = await this.samples?.next();
 			if (!next || next.done) return;
 			if (this.closed) {
 				next.value.close();
 				return;
 			}
-			this.recent.push(next.value);
-			while (this.recent.length > this.capacity) this.recent.shift()?.close();
-			this.library.changed(this.asset);
+			this.recent.push({ id: this.library.newSampleId(), sample: next.value });
+			while (this.recent.length > this.capacity) this.recent.shift()?.sample.close();
 			this.onFrame();
 		}
 	}
 
 	private async seek({ sink }: OpenVideo, t: number) {
 		await this.samples?.return();
-		for (const sample of this.recent) sample.close();
+		for (const { sample } of this.recent) sample.close();
 		this.recent = [];
-		this.library.changed(this.asset);
 		this.samples = sink.samples(t);
 	}
 
 	close() {
 		this.closed = true;
 		void this.samples?.return();
-		for (const sample of this.recent) sample.close();
+		for (const { sample } of this.recent) sample.close();
 		this.recent = [];
 		for (const view of this.views.values()) view.texture?.destroy();
 		this.views.clear();
-		this.library.changed(this.asset);
 		this.input?.dispose();
 	}
 }

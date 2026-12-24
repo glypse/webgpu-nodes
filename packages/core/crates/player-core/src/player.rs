@@ -132,6 +132,15 @@ pub struct MediaInfo {
     pub duration: f64,
 }
 
+/// A decoded video sample the host holds: `id` names it for as long as the host holds it, and
+/// never names another, and `start` and `end` are the video seconds it covers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VideoSample {
+    pub id: u64,
+    pub start: f64,
+    pub end: f64,
+}
+
 /// What a pass reads from its blocks, found once at load.
 #[derive(Clone, Debug)]
 pub(crate) struct PassInfo {
@@ -305,6 +314,9 @@ pub struct Player {
     pub(crate) media: Vec<MediaInfo>,
     /// By asset index, as `set_media_version` reports them.
     pub(crate) media_versions: Vec<u32>,
+    /// By asset index, the decoded samples of a video as `set_media_samples` reports them, in
+    /// order. `None` where the host reports none: a video then signs its version and time.
+    pub(crate) media_samples: Vec<Option<Vec<VideoSample>>>,
     pub(crate) media_stamp: Vec<u64>,
     pub(crate) frame_counter: u64,
     /// Set until the next frame recreates every texture the backend holds, as after a lost context.
@@ -554,6 +566,7 @@ impl Player {
                 plan.assets.len()
             ],
             media_versions: vec![0; plan.assets.len()],
+            media_samples: vec![None; plan.assets.len()],
             media_stamp: vec![0; resources],
             frame_counter: 0,
             recreate: true,
@@ -635,6 +648,14 @@ impl Player {
     pub fn set_media_version(&mut self, asset: u32, version: u32) {
         if let Some(slot) = self.media_versions.get_mut(asset as usize) {
             *slot = version;
+        }
+    }
+
+    /// Reports the decoded samples of asset `asset`'s video, in order. A video's draws that read
+    /// it then run again only when the sample they show changes, not at every time.
+    pub fn set_media_samples(&mut self, asset: u32, samples: Vec<VideoSample>) {
+        if let Some(slot) = self.media_samples.get_mut(asset as usize) {
+            *slot = Some(samples);
         }
     }
 

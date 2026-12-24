@@ -33,7 +33,7 @@ use core::cell::UnsafeCell;
 use core::slice;
 
 use frame_ir::{FRAME_SLOT_WIDTH, InputSlot, Lanes, Program, Ref, Run, Schedule, write_slot};
-use player::{FrameInputs, MediaInfo, Player};
+use player::{FrameInputs, MediaInfo, Player, VideoSample};
 
 struct State {
     program: Program,
@@ -71,6 +71,20 @@ fn state() -> Option<&'static mut State> {
 fn player() -> Option<&'static mut Player> {
     // SAFETY: see `Loaded`.
     unsafe { (*PLAYER.0.get()).as_mut() }
+}
+
+/// The samples `set_media_samples` takes: triples of id, start and end, as numbers.
+pub fn video_samples(values: &[f64]) -> Vec<VideoSample> {
+    values
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|[id, start, end]| VideoSample {
+            id: *id as u64,
+            start: *start,
+            end: *end,
+        })
+        .collect()
 }
 
 /// Alignment of every buffer `alloc` gives, so the host can view it as floats or words.
@@ -327,6 +341,23 @@ pub extern "C" fn player_set_media(asset: u32, width: u32, height: u32, duration
 pub extern "C" fn player_set_media_version(asset: u32, version: u32) -> i32 {
     let Some(player) = player() else { return 1 };
     player.set_media_version(asset, version);
+    0
+}
+
+/// Reports the decoded samples of asset `asset`'s video: `count` triples of sample id, start and
+/// end in seconds, as f64s, in order. 0; 1 before `player_load`.
+///
+/// # Safety
+/// `pointer` must address `count * 3` readable, 8-byte aligned f64s (as `alloc` gives).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn player_set_media_samples(
+    asset: u32,
+    pointer: *const f64,
+    count: usize,
+) -> i32 {
+    let Some(player) = player() else { return 1 };
+    let values = unsafe { slice::from_raw_parts(pointer, count * 3) };
+    player.set_media_samples(asset, video_samples(values));
     0
 }
 

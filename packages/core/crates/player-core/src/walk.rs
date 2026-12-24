@@ -18,14 +18,34 @@ use crate::commands::{
 };
 use crate::player::{
     COMPUTE, ColourSpace, Dims, DrawRec, ERR_INVALID, ERR_RECURSIVE_LOOP, FrameInputs, ItemRun,
-    Loaded, OWN_POOL, Pair, Player, Present, PresentTo, Spec, Step, StepKind, StepRecord, align16,
-    mip_levels, pixels, store_components,
+    Loaded, OWN_POOL, Pair, Player, Present, PresentTo, Spec, Step, StepKind, StepRecord,
+    VideoSample, align16, mip_levels, pixels, store_components,
 };
 use crate::reuse::{mix, mix_bytes};
 
 /// The linear format the walk draws into, and the readback format.
 const LINEAR: Format = Format::Rgba16Float;
 const READBACK: Format = Format::Rgba8Unorm;
+
+/// The signature tags of a video's texture: the sample it shows, the sample of no time, and
+/// one that never repeats (an exact frame's time no held sample covers).
+const SHOWN_SAMPLE: u64 = 7;
+const NO_SAMPLE: u64 = 0;
+const UNREPEATED: u64 = 8;
+
+/// The sample covering `t` seconds, as `VideoStream.covering` in the player finds it.
+fn covering(samples: &[VideoSample], t: f64) -> Option<&VideoSample> {
+    samples.iter().find(|s| t >= s.start && t < s.end)
+}
+
+/// The sample a video shows at `t` seconds: the covering one, else the last starting at or
+/// before `t`, else the first. The player's `VideoStream.sampleAt` picks the same, from the
+/// same samples; keep the two in step.
+fn sample_at(samples: &[VideoSample], t: f64) -> Option<&VideoSample> {
+    covering(samples, t)
+        .or_else(|| samples.iter().rev().find(|s| s.start <= t))
+        .or_else(|| samples.first())
+}
 
 impl Player {
     /// Records the commands for one frame into `commands()`.
@@ -862,16 +882,44 @@ impl Player {
                 seconds = t as f32;
             }
         }
-        let version = self
-            .media_versions
+        let signed = match self
+            .media_samples
             .get(*asset as usize)
-            .copied()
-            .unwrap_or(0);
-        let shown = u64::from(seconds.to_bits()) << 32 | u64::from(flags & MEDIA_VIDEO);
-        let source = u64::from(*asset) << 32 | u64::from(version);
-        self.reuse.given(texture, mix(mix(5, source), shown));
+            .and_then(Option::as_deref)
+        {
+            Some(samples) if flags & MEDIA_VIDEO != 0 => {
+                self.sample_signature(samples, seconds, flags)
+            }
+            _ => {
+                let version = self
+                    .media_versions
+                    .get(*asset as usize)
+                    .copied()
+                    .unwrap_or(0);
+                let shown = u64::from(seconds.to_bits()) << 32 | u64::from(flags & MEDIA_VIDEO);
+                let source = u64::from(*asset) << 32 | u64::from(version);
+                mix(mix(5, source), shown)
+            }
+        };
+        self.reuse.given(texture, signed);
         self.emit(REQUEST_MEDIA, &[texture, *asset, flags, seconds.to_bits()]);
         Ok(texture)
+    }
+
+    /// The signature of the frame a video texture shows at `seconds`, given the samples the host
+    /// holds: that of the sample shown, so it's drawn again only when the shown sample changes.
+    fn sample_signature(&self, samples: &[VideoSample], seconds: f32, flags: u32) -> u64 {
+        if seconds.is_nan() {
+            return mix(SHOWN_SAMPLE, NO_SAMPLE);
+        }
+        let t = f64::from(seconds);
+        if flags & MEDIA_WAIT != 0 && covering(samples, t).is_none() {
+            // Exact mode decodes the sample after this signature is taken, so whatever it
+            // shows can't be known yet: the frame is drawn again.
+            return mix(UNREPEATED, self.frame_counter);
+        }
+        let id = sample_at(samples, t).map_or(NO_SAMPLE, |sample| sample.id);
+        mix(SHOWN_SAMPLE, id)
     }
 
     /// Records the draws of the loop's start, then each iteration's body and next passes, swapping the items after each.

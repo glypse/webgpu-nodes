@@ -83,7 +83,9 @@ export class Executor {
 	/**
 	 * Records the commands into `encoder`, in order. Media requests that wait
 	 * are awaited before the commands after them; the blocks are copied then,
-	 * since the core may be asked for another frame meanwhile.
+	 * since the core may be asked for another frame meanwhile. Nothing else is
+	 * awaited: a frame without waits takes the samples it was signed with, so
+	 * a sample decoded meanwhile can't be shown under another's signature.
 	 */
 	async run(memory: CommandMemory, encoder: Encoder): Promise<void> {
 		const commands = decodeCommands(memory.words, memory.floats);
@@ -97,7 +99,9 @@ export class Executor {
 		for (const slot of this.programs) slot.instance.begin();
 		for (const [index, command] of commands.entries()) {
 			if (command.op === "requestMedia") {
-				await this.requestMedia(command);
+				const view = this.viewOf(command);
+				if (command.flags & MEDIA_FLAG.wait) await this.media.ready(view);
+				this.borrowed[command.texture] = this.media.texture(view);
 			} else {
 				this.execute(command, data, encoder, index === first, index === last);
 			}
@@ -220,21 +224,19 @@ export class Executor {
 				return;
 			}
 			case "requestMedia":
-				throw new Error("A media request is run by requestMedia.");
+				throw new Error("A media request is run by Executor.run.");
 		}
 	}
 
-	private async requestMedia(command: Extract<Command, { op: "requestMedia" }>) {
+	private viewOf(command: Extract<Command, { op: "requestMedia" }>): MediaView {
 		const asset = this.assets[command.asset];
 		if (asset === undefined) throw new Error(`Unknown asset ${String(command.asset)}.`);
-		const view: MediaView = {
+		return {
 			key: `${this.scope}:${String(command.texture)}`,
 			asset,
 			video: (command.flags & MEDIA_FLAG.video) !== 0,
 			seconds: command.time,
 		};
-		if (command.flags & MEDIA_FLAG.wait) await this.media.ready(view);
-		this.borrowed[command.texture] = this.media.texture(view);
 	}
 
 	private buffer(id: number): StorageBuffer {

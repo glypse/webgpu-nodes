@@ -3,7 +3,9 @@
 
 use frame_ir::Program;
 use player_core::commands::{DRAW, GENERATE_MIPS, PRESENT};
-use player_core::player::{ColourSpace, FrameInputs, MediaInfo, Player, Present, PresentTo};
+use player_core::player::{
+    ColourSpace, FrameInputs, MediaInfo, Player, Present, PresentTo, VideoSample,
+};
 use player_plan::{
     Arg, Base, Binding, Block, Field, Format, Loop, LoopItem, LoopRead, Node, Pass, Plan, Playback,
     Read, Resource, Scalar, Size, Source, Stage, TARGET, VideoEnd,
@@ -290,6 +292,227 @@ fn a_video_is_drawn_again_at_a_new_time_or_frame() {
     assert_eq!(drawn(&mut player, 30.0), [0]);
     player.set_media_version(0, 1);
     assert_eq!(drawn(&mut player, 30.0), [0]);
+}
+
+/// The ids of the draws a frame's commands run, from their words.
+fn draws_of(words: &[u32]) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < words.len() {
+        if words[at] == DRAW {
+            out.push(words[at + 2]);
+        }
+        at += words[at + 1] as usize;
+    }
+    out
+}
+
+/// The draws of a frame at `time` seconds, drawn exactly (every media frame decoded first) or not.
+fn drawn_at(player: &mut Player, time: f64, exact: bool) -> Vec<u32> {
+    let inputs = FrameInputs {
+        time,
+        delta: 1.0 / 60.0,
+        frame: time * 60.0,
+    };
+    player
+        .frame(inputs, ColourSpace::Srgb, None, exact)
+        .expect("the frame records");
+    draws_of(player.commands())
+}
+
+/// `count` samples of a `fps` video: sample `i` covers `[i / fps, (i + 1) / fps)` and is numbered `i + 1`.
+fn samples(count: u64, fps: f64) -> Vec<VideoSample> {
+    (0..count)
+        .map(|i| VideoSample {
+            id: i + 1,
+            start: i as f64 / fps,
+            end: (i + 1) as f64 / fps,
+        })
+        .collect()
+}
+
+/// A plan with a video played at the project's time, drawn by one pass.
+fn video_at_60_hz(frame: &[&str]) -> Player {
+    let mut player = player(plan(
+        vec![Resource::Media {
+            id: "m".into(),
+            asset: 0,
+            playback: Some(Playback {
+                start: 0.0,
+                speed: 1.0,
+                end: VideoEnd::Hold,
+            }),
+            time: None,
+        }],
+        vec![Node::Pass(pass(0, &[TARGET], &[read(0)], frame))],
+    ));
+    player.set_media(
+        0,
+        MediaInfo {
+            width: 8,
+            height: 8,
+            duration: 10.0,
+        },
+    );
+    player
+}
+
+#[test]
+fn a_30_fps_video_at_60_hz_is_drawn_again_every_other_frame() {
+    let mut player = video_at_60_hz(&[]);
+    player.set_media_samples(0, samples(64, 30.0));
+    assert_eq!(drawn(&mut player, 0.0), [0]);
+    for frame in 1..=60 {
+        let expected: &[u32] = if frame % 2 == 0 { &[0] } else { &[] };
+        assert_eq!(
+            drawn(&mut player, f64::from(frame)),
+            expected,
+            "frame {frame}"
+        );
+    }
+}
+
+/// Draws of the video pass over one second of frames at `rate` Hz.
+fn draws_in_a_second(rate: u32) -> usize {
+    let mut player = video_at_60_hz(&[]);
+    player.set_media_samples(0, samples(64, 30.0));
+    (0..rate)
+        .filter(|&frame| {
+            !drawn_at(&mut player, f64::from(frame) / f64::from(rate), false).is_empty()
+        })
+        .count()
+}
+
+#[test]
+fn a_30_fps_video_is_drawn_30_times_a_second_at_60_and_120_hz() {
+    assert_eq!(draws_in_a_second(60), 30);
+    assert_eq!(draws_in_a_second(120), 30);
+}
+
+#[test]
+fn a_pass_that_reads_time_is_drawn_every_frame() {
+    let mut player = video_at_60_hz(&["time"]);
+    player.set_media_samples(0, samples(64, 30.0));
+    for frame in 0..4 {
+        assert_eq!(drawn(&mut player, f64::from(frame)), [0], "frame {frame}");
+    }
+}
+
+#[test]
+fn seeking_back_draws_the_earlier_sample_again_and_a_loop_does_too() {
+    let mut player = video_at_60_hz(&[]);
+    player.set_media_samples(0, samples(64, 30.0));
+    assert_eq!(drawn(&mut player, 30.0), [0]);
+    assert_eq!(drawn(&mut player, 31.0), [0u32; 0]);
+    assert_eq!(drawn(&mut player, 0.0), [0]);
+    assert_eq!(drawn(&mut player, 1.0), [0u32; 0]);
+}
+
+#[test]
+fn a_replaced_file_is_drawn_again_at_the_same_time() {
+    let mut player = video_at_60_hz(&[]);
+    player.set_media_samples(0, samples(4, 30.0));
+    assert_eq!(drawn(&mut player, 0.0), [0]);
+    let replaced: Vec<VideoSample> = samples(4, 30.0)
+        .into_iter()
+        .map(|sample| VideoSample {
+            id: sample.id + 100,
+            ..sample
+        })
+        .collect();
+    player.set_media_samples(0, replaced);
+    assert_eq!(drawn(&mut player, 0.0), [0]);
+    assert_eq!(drawn(&mut player, 0.0), [0u32; 0]);
+}
+
+#[test]
+fn a_time_no_sample_covers_shows_the_last_sample_before_it() {
+    let mut player = video_at_60_hz(&[]);
+    player.set_media_samples(0, samples(1, 30.0));
+    assert_eq!(drawn(&mut player, 30.0), [0]);
+    assert_eq!(drawn(&mut player, 31.0), [0u32; 0]);
+}
+
+#[test]
+fn a_time_before_every_sample_shows_the_first_one() {
+    let mut player = video_at_60_hz(&[]);
+    player.set_media_samples(
+        0,
+        vec![VideoSample {
+            id: 7,
+            start: 5.0,
+            end: 5.5,
+        }],
+    );
+    assert_eq!(drawn(&mut player, 0.0), [0]);
+    assert_eq!(drawn(&mut player, 1.0), [0u32; 0]);
+}
+
+#[test]
+fn no_samples_shows_nothing_until_some_arrive() {
+    let mut player = video_at_60_hz(&[]);
+    player.set_media_samples(0, Vec::new());
+    assert_eq!(drawn(&mut player, 0.0), [0]);
+    assert_eq!(drawn(&mut player, 1.0), [0u32; 0]);
+    player.set_media_samples(0, samples(4, 30.0));
+    assert_eq!(drawn(&mut player, 2.0), [0]);
+}
+
+#[test]
+fn an_exact_frame_at_an_uncovered_time_is_drawn_each_time() {
+    let mut player = video_at_60_hz(&[]);
+    player.set_media_samples(0, samples(1, 30.0));
+    assert_eq!(drawn_at(&mut player, 0.5, true), [0]);
+    assert_eq!(drawn_at(&mut player, 0.5, true), [0]);
+    assert_eq!(drawn_at(&mut player, 0.5, false), [0]);
+    assert_eq!(drawn_at(&mut player, 0.5, false), [0u32; 0]);
+}
+
+#[test]
+fn an_exact_frame_at_a_covered_time_is_drawn_once() {
+    let mut player = video_at_60_hz(&[]);
+    player.set_media_samples(0, samples(64, 30.0));
+    assert_eq!(drawn_at(&mut player, 0.5, true), [0]);
+    assert_eq!(drawn_at(&mut player, 0.5, true), [0u32; 0]);
+}
+
+#[test]
+fn two_views_of_one_video_at_different_times_each_follow_their_own_sample() {
+    let view = |time: Option<Arg>| Resource::Media {
+        id: "m".into(),
+        asset: 0,
+        playback: Some(Playback {
+            start: 0.0,
+            speed: 1.0,
+            end: VideoEnd::Hold,
+        }),
+        time,
+    };
+    let mut player = player(plan(
+        vec![
+            view(None),
+            view(Some(Arg::Literal(0.5))),
+            transient(false),
+            transient(false),
+        ],
+        vec![
+            Node::Pass(pass(0, &[2], &[read(0)], &[])),
+            Node::Pass(pass(1, &[3], &[read(1)], &[])),
+            Node::Pass(pass(2, &[TARGET], &[read(2), read(3)], &[])),
+        ],
+    ));
+    player.set_media(
+        0,
+        MediaInfo {
+            width: 8,
+            height: 8,
+            duration: 10.0,
+        },
+    );
+    player.set_media_samples(0, samples(64, 30.0));
+    assert_eq!(drawn(&mut player, 0.0), [0, 1, 2]);
+    assert_eq!(drawn(&mut player, 1.0), [0u32; 0]);
+    assert_eq!(drawn(&mut player, 2.0), [0, 2]);
 }
 
 #[test]

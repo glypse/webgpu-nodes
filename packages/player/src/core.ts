@@ -42,6 +42,9 @@ export type CommandMemory = {
 
 export type MediaInfo = { width: number; height: number; duration: number };
 
+/** A decoded sample of a video the host holds: its id, which it never gives another, and the video seconds it covers. */
+export type MediaSample = { id: number; start: number; end: number };
+
 /** A block array the plan writes each frame, by the block node and output it reads. */
 export type ArraySource = { node: string; handle: string; length: number };
 
@@ -65,6 +68,11 @@ export type PlayerCore = {
 	setMedia(asset: number, info: MediaInfo): void;
 	/** Tells an asset's pixels may have changed: `version` differs from the last one then. */
 	setMediaVersion(asset: number, version: number): void;
+	/**
+	 * The decoded samples of a video asset, in order. A video's draws read by the
+	 * time show one sample, so they run again only when that sample changes.
+	 */
+	setMediaSamples(asset: number, samples: readonly MediaSample[]): void;
 	/**
 	 * Run every draw of every frame, rather than only those whose results have
 	 * changed and are read: for timing draws.

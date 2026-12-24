@@ -11,6 +11,7 @@ import type {
 	FrameInputs,
 	FrameOptions,
 	MediaInfo,
+	MediaSample,
 	PlayerClock,
 	PlayerCore,
 	Presentation,
@@ -58,6 +59,12 @@ function playerCoreOf(handle: PlayerHandle): PlayerCore {
 		},
 		setMediaVersion: (asset: number, version: number) => {
 			handle.setMediaVersion(asset, version);
+		},
+		setMediaSamples: (asset: number, samples: readonly MediaSample[]) => {
+			handle.setMediaSamples(
+				asset,
+				Float64Array.from(samples.flatMap(({ id, start, end }) => [id, start, end])),
+			);
 		},
 		setDrawAll: (drawAll: boolean) => {
 			handle.setDrawAll(drawAll);

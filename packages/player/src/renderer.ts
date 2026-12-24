@@ -22,6 +22,7 @@ import type {
 	BlockSource,
 	FrameInputs,
 	MediaInfo,
+	MediaSample,
 	PlayerCore,
 	Presentation,
 	UniformEntry,
@@ -111,6 +112,7 @@ export class CompiledPlan {
 	private sources: readonly string[];
 	private sentMedia: (MediaInfo | undefined)[] = [];
 	private sentVersions: number[] = [];
+	private sentSamples: (readonly MediaSample[] | undefined)[] = [];
 	private drawAll = false;
 	/** Frames recorded, and the latest of them submitted, by their number. */
 	private recorded = 0;
@@ -246,6 +248,11 @@ export class CompiledPlan {
 					this.core.setMediaVersion(i, version);
 					this.sentVersions[i] = version;
 				}
+				const samples = media.samples(source);
+				if (!sameSamples(this.sentSamples[i], samples)) {
+					this.core.setMediaSamples(i, samples);
+					this.sentSamples[i] = samples;
+				}
 				const info = media.info(source);
 				if (!info || sameInfo(this.sentMedia[i], info)) return;
 				this.core.setMedia(i, info);
@@ -326,6 +333,15 @@ function sourcesOf(plan: PlanInput): string[] {
 /** Whether two media infos are the same, so the core needn't hear of it again. */
 function sameInfo(a: MediaInfo | undefined, b: MediaInfo): boolean {
 	return a?.width === b.width && a.height === b.height && a.duration === b.duration;
+}
+
+/** Whether two lists of a video's samples are the same, so the core needn't hear of them again. */
+function sameSamples(a: readonly MediaSample[] | undefined, b: readonly MediaSample[]): boolean {
+	return a?.length === b.length && a.every((sample, i) => sameSample(sample, b[i]));
+}
+
+function sameSample(a: MediaSample, b: MediaSample | undefined): boolean {
+	return b?.id === a.id && b.start === a.start && b.end === a.end;
 }
 
 /** A texture's index in the core's format numbering. */

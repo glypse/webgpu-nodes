@@ -27,6 +27,7 @@ type RawExports = {
 	player_set_uniforms(pointer: number, len: number, update: number): number;
 	player_set_media(asset: number, width: number, height: number, duration: number): number;
 	player_set_media_version(asset: number, version: number): number;
+	player_set_media_samples(asset: number, pointer: number, count: number): number;
 	player_set_draw_all(drawAll: number): number;
 	player_invalidate(): number;
 	player_frame(
@@ -198,6 +199,15 @@ export function loadRawPlayer(
 		},
 		setMediaVersion(asset, version) {
 			wasm.player_set_media_version(asset, version);
+		},
+		setMediaSamples(asset, samples) {
+			const values = Float64Array.from(
+				samples.flatMap(({ id, start, end }) => [id, start, end]),
+			);
+			const pointer = wasm.alloc(values.byteLength);
+			new Float64Array(memory.buffer, pointer, values.length).set(values);
+			wasm.player_set_media_samples(asset, pointer, samples.length);
+			wasm.dealloc(pointer, values.byteLength);
 		},
 		setDrawAll(drawAll) {
 			wasm.player_set_draw_all(drawAll ? 1 : 0);

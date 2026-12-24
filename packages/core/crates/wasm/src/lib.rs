@@ -446,6 +446,14 @@ impl PlayerCore {
         );
     }
 
+    /// Reports the decoded samples of an asset's video, as `values` triples of sample id, start and
+    /// end in seconds, in order.
+    #[wasm_bindgen(js_name = setMediaSamples)]
+    pub fn set_media_samples(&mut self, asset: u32, values: &[f64]) {
+        self.inner
+            .set_media_samples(asset, player_core::video_samples(values));
+    }
+
     /// Draws the frame into the format numbered `format` in `player_plan::Format::ALL`; the target is made again.
     #[wasm_bindgen(js_name = setTargetFormat)]
     pub fn set_target_format(&mut self, format: u32) -> Result<(), JsError> {
