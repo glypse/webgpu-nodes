@@ -391,6 +391,7 @@ fn reads_a_linked_texture_input_by_its_label() {
     let options = ShaderOptions {
         glsl: true,
         uniform_scopes: vec![ROOT_ID.to_owned()],
+        interface_only: false,
         no_folding: false,
         no_hoisting: false,
     };

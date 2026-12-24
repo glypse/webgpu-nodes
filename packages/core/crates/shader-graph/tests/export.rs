@@ -236,6 +236,7 @@ fn check_project_file(name: &str, model: &GraphModel, renderers: &[Renderer], ex
         no_hoisting: false,
         glsl: wants_gl,
         uniform_scopes: editable_scopes(model.project()),
+        interface_only: false,
     };
     let plan = model.render_plan(&shader).expect("plans");
     let data = container(&export.files[0].contents);

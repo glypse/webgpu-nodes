@@ -228,6 +228,7 @@ fn plan_shader_hash_ignores_the_plans_uniform_inputs() {
     let hash = model.query(&hash_query).expect("the hash answers");
 
     let shader_options = ShaderOptions {
+        interface_only: false,
         no_folding: false,
         no_hoisting: false,
         glsl: false,

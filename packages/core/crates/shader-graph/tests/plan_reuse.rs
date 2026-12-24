@@ -129,6 +129,7 @@ fn check(model: &GraphModel, what: &str) -> bool {
         no_hoisting: false,
         glsl: false,
         uniform_scopes: editable_scopes(model.project()),
+        interface_only: false,
     };
     let warm = model.render_plan(&options);
     let cold = generate_render_plan(
@@ -374,6 +375,7 @@ fn links_made_one_after_another_keep_the_program_near_a_fresh_one() {
         no_hoisting: false,
         glsl: false,
         uniform_scopes: editable_scopes(model.project()),
+        interface_only: false,
     };
     let steps = |model: &GraphModel| {
         model
@@ -487,6 +489,7 @@ fn session(path: &str) {
         no_hoisting: false,
         glsl: false,
         uniform_scopes: editable_scopes(model.project()),
+        interface_only: false,
     };
     let fresh = model
         .render_plan(&options)

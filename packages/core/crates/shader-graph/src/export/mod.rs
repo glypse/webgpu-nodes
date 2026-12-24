@@ -21,11 +21,9 @@ pub use framework::{Framework, FrameworkInfo, frameworks};
 use serde::{Deserialize, Serialize};
 
 use crate::assets::{AssetFile, AssetKind};
-use crate::codegen::{
-    PlayerPlanError, RenderPlan, ResourceDecl, ShaderOptions, editable_scopes, plan_uniforms,
-};
+use crate::codegen::{PlayerPlanError, RenderPlan, ResourceDecl, ShaderOptions, plan_uniforms};
 use crate::compatibility::{self, Incompatibility, Requirement, Target, Tier};
-use crate::graph::{GraphModel, GraphProject, queries::QueryError};
+use crate::graph::{GraphModel, GraphProject, ROOT_ID, queries::QueryError};
 
 /// The package the element imports the player from, in an npm export. It is the
 /// `$player` workspace package until it's published under its real name.
@@ -198,16 +196,26 @@ fn reasons(found: &[Incompatibility]) -> String {
         .join("; ")
 }
 
+/// The shader options an export plans its project with: the root's props are
+/// its only uniforms, and every other value is compiled in. `glsl` asks for the
+/// WebGL 2 translation of each pass.
+pub fn plan_options(glsl: bool) -> ShaderOptions {
+    ShaderOptions {
+        glsl,
+        uniform_scopes: vec![ROOT_ID.to_owned()],
+        interface_only: true,
+        no_folding: false,
+        no_hoisting: false,
+    }
+}
+
 impl GraphModel {
-    /// The export of the project, planned the way the editor draws it, with
-    /// its editable scopes as uniforms.
+    /// The export of the project, planned the way the editor draws it. The
+    /// element only writes the root's inputs (the props), so the root's unlinked
+    /// values are the only uniforms: every other definition is compiled in, as a
+    /// locked one is.
     pub fn export_project(&self, options: &ExportOptions) -> Result<Export, ExportError> {
-        let shader = ShaderOptions {
-            glsl: options.renderers.contains(&Renderer::Webgl2),
-            uniform_scopes: editable_scopes(self.project()),
-            no_folding: false,
-            no_hoisting: false,
-        };
+        let shader = plan_options(options.renderers.contains(&Renderer::Webgl2));
         // A plan made before an edit holds the values it was made with.
         let mut plan = self.render_plan(&shader)?.plan.clone();
         plan.uniforms = plan_uniforms(&plan, self.project());

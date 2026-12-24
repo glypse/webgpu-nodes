@@ -141,6 +141,7 @@ fn plan_of(model: &GraphModel, scopes: Vec<String>) -> Option<RenderPlan> {
             no_hoisting: false,
             glsl: false,
             uniform_scopes: scopes,
+            interface_only: false,
         },
     )
     .ok()

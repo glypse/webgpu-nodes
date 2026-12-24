@@ -99,12 +99,14 @@ fn every_node_generates_valid_wgsl_for_every_input_type() {
                         no_hoisting: false,
                         glsl: false,
                         uniform_scopes: vec![ROOT_ID.to_owned()],
+                        interface_only: false,
                     },
                     ShaderOptions {
                         no_folding: false,
                         no_hoisting: false,
                         glsl: true,
                         uniform_scopes: vec![ROOT_ID.to_owned()],
+                        interface_only: false,
                     },
                 ] {
                     match model.generate_with(&options) {

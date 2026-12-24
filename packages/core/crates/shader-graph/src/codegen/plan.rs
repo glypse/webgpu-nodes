@@ -2103,7 +2103,12 @@ pub fn generate_render_plan_reusing<'g>(
         graph,
         sources.clone(),
         FrameCompilerOptions {
-            uniform_scopes: options.uniform_scopes.clone(),
+            // Only the interface is uniform then, and the frame program reads none of it.
+            uniform_scopes: if options.interface_only {
+                Vec::new()
+            } else {
+                options.uniform_scopes.clone()
+            },
             texture_size: true,
         },
         previous.map(|(reuse, plan)| (&reuse.frame, &plan.frame)),

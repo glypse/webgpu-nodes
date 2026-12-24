@@ -1340,6 +1340,11 @@
 					},
 					"default": []
 				},
+				"interfaceOnly": {
+					"description": "Within the scopes, only the root's group inputs (its interface, the props)\nare uniforms: every other unlinked value is compiled in, as in a locked\ndocument. An export's element writes only the props, so nothing else needs one.",
+					"type": "boolean",
+					"default": false
+				},
 				"glsl": {
 					"description": "Whether every program also carries its GLSL ES 3.00 translation (for WebGL2).",
 					"type": "boolean",

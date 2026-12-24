@@ -1005,8 +1005,9 @@ fn plan_context(
     options: &ShaderOptions,
 ) -> Result<String, QueryError> {
     Ok(format!(
-        "{:?}|{}|{}|{}|{}",
+        "{:?}|{}|{}|{}|{}|{}",
         options.uniform_scopes,
+        options.interface_only,
         options.glsl,
         options.no_folding,
         options.no_hoisting,
@@ -1129,6 +1130,7 @@ impl GraphModel {
         let cached = self.render_plan(&ShaderOptions {
             glsl: false,
             uniform_scopes: vec![ROOT_ID.to_owned()],
+            interface_only: false,
             no_folding: false,
             no_hoisting: false,
         })?;
@@ -1145,6 +1147,7 @@ impl GraphModel {
         let cached = self.render_plan(&ShaderOptions {
             glsl: false,
             uniform_scopes: vec![ROOT_ID.to_owned()],
+            interface_only: false,
             no_folding: false,
             no_hoisting: false,
         })?;

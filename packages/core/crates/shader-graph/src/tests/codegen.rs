@@ -351,6 +351,7 @@ fn root_plan(model: &GraphModel) -> crate::codegen::RenderPlan {
             no_hoisting: false,
             glsl: false,
             uniform_scopes: vec![ROOT_ID.to_owned()],
+            interface_only: false,
         })
         .expect("generates")
         .plan
@@ -400,6 +401,7 @@ fn a_cached_plan_is_reused_while_only_its_uniform_values_change() {
         no_hoisting: false,
         glsl: false,
         uniform_scopes: vec![ROOT_ID.to_owned()],
+        interface_only: false,
     };
     let first = model.render_plan(&options).expect("plans");
     model.set_input_value("k", "x", Some(5.0.into()));
@@ -417,6 +419,7 @@ fn a_cached_plan_is_made_again_when_the_shader_changes() {
         no_hoisting: false,
         glsl: false,
         uniform_scopes: vec![ROOT_ID.to_owned()],
+        interface_only: false,
     };
     let first = model.render_plan(&options).expect("plans");
     assert!(model.connect(Connection::new("uv", "uv", "out", "color")));
@@ -490,6 +493,7 @@ fn a_plans_uniform_changes_are_the_values_edited_since_they_were_last_given_out(
         no_hoisting: false,
         glsl: false,
         uniform_scopes: vec![ROOT_ID.to_owned()],
+        interface_only: false,
     };
     let plan = model.render_plan(&options).expect("a plan");
     assert!(plan.uniform_changes(&model.project).is_empty());

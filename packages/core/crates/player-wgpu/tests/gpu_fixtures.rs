@@ -15,6 +15,7 @@ use player_wgpu::{Error, FrameRequest, PlanInput, Renderer, shaders_from_render}
 use serde_json::Value;
 use shader_graph::codegen::{ShaderOptions, render_plan_wire_json, to_player_plan};
 use shader_graph::evaluate::{Clock, EvalOptions};
+use shader_graph::export::plan_options;
 use shader_graph::graph::{ColorSpace as GraphColour, GraphModel, GraphProject, ROOT_ID};
 use shader_graph::node_tables;
 
@@ -156,6 +157,19 @@ fn fixture_dirs() -> Vec<PathBuf> {
 
 #[test]
 fn gpu_fixtures() {
+    run_suite(&editor_options(), "");
+}
+
+/// The fixtures planned as an export plans them (`plan_options`), which the browser's
+/// exported element draws: the root's props are uniforms, and nothing else is.
+#[test]
+fn gpu_fixtures_as_exported() {
+    run_suite(&plan_options(true), " as exported");
+}
+
+/// Draws every fixture with `options`, checking each one's expectations. `suffix` marks the
+/// suite's name, and its passes' keys, apart from the editor's.
+fn run_suite(options: &ShaderOptions, suffix: &str) {
     if let Err(error) = Renderer::headless() {
         println!("SKIP every GPU fixture: {error}");
         return;
@@ -164,14 +178,17 @@ fn gpu_fixtures() {
     let mut failures = Vec::new();
     let dirs = fixture_dirs();
     let gate = Gate::open();
-    let outcomes = spread(&dirs, |renderer, dir| run_fixture(renderer, dir, &gate))
-        .expect("a renderer starts, as it did for the check");
+    let outcomes = spread(&dirs, |renderer, dir| {
+        run_fixture(renderer, dir, &gate, options, suffix)
+    })
+    .expect("a renderer starts, as it did for the check");
     for (dir, outcome) in dirs.iter().zip(outcomes) {
         let name = dir
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
-            .into_owned();
+            .into_owned()
+            + suffix;
         match outcome {
             Ok(Outcome::Passed(summary)) => {
                 passed += 1;
@@ -203,7 +220,13 @@ fn gpu_fixtures() {
     );
 }
 
-fn run_fixture(renderer: &mut Renderer, dir: &Path, gate: &Gate) -> Result<Outcome, String> {
+fn run_fixture(
+    renderer: &mut Renderer,
+    dir: &Path,
+    gate: &Gate,
+    options: &ShaderOptions,
+    suffix: &str,
+) -> Result<Outcome, String> {
     let project_text = read_text(&dir.join("project.json"))?;
     let project_json: Value = serde_json::from_str(&project_text).map_err(|e| e.to_string())?;
     let expect: Value = serde_json::from_str(&read_text(&dir.join("expect.json"))?)
@@ -234,14 +257,14 @@ fn run_fixture(renderer: &mut Renderer, dir: &Path, gate: &Gate) -> Result<Outco
     }
     let name = dir.file_name().unwrap_or_default().to_string_lossy();
     let case = Case {
-        name: &format!("fixture {name}"),
+        name: &format!("fixture {name}{suffix}"),
         project_text: &project_text,
         media: &media,
         videos: &videos,
         expect: &expect,
         folder: Some(dir),
     };
-    draw_and_check(renderer, &case, &editor_options(), gate)
+    draw_and_check(renderer, &case, options, gate)
 }
 
 /// The codegen options of the editor's preview: the root's unlinked inputs are read from uniforms.

@@ -139,6 +139,7 @@ fn every_pass_of_every_gpu_fixture_translates_and_lays_out() {
                 no_folding: false,
                 no_hoisting: false,
                 uniform_scopes: vec![ROOT_ID.to_owned()],
+                interface_only: false,
                 glsl: true,
             })
             .unwrap_or_else(|e| panic!("{name} doesn't plan: {e:?}"));

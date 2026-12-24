@@ -91,6 +91,10 @@ pub struct ShaderOptions {
     /// are read from uniforms rather than written into the shader: editing
     /// them then only changes the uniforms. Values of other documents stay literals.
     pub uniform_scopes: Vec<String>,
+    /// Within the scopes, only the root's group inputs (its interface, the props)
+    /// are uniforms: every other unlinked value is compiled in, as in a locked
+    /// document. An export's element writes only the props, so nothing else needs one.
+    pub interface_only: bool,
     /// Whether every program also carries its GLSL ES 3.00 translation (for WebGL2).
     pub glsl: bool,
     /// Writes every node's statements as they are, rather than evaluating the
@@ -578,6 +582,8 @@ struct ShaderState<'s, 'g> {
     /// What the plan's shaders decide alike.
     memo: &'s mut PlanMemo<'g>,
     uniform_scopes: FxHashSet<String>,
+    /// Whether only the root's group inputs are uniforms (see `ShaderOptions::interface_only`).
+    interface_only: bool,
     folding: bool,
     /// Each group output found while compiling: its dry run folds the whole group, and
     /// those of the groups it nests, and every link from the output asks for it.
@@ -604,6 +610,17 @@ struct ShaderState<'s, 'g> {
 }
 
 impl ShaderState<'_, '_> {
+    /// Whether a document's unlinked values are uniforms: it's in the scopes, and only
+    /// the root's interface is uniform when `interface_only` is set.
+    fn uniform_body(&self, definition: &str) -> bool {
+        !self.interface_only && self.uniform_scopes.contains(definition)
+    }
+
+    /// Whether the root's group inputs (its props) are uniforms.
+    fn root_interface_uniform(&self) -> bool {
+        self.uniform_scopes.contains(ROOT_ID)
+    }
+
     /// A Texture socket's source, recorded as read.
     fn texture_read(
         &self,
@@ -1097,7 +1114,7 @@ impl<'a> BodyEmitter<'a> {
             if let Some(known) = self.group_inputs.get(&edge.source_handle) {
                 return Some(known.clone());
             }
-            if self.path.is_empty() && !self.uniforms {
+            if self.path.is_empty() && !state.root_interface_uniform() {
                 let value =
                     crate::nodes::cpu::stored_value(self.doc.defaults.get(&edge.source_handle), ty);
                 return Some((ty, value));
@@ -1313,7 +1330,7 @@ impl<'a> BodyEmitter<'a> {
             all_links: None,
             absent_inputs: &absent,
             constants: &constants,
-            uniforms: state.uniform_scopes.contains(definition_ref),
+            uniforms: state.uniform_body(definition_ref),
             reachable_order: nodes.iter().map(|n| n.id.as_str()).collect(),
             live_items: LiveItems::new(),
             path: &inner_path,
@@ -1676,7 +1693,7 @@ impl<'a> BodyEmitter<'a> {
         ty: WgslType,
     ) -> String {
         let value = self.doc.defaults.get(handle);
-        if self.uniforms {
+        if state.root_interface_uniform() {
             let name = uniform_name(&node.id, handle);
             let input = UniformInput {
                 node: node.id.clone(),
@@ -4049,7 +4066,7 @@ fn emit_group_function(
         .filter(|(i, _)| !unread_indices.contains(i))
         .map(|(_, h)| h.id.clone())
         .collect();
-    let group_uniforms = state.uniform_scopes.contains(definition_ref);
+    let group_uniforms = state.uniform_body(definition_ref);
     let scope = BodyScope {
         path,
         absent_inputs,
@@ -4283,6 +4300,7 @@ pub fn generate_shader_with<'g>(
         group_names: Vec::new(),
         memo,
         uniform_scopes: options.uniform_scopes.iter().cloned().collect(),
+        interface_only: options.interface_only,
         folding: !options.no_folding,
         group_outputs: RefCell::default(),
         hoisting: !options.no_hoisting,
@@ -4318,7 +4336,7 @@ pub fn generate_shader_with<'g>(
         None => None,
     };
     let root = graph.project.root();
-    let root_uniforms = state.uniform_scopes.contains(ROOT_ID);
+    let root_uniforms = state.uniform_body(ROOT_ID);
     let no_inputs = BTreeSet::new();
     // Enum and compiled inputs of the root are compiled in, as a group's are.
     let root_constants: BTreeMap<String, i64> = root

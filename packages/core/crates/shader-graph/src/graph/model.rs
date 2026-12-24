@@ -1882,6 +1882,7 @@ impl GraphModel {
         self.generate_with(&ShaderOptions {
             glsl: false,
             uniform_scopes: vec![ROOT_ID.to_owned()],
+            interface_only: false,
             no_folding: false,
             no_hoisting: false,
         })

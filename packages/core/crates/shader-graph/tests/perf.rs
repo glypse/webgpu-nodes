@@ -241,6 +241,7 @@ fn codegen_timings(name: &str) {
     let project = model.project();
     let resolver = model.resolver();
     let options = ShaderOptions {
+        interface_only: false,
         no_folding: false,
         no_hoisting: false,
         glsl: false,
@@ -293,6 +294,7 @@ fn profile_codegen() {
     let model = GraphModel::with_ids(project, IdSource::sequential());
     resolve_everything(&model);
     let options = ShaderOptions {
+        interface_only: false,
         no_folding: false,
         no_hoisting: false,
         glsl: false,
@@ -323,6 +325,7 @@ fn codegen_cold_timings() {
         let model = GraphModel::with_ids(project, IdSource::sequential());
         resolve_everything(&model);
         let options = ShaderOptions {
+            interface_only: false,
             no_folding: false,
             no_hoisting: false,
             glsl: false,
@@ -396,6 +399,7 @@ fn profile_edit_plan() {
     let project = GraphProject::from_json(&fixture(&name)).expect("the fixture loads");
     let mut model = GraphModel::with_ids(project, IdSource::sequential());
     let options = ShaderOptions {
+        interface_only: false,
         no_folding: false,
         no_hoisting: false,
         glsl: false,
@@ -422,6 +426,7 @@ fn codegen_after_an_edit_timings() {
         let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
         let mut model = GraphModel::with_ids(project, IdSource::sequential());
         let options = ShaderOptions {
+            interface_only: false,
             no_folding: false,
             no_hoisting: false,
             glsl: false,
@@ -479,6 +484,7 @@ fn frame_value_timings(name: &str) {
     let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
     let model = GraphModel::with_ids(project, IdSource::sequential());
     let options = ShaderOptions {
+        interface_only: false,
         no_folding: false,
         no_hoisting: false,
         glsl: false,
@@ -719,6 +725,7 @@ fn unlinked_node_edit_timings() {
         let mut model = GraphModel::with_ids(project, IdSource::sequential());
         resolve_everything(&model);
         let options = ShaderOptions {
+            interface_only: false,
             no_folding: false,
             no_hoisting: false,
             glsl: false,

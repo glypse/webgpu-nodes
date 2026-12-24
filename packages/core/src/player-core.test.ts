@@ -216,7 +216,8 @@ function firstDifference(shipped: Recorded[], core: Recorded[]): string | undefi
 async function setUp(path: string) {
 	const project = JSON.parse(readFileSync(join(FIXTURES, path), "utf8")) as GraphProject;
 	const model = new GraphModel(project);
-	const plan = model.renderPlan({ uniformScopes: model.editableScopes() });
+	// The export's plan (`export::plan_options` in shader-graph): the root's props are its only uniforms.
+	const plan = model.renderPlan({ uniformScopes: model.editableScopes(), interfaceOnly: true });
 	const shipped = await loadShipped(exportedProjectFile(model));
 	const assets = (JSON.parse(plan.player.assetNames()) as string[]).length;
 	return {

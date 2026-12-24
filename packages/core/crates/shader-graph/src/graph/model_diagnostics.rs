@@ -637,6 +637,7 @@ impl GraphModel {
         let options = ShaderOptions {
             glsl: true,
             uniform_scopes: vec![ROOT_ID.to_owned()],
+            interface_only: false,
             no_folding: false,
             no_hoisting: false,
         };

@@ -11,6 +11,7 @@ fn root_options() -> ShaderOptions {
         no_hoisting: false,
         glsl: false,
         uniform_scopes: vec![ROOT_ID.to_owned()],
+        interface_only: false,
     }
 }
 

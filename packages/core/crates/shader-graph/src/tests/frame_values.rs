@@ -473,6 +473,7 @@ fn plan_of(model: &GraphModel, scopes: &[&str]) -> crate::codegen::RenderPlan {
         no_hoisting: false,
         glsl: false,
         uniform_scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
+        interface_only: false,
     };
     *model.generate_with(&options).expect("generates").plan
 }

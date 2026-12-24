@@ -46,6 +46,7 @@ fn the_group_is_called_in_the_loop_with_its_stored_ranges() {
             no_hoisting: false,
             glsl: false,
             uniform_scopes: editable_scopes(project),
+            interface_only: false,
         },
     ] {
         let graph = CodegenGraph {

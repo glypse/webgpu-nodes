@@ -228,13 +228,16 @@ type FrameValueView = {
 
 /**
  * Shader options: the definitions whose unlinked inputs are uniforms, whether
- * each program also carries its GLSL ES 3.00 translation, whether literal-only
+ * only the root's interface (its group inputs) is among them (`interfaceOnly`,
+ * as an export plans it), whether each program also carries its GLSL ES 3.00
+ * translation, whether literal-only
  * nodes are evaluated while generating (`noFolding` turns that off), and
  * whether values are read from the frame program rather than computed in the
  * shader (`noHoisting` computes them in the shader).
  */
 export type ShaderOptions = {
 	uniformScopes?: readonly string[];
+	interfaceOnly?: boolean;
 	glsl?: boolean;
 	noFolding?: boolean;
 	noHoisting?: boolean;
