@@ -1,1248 +1,1248 @@
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 5, 0, 0, 0, 0, 3, 0, 0, 1, 1, 1, 1, 0], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 39d485ab355cdc83 2376
-pass 3 6bb82fff65e1cc64 4728
-pass 4 b545a7de67a77ab7 3712
-pass 5 66e9bb9ac605d928 9218
-pass 6 7d2f4faed3a05cbb 30605
+pass 1 bdb923308fb35b0e 2699
+pass 2 59ab80fe62dde487 2320
+pass 3 d0311462e3006ddc 4394
+pass 4 1b06669690edf3c3 3557
+pass 5 9ac72fe14a351cd5 8728
+pass 6 5fd2d9424f3426db 26551
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 4, 0, 1, 0, 0, 0, 0, 1], types []
-pass 0 799197ed8ef7dd7d 27422
+pass 0 2abe4e12ec5b50a2 23872
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 5, 0, 1, 0, 0, 0, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 28d90c0a4b527777 28824
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 795a6a6768b0b34c 25684
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 1, 1, 2, 0, 1, 1, 1, 6, 0, 0, 1, 1, 1, 0, 1], types []
-pass 0 b545a7de67a77ab7 3712
-pass 1 94fdabfd54ea03db 9218
-pass 2 b71234758126a9a9 30516
+pass 0 1b06669690edf3c3 3557
+pass 1 28cb421309fd5050 8728
+pass 2 01892e165a725b89 26646
 case std-dithering, enums [0, 0, 4, 0, 0, 1, 0, 1, 3, 0, 0, 1, 1, 7, 0, 1, 1, 0, 1, 1, 1], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 e0f25899a8d39e58 31605
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 56e61592354f8322 27482
 case std-dithering, enums [1, 1, 5, 1, 1, 0, 1, 0, 4, 1, 1, 0, 0, 8, 0, 0, 0, 1, 0, 0, 0], types []
-pass 0 3a59a6c99157120f 27936
+pass 0 43b8af78b1f22b9f 24325
 case std-dithering, enums [1, 0, 2, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 9, 1, 0, 1, 0, 0, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 f6bd7016b6d60d26 33072
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 11a407c53716f345 28908
 case std-dithering, enums [0, 1, 1, 1, 1, 1, 0, 0, 5, 1, 0, 1, 0, 10, 1, 1, 0, 1, 1, 0, 1], types []
-pass 0 00a4b88ab97fbde4 28570
+pass 0 d60d3658ea46d08b 25311
 case std-dithering, enums [0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 11, 1, 0, 1, 1, 1, 0, 1], types []
-pass 0 d75658f90e785026 5199
-pass 1 0829fa127172540c 9947
-pass 2 476f176ce745d748 34532
+pass 0 67c9d401d672c409 4587
+pass 1 843521353fa1909a 9304
+pass 2 f9b6499a1fe6b289 30355
 case std-dithering, enums [1, 0, 3, 0, 1, 1, 0, 0, 2, 0, 0, 1, 0, 12, 1, 1, 0, 0, 0, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 087fd9b8ec94a153 30280
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1aa775ca875a1b04 26999
 case std-dithering, enums [1, 1, 4, 1, 1, 0, 1, 0, 3, 1, 1, 0, 0, 13, 1, 0, 1, 1, 0, 1, 0], types []
-pass 0 d75658f90e785026 5199
-pass 1 8f576f7f5ca490ab 9947
-pass 2 efb3275f2ad2868b 32337
+pass 0 67c9d401d672c409 4587
+pass 1 a502245e9127d44b 9304
+pass 2 5bf8d670c645bc5a 28547
 case std-dithering, enums [0, 0, 5, 0, 0, 1, 0, 1, 4, 0, 0, 1, 1, 14, 1, 1, 0, 0, 1, 0, 1], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 cfb567490728dcf2 31559
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 bd1c723a0d640324 27782
 case std-dithering, enums [1, 0, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 15, 2, 1, 1, 1, 1, 1, 1], types []
-pass 0 b545a7de67a77ab7 3712
-pass 1 2238faf895d2b886 9218
-pass 2 a1350af862e60b2f 33363
+pass 0 1b06669690edf3c3 3557
+pass 1 ee07decaab9301cf 8728
+pass 2 18c142eb120921bf 29358
 case std-dithering, enums [0, 1, 1, 0, 1, 1, 0, 0, 5, 1, 1, 1, 1, 16, 2, 0, 0, 0, 0, 0, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 63d4698120a38095 32886
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 a6f3273f9ff16c35 29076
 case std-dithering, enums [1, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 0, 17, 2, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 cb95c0c5d1136ab5 32859
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 7f8b253ebcd8ea92 29068
 case std-dithering, enums [0, 1, 3, 1, 0, 0, 0, 0, 2, 1, 1, 0, 1, 18, 2, 1, 0, 0, 0, 0, 1], types []
-pass 0 0e086db4f4a513f3 31211
+pass 0 b04e9b19f063982f 27636
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 19, 2, 0, 0, 1, 1, 0, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 ea3ba6054acf217c 27960
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 9aeb5573c13e0bc6 24859
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 20, 2, 1, 1, 0, 0, 1, 1], types []
-pass 0 d75658f90e785026 5199
-pass 1 d0515ea03341e5a2 9947
-pass 2 5bc397b6b6eb3de3 33295
+pass 0 67c9d401d672c409 4587
+pass 1 c438d217cde8e12c 9304
+pass 2 75c31465070ed5fd 29127
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 21, 3, 0, 1, 1, 1, 1, 0], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 39d485ab355cdc83 2376
-pass 3 6bb82fff65e1cc64 4728
-pass 4 b545a7de67a77ab7 3712
-pass 5 2238faf895d2b886 9218
-pass 6 e9c9ff036efdd3bb 30516
+pass 1 bdb923308fb35b0e 2699
+pass 2 59ab80fe62dde487 2320
+pass 3 d0311462e3006ddc 4394
+pass 4 1b06669690edf3c3 3557
+pass 5 ee07decaab9301cf 8728
+pass 6 1c4a98a101a8f127 27447
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 22, 3, 1, 0, 0, 0, 0, 1], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 dcaf32a8ccdfa6ee 27656
+pass 1 bdb923308fb35b0e 2699
+pass 2 c2a71ebec16c764c 24926
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 23, 3, 0, 1, 1, 1, 1, 0], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 39d485ab355cdc83 2376
-pass 3 6bb82fff65e1cc64 4728
-pass 4 b545a7de67a77ab7 3712
-pass 5 94fdabfd54ea03db 9218
-pass 6 10df2354ae0854e1 30271
+pass 1 bdb923308fb35b0e 2699
+pass 2 59ab80fe62dde487 2320
+pass 3 d0311462e3006ddc 4394
+pass 4 1b06669690edf3c3 3557
+pass 5 28cb421309fd5050 8728
+pass 6 3075611bece1b8d9 27277
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 24, 3, 1, 0, 0, 0, 0, 1], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 4be7c06db93fddf4 29256
+pass 1 bdb923308fb35b0e 2699
+pass 2 47e19daf6b4b3773 26413
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 25, 3, 0, 1, 1, 1, 1, 0], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 39d485ab355cdc83 2376
-pass 3 6bb82fff65e1cc64 4728
-pass 4 b545a7de67a77ab7 3712
-pass 5 0554d97e0d68f14d 9218
-pass 6 3abea65c399ae257 31705
+pass 1 bdb923308fb35b0e 2699
+pass 2 59ab80fe62dde487 2320
+pass 3 d0311462e3006ddc 4394
+pass 4 1b06669690edf3c3 3557
+pass 5 33da346601cfb07e 8728
+pass 6 68e5c61af26771f2 28458
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 26, 3, 1, 0, 0, 0, 0, 1], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 b22a4acfda36a2fd 29035
+pass 1 bdb923308fb35b0e 2699
+pass 2 a6c23085f09df56d 26005
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 27, 4, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 31815a20c808714d 32190
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 b10a8b2445b45175 29167
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 2, 1, 1, 1, 1, 28, 4, 1, 0, 0, 0, 0, 1], types []
-pass 0 60d13df77c88a505 26879
+pass 0 57ecab5989a246fb 24281
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 29, 4, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 9aed3497f7db2230 41427
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 d191612fbb782688 35336
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 30, 4, 1, 0, 0, 0, 0, 1], types []
-pass 0 0c6429ec1a5f8721 26904
+pass 0 2c5c03f28b2c03b4 24042
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 31, 4, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 6de591204cf9e335 28394
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 56bba16422368094 25415
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 32, 4, 1, 0, 0, 0, 0, 1], types []
-pass 0 480db399ef2f32a9 26767
+pass 0 9966181af32dc383 23893
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 2, 0, 0, 0, 0, 33, 5, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 fb7fd6e83ff9a734 31676
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 4fbc3d91a8653123 28045
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 3, 1, 1, 1, 1, 34, 5, 1, 0, 0, 0, 0, 1], types []
-pass 0 ef021a06478c0458 26765
+pass 0 2c59ffe87d367b37 24452
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 35, 5, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 86dc52503aa5015d 32236
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 206b7ebb80e63472 29439
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 36, 5, 1, 0, 0, 0, 0, 1], types []
-pass 0 51041429feca782b 30015
+pass 0 d4efdb25e62b87d9 27486
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 37, 5, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 ea688531d1c0b8ab 31674
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 8bdac7398affc57b 28802
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 38, 5, 1, 0, 0, 0, 0, 1], types []
-pass 0 9b40d83b7f7913df 54373
+pass 0 255074dd896722d1 44880
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 3, 0, 0, 0, 0, 39, 6, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 f917e3cebc183ca3 55700
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 174ee8e3bd9c60f5 45913
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 4, 1, 1, 1, 1, 40, 6, 1, 0, 0, 0, 0, 1], types []
-pass 0 97b104fc0932813d 39415
+pass 0 9c61a2a3e6c02b62 33881
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 41, 6, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 7a2ed4bfc5fede66 34195
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 103aafce337a8a62 30832
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 42, 6, 1, 0, 0, 0, 0, 1], types []
-pass 0 25867b70d7144c53 30236
+pass 0 c9cf31a0f904586b 27234
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 43, 6, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 350a0c7bbecc904f 32510
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 d198d7f5fbc6d335 29454
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 44, 6, 1, 0, 0, 0, 0, 1], types []
-pass 0 9153fe7566bea9c5 31004
+pass 0 893c9759a06c3a4c 27648
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 4, 0, 0, 0, 0, 45, 7, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 7c68ea9d512ac007 23672
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 627f2ee6abe1fba8 21309
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 5, 1, 1, 1, 1, 0, 7, 1, 0, 0, 0, 0, 1], types []
-pass 0 b69414e32a582ddd 27963
+pass 0 3aeac049aea25495 24348
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 7, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 e3600863ead8a7a2 30007
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 e8d705282b840b87 26075
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 2, 7, 1, 0, 0, 0, 0, 1], types []
-pass 0 0a57fd14792ad804 27964
+pass 0 8dae46fdb5dd0105 24348
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 0, 0, 3, 1, 0, 0, 0, 6, 7, 1, 0, 0, 0, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 ee68f0f12f952132 25097
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 4aeb4801103c0cd2 23034
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 1, 1, 2, 0, 1, 1, 1, 5, 7, 0, 1, 1, 1, 0, 1], types []
-pass 0 b545a7de67a77ab7 3712
-pass 1 94fdabfd54ea03db 9218
-pass 2 1b00425a432ac18c 30159
+pass 0 1b06669690edf3c3 3557
+pass 1 28cb421309fd5050 8728
+pass 2 47b1d8206336118d 27082
 case std-dithering, enums [1, 0, 2, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 10, 8, 0, 1, 0, 0, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 81a099dc1e6a4dfd 31962
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 20436bb4dd1b9fe5 28389
 case std-dithering, enums [0, 1, 3, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 9, 8, 1, 0, 1, 1, 0, 1], types []
-pass 0 31a39b597bf91194 28048
+pass 0 063269f9a2d721b0 25409
 case std-dithering, enums [1, 0, 0, 0, 1, 1, 1, 1, 3, 0, 0, 1, 0, 18, 8, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 7223d15103a60a68 32840
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 3e910a1dfac0dc4a 29593
 case std-dithering, enums [0, 1, 1, 1, 0, 0, 1, 1, 4, 1, 1, 0, 1, 12, 8, 0, 1, 1, 1, 0, 1], types []
-pass 0 d75658f90e785026 5199
-pass 1 d0515ea03341e5a2 9947
-pass 2 69f4790d396914db 32894
+pass 0 67c9d401d672c409 4587
+pass 1 c438d217cde8e12c 9304
+pass 2 8f9f5e5e163c2f01 29306
 case std-dithering, enums [1, 0, 4, 0, 1, 1, 0, 0, 2, 0, 0, 1, 0, 11, 8, 1, 0, 0, 0, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 2be9425b812ca0df 30349
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 853014ada6b21e86 27683
 case std-dithering, enums [0, 1, 5, 1, 0, 0, 0, 0, 5, 1, 1, 0, 1, 17, 8, 1, 0, 0, 0, 0, 1], types []
-pass 0 6df6064d64833095 30102
+pass 0 0522ff9f926269e6 27059
 case std-dithering, enums [1, 0, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 16, 9, 1, 1, 1, 1, 1, 1], types []
-pass 0 b545a7de67a77ab7 3712
-pass 1 2238faf895d2b886 9218
-pass 2 2bf51b47873e03cc 34139
+pass 0 1b06669690edf3c3 3557
+pass 1 ee07decaab9301cf 8728
+pass 2 d8c7381e5f5a6071 30904
 case std-dithering, enums [0, 1, 3, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 15, 9, 0, 0, 0, 0, 0, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 5743fdb288b7ebe5 31011
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 7151a20a0d51d878 28263
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 20, 9, 0, 0, 1, 1, 0, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 bfa894d766973647 28128
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 b2f4364cbb36e419 25788
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 19, 9, 1, 1, 0, 0, 1, 1], types []
-pass 0 d75658f90e785026 5199
-pass 1 d0515ea03341e5a2 9947
-pass 2 09f61ebe5d67b55c 32058
+pass 0 67c9d401d672c409 4587
+pass 1 c438d217cde8e12c 9304
+pass 2 ea971b0733f99a4d 28922
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 24, 9, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 1a1060822ea6c9fa 32402
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 0625330b2e96ed6d 29569
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 23, 9, 1, 0, 0, 0, 0, 1], types []
-pass 0 056994f997566db1 29052
+pass 0 1d2d95aab7e043de 26466
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 5, 0, 0, 0, 0, 22, 10, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 437c9ce3e1e99d71 30487
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 380bfbc4a638e5ac 27740
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 21, 10, 1, 0, 0, 0, 0, 1], types []
-pass 0 4950abd7122b23a1 28472
+pass 0 c15b0bad8109caab 25970
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 26, 10, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 374f95a77da040b0 31408
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 ff9cc838f8ab04bb 28500
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 25, 10, 1, 0, 0, 0, 0, 1], types []
-pass 0 aca6c4ee29e96299 29656
+pass 0 cb08ea86c6681433 26922
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 30, 10, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 d3268ebc78af51b1 31005
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 d5db62bdc337e6c3 27852
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 29, 10, 1, 0, 0, 0, 0, 1], types []
-pass 0 b1198a4eca706d80 41166
+pass 0 4f0564c8f9e71bc1 35153
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 5, 0, 0, 0, 0, 28, 11, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 aff1d99c9671a617 33399
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 6f619506011d5a68 30535
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 27, 11, 1, 0, 0, 0, 0, 1], types []
-pass 0 16909a433deb3327 33866
+pass 0 c3b9ada81e1d62fb 31119
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 32, 11, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 244c4ce8044aaf9e 32845
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 e8a56629567cf5bf 29836
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 31, 11, 1, 0, 0, 0, 0, 1], types []
-pass 0 ade382c1f41420da 30217
+pass 0 d9b39dc8423e1ff8 27447
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 36, 11, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 06f514c38b531883 34773
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 9bad653d8ea66101 31752
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 35, 11, 1, 0, 0, 0, 0, 1], types []
-pass 0 f6dd5159ae95dbe6 32588
+pass 0 12ec616124758f78 29735
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 5, 0, 0, 0, 0, 34, 12, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 b3347197950b522a 30725
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 9d67f4b909fbf3e2 27921
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 33, 12, 1, 0, 0, 0, 0, 1], types []
-pass 0 0ad6bbb5456dc592 30808
+pass 0 4a6f8de1aa11b606 27210
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 38, 12, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 a0513a1b044ebf33 57827
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 bd78bd25cbf945cf 47971
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 37, 12, 1, 0, 0, 0, 0, 1], types []
-pass 0 9f427dfca1b52206 30652
+pass 0 ae87bbefcc34e04a 27888
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 42, 12, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 8014572d6b49381b 35780
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 eac2d14aa3b0fb13 32171
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 41, 12, 1, 0, 0, 0, 0, 1], types []
-pass 0 cb7598358b8d20ff 35325
+pass 0 560ab1ae925c5427 31791
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 5, 0, 0, 0, 0, 40, 13, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 42f7294827d811fe 44253
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 09ddcc3fc7d7fc2e 38166
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 39, 13, 1, 0, 0, 0, 0, 1], types []
-pass 0 c1df56bba5b9542f 55717
+pass 0 e2d0d285f55ab9b5 45932
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 44, 13, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 14508c35d0a2ea50 35319
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 5c6a4ff0701fc937 31596
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 43, 13, 1, 0, 0, 0, 0, 1], types []
-pass 0 4fd37054f7d4798b 32432
+pass 0 750cb66a25417c31 29426
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 2, 13, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 39bbd11545cfa86b 32414
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 f6dbcea05fe7c17b 28644
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 1, 13, 1, 0, 0, 0, 0, 1], types []
-pass 0 37697167e1185539 30451
+pass 0 f268a5e56ede30b1 26816
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 14, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 92befd40fa3bfffb 32984
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 9ead305e7505528a 29024
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 45, 14, 1, 0, 0, 0, 0, 1], types []
-pass 0 f6686154b85c971e 23738
+pass 0 d4f793753611f917 21804
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 4, 14, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 970852363aa3e26a 30469
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 9f55e6ea14bf6962 27424
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 3, 14, 1, 0, 0, 0, 0, 1], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 e73e869519c15c07 29269
+pass 1 bdb923308fb35b0e 2699
+pass 2 50565084277a2b0b 26261
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 0, 1, 5, 0, 0, 1, 1, 8, 14, 1, 1, 0, 1, 1, 1], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 9e64aecb64bdc420 33353
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 150bbd4a7c7223fc 29732
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 1, 0, 4, 1, 1, 0, 0, 7, 14, 0, 0, 1, 0, 0, 0], types []
-pass 0 9ba6c20950d6fb6e 27319
+pass 0 64f0c36989506503 24797
 case std-dithering, enums [1, 0, 1, 1, 1, 0, 1, 0, 5, 1, 1, 0, 0, 14, 15, 0, 1, 1, 0, 1, 0], types []
-pass 0 d75658f90e785026 5199
-pass 1 9b2697e22ee6fe47 9947
-pass 2 820b298550aca55f 33789
+pass 0 67c9d401d672c409 4587
+pass 1 ead9939f727f55e7 9304
+pass 2 c4ea3f763e78ecab 30630
 case std-dithering, enums [0, 1, 2, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 13, 15, 1, 0, 0, 1, 0, 1], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 7bdf8b53b3913b43 31545
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 30c65c3ba49cd192 28810
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 3, 15, 0, 1, 1, 1, 1, 0], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 39d485ab355cdc83 2376
-pass 3 6bb82fff65e1cc64 4728
-pass 4 b545a7de67a77ab7 3712
-pass 5 510d7ccc30e279cf 9218
-pass 6 ece771d2f398d219 32136
+pass 1 bdb923308fb35b0e 2699
+pass 2 59ab80fe62dde487 2320
+pass 3 d0311462e3006ddc 4394
+pass 4 1b06669690edf3c3 3557
+pass 5 fbb48e04521306a4 8728
+pass 6 7dfc359978639cae 28843
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 4, 15, 1, 0, 0, 0, 0, 1], types []
-pass 0 fa64df5cdfa128ee 28520
+pass 0 e3517b86c58fe9d0 25714
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 5, 15, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 3ece08c470c7750b 32688
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 43943b0678f6f745 29826
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 6, 15, 1, 0, 0, 0, 0, 1], types []
-pass 0 5421df38ca73056b 29104
+pass 0 f8eace77bfbded64 26460
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 7, 15, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 a477e5a43c9b7cd8 31403
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 ae0e6e6f0b21f860 28360
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 8, 16, 1, 0, 0, 0, 0, 1], types []
-pass 0 92f5343ca365796d 31504
+pass 0 77353d64b88d3254 28312
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 13, 16, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 946fee293293258d 34691
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 e2434c932d7651e1 31557
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 14, 16, 1, 0, 0, 0, 0, 1], types []
-pass 0 830c0d1baaef1fdc 32856
+pass 0 f444495684e2742a 29754
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 11, 16, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 d3ffc5bfff53bda3 36354
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 7b3f15e41fdfd526 33136
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 12, 16, 1, 0, 0, 0, 0, 1], types []
-pass 0 f9a4f71847a1dc36 33069
+pass 0 6af7c0937e7b9346 30102
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 13, 16, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 a84fac16e4af31b2 34691
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 9bd6fd29b53d9c5b 31557
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 14, 17, 1, 0, 0, 0, 0, 1], types []
-pass 0 e9a4536f7cff32f1 30913
+pass 0 4e82f2fe0444b424 28192
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 15, 17, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 afa7e8a9b1635931 33805
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 dd190ce0b333a94d 30773
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 16, 17, 1, 0, 0, 0, 0, 1], types []
-pass 0 f8eb028705a8fd3d 32790
+pass 0 901e9fc57f9c2c71 29803
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 17, 17, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 a54940adeb74fd4a 33252
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 9064419e1fb2df8a 30354
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 19, 17, 1, 0, 0, 0, 0, 1], types []
-pass 0 70c61c0e02f27d88 29925
+pass 0 13d67842c1f1449d 27365
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 19, 17, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 684b35d7afba0871 32357
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 a5e5c3cdaa374c3d 29511
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 20, 18, 1, 0, 0, 0, 0, 1], types []
-pass 0 103fd5e37a9e9f04 31363
+pass 0 5f3853758acd6188 28630
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 21, 18, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 088e2bf1922e0231 32917
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 67092711da66ec78 30131
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 22, 18, 1, 0, 0, 0, 0, 1], types []
-pass 0 31938b9c26877f31 30197
+pass 0 dc8cee50b2545fe1 27598
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 23, 18, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 ce3294cb3eff86a5 32724
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 22d844cfe7b39d63 29961
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 26, 18, 1, 0, 0, 0, 0, 1], types []
-pass 0 6dd60131e0649f9d 31025
+pass 0 c901cfbe47f3f456 28359
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 25, 18, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 922a12da730b0f9f 34132
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 fbc9f166125b3188 31104
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 26, 19, 1, 0, 0, 0, 0, 1], types []
-pass 0 35dcbf702fd88ab1 29341
+pass 0 b7463e3928e4e95e 26770
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 27, 19, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 805829739a4cb689 34154
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 f0c97fb37ff2e599 31232
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 28, 19, 1, 0, 0, 0, 0, 1], types []
-pass 0 82e34248b04260b1 28944
+pass 0 73c29fdaa7d178af 26350
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 29, 19, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 d58635bb6895deca 43497
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 7445918018aee0d1 37457
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 32, 19, 1, 0, 0, 0, 0, 1], types []
-pass 0 7d87544fdcbca083 28353
+pass 0 e0406b2e336458a3 25675
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 31, 19, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 87c658bfe4370388 30443
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 ef7dcd13acac172a 27531
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 32, 20, 1, 0, 0, 0, 0, 1], types []
-pass 0 0418a6fcee579cd9 29036
+pass 0 33a2b852b38b77a9 26244
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 33, 20, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 67fffa537cd257ca 32627
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 047db0e9fa127166 28763
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 34, 20, 1, 0, 0, 0, 0, 1], types []
-pass 0 53a429c084fd2ed5 27807
+pass 0 fa67c0b11c2696ab 25177
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 35, 20, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 591011b65d127647 33103
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 6b1ee13659f3fa32 30056
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 38, 20, 1, 0, 0, 0, 0, 1], types []
-pass 0 4b94fe62c2b17f0f 54816
+pass 0 89c72973b0b07b02 45231
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 37, 20, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 e0a7bd6dc82a5dc3 32489
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 ed37fd49d6490a10 29434
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 38, 20, 1, 0, 0, 0, 0, 1], types []
-pass 0 71d03cb8a779c769 54816
+pass 0 fd8818b0e08c9b87 45231
 case std-dithering, enums [1, 0, 3, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 39, 21, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 8b1a82ac13682fdd 57445
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 be3139405906be27 47501
 case std-dithering, enums [0, 1, 4, 1, 1, 1, 0, 0, 2, 1, 1, 1, 1, 40, 21, 1, 0, 0, 0, 0, 1], types []
-pass 0 c505d694889be3d3 41152
+pass 0 24c083feabab8a59 35417
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 42, 21, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 c67763e0fc02d9d9 34301
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 5072f5f3418c57e0 30917
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 42, 21, 1, 0, 0, 0, 0, 1], types []
-pass 0 1e3ad6f68c061cc3 31884
+pass 0 dcec972928cf9e0a 28765
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 43, 21, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 27acaafd701c4c55 34211
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 e227ca5b027526f3 30994
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 45, 21, 1, 0, 0, 0, 0, 1], types []
-pass 0 6903364a3be428b9 22978
+pass 0 82331bbb5fe3f154 21178
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 0, 21, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 df767b90b324bdf9 31716
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 01fb47733438135d 28060
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 0, 22, 1, 0, 0, 0, 0, 1], types []
-pass 0 eb940a4281a351ea 28904
+pass 0 db7decfe4f9da777 25539
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 1, 22, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 dedc14a271e882b7 31318
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 1d3909d78427a067 27684
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 2, 22, 1, 0, 0, 0, 0, 1], types []
-pass 0 94d2df81c6d21752 28997
+pass 0 fac2d728ca711ab9 25539
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 3, 22, 0, 1, 1, 1, 1, 0], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 39d485ab355cdc83 2376
-pass 3 6bb82fff65e1cc64 4728
-pass 4 b545a7de67a77ab7 3712
-pass 5 2238faf895d2b886 9218
-pass 6 d3c929061949081f 30117
+pass 1 bdb923308fb35b0e 2699
+pass 2 59ab80fe62dde487 2320
+pass 3 d0311462e3006ddc 4394
+pass 4 1b06669690edf3c3 3557
+pass 5 ee07decaab9301cf 8728
+pass 6 0ce3d7e389bd71f2 27069
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 5, 22, 1, 0, 0, 0, 0, 1], types []
-pass 0 53c6bcfbd7a83e42 28193
+pass 0 b46eeb1d53f2bb76 25908
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 9, 22, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 498ac2613d184ff4 30801
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 be731b644dedc3f5 28089
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 6, 23, 1, 0, 0, 0, 0, 1], types []
-pass 0 f65acdf67196e540 26870
+pass 0 190d383780bf1055 24582
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 7, 23, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 bccc53bc09099c4a 29590
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 460ea65acb626d54 26794
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 8, 23, 1, 0, 0, 0, 0, 1], types []
-pass 0 8cb890209e64ef42 28319
+pass 0 522bcb06e6a1f4ad 25569
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 10, 23, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 25dc8143db4280a5 30691
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 0b602d0fdae499e8 27947
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 10, 23, 1, 0, 0, 0, 0, 1], types []
-pass 0 988718c78157df90 28262
+pass 0 0e0254f947b1e870 25801
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 11, 23, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 17603dbec0ee1b11 33177
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 b8b7130e3a5a0fa3 30408
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 12, 24, 1, 0, 0, 0, 0, 1], types []
-pass 0 172ef42332c39722 31742
+pass 0 6a8f3ef198b3d54e 28983
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 13, 24, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 444d363955a2a45a 32900
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 4d9f54bdcb7ff1e8 30093
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 15, 24, 1, 0, 0, 0, 0, 1], types []
-pass 0 92baf7565f3de78c 31460
+pass 0 ea4036ad2f3577f8 28763
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 17, 24, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 8b139b2f0376d1d7 33397
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 1e4984ef81ba019f 30515
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 16, 24, 1, 0, 0, 0, 0, 1], types []
-pass 0 cbbb020a70e994f1 32781
+pass 0 e12cd77f312988b2 29941
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 17, 24, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 72a4f7c9eaa333b1 33345
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 578c6122b25f75b2 30515
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 18, 25, 1, 0, 0, 0, 0, 1], types []
-pass 0 3d101888d9fca3e2 31697
+pass 0 feb7b30142c33a74 28939
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 19, 25, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 9fbc456048cfccfd 32491
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 9cd0d8a8f7c33a94 29505
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 20, 25, 1, 0, 0, 0, 0, 1], types []
-pass 0 e6f0af4d5b8e3e3f 30700
+pass 0 697a74df6db57854 27911
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 23, 25, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 3e52343b05d11604 32048
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 3717168ac77a1286 29237
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 22, 25, 1, 0, 0, 0, 0, 1], types []
-pass 0 342bc0d85474dd61 29426
+pass 0 5057a4b960d4a494 26879
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 24, 25, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 a99580c44637219f 33429
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 f1f34b261584e8dd 30511
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 26, 25, 1, 0, 0, 0, 0, 1], types []
-pass 0 2d917b7dd14be3ef 30333
+pass 0 bfd0b06fcf2fed0a 27629
 case std-dithering, enums [1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 25, 26, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 3bd4bcdfff49b275 32798
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 caf6fadf4261b3d7 29779
 case std-dithering, enums [0, 1, 3, 1, 1, 1, 0, 0, 4, 1, 1, 1, 1, 26, 26, 1, 0, 0, 0, 0, 1], types []
-pass 0 93fe0d57ddc9e3e3 29564
+pass 0 cf739196b1d1af05 26939
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 30, 26, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 e54f7477936c6ca3 31594
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 04b2bbcfb8f4fd14 28522
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 29, 26, 1, 0, 0, 0, 0, 1], types []
-pass 0 61257d19489a03a9 41359
+pass 0 8c301a642e850ead 35536
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 29, 26, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 ae2ae3027e377657 43799
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 7ffcd2e4349a6686 37707
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 30, 26, 1, 0, 0, 0, 0, 1], types []
-pass 0 48d7e96fe59aab9b 29690
+pass 0 54956624943cd625 26719
 case std-dithering, enums [1, 0, 0, 0, 0, 0, 1, 1, 3, 0, 0, 0, 0, 31, 27, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 1b872cea931448e9 33152
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 d3276a8aade3ea45 30091
 case std-dithering, enums [0, 1, 1, 1, 1, 1, 0, 0, 5, 1, 1, 1, 1, 32, 27, 1, 0, 0, 0, 0, 1], types []
-pass 0 9e74e0cf373c7ec0 31056
+pass 0 201547e09aa7e3c8 28238
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 35, 27, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 ea3d7f86cb062c7d 35211
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 3bcc902418954af5 32105
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 34, 27, 1, 0, 0, 0, 0, 1], types []
-pass 0 3a14507c050bbca7 29741
+pass 0 96fa10fdc4ceb30e 27178
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 35, 27, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 dc2476bb2506cdb7 35159
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 b195fbb84ad1924c 32105
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 36, 27, 1, 0, 0, 0, 0, 1], types []
-pass 0 10765062cf5f9d7f 33374
+pass 0 cdbf654f164ce9b7 30470
 case std-dithering, enums [1, 0, 0, 0, 0, 0, 1, 1, 4, 0, 0, 0, 0, 37, 28, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 b3e90de90ab3c261 31644
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 6aa453d95d9fa365 28737
 case std-dithering, enums [0, 1, 1, 1, 1, 1, 0, 0, 3, 1, 1, 1, 1, 38, 28, 1, 0, 0, 0, 0, 1], types []
-pass 0 091d40b8733da5ca 53950
+pass 0 c2dc0f82559f4bb0 44445
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 41, 28, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 4639c3cf9d5dcbb0 35923
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 851546dc2c8131da 32327
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 40, 28, 1, 0, 0, 0, 0, 1], types []
-pass 0 da382270356247bb 41180
+pass 0 76688499705c5f4c 35376
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 41, 28, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 e5aba0a4328d2b89 35871
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 af0d44259402f3fb 32327
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 42, 28, 1, 0, 0, 0, 0, 1], types []
-pass 0 e1ff4344ff3edf03 32366
+pass 0 00ed3cccacc5bd4e 29046
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 43, 28, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 3f415fc9d1b04259 34189
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 0571fbf94b294539 30956
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 44, 29, 1, 0, 0, 0, 0, 1], types []
-pass 0 25eb25d63df0a807 42605
+pass 0 90e44d6a2ba9c454 36176
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 45, 29, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 5d9ca0797ec6ff7d 37627
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 1d77a267578507dd 32005
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 0, 29, 1, 0, 0, 0, 0, 1], types []
-pass 0 d0d2fd5e53b0297b 41543
+pass 0 4cfffb5659a1f302 34753
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 1, 29, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 c14aad735eb0af41 43898
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 c707368daf431a81 36936
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 3, 29, 1, 0, 0, 0, 0, 1], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 30aba1067e61f5a1 40200
+pass 1 bdb923308fb35b0e 2699
+pass 2 1dfe5a6d4b9000d0 34143
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 3, 29, 0, 1, 1, 1, 1, 0], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 39d485ab355cdc83 2376
-pass 3 6bb82fff65e1cc64 4728
-pass 4 b545a7de67a77ab7 3712
-pass 5 29f629e0b09edbb4 9218
-pass 6 8ea2fbb5c6a48e9e 42636
+pass 1 bdb923308fb35b0e 2699
+pass 2 59ab80fe62dde487 2320
+pass 3 d0311462e3006ddc 4394
+pass 4 1b06669690edf3c3 3557
+pass 5 a6eaffaa2b127df1 8728
+pass 6 f6a8d8ae39eea5dc 36319
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 5, 29, 1, 0, 0, 0, 0, 1], types []
-pass 0 235c7d4a514cfa73 40780
+pass 0 23ac85b229c607e9 35051
 case std-dithering, enums [1, 0, 2, 0, 0, 0, 1, 1, 3, 0, 0, 0, 0, 5, 30, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 17c4cad7e5da789e 31039
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 94b5dba5b489a0e9 28122
 case std-dithering, enums [0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 6, 30, 1, 0, 0, 0, 0, 1], types []
-pass 0 38d69a95a7b48524 27062
+pass 0 a8977547f93bd384 24473
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 7, 30, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 df86ad7ca3e36efc 29731
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 bbcad2bc7cad43e9 26658
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 8, 30, 1, 0, 0, 0, 0, 1], types []
-pass 0 485ed784a20672b6 28569
+pass 0 3ef153b2ad2354c1 25463
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 9, 30, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 9e43053f4613aafa 31277
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 31d8724960fe6461 28199
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 10, 30, 1, 0, 0, 0, 0, 1], types []
-pass 0 b535522bf3951dfb 29048
+pass 0 538aa99e9b4f808b 26048
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 11, 30, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 2efb47a8085eb221 33436
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 40c4b1171fd7fc75 30311
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 12, 31, 1, 0, 0, 0, 0, 1], types []
-pass 0 54cfd7a55dcd7c81 29359
+pass 0 1eb4e87eee71c7c1 26573
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 13, 31, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 567662bc7aa485fa 30917
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 c3dcb8777e7ba37a 27979
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 15, 31, 1, 0, 0, 0, 0, 1], types []
-pass 0 cd26db9d2d1a0989 29621
+pass 0 7da3919e0fd065fa 26674
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 17, 31, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 b90c5ab24b898153 31363
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 a9befbfef6d352e0 28402
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 16, 31, 1, 0, 0, 0, 0, 1], types []
-pass 0 7d478f4dfa8c1180 30849
+pass 0 b6c3458ce1c29b77 27851
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 18, 31, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 ae61ed3c84236fdf 32129
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 f668a059cf724395 29120
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 18, 31, 1, 0, 0, 0, 0, 1], types []
-pass 0 d26f7562c2d6b19f 29761
+pass 0 464f3bc71c45ade5 26998
 case std-dithering, enums [1, 0, 2, 0, 0, 0, 1, 1, 2, 0, 0, 0, 0, 19, 32, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 65516c95b74d04e6 30718
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 9dbbc42bc28045c5 27795
 case std-dithering, enums [0, 1, 4, 1, 1, 1, 0, 0, 3, 1, 1, 1, 1, 20, 32, 1, 0, 0, 0, 0, 1], types []
-pass 0 3542f23b5abbe855 29031
+pass 0 a2627af47fd12c95 26245
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 21, 32, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 7b753adb503a0fd9 30496
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 3fb4e26efb639d61 27667
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 24, 32, 1, 0, 0, 0, 0, 1], types []
-pass 0 f1ff33720edd833f 29323
+pass 0 3f68a7a4f663e083 26656
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 23, 32, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 b183f6aa66581dd5 30301
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 51cd453e26ccc076 27495
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 27, 32, 1, 0, 0, 0, 0, 1], types []
-pass 0 e759beb26d579142 31505
+pass 0 9fae52d1cc2190de 28571
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 25, 33, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 7ea3fe03fbf73546 32962
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 66f3a7bea5506a22 29074
 case std-dithering, enums [0, 1, 4, 1, 1, 1, 0, 0, 2, 1, 1, 1, 1, 26, 33, 1, 0, 0, 0, 0, 1], types []
-pass 0 80b044b76fd106e6 29833
+pass 0 60df09c54020ecb7 26295
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 27, 33, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 c82954c56000912c 34652
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 4775c1c69d3791a3 30766
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 30, 33, 1, 0, 0, 0, 0, 1], types []
-pass 0 20675e7a10e302ba 29361
+pass 0 b32b5f567a799ea6 25636
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 29, 33, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 324099dc9ebcb085 43951
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 ebeeaf8eeb074822 36935
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 33, 33, 1, 0, 0, 0, 0, 1], types []
-pass 0 dc4ce1f802eac8e2 30239
+pass 0 06c1f6725b0ae1e4 25708
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 4, 0, 0, 0, 0, 31, 34, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 07e94d32bb642f72 28360
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 544a4da8b61df19b 25575
 case std-dithering, enums [0, 1, 3, 1, 1, 1, 0, 0, 3, 1, 1, 1, 1, 32, 34, 1, 0, 0, 0, 0, 1], types []
-pass 0 8c4df935b82b13c4 26274
+pass 0 8b6beeddd89641a0 23727
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 33, 34, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 c85a925c2e3798f4 29333
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 395b00c63d1bba47 25722
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 36, 34, 1, 0, 0, 0, 0, 1], types []
-pass 0 19a61515021bf926 28222
+pass 0 ac21e4b7be79c23b 25669
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 39, 34, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 af830bb4ef1d5068 55523
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 54c0998c6a994495 45600
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 39, 34, 1, 0, 0, 0, 0, 1], types []
-pass 0 4d2c531817ad84a1 53555
+pass 0 fe2b4299a4ecc272 43683
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 37, 34, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 720536148b7faea4 29824
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 040868921f3436c0 26989
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 38, 35, 1, 0, 0, 0, 0, 1], types []
-pass 0 146d16095f2fb64f 55126
+pass 0 017147a2b6444031 45540
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 39, 35, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 eaef33e274f6bb04 58653
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 a417edb512eef899 48503
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 41, 35, 1, 0, 0, 0, 0, 1], types []
-pass 0 391291d1b00ce9dc 34595
+pass 0 4802f7a270a9d0fe 31186
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 42, 35, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 7d72d80518b3e0a5 35491
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 ab9bbfa08770af96 31889
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 44, 35, 1, 0, 0, 0, 0, 1], types []
-pass 0 41a5c49036ce142d 33426
+pass 0 aeef9d44426774ff 29870
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 0, 35, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 e0eee2745eb4dc66 32937
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 fcb47ed8f1b9d2ab 29075
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 44, 35, 1, 0, 0, 0, 0, 1], types []
-pass 0 6be082b7185e5e53 33426
+pass 0 4444746b6bee2f0e 29870
 case std-dithering, enums [1, 0, 0, 0, 0, 0, 1, 1, 3, 0, 0, 0, 0, 45, 36, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 9954d380055bea27 26931
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 fdc6c59d15345aee 24477
 case std-dithering, enums [0, 1, 1, 1, 1, 1, 0, 0, 4, 1, 1, 1, 1, 0, 36, 1, 0, 0, 0, 0, 1], types []
-pass 0 4f427f1f3f321b33 30719
+pass 0 c841d9bd3349c5fd 27120
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 2, 36, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 5953a01b9cce48db 33132
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 405f0fb47b43f34f 29271
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 7, 36, 1, 0, 0, 0, 0, 1], types []
-pass 0 11a1187fbc31ec2d 28708
+pass 0 5cf9e09d928cc6d2 26005
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 4, 36, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 c59cc1650c59adec 30671
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 1565f160552ff0c2 27672
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 4, 36, 1, 0, 0, 0, 0, 1], types []
-pass 0 51e1c2c86821d6b4 28714
+pass 0 61cae596ec393137 25844
 case std-dithering, enums [1, 0, 5, 0, 0, 0, 1, 1, 3, 0, 0, 0, 0, 5, 37, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 05c43222c120b054 31606
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 c6777fb0e5152c42 28792
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 6, 37, 1, 0, 0, 0, 0, 1], types []
-pass 0 6d3d8a69dd8b5491 27572
+pass 0 d516055f335a2b59 25105
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 8, 37, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 af7f07a09ec30ede 31534
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 2b5d1bcb8ea6d711 28240
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 9, 37, 1, 0, 0, 0, 0, 1], types []
-pass 0 040a0ae138b38e91 29344
+pass 0 c972cb721eb5fc28 26631
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 11, 37, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 8219d1b49cb258a8 33985
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 504d76eef8c1567f 30908
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 14, 37, 1, 0, 0, 0, 0, 1], types []
-pass 0 e4c145e3d7df1418 30358
+pass 0 681448be455f6d79 27528
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 22, 37, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 2bd8b03c8304dee4 31203
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 0c12c0d8547c61d4 28390
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 12, 38, 1, 0, 0, 0, 0, 1], types []
-pass 0 29e92e9726a382d6 55155
+pass 0 b1060632d19bd10a 45064
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 13, 38, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 12c0da873bcfe15f 56899
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 4096d24bc91abefe 46671
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 24, 38, 1, 0, 0, 0, 0, 1], types []
-pass 0 3cd15f179ab64c74 54759
+pass 0 3318aa76564ff468 44875
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 20, 38, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 3a992b3aac764c45 57113
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 436415706582e917 46793
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 21, 38, 1, 0, 0, 0, 0, 1], types []
-pass 0 6e6a19bfd58fd898 53665
+pass 0 f065eb18c23e458b 43801
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 21, 38, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 6388ee30a2f490ec 56220
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 5f1e0603219ebc62 46161
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 18, 38, 1, 0, 0, 0, 0, 1], types []
-pass 0 d6848be5a9409758 55517
+pass 0 1389f3b33e647058 45505
 case std-dithering, enums [1, 0, 1, 0, 0, 0, 1, 1, 5, 0, 0, 0, 0, 19, 39, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 39bb206199a75c08 57508
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 da8c7eeedcf92308 47068
 case std-dithering, enums [0, 1, 2, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 20, 39, 1, 0, 0, 0, 0, 1], types []
-pass 0 a93d206ca5fab353 55548
+pass 0 6c49a259a2fddf51 45296
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 24, 39, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 fa06f59d58e06792 58484
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 0cc169fb80e330d1 48044
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 28, 39, 1, 0, 0, 0, 0, 1], types []
-pass 0 4a0363370eaefed2 54672
+pass 0 b338d060476bc618 44558
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 23, 39, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 acf47a1a4b9122d5 57105
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 3680120922ad7337 46834
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 28, 39, 1, 0, 0, 0, 0, 1], types []
-pass 0 2a4dbb8b70483db1 55123
+pass 0 17b1451e18bbdf93 44878
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 25, 39, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 eec2111d71e9487f 58525
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 ffc2443ec18d0e69 47947
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 26, 40, 1, 0, 0, 0, 0, 1], types []
-pass 0 2b0d652ac12a088d 41603
+pass 0 c349f6e47497cc48 35709
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 27, 40, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 5e2cf81a9e998946 46461
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 9817624638fdb7ec 40192
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 30, 40, 1, 0, 0, 0, 0, 1], types []
-pass 0 decd0a7172569688 41266
+pass 0 72b4450e8be0e4db 35062
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 36, 40, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 892bb17561f22630 44945
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 0834572b941a4cc8 38699
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 35, 40, 1, 0, 0, 0, 0, 1], types []
-pass 0 8732f08b635b9c02 42284
+pass 0 5490ef72c60a7854 36329
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 34, 40, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 ddd3f9010ded6821 41717
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 df5073043fd673fe 35743
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 40, 40, 1, 0, 0, 0, 0, 1], types []
-pass 0 79c1bb8d8976ed6a 51978
+pass 0 b996b0a6c2805e69 42982
 case std-dithering, enums [1, 0, 4, 0, 0, 0, 1, 1, 4, 0, 0, 0, 0, 33, 41, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 a3b7f88c0ad725f6 36532
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 02852910107bea27 31993
 case std-dithering, enums [0, 1, 4, 1, 1, 1, 0, 0, 2, 1, 1, 1, 1, 34, 41, 1, 0, 0, 0, 0, 1], types []
-pass 0 68eeaabe14a7da59 31599
+pass 0 3f2b5c514e521c3b 28408
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 36, 41, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 ed1bfd5c1f142955 37322
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 2ce2360909ecc7b4 33595
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 43, 41, 1, 0, 0, 0, 0, 1], types []
-pass 0 b4f9f0d1587418d4 34808
+pass 0 41f968f943949a10 31321
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 37, 41, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 1918dce84626fdee 36507
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 7bacc8face885c1b 32757
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 41, 41, 1, 0, 0, 0, 0, 1], types []
-pass 0 67fd51a1b74ccd88 36464
+pass 0 aeb02f9d1fc74857 32671
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 2, 41, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 2cbba2e1e9e6a16e 36530
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 5830010792d75963 31993
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 40, 42, 1, 0, 0, 0, 0, 1], types []
-pass 0 423bc3bc8fb94ff8 42667
+pass 0 4e9fe8cd49350f82 36427
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 41, 42, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 b604f0e3ca06129e 37354
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 a540399942e0ba6a 33386
 case std-dithering, enums [0, 1, 1, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 2, 42, 1, 0, 0, 0, 0, 1], types []
-pass 0 c3e61ed291999a4f 32570
+pass 0 f5f78e9ee2eb1dfe 28396
 case std-dithering, enums [1, 0, 2, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 31, 42, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 1fb35e3a48527a7d 33512
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 d074485ab9c002cd 29890
 case std-dithering, enums [0, 1, 3, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 44, 42, 1, 0, 0, 0, 0, 1], types []
-pass 0 43a0c1b443f04ec7 33712
+pass 0 6d86a226dbb59de0 29873
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 45, 42, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 ea0df7db98ebc0aa 28776
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 a04c673a6ca5e194 25771
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 3, 42, 1, 0, 0, 0, 0, 1], types []
 pass 0 b5546f0f25d067ff 3872
-pass 1 1b6c9c4ab32ba9ef 2720
-pass 2 a44658dd6667e37d 31320
+pass 1 bdb923308fb35b0e 2699
+pass 2 aba0b4b920dd1155 27783
 case std-dithering, enums [1, 0, 3, 0, 0, 0, 1, 1, 5, 0, 0, 0, 0, 1, 43, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 6ee9f336bd7b55f1 34846
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 f778532942bf64f0 30614
 case std-dithering, enums [0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 2, 43, 1, 0, 0, 0, 0, 1], types []
-pass 0 48c40d0aeb2ffc47 32518
+pass 0 80a3f3d55fde598b 28466
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 4, 0, 0, 0, 0, 4, 43, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 0554d97e0d68f14d 9218
-pass 4 3da6338af2c1f338 32382
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 33da346601cfb07e 8728
+pass 4 970e17165dee8f4a 29014
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 4, 43, 1, 0, 0, 0, 0, 1], types []
-pass 0 dd2fef81d5713ca0 29968
+pass 0 18281a1159a73559 26870
 case std-dithering, enums [1, 0, 4, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 22, 43, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 92e1af2cf858411a 33794
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 a629dff50d4af32f 30615
 case std-dithering, enums [0, 1, 5, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 15, 43, 1, 0, 0, 0, 0, 1], types []
-pass 0 504781c04893f7a6 33882
+pass 0 48311a2fcf0ce50f 30528
 case std-dithering, enums [1, 0, 5, 0, 0, 0, 1, 1, 5, 0, 0, 0, 0, 7, 44, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 ccf366c0c695fce1 31535
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 071e203d2742e6ed 28087
 case std-dithering, enums [0, 1, 0, 1, 1, 1, 0, 0, 3, 1, 1, 1, 1, 8, 44, 1, 0, 0, 0, 0, 1], types []
-pass 0 6ec248a43c9c670f 32226
+pass 0 2039f1eb8d71223a 28329
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 9, 44, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 db07b960c797199f 34851
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 931dbb706d3724f0 31076
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 10, 44, 1, 0, 0, 0, 0, 1], types []
-pass 0 9e3d6b07b30b98e6 32094
+pass 0 90cd026be92f08d8 28551
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 14, 44, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 d489ac59bc49eb12 35866
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 cbcf6df84730fcdc 31975
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 28, 44, 1, 0, 0, 0, 0, 1], types []
-pass 0 2cdb0802deec37c7 32252
+pass 0 ba624d476547e5aa 28802
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 16, 44, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 691868e40d2ecb08 37650
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 27f3c56091ad722d 33595
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 39, 44, 1, 0, 0, 0, 0, 1], types []
-pass 0 a3f07996bfb6a4a4 56850
+pass 0 cb65085f5105f149 46402
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 0, 18, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 d4ab5f8adc93a639 33624
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 0aeac39ef99bf7ee 29786
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 19, 1, 0, 0, 0, 0, 1], types []
-pass 0 5be11fb126d64a25 29528
+pass 0 ff9410b38588e6e0 26045
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 4, 20, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 abecd85583302088 30165
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 88c752a00e260de8 27166
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 9, 21, 1, 0, 0, 0, 0, 1], types []
-pass 0 3bf25a71451313b5 28883
+pass 0 a5c5658ae6039d3f 26319
 case std-dithering, enums [1, 0, 0, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 10, 22, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 d6a97a624be380bd 30477
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 2e6a30acf7c848ab 27741
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 15, 23, 1, 0, 0, 0, 0, 1], types []
-pass 0 22fc282ac4a2c176 30153
+pass 0 d641f3f0339d1f19 27485
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0, 21, 24, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 66e9bb9ac605d928 9218
-pass 4 a9cba86386aa4e57 32214
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 9ac72fe14a351cd5 8728
+pass 4 afd39cb34521dd0c 29518
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 22, 25, 1, 0, 0, 0, 0, 1], types []
-pass 0 ed3555e01b3f7c80 29425
+pass 0 14232676f6b4930a 26878
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 23, 26, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 2238faf895d2b886 9218
-pass 4 0ec5ece6d94ed637 31386
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 ee07decaab9301cf 8728
+pass 4 d3daa1f45cbc8cf8 28616
 case std-dithering, enums [0, 1, 4, 1, 1, 0, 0, 0, 5, 1, 1, 1, 1, 27, 27, 1, 0, 0, 0, 0, 1], types []
-pass 0 2870c2b5362e2aff 34373
+pass 0 20fc7df2ed1c79c6 31548
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 30, 28, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 5a6c96d304c7eb70 31111
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 a6c11b5198b552db 28107
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 31, 29, 1, 0, 0, 0, 0, 1], types []
-pass 0 94876aa0cf4a9a4e 40124
+pass 0 179a140604e21295 34046
 case std-dithering, enums [1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 35, 30, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 510d7ccc30e279cf 9218
-pass 4 8c5f4cd333323b2a 32297
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 fbb48e04521306a4 8728
+pass 4 277be3b3669cdadf 29149
 case std-dithering, enums [0, 1, 2, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 36, 31, 1, 0, 0, 0, 0, 1], types []
-pass 0 9d399ced5a91b480 29271
+pass 0 65d92f70063881f8 26477
 case std-dithering, enums [1, 0, 3, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 37, 32, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 94fdabfd54ea03db 9218
-pass 4 b0be7dafe97b6038 31098
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 28cb421309fd5050 8728
+pass 4 9660947f896cc5ba 28035
 case std-dithering, enums [0, 1, 0, 1, 1, 0, 0, 0, 3, 1, 1, 1, 1, 43, 33, 1, 0, 0, 0, 0, 1], types []
-pass 0 ae1c113ae265c94c 32520
+pass 0 3ba5233eb5280209 28466
 case std-dithering, enums [1, 0, 5, 0, 0, 1, 1, 1, 3, 0, 0, 0, 0, 44, 34, 0, 1, 1, 1, 1, 0], types []
-pass 0 39d485ab355cdc83 2376
-pass 1 6bb82fff65e1cc64 4728
-pass 2 b545a7de67a77ab7 3712
-pass 3 29f629e0b09edbb4 9218
-pass 4 9ce00bd1e89981d6 32802
+pass 0 59ab80fe62dde487 2320
+pass 1 d0311462e3006ddc 4394
+pass 2 1b06669690edf3c3 3557
+pass 3 a6eaffaa2b127df1 8728
+pass 4 1923818612e55d74 29199

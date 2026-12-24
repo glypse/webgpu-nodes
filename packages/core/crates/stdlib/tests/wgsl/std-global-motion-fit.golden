@@ -1,6 +1,6 @@
 case std-global-motion-fit, enums [0], types []
-pass 0 7bdad2c856680f72 16925
-pass 1 7cee6f2f044ac10b 2627
+pass 0 d5dd3b06cc49248d 13747
+pass 1 f202bc237f71792a 2590
 case std-global-motion-fit, enums [1], types []
-pass 0 ea0dafcc08273f67 16925
-pass 1 7cee6f2f044ac10b 2627
+pass 0 28bbb70ca94026ea 13747
+pass 1 f202bc237f71792a 2590

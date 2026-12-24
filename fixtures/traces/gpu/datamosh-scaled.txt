@@ -53,7 +53,7 @@ draw program=11 width=64 height=44 frame=608 values=0 targetCount=1 textureCount
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
-  frame block: time=[0] frame=[0]
+  frame block: frame=[0]
   frame block: 
   frame block: 
   frame block: 
@@ -75,7 +75,7 @@ dispatch program=7 groupsX=12 groupsY=9 frame=416 values=0 storageCount=1 textur
 draw program=8 width=12 height=9 frame=464 values=0 targetCount=1 textureCount=1 targets=[15] textures=[14]
 draw program=10 width=192 height=132 frame=496 values=0 targetCount=1 textureCount=5 targets=[3] textures=[8 5 15 7 2]
 draw program=11 width=64 height=44 frame=544 values=0 targetCount=1 textureCount=1 targets=[1] textures=[3]
-  frame block: time=[0.016666668] frame=[1]
+  frame block: frame=[1]
   frame block: 
   frame block: 
   frame block: 
@@ -95,7 +95,7 @@ dispatch program=7 groupsX=12 groupsY=9 frame=416 values=0 storageCount=1 textur
 draw program=8 width=12 height=9 frame=464 values=0 targetCount=1 textureCount=1 targets=[15] textures=[14]
 draw program=10 width=192 height=132 frame=496 values=0 targetCount=1 textureCount=5 targets=[2] textures=[8 4 15 6 3]
 draw program=11 width=64 height=44 frame=544 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
-  frame block: time=[0.033333335] frame=[2]
+  frame block: frame=[2]
   frame block: 
   frame block: 
   frame block: 

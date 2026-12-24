@@ -164,7 +164,7 @@ fn the_output_makes_a_vec3f_opaque_instead_of_padding_its_alpha_with_0() {
 
 #[test]
 fn the_output_keeps_a_vec4fs_alpha() {
-    assert!(shader(&output_model(WgslType::Vec4f)).contains("let v_out = v_d;"));
+    assert!(shader(&output_model(WgslType::Vec4f)).contains("return v_d;"));
 }
 
 #[test]
@@ -183,10 +183,9 @@ fn a_fallback_takes_its_default_outside_groups_when_nothing_feeds_the_value() {
     g.link((&fallback, "result"), (&out, "color"));
     let wgsl = g.wgsl();
     let (fallback, pixel) = (ident_suffix(&fallback), ident_suffix(&pixel));
-    assert!(
-        wgsl.contains(&format!("let v_{fallback} = v_{pixel};")),
-        "{wgsl}"
-    );
+    // The fallback is an alias of the pixel's value: its reads use that value.
+    assert!(!wgsl.contains(&format!("let v_{fallback} = ")), "{wgsl}");
+    assert!(wgsl.contains(&format!("v_{pixel}")), "{wgsl}");
 }
 
 mod aspect_uv {
@@ -260,9 +259,10 @@ mod aspect_uv {
             "{code}"
         );
         assert!(
-            code.contains(&format!("let {} = {};", var_of("fallback"), var_of("uv"))),
+            !code.contains(&format!("let {} = ", var_of("fallback"))),
             "{code}"
         );
+        assert!(code.contains(&var_of("uv")), "{code}");
         assert_eq!(
             code.matches(&format!("fn {}(", i.function)).count(),
             1,

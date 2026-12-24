@@ -30,10 +30,10 @@ draw program=6 width=1 height=1 frame=320 values=0 targetCount=1 textureCount=1 
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
-  frame block: time=[0] frame=[0]
+  frame block: frame=[0]
   frame block: 
   frame block: 
-  frame block: time=[0] frame=[0]
+  frame block: frame=[0]
   frame block: simulation_delta=[0] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
   frame block: 
   frame block: runtime_texture_0_levels=[1]
@@ -44,8 +44,8 @@ draw program=3 width=1 height=1 frame=176 values=0 targetCount=1 textureCount=0 
 draw program=4 width=1 height=1 frame=208 values=0 targetCount=1 textureCount=3 targets=[7] textures=[4 2 6]
 draw program=5 width=1 height=1 frame=256 values=0 targetCount=1 textureCount=2 targets=[3] textures=[7 2]
 draw program=6 width=1 height=1 frame=288 values=0 targetCount=1 textureCount=1 targets=[1] textures=[3]
-  frame block: time=[0.016666668] frame=[1]
-  frame block: time=[0.016666668] frame=[1]
+  frame block: frame=[1]
+  frame block: frame=[1]
   frame block: simulation_delta=[0.016666668] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
   frame block: 
   frame block: runtime_texture_0_levels=[1]
@@ -56,8 +56,8 @@ draw program=3 width=1 height=1 frame=176 values=0 targetCount=1 textureCount=0 
 draw program=4 width=1 height=1 frame=208 values=0 targetCount=1 textureCount=3 targets=[7] textures=[4 3 6]
 draw program=5 width=1 height=1 frame=256 values=0 targetCount=1 textureCount=2 targets=[2] textures=[7 3]
 draw program=6 width=1 height=1 frame=288 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
-  frame block: time=[0.033333335] frame=[2]
-  frame block: time=[0.033333335] frame=[2]
+  frame block: frame=[2]
+  frame block: frame=[2]
   frame block: simulation_delta=[0.016666668] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
   frame block: 
   frame block: runtime_texture_0_levels=[1]

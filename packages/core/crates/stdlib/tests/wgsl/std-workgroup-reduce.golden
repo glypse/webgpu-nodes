@@ -5,7 +5,7 @@ pass 0 23e4f4ae2e2c0a1b 1223
 case std-workgroup-reduce, enums [0], types ["vec3f"]
 pass 0 1893919be2f43894 1221
 case std-workgroup-reduce, enums [0], types ["vec4f"]
-pass 0 e7256cc89d491e67 1219
+pass 0 cc03537501d5d09e 1182
 case std-workgroup-reduce, enums [1], types ["f32"]
 pass 0 2d4e53334997f1e2 1201
 case std-workgroup-reduce, enums [1], types ["vec2f"]
@@ -13,7 +13,7 @@ pass 0 23e4f4ae2e2c0a1b 1223
 case std-workgroup-reduce, enums [1], types ["vec3f"]
 pass 0 1893919be2f43894 1221
 case std-workgroup-reduce, enums [1], types ["vec4f"]
-pass 0 e7256cc89d491e67 1219
+pass 0 cc03537501d5d09e 1182
 case std-workgroup-reduce, enums [2], types ["f32"]
 pass 0 2d4e53334997f1e2 1201
 case std-workgroup-reduce, enums [2], types ["vec2f"]
@@ -21,7 +21,7 @@ pass 0 23e4f4ae2e2c0a1b 1223
 case std-workgroup-reduce, enums [2], types ["vec3f"]
 pass 0 1893919be2f43894 1221
 case std-workgroup-reduce, enums [2], types ["vec4f"]
-pass 0 e7256cc89d491e67 1219
+pass 0 cc03537501d5d09e 1182
 case std-workgroup-reduce, enums [3], types ["f32"]
 pass 0 2d4e53334997f1e2 1201
 case std-workgroup-reduce, enums [3], types ["vec2f"]
@@ -29,7 +29,7 @@ pass 0 23e4f4ae2e2c0a1b 1223
 case std-workgroup-reduce, enums [3], types ["vec3f"]
 pass 0 1893919be2f43894 1221
 case std-workgroup-reduce, enums [3], types ["vec4f"]
-pass 0 e7256cc89d491e67 1219
+pass 0 cc03537501d5d09e 1182
 case std-workgroup-reduce, enums [4], types ["f32"]
 pass 0 2d4e53334997f1e2 1201
 case std-workgroup-reduce, enums [4], types ["vec2f"]
@@ -37,4 +37,4 @@ pass 0 23e4f4ae2e2c0a1b 1223
 case std-workgroup-reduce, enums [4], types ["vec3f"]
 pass 0 1893919be2f43894 1221
 case std-workgroup-reduce, enums [4], types ["vec4f"]
-pass 0 e7256cc89d491e67 1219
+pass 0 cc03537501d5d09e 1182

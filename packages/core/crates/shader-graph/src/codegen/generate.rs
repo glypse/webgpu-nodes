@@ -18,6 +18,7 @@ use thiserror::Error;
 use super::dependencies::{DepsCache, SizeStability};
 use super::fold::{Known, KnownInputs};
 use super::helpers::HelperRegistry;
+use super::lets::{placeholders, simplify_body, writes};
 use super::literals::{
     UniformInput, UniformValue, format_wgsl_literal, ident_suffix, param_value, push_ident_suffix,
     uniform_name, uniform_value,
@@ -564,6 +565,10 @@ struct ShaderState<'s, 'g> {
     /// known enum values, the types and the outputs read, so each variant is
     /// emitted once however many instances use it. In emission order.
     group_decls: Vec<GroupDecl>,
+    /// The group functions that write nothing, so a `let` calling one can go unread.
+    pure_groups: FxHashSet<String>,
+    /// The group functions that write, by their placeholder names.
+    writing_groups: FxHashSet<String>,
     /// Indices into `group_decls`, by key.
     group_keys: FxHashMap<String, usize>,
     /// Indices into `group_names` of each output struct, by the key of its layout.
@@ -4052,7 +4057,7 @@ fn emit_group_function(
         workgroup_scope,
         hoists,
     };
-    let body = emit_document_body(
+    let mut body = emit_document_body(
         state,
         definition,
         GROUP_OUTPUT,
@@ -4120,6 +4125,15 @@ fn emit_group_function(
         });
     }
     field_values.extend(body.probe_fields(state));
+    let param_names: Vec<String> = inputs.iter().map(|(h, _)| sanitize_ident(&h.id)).collect();
+    let param_refs: Vec<&str> = param_names.iter().map(String::as_str).collect();
+    simplify_body(
+        &mut body.lines,
+        &mut body.line_map,
+        &mut field_values,
+        &param_refs,
+        &|name| state.pure_groups.contains(name),
+    );
     // An input the emitted code never names isn't read: its link feeds a value
     // the frame computes, say. Its parameter and the caller's argument go. A
     // name found inside a longer one only keeps the parameter.
@@ -4194,9 +4208,41 @@ fn emit_group_function(
         fn_name,
         param_types: inputs.iter().map(|(h, t)| (h.id.clone(), *t)).collect(),
     };
+    if writes(&entry.decl, &|name| state.writing_groups.contains(name)) {
+        state.writing_groups.insert(entry.fn_name.clone());
+    } else {
+        state.pure_groups.insert(entry.fn_name.clone());
+    }
     state.group_keys.insert(key, state.group_decls.len());
     state.group_decls.push(entry.clone());
     Some(entry)
+}
+
+/// Which group declarations the code reaches from `roots`: through a function's
+/// name, or the struct its text names. A struct is declared with the first
+/// function of its definition, so that declaration is reached with the struct.
+fn reached_groups(decls: &[GroupDecl], roots: Vec<&str>) -> Vec<bool> {
+    let mut owner: FxHashMap<&str, usize> = FxHashMap::default();
+    for (i, group) in decls.iter().enumerate() {
+        owner.insert(group.fn_name.as_str(), i);
+        if group.decl.starts_with("struct ")
+            && let Some(name) = placeholders(&group.decl).first()
+        {
+            owner.insert(name, i);
+        }
+    }
+    let mut reached = vec![false; decls.len()];
+    let mut queue: Vec<&str> = roots.into_iter().flat_map(placeholders).collect();
+    while let Some(name) = queue.pop() {
+        let Some(&i) = owner.get(name) else {
+            continue;
+        };
+        if !reached[i] {
+            reached[i] = true;
+            queue.extend(placeholders(&decls[i].decl));
+        }
+    }
+    reached
 }
 
 /// Emit the WGSL fragment shader source drawing `target`: a colour for a
@@ -4230,6 +4276,8 @@ pub fn generate_shader_with<'g>(
         uniform_inputs: FxIndexMap::default(),
         deps: DepsCache::default(),
         group_decls: Vec::new(),
+        pure_groups: FxHashSet::default(),
+        writing_groups: FxHashSet::default(),
         group_keys: FxHashMap::default(),
         group_structs: FxHashMap::default(),
         group_names: Vec::new(),
@@ -4289,7 +4337,7 @@ pub fn generate_shader_with<'g>(
         workgroup_scope: "",
         hoists: false,
     };
-    let body = emit_document_body(
+    let mut body = emit_document_body(
         &mut state,
         root,
         if target.is_some() { "" } else { FRAG_OUTPUT },
@@ -4321,6 +4369,16 @@ pub fn generate_shader_with<'g>(
             .filter(|n| body.line_map.contains_key(&n.id))
             .map(|n| var_name(&n.id))
     };
+    let mut tails = [result.clone().unwrap_or_default()];
+    simplify_body(
+        &mut body.lines,
+        &mut body.line_map,
+        &mut tails,
+        &["uv"],
+        &|name| state.pure_groups.contains(name),
+    );
+    let [tail] = tails;
+    let result = result.map(|_| tail);
 
     let mut preamble: Vec<String> = Vec::new();
     for array in &state.workgroup_arrays {
@@ -4334,12 +4392,52 @@ pub fn generate_shader_with<'g>(
     if !state.workgroup_arrays.is_empty() {
         preamble.push(String::new());
     }
-    // Every group's struct + fn, emitted once each, before frag() itself.
-    for group in &state.group_decls {
+    // Every group's struct + fn, emitted once each, before frag() itself. One that the
+    // simplified code no longer reaches is left out.
+    let roots: Vec<&str> = body
+        .lines
+        .iter()
+        .map(String::as_str)
+        .chain(result.as_deref())
+        .collect();
+    let reached = reached_groups(&state.group_decls, roots);
+    for (group, _) in state.group_decls.iter().zip(&reached).filter(|(_, r)| **r) {
         preamble.push(group.decl.clone());
         preamble.push(String::new());
     }
-    let helpers = state.helpers.emit();
+    // A helper only the dropped code called is left out too.
+    let mut code: String = reached
+        .iter()
+        .zip(&state.group_decls)
+        .filter(|(r, _)| **r)
+        .map(|(_, g)| g.decl.as_str())
+        .chain(body.lines.iter().map(String::as_str))
+        .chain(result.as_deref())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut pending = state.helpers.emit();
+    let mut helpers: Vec<String> = Vec::new();
+    loop {
+        let before = pending.len();
+        // A helper's text can declare several functions; any one called keeps all of them.
+        // Text declaring no function (module-scope declarations) is always kept.
+        let (called, rest): (Vec<String>, Vec<String>) = pending.into_iter().partition(|h| {
+            let mut functions = h
+                .lines()
+                .filter_map(|l| l.strip_prefix("fn ")?.split('(').next())
+                .peekable();
+            functions.peek().is_none() || functions.any(|name| code.contains(&format!("{name}(")))
+        });
+        for h in &called {
+            code.push('\n');
+            code.push_str(h);
+        }
+        helpers.extend(called);
+        pending = rest;
+        if pending.len() == before {
+            break;
+        }
+    }
     if !helpers.is_empty() {
         preamble.push("// ---------- Common libraries ----------".to_owned());
         preamble.push(String::new());

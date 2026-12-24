@@ -28,17 +28,11 @@ fn literal_chain() -> (TestGraph, String, String) {
 
 #[test]
 fn a_chain_of_literals_is_written_as_its_values() {
-    let (g, sin, negate) = literal_chain();
+    let (g, _, negate) = literal_chain();
     let wgsl = g.folded_wgsl();
     assert!(!wgsl.contains("sin("), "{wgsl}");
-    assert!(
-        wgsl.contains(&format!("let {} = f32(0.9092974", var_of(&sin))),
-        "{wgsl}"
-    );
-    assert!(
-        wgsl.contains(&format!("let {} = f32(-0.9092974", var_of(&negate))),
-        "{wgsl}"
-    );
+    // A literal read nowhere is dropped: the values it folds to are what's written.
+    assert!(wgsl.contains("f32(-0.9092974"), "{wgsl}");
     assert_eq!(g.eval(&negate, "result"), vec![-f64::from(2.0f32.sin())]);
 }
 
@@ -92,10 +86,8 @@ fn an_i32_above_2_pow_24_folds_exactly() {
     g.link((&to_float, "result"), (&declare, "x"));
     g.link((&declare, "value"), (&out, "color"));
     let wgsl = g.folded_wgsl();
-    assert!(
-        wgsl.contains(&format!("let {} = i32(16777217);", var_of(&sub))),
-        "{wgsl}"
-    );
+    // Converted from the exact i32 once: 16777217 rounds to 16777216 as an f32.
+    assert!(wgsl.contains("f32(16777216.0)"), "{wgsl}");
 }
 
 #[test]

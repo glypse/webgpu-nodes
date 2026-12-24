@@ -6,6 +6,7 @@ mod generate;
 mod glsl;
 mod hash;
 mod helpers;
+mod lets;
 mod literals;
 mod plan;
 mod player;

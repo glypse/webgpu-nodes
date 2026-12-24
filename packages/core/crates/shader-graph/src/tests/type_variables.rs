@@ -175,9 +175,9 @@ fn one_function_is_emitted_per_combination_of_types() {
         .add_edges(edges(&[("h", "sum", "out", "color")]));
     base.reindex();
     let code = valid_shader(&GraphModel::new(base));
-    assert!(code.contains("fn group_h_pairs_1("), "{code}");
+    // The first copy's output is read nowhere, so its function is left out: the second one stays.
     assert!(code.contains("fn group_h_pairs_2("), "{code}");
-    assert!(code.contains("struct GroupOutputs_h_pairs_1 {"), "{code}");
+    assert!(!code.contains("fn group_h_pairs_1("), "{code}");
     assert!(code.contains("struct GroupOutputs_h_pairs_2 {"), "{code}");
 }
 

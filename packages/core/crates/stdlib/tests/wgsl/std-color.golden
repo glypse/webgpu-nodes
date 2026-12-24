@@ -1,6 +1,6 @@
 case std-color, enums [0], types []
-pass 0 3315bc38f41ff7d3 1213
+pass 0 6b421d5a65c3f922 1176
 case std-color, enums [1], types []
-pass 0 3315bc38f41ff7d3 1213
+pass 0 6b421d5a65c3f922 1176
 case std-color, enums [2], types []
-pass 0 971d5b6fda335970 8254
+pass 0 2f787935f79a278c 7596

@@ -1,212 +1,212 @@
 case std-dither-pattern, enums [1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 3], types []
 pass 0 6fdf4360fe23dfc5 3634
-pass 1 b463415ea8eede04 2479
-pass 2 2f9ee47d033c7984 13091
+pass 1 86c1c26ac6bcbf01 2458
+pass 2 a9972c4df875a2ad 10672
 case std-dither-pattern, enums [0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 4], types []
-pass 0 b6d02b1a124af3a6 13408
+pass 0 970a28d0132000e7 10931
 case std-dither-pattern, enums [0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 5], types []
-pass 0 ef804958c880fe3d 13649
+pass 0 a69c5f76f47f8fa5 11681
 case std-dither-pattern, enums [1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 6], types []
-pass 0 9ca8778800f9fdb9 12778
+pass 0 6a33afb7456d7749 10581
 case std-dither-pattern, enums [0, 2, 0, 0, 0, 1, 0, 1, 0, 1, 0, 7], types []
-pass 0 5c7243c383f29321 13880
+pass 0 fbae6692e9776aa0 11424
 case std-dither-pattern, enums [1, 2, 1, 1, 1, 0, 1, 0, 1, 0, 1, 8], types []
-pass 0 ee4c072a144e7bd0 13538
+pass 0 301d7de94352099c 11075
 case std-dither-pattern, enums [1, 3, 0, 1, 1, 0, 0, 1, 0, 1, 0, 9], types []
 pass 0 6fdf4360fe23dfc5 3634
-pass 1 b463415ea8eede04 2479
-pass 2 efc3e91ab7d4b32a 14151
+pass 1 86c1c26ac6bcbf01 2458
+pass 2 cd23a5e1f02f0b4b 12341
 case std-dither-pattern, enums [0, 3, 1, 0, 0, 1, 1, 0, 1, 0, 1, 10], types []
 pass 0 6fdf4360fe23dfc5 3634
-pass 1 b463415ea8eede04 2479
-pass 2 fa6678a046b07be2 12284
+pass 1 86c1c26ac6bcbf01 2458
+pass 2 991ca8a11f35c7e7 10763
 case std-dither-pattern, enums [1, 4, 0, 1, 0, 1, 0, 0, 1, 0, 1, 11], types []
-pass 0 b572b700753b3485 13542
+pass 0 a9409fcd3d8e3c6c 12229
 case std-dither-pattern, enums [0, 4, 1, 0, 1, 0, 1, 1, 0, 1, 0, 12], types []
-pass 0 f521b56220853d1b 14251
+pass 0 accb07fc4c6ef618 12594
 case std-dither-pattern, enums [1, 5, 0, 1, 0, 1, 0, 1, 1, 0, 0, 13], types []
-pass 0 a34b886d6e89bdb1 13608
+pass 0 03fe5561989dd3d2 12571
 case std-dither-pattern, enums [0, 5, 1, 0, 1, 0, 1, 0, 0, 1, 1, 14], types []
-pass 0 741d1d6271b9adc2 15674
+pass 0 ee7df32b6078dfcf 14179
 case std-dither-pattern, enums [1, 6, 0, 1, 0, 1, 0, 1, 1, 0, 0, 15], types []
-pass 0 3b1e5dd6a6e0d8e8 12978
+pass 0 375ce8a8a23e7d70 11880
 case std-dither-pattern, enums [0, 6, 1, 0, 1, 0, 1, 0, 0, 1, 1, 16], types []
-pass 0 b0587cee8c486cc5 15922
+pass 0 f19c524273ae7899 14363
 case std-dither-pattern, enums [1, 7, 0, 1, 0, 1, 0, 1, 1, 0, 0, 17], types []
-pass 0 434d27ede665feb2 12798
+pass 0 ff5e919d8678ee39 11557
 case std-dither-pattern, enums [0, 7, 1, 0, 1, 0, 1, 0, 0, 1, 1, 18], types []
-pass 0 5a2be9853cb5450f 15089
+pass 0 b9e8a1ad9557b800 13487
 case std-dither-pattern, enums [1, 8, 0, 1, 0, 1, 0, 1, 1, 0, 0, 19], types []
-pass 0 1c0fadab2033dbf1 13910
+pass 0 1de22320cfe7a255 12417
 case std-dither-pattern, enums [0, 8, 1, 0, 1, 0, 1, 0, 0, 1, 1, 20], types []
-pass 0 9a7710b6d9e41fc6 15253
+pass 0 b466ad43f9b0905f 13324
 case std-dither-pattern, enums [1, 9, 0, 1, 0, 1, 0, 1, 1, 0, 0, 21], types []
-pass 0 cbfd4485f0d2e413 13095
+pass 0 4d2972deb1ae73ac 12009
 case std-dither-pattern, enums [0, 9, 1, 0, 1, 0, 1, 0, 0, 1, 1, 22], types []
-pass 0 eed9720a433bf70a 14217
+pass 0 e13a84d71c4db4e1 12842
 case std-dither-pattern, enums [1, 10, 0, 1, 0, 1, 0, 1, 1, 0, 0, 23], types []
-pass 0 82c40d9cd42ac95f 12570
+pass 0 5408ef43ca178051 11486
 case std-dither-pattern, enums [0, 10, 1, 0, 1, 0, 1, 0, 0, 1, 1, 24], types []
-pass 0 a9aad289638fa484 15482
+pass 0 a392ae3d86d0fc94 13982
 case std-dither-pattern, enums [1, 11, 0, 1, 0, 1, 0, 1, 1, 0, 0, 25], types []
-pass 0 2a895a0e0a7939e8 16445
+pass 0 13df84aab337df7a 15090
 case std-dither-pattern, enums [0, 11, 1, 0, 1, 0, 1, 0, 0, 1, 1, 26], types []
-pass 0 4ff6295f085f2f44 17248
+pass 0 d498a70d98b0f01c 15662
 case std-dither-pattern, enums [1, 12, 0, 1, 0, 1, 0, 1, 1, 0, 0, 27], types []
-pass 0 4502a0b5ea949fc5 17318
+pass 0 bb9f2c99770652f1 15943
 case std-dither-pattern, enums [0, 12, 1, 0, 1, 0, 1, 0, 0, 1, 1, 28], types []
-pass 0 22b46009d23bdc26 15956
+pass 0 15787777916bd5da 14424
 case std-dither-pattern, enums [1, 13, 0, 1, 0, 1, 0, 1, 1, 0, 0, 29], types []
-pass 0 38d699c3ae934fe6 25793
+pass 0 3511e795e8a1846b 21402
 case std-dither-pattern, enums [0, 13, 1, 0, 1, 0, 1, 0, 0, 1, 1, 30], types []
-pass 0 50e1c3cabdc490bc 15324
+pass 0 87edd076220d8928 13624
 case std-dither-pattern, enums [1, 14, 0, 1, 0, 1, 0, 1, 1, 0, 0, 31], types []
-pass 0 6f8c484bf6285739 13408
+pass 0 048d3ea926f7a4f9 11965
 case std-dither-pattern, enums [0, 14, 1, 0, 1, 0, 1, 0, 0, 1, 1, 32], types []
-pass 0 881fb4496ace3cb5 15227
+pass 0 e37dda27680bf03a 13493
 case std-dither-pattern, enums [1, 15, 0, 1, 0, 1, 0, 1, 1, 0, 0, 33], types []
-pass 0 906cfd6a1279ecc6 15354
+pass 0 4b677dd8a46e2220 13081
 case std-dither-pattern, enums [0, 15, 1, 0, 1, 0, 1, 0, 0, 1, 1, 34], types []
-pass 0 1225be9b59a487f5 14393
+pass 0 99fa3e3dda3badf2 12866
 case std-dither-pattern, enums [1, 16, 0, 1, 0, 1, 0, 1, 1, 0, 0, 35], types []
-pass 0 b757b328b2e4d43c 17151
+pass 0 c8f87c420a6e72b8 15578
 case std-dither-pattern, enums [0, 16, 1, 0, 1, 0, 1, 0, 0, 1, 1, 36], types []
-pass 0 8150574605051750 18895
+pass 0 406409bbb02522ac 17001
 case std-dither-pattern, enums [1, 17, 0, 1, 0, 1, 0, 1, 1, 0, 0, 37], types []
-pass 0 8809f609b37c1c03 14614
+pass 0 746f47d94a2f379d 13307
 case std-dither-pattern, enums [0, 17, 1, 0, 1, 0, 1, 0, 0, 1, 1, 38], types []
-pass 0 3dcba0e138a45f75 40878
+pass 0 fb7f6bcb9fcd6b68 32441
 case std-dither-pattern, enums [1, 18, 0, 1, 0, 1, 0, 1, 1, 0, 0, 39], types []
-pass 0 f550bb4623cf9126 41217
+pass 0 4ef7dbba4556fd81 32755
 case std-dither-pattern, enums [0, 18, 1, 0, 1, 0, 1, 0, 0, 1, 1, 40], types []
-pass 0 8ee72fc66893872d 28837
+pass 0 b15d08812e564f2c 24028
 case std-dither-pattern, enums [1, 19, 0, 1, 0, 1, 0, 1, 1, 0, 0, 41], types []
-pass 0 46d8a09e14d6cfcf 17900
+pass 0 5d3db916acf6024e 16000
 case std-dither-pattern, enums [0, 19, 1, 0, 1, 0, 1, 0, 0, 1, 1, 42], types []
-pass 0 460106b51b8dcede 17881
+pass 0 d211f6faf31e9aa1 15754
 case std-dither-pattern, enums [1, 20, 0, 1, 0, 1, 0, 1, 1, 0, 0, 43], types []
-pass 0 41a2f82626689a91 16929
+pass 0 cb6cb98344e4134b 15222
 case std-dither-pattern, enums [0, 20, 1, 0, 1, 0, 1, 0, 0, 1, 1, 44], types []
-pass 0 6cd9dab00bd0d1b5 18902
+pass 0 e2e573ccf8f00361 16432
 case std-dither-pattern, enums [1, 21, 0, 1, 0, 1, 0, 1, 1, 0, 0, 45], types []
-pass 0 67ded414e9a9a18f 7543
+pass 0 4c0b51a2b967025e 6974
 case std-dither-pattern, enums [0, 21, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0], types []
-pass 0 f8b47c0cb8e98091 15218
+pass 0 36c6c53cac26f83d 12907
 case std-dither-pattern, enums [1, 22, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1], types []
-pass 0 fdb73472837e086e 13274
+pass 0 0c21a5fcc425a373 11304
 case std-dither-pattern, enums [0, 22, 1, 0, 1, 0, 1, 0, 0, 1, 1, 2], types []
-pass 0 49c6bca0f860fd8a 14817
+pass 0 721f5972edd18b45 12530
 case std-dither-pattern, enums [1, 23, 0, 1, 0, 1, 0, 1, 1, 0, 0, 4], types []
-pass 0 8e535f7698a58bc3 10995
+pass 0 9466353fb35e998e 9886
 case std-dither-pattern, enums [0, 23, 1, 0, 1, 0, 1, 0, 0, 1, 1, 9], types []
-pass 0 7e494cbfc222806e 14402
+pass 0 3ed6c4ea3394c970 13041
 case std-dither-pattern, enums [1, 24, 0, 1, 1, 0, 0, 1, 0, 1, 0, 10], types []
-pass 0 7aa39f6d9aa5a92c 15494
+pass 0 f6c7e14ad97698da 13992
 case std-dither-pattern, enums [0, 24, 1, 0, 1, 0, 1, 0, 0, 1, 1, 11], types []
-pass 0 105c8c4b52bf6a14 17968
+pass 0 577843ab7622b2f1 16441
 case std-dither-pattern, enums [1, 24, 0, 1, 0, 1, 1, 0, 1, 0, 1, 12], types []
-pass 0 5426ad7e80c8c7eb 15596
+pass 0 7ea5f1d01927ffeb 14364
 case std-dither-pattern, enums [0, 25, 1, 0, 0, 1, 0, 1, 0, 1, 0, 8], types []
-pass 0 c304b11b8ac4a818 15642
+pass 0 8907076a1c580e8e 13719
 case std-dither-pattern, enums [1, 25, 0, 1, 0, 1, 1, 1, 1, 0, 0, 14], types []
-pass 0 6a647ddc24396490 15313
+pass 0 0b2834c988649246 13876
 case std-dither-pattern, enums [0, 25, 1, 0, 1, 0, 0, 0, 0, 1, 1, 13], types []
-pass 0 fc069e21d7f010c2 16340
+pass 0 965954d252e15598 14741
 case std-dither-pattern, enums [1, 26, 0, 1, 0, 1, 0, 1, 1, 0, 0, 16], types []
-pass 0 c406fe85159bce1f 16467
+pass 0 271c378d912deb84 14967
 case std-dither-pattern, enums [0, 26, 1, 0, 1, 0, 1, 0, 0, 1, 1, 15], types []
-pass 0 ecd57fe126785282 16597
+pass 0 fa15b447f92990e8 14924
 case std-dither-pattern, enums [1, 27, 0, 1, 0, 1, 0, 1, 1, 0, 0, 18], types []
-pass 0 5bc44d4c769d084a 17714
+pass 0 53f71d0f579423d7 16357
 case std-dither-pattern, enums [0, 27, 1, 0, 1, 0, 1, 0, 0, 1, 1, 17], types []
-pass 0 e80a70e5b7c6e1ec 18480
+pass 0 d42d9556595acad9 16856
 case std-dither-pattern, enums [1, 28, 0, 1, 0, 1, 0, 1, 1, 0, 0, 20], types []
-pass 0 e7ac3eb7df01ac9b 13840
+pass 0 15e422886bffdba7 12619
 case std-dither-pattern, enums [0, 28, 1, 0, 1, 0, 1, 0, 0, 1, 1, 19], types []
-pass 0 b9fecd59b6e428ea 14675
+pass 0 2b06f7fb71829fe6 13259
 case std-dither-pattern, enums [1, 29, 0, 1, 0, 1, 0, 1, 1, 0, 0, 22], types []
-pass 0 780914d79f7813b1 24649
+pass 0 a4c5f6e42f62ff95 20327
 case std-dither-pattern, enums [0, 29, 1, 0, 1, 0, 1, 0, 0, 1, 1, 21], types []
-pass 0 881a04836692b334 26543
+pass 0 e930970d1538023a 21912
 case std-dither-pattern, enums [1, 30, 0, 1, 0, 1, 0, 1, 1, 0, 0, 24], types []
-pass 0 9c56f961274e86a2 14347
+pass 0 a241ece1b4dabfd5 12941
 case std-dither-pattern, enums [0, 30, 1, 0, 1, 0, 1, 0, 0, 1, 1, 23], types []
-pass 0 a3f92068f5291f22 14426
+pass 0 02d72f073640187c 12850
 case std-dither-pattern, enums [1, 31, 0, 1, 0, 1, 0, 1, 1, 0, 0, 26], types []
-pass 0 3b021a1a76d9fab2 12706
+pass 0 ef04a32726e0a629 11378
 case std-dither-pattern, enums [0, 31, 1, 0, 1, 0, 1, 0, 0, 1, 1, 25], types []
-pass 0 b684d71223f019b0 14920
+pass 0 ed7f8a8d36f58e6f 13204
 case std-dither-pattern, enums [1, 32, 0, 1, 0, 1, 0, 1, 1, 0, 0, 28], types []
-pass 0 6a287976f83e42d2 12569
+pass 0 60f7a883c4d32b1b 11311
 case std-dither-pattern, enums [0, 32, 1, 0, 1, 0, 1, 0, 0, 1, 1, 27], types []
-pass 0 3587d203e20003bf 16946
+pass 0 208fff2e9d32869f 15252
 case std-dither-pattern, enums [1, 33, 0, 1, 0, 1, 0, 1, 1, 0, 0, 30], types []
-pass 0 526fc504b73ef648 13859
+pass 0 d72d3bb0885aec8c 11527
 case std-dither-pattern, enums [0, 33, 1, 0, 1, 0, 1, 0, 0, 1, 1, 29], types []
-pass 0 4457a48a6d8fb241 27317
+pass 0 ef6cf4e12eb5d4f6 21699
 case std-dither-pattern, enums [1, 34, 0, 1, 0, 1, 0, 1, 1, 0, 0, 32], types []
-pass 0 cb7700640ae65270 10751
+pass 0 c4402885939821cb 9602
 case std-dither-pattern, enums [0, 34, 1, 0, 1, 0, 1, 0, 0, 1, 1, 31], types []
-pass 0 7d58cf181dd28a1e 11900
+pass 0 8a1de670d219aecc 10461
 case std-dither-pattern, enums [1, 35, 0, 1, 0, 1, 0, 1, 1, 0, 0, 34], types []
-pass 0 445529406de879e7 12402
+pass 0 3db0abff5fd7db4a 11258
 case std-dither-pattern, enums [0, 35, 1, 0, 1, 0, 1, 0, 0, 1, 1, 33], types []
-pass 0 ec5c443d5be60fd1 16441
+pass 0 31fd0d19b9932f6a 13920
 case std-dither-pattern, enums [1, 36, 0, 1, 0, 1, 0, 1, 1, 0, 0, 36], types []
-pass 0 cfecbcb82b360027 15649
+pass 0 5600f634c2d0cfa1 14240
 case std-dither-pattern, enums [0, 36, 1, 0, 1, 0, 1, 0, 0, 1, 1, 35], types []
-pass 0 e77e4f145d9718f0 17031
+pass 0 d9de1d5f8afe2a96 15356
 case std-dither-pattern, enums [1, 37, 0, 1, 0, 1, 0, 1, 1, 0, 0, 38], types []
-pass 0 e48e957d5831f65e 38801
+pass 0 37cc89af23597e71 30583
 case std-dither-pattern, enums [0, 37, 1, 0, 1, 0, 1, 0, 0, 1, 1, 37], types []
-pass 0 337713c2238dd022 15523
+pass 0 fc13adae30e51d2e 13801
 case std-dither-pattern, enums [1, 38, 0, 1, 0, 1, 0, 1, 1, 0, 0, 40], types []
-pass 0 e1d0e44beb7a55c1 48709
+pass 0 7ef94de04386a0ad 37260
 case std-dither-pattern, enums [0, 38, 1, 0, 1, 0, 1, 0, 0, 1, 1, 39], types []
-pass 0 e6f011ff7b610d69 63198
+pass 0 4def7345419c8d70 47174
 case std-dither-pattern, enums [1, 39, 0, 1, 0, 1, 0, 1, 1, 0, 0, 42], types []
-pass 0 85cf334bb19cd15c 40588
+pass 0 2be1990669e1c927 31391
 case std-dither-pattern, enums [0, 39, 1, 0, 1, 0, 1, 0, 0, 1, 1, 41], types []
-pass 0 68874518a3c3df87 43407
+pass 0 4fc6655986cd3828 33910
 case std-dither-pattern, enums [1, 40, 0, 1, 0, 1, 0, 1, 1, 0, 0, 44], types []
-pass 0 53d0d961240fc1f1 27148
+pass 0 0bbf5a557bfb22fa 22096
 case std-dither-pattern, enums [0, 40, 1, 0, 1, 0, 1, 0, 0, 1, 1, 43], types []
-pass 0 1ee35affb0e17e7e 28188
+pass 0 165229ed856c74a9 23298
 case std-dither-pattern, enums [1, 41, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0], types []
-pass 0 94bfffd05dbcee5c 18482
+pass 0 233b1a52780248a3 15614
 case std-dither-pattern, enums [0, 41, 1, 0, 1, 0, 1, 0, 0, 1, 1, 45], types []
-pass 0 52735d51074e44ca 12329
+pass 0 48db1980778b9d58 10897
 case std-dither-pattern, enums [1, 42, 0, 1, 0, 1, 0, 1, 1, 0, 0, 2], types []
-pass 0 9291926b5198aa32 16940
+pass 0 0b19c6e7925e8108 14160
 case std-dither-pattern, enums [0, 42, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1], types []
-pass 0 14a50d4a4a48eddb 18475
+pass 0 57a491ab7459cb98 15381
 case std-dither-pattern, enums [0, 43, 0, 1, 0, 0, 0, 0, 0, 0, 0, 6], types []
-pass 0 1c44f78980804a64 14442
+pass 0 678ac4404176cebb 13027
 case std-dither-pattern, enums [0, 43, 1, 0, 1, 0, 1, 0, 0, 1, 1, 3], types []
 pass 0 6fdf4360fe23dfc5 3634
-pass 1 b463415ea8eede04 2479
-pass 2 2a9c3e8619c31e73 17049
+pass 1 86c1c26ac6bcbf01 2458
+pass 2 766dae2419fa84cf 14809
 case std-dither-pattern, enums [1, 43, 0, 1, 1, 1, 1, 1, 1, 1, 1, 5], types []
-pass 0 0e3fbf404372dae5 16746
+pass 0 cccf3fd0734d8ca4 14925
 case std-dither-pattern, enums [0, 44, 1, 0, 1, 0, 0, 0, 0, 1, 1, 5], types []
-pass 0 a9231f3fb7f4601c 18003
+pass 0 da5a84b79497fb6d 15744
 case std-dither-pattern, enums [1, 44, 0, 1, 0, 1, 1, 1, 1, 0, 0, 7], types []
-pass 0 a87a039e39cafb1b 13418
+pass 0 087fe74e97bd30b5 11637
 case std-dither-pattern, enums [0, 3, 1, 0, 1, 0, 0, 0, 0, 1, 1, 12], types []
 pass 0 6fdf4360fe23dfc5 3634
-pass 1 b463415ea8eede04 2479
-pass 2 38aeca2d6769fa03 15455
+pass 1 86c1c26ac6bcbf01 2458
+pass 2 845667249b83a82b 13573
 case std-dither-pattern, enums [1, 4, 0, 1, 0, 1, 0, 1, 1, 0, 0, 14], types []
-pass 0 518f5b2159527537 12417
+pass 0 09351891fb9d7730 11031
 case std-dither-pattern, enums [0, 5, 1, 0, 1, 0, 1, 0, 0, 1, 1, 13], types []
-pass 0 28922ce166cc9155 15156
+pass 0 d1b62886da788246 13799
 case std-dither-pattern, enums [1, 6, 0, 1, 0, 1, 1, 1, 1, 0, 0, 8], types []
-pass 0 0682191cbd256f5e 11228
+pass 0 aec91820d08e3291 9946
 case std-dither-pattern, enums [0, 7, 1, 0, 1, 0, 0, 0, 0, 1, 1, 6], types []
-pass 0 e1433e5bb7180707 11574
+pass 0 322479649a6ce5e6 10273
 case std-dither-pattern, enums [1, 8, 1, 1, 1, 0, 1, 0, 1, 0, 1, 7], types []
-pass 0 8e6cbfe09cec197b 11509
+pass 0 12ea9e06ea81c95b 9946
 case std-dither-pattern, enums [0, 9, 1, 0, 0, 1, 0, 0, 1, 0, 1, 9], types []
-pass 0 1492c40feaa32aff 13237
+pass 0 c707ae1031269a62 12016
 case std-dither-pattern, enums [1, 10, 0, 1, 0, 1, 1, 1, 1, 0, 0, 11], types []
-pass 0 daf4f0c96058ae16 15097
+pass 0 5405aa9118204690 13810
