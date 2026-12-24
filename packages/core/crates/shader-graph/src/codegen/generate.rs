@@ -2976,13 +2976,11 @@ fn base_edges<'g>(
         .iter()
         .copied()
         .filter(|e| {
-            let refused = state.frame.analysis.is_refused_in(instance, e);
-            !into_texture(e)
-                && !(refused
-                    && (doc
-                        .node(&e.target)
-                        .is_some_and(|n| n.is(NODE_GROUP) || n.is(CUSTOM_COMPUTE))
-                        || enters_compute_zone(&instance.zones, e)))
+            let refusable = doc
+                .node(&e.target)
+                .is_some_and(|n| n.is(NODE_GROUP) || n.is(CUSTOM_COMPUTE))
+                || enters_compute_zone(&instance.zones, e);
+            !into_texture(e) && !(refusable && state.frame.analysis.is_refused_in(instance, e))
         })
         .collect();
     let input_type = |node: &str, input: &str| {

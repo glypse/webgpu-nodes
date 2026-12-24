@@ -282,12 +282,18 @@ impl GraphModel {
     /// rest of the project: for type questions asked while a document is built, where
     /// a model per question would register the library again each time.
     pub fn replace_root_for_types(&mut self, document: GraphDocument) {
+        // Only the root's nodes can change type: a definition's types depend on
+        // the bindings its instances pass, which are keyed in the cache, not on the root.
+        let old_root = self.project.root().nodes().iter().map(|n| n.id.as_str());
+        let new_root = document.nodes().iter().map(|n| n.id.as_str());
+        let forgotten: Vec<String> = old_root.chain(new_root).map(str::to_owned).collect();
         self.project
             .definitions
             .insert(ROOT_ID.to_owned(), document);
         self.project.reindex();
         self.project.take_type_changes();
-        self.resolver.clear();
+        self.resolver
+            .forget_nodes(forgotten.iter().map(String::as_str));
     }
 
     /// Resolves the root's node types once at load, as the editor's type cache

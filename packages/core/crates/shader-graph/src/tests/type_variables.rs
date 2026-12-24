@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use super::builders::{Link, declare, edges, instance, node, root_project, valid_shader};
 use crate::evaluate::evaluate;
 use crate::graph::{GraphDocument, GraphModel, GraphProject, GroupSide};
 use crate::types::{
-    FLOAT_TYPES, GroupHandleDef, HandleType, NUMERIC_TYPES, NodeData, TypeVariable, WgslType,
-    ZoneItem,
+    FLOAT_TYPES, GroupHandleDef, HandleType, NUMERIC_TYPES, NodeData, ResolvedNodeTypes,
+    TypeVariable, WgslType, ZoneItem,
 };
 
 const GROUP: &str = "pairs";
@@ -387,4 +388,40 @@ fn zone_items_are_fixed_to_their_variables_first_type_when_its_removed() {
     assert_eq!(ty, Some(HandleType::Fixed(WgslType::F32)));
     let _: Vec<Link> = Vec::new();
     let _ = edges;
+}
+
+/// Every root node's types, then every node inside the group's types, as seen inside it.
+fn every_node_type(model: &mut GraphModel) -> Vec<(String, Rc<ResolvedNodeTypes>)> {
+    let root_ids: Vec<String> = model.root().nodes().iter().map(|n| n.id.clone()).collect();
+    let mut types: Vec<(String, Rc<ResolvedNodeTypes>)> = root_ids
+        .into_iter()
+        .map(|id| {
+            let resolved = model.types_of(&id, None).expect("a root node");
+            (id, resolved)
+        })
+        .collect();
+    model.enter_group("g");
+    let inside: Vec<String> = model.project().definitions[GROUP]
+        .nodes()
+        .iter()
+        .map(|n| n.id.clone())
+        .collect();
+    for id in inside {
+        let resolved = model.types_of(&id, None).expect("a node inside the group");
+        types.push((id, resolved));
+    }
+    model.exit_group();
+    types
+}
+
+#[test]
+fn replacing_the_root_leaves_every_node_with_the_types_of_a_fresh_model() {
+    let mut model = GraphModel::new(project(Some(WgslType::Vec3f), Some(WgslType::I32)));
+    every_node_type(&mut model);
+    let replacement = project(Some(WgslType::I32), Some(WgslType::I32))
+        .root()
+        .clone();
+    model.replace_root_for_types(replacement);
+    let mut fresh = GraphModel::new(project(Some(WgslType::I32), Some(WgslType::I32)));
+    assert_eq!(every_node_type(&mut model), every_node_type(&mut fresh));
 }

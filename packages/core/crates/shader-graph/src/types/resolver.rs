@@ -122,6 +122,14 @@ impl TypeResolver {
         self.state.borrow_mut().cache.clear();
     }
 
+    /// Forgets the types of exactly these node ids. The nodes they feed keep theirs.
+    pub fn forget_nodes<'a>(&self, node_ids: impl IntoIterator<Item = &'a str>) {
+        let mut state = self.state.borrow_mut();
+        for id in node_ids {
+            state.cache.remove(id);
+        }
+    }
+
     fn variables<'a>(project: &'a GraphProject, node_id: &str) -> &'a [TypeVariable] {
         project
             .document_of(node_id)

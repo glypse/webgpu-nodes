@@ -1,4 +1,14 @@
-# These run alone: the last checks times, the others spread their work over every core.
+# The first matching override sets each option. The goldens use every core and the long
+# sessions check times, so each runs alone. Tests over 5 s of a full run start first, or
+# the run ends waiting for one of them.
 [[profile.default.overrides]]
-filter = "test(library_groups_compile_to_their_goldens) | test(node_table_fixtures) | test(feature_projects_reusing_plans_match_fresh_ones) | test(long_sessions_stay_fast_and_bounded)"
+filter = "test(library_groups_compile_to_their_goldens) | test(long_sessions_stay_fast_and_bounded)"
 threads-required = "num-cpus"
+
+[[profile.default.overrides]]
+filter = "test(feature_projects_reusing_plans_match_fresh_ones) | test(node_table_fixtures)"
+threads-required = 8
+
+[[profile.default.overrides]]
+filter = "test(every_fixture_ships_short_names_and_valid_wgsl) | test(library_groups_compile_to_their_goldens) | test(every_fixture_exports_or_is_refused_with_its_reasons) | test(every_mode_matches_the_formulas_in_both_spaces) | test(the_library_builds_whatever_order_its_files_come_in) | test(a_render_texture_chain_of_thousands_of_likes_resolves_on_a_small_stack) | test(compiled_frame_programs_match_the_snapshots) | test(the_large_scene_reusing_plans_match_fresh_ones) | test(random_edits_of_the_demo_reusing_plans_match_fresh_ones) | test(feature_projects_reusing_plans_match_fresh_ones) | test(every_pass_of_every_gpu_fixture_translates_and_lays_out) | test(every_function_of_every_program_is_reached_from_its_entry_point) | test(a_texture_chain_of_thousands_of_links_resolves_on_a_small_stack) | test(building_twice_gives_identical_files) | test(links_made_one_after_another_keep_the_program_near_a_fresh_one) | test(every_shader_of_every_project_validates) | test(command_traces_are_current) | test(gpu_fixtures_report_only_colour_targets_and_built_ins) | test(every_source_is_a_library_file) | test(leaving_passes_out_keeps_the_pixels) | test(=gpu_fixtures)"
+priority = 100
