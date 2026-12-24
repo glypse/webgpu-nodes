@@ -47,7 +47,28 @@ export async function newerFormat(file: Uint8Array<ArrayBuffer>): Promise<Uint8A
 }
 
 /** The served files: the export's project file, whether to serve it as a newer format, and the page. */
-export const served = { newerFormat: false };
+export const served = { newerFormat: false, projectDelayMs: 0 };
+
+/**
+ * Makes the page's WebGPU device misbehave: `hold` keeps every device request waiting until
+ * `window.__release()`, `start` destroys the first device as soon as it's made. Every device made is
+ * kept in `window.__devices`, and the destroyed ones in `window.__destroyed`.
+ */
+function gpuScript(mode: string): string {
+	return `window.__devices = []; window.__destroyed = new Set();
+const held = new Promise((resolve) => { window.__release = resolve; });
+const destroy = GPUDevice.prototype.destroy;
+GPUDevice.prototype.destroy = function () { window.__destroyed.add(this); return destroy.call(this); };
+const request = GPUAdapter.prototype.requestDevice;
+GPUAdapter.prototype.requestDevice = async function (...args) {
+	const first = window.__devices.length === 0;
+	if (${JSON.stringify(mode)} === "hold") await held;
+	const device = await request.apply(this, args);
+	window.__devices.push(device);
+	if (${JSON.stringify(mode)} === "start" && first) device.destroy();
+	return device;
+};`;
+}
 
 /**
  * Bundles the emitted element, with the player's sources resolved, and serves the page and the
@@ -111,6 +132,7 @@ export async function serveExportPage(): Promise<{ origin: string; stop: () => P
 					return new Response(wasm, { headers: { "content-type": "application/wasm" } });
 				}
 				if (url.pathname === "/project.bin") {
+					await Bun.sleep(served.projectDelayMs);
 					const data = new Uint8Array(files.get("project.bin") as Uint8Array);
 					return new Response(served.newerFormat ? await newerFormat(data) : data, {
 						headers: { "content-type": "application/octet-stream" },
@@ -119,6 +141,7 @@ export async function serveExportPage(): Promise<{ origin: string; stop: () => P
 				// The recording and error listeners are attached while the page parses, so nothing is missed.
 				const renderer = url.searchParams.get("renderer") ?? "auto";
 				const count = Math.max(1, Number(url.searchParams.get("count") ?? 1));
+				const gpu = url.searchParams.get("gpu");
 				const elements = Array.from({ length: count }, (_, i) => {
 					const gain = count === 1 ? 0.5 : (i + 1) / (count + 1);
 					return `<root-interface data-index="${String(i)}" renderer="${renderer}" gain="${gain.toFixed(4)}" style="display:inline-block;width:64px;height:64px"></root-interface>`;
@@ -126,6 +149,8 @@ export async function serveExportPage(): Promise<{ origin: string; stop: () => P
 				return new Response(
 					`<!doctype html><meta charset="utf-8"><body style="margin:0">` +
 						`<script>${RECORD_PAGE}</script>` +
+						(gpu ? `<script>${gpuScript(gpu)}</script>` : "") +
+						`<script>window.__unhandled = []; addEventListener("unhandledrejection", (event) => window.__unhandled.push(String(event.reason)));</script>` +
 						elements +
 						`<script>window.__errors = []; for (const el of document.querySelectorAll("root-interface")) el.addEventListener("error", (event) => window.__errors.push(event.detail.message));</script>` +
 						`<script type="module" src="/element.js"></script>`,

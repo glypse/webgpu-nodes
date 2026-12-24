@@ -172,17 +172,6 @@ export class WebGpuBackend implements Backend {
 	async compile(program: ExportedShader, formats: readonly TextureFormat[]): Promise<Shader> {
 		const code = wgslOf(program);
 		const module = this.device.createShaderModule({ code });
-		const info = await module.getCompilationInfo();
-		const errors = info.messages.filter((m) => m.type === "error");
-		if (errors.length > 0) {
-			throw new ProgramError(
-				errors.map((m) => ({
-					message: m.message,
-					...(m.lineNum > 0 ? { line: m.lineNum, column: m.linePos } : {}),
-				})),
-				code,
-			);
-		}
 		try {
 			const layout = this.bindGroupLayout(program, GPUShaderStage.FRAGMENT);
 			const pipeline = await this.device.createRenderPipelineAsync({
@@ -196,8 +185,7 @@ export class WebGpuBackend implements Backend {
 			});
 			return new GpuShader(program, pipeline, layout);
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			throw new ProgramError([{ message }], code);
+			throw await programErrorOf(module, code, error);
 		}
 	}
 
@@ -205,17 +193,6 @@ export class WebGpuBackend implements Backend {
 	async compileCompute(program: ExportedCompute): Promise<ComputeShader> {
 		const code = wgslOf(program);
 		const module = this.device.createShaderModule({ code });
-		const info = await module.getCompilationInfo();
-		const errors = info.messages.filter((m) => m.type === "error");
-		if (errors.length > 0) {
-			throw new ProgramError(
-				errors.map((m) => ({
-					message: m.message,
-					...(m.lineNum > 0 ? { line: m.lineNum, column: m.linePos } : {}),
-				})),
-				code,
-			);
-		}
 		try {
 			const layout = this.bindGroupLayout(program, GPUShaderStage.COMPUTE);
 			const pipeline = await this.device.createComputePipelineAsync({
@@ -224,8 +201,7 @@ export class WebGpuBackend implements Backend {
 			});
 			return new GpuComputeShader(program, pipeline, layout);
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			throw new ProgramError([{ message }], code);
+			throw await programErrorOf(module, code, error);
 		}
 	}
 
@@ -459,4 +435,28 @@ function halfToNumber(half: number): number {
 
 function isGpuFrameTiming(timing: FrameTiming): timing is GpuFrameTiming {
 	return "pass" in timing && typeof timing.pass === "function";
+}
+
+/**
+ * The error a failed pipeline makes: the shader module's own error messages, with their lines, when
+ * it has any, else the pipeline's message. Asked for only after a pipeline fails.
+ */
+async function programErrorOf(
+	module: GPUShaderModule,
+	code: string,
+	error: unknown,
+): Promise<ProgramError> {
+	const info = await module.getCompilationInfo();
+	const errors = info.messages.filter((m) => m.type === "error");
+	if (errors.length > 0) {
+		return new ProgramError(
+			errors.map((m) => ({
+				message: m.message,
+				...(m.lineNum > 0 ? { line: m.lineNum, column: m.linePos } : {}),
+			})),
+			code,
+		);
+	}
+	const message = error instanceof Error ? error.message : String(error);
+	return new ProgramError([{ message }], code);
 }
