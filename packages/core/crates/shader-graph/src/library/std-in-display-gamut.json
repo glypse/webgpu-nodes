@@ -10,12 +10,17 @@
 	],
 	"category": "color",
 	"dependencies": [],
+	"version": "667c281e9ceea6ba",
 	"definition": {
 		"nodes": [
 			{
 				"id": "8ea3a806-982e-451f-a573-5371d5e26c99",
 				"type": "display-gamut-clip",
-				"data": {},
+				"data": {
+					"values": {
+						"color": 0
+					}
+				},
 				"position": {
 					"x": 403,
 					"y": 186
@@ -35,7 +40,12 @@
 			{
 				"id": "e60c311c-46fe-434c-860a-fb4a13fa7c1d",
 				"type": "distance",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0,
+						"e2": 0
+					}
+				},
 				"position": {
 					"x": 705,
 					"y": 60
@@ -46,6 +56,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0.00001
 					},
 					"settings": {

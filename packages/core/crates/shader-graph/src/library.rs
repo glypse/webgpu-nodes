@@ -4,13 +4,13 @@ use std::sync::{Arc, LazyLock, OnceLock};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use thiserror::Error;
 use xxhash_rust::xxh3::xxh3_64;
 
 use crate::graph::{
-    GraphDocument, GraphProject, GroupEntry, NodeRevisions, breaks_no_rule, first_revisions,
-    normalise_document,
+    GraphDocument, GraphProject, GroupWidget, NodeRevisions, breaks_no_rule, first_revisions,
 };
 use crate::zones::{ZoneHoldings, outside_compute_zones};
 
@@ -687,22 +687,43 @@ pub struct Library {
     pub(crate) older: Vec<LibraryEntry>,
 }
 
+/// A library file as the generator writes it: a group entry with its version, which is
+/// `version_of` its definition, so that loading takes one typed parse.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LibraryFile {
+    id: String,
+    label: String,
+    version: String,
+    #[serde(default)]
+    aliases: Vec<String>,
+    category: String,
+    #[serde(default)]
+    section: Vec<String>,
+    #[serde(default)]
+    search_section: Option<String>,
+    #[serde(default)]
+    dependencies: Vec<String>,
+    definition: Arc<GraphDocument>,
+    #[serde(default)]
+    widget: Option<GroupWidget>,
+}
+
 fn load_source(id: &'static str, source: &str) -> Result<LibraryEntry, LibraryError> {
     let invalid = |source| LibraryError::Invalid { id, source };
-    let raw: Value = serde_json::from_str(source).map_err(invalid)?;
-    let version = raw.get("definition").map_or_else(String::new, version_of);
-    let file: GroupEntry = serde_json::from_value(raw).map_err(invalid)?;
+    let file: LibraryFile = serde_json::from_str(source).map_err(invalid)?;
+    let version = file.version;
     let mut definition = Arc::unwrap_or_clone(file.definition);
     definition.label = Some(file.label.clone());
     definition.locked = true;
     definition.widget = file.widget;
     // Shared between projects, which are copied only when they change it: a library
     // document has no changes to hand over, so every project's first sync reads it whole.
+    // The file holds the document normalised (`stdlib` writes it so), which is what loading relies on.
     let mut shared = definition.clone();
-    normalise_document(&mut shared);
     shared.take_changes();
     Ok(LibraryEntry {
-        reference: format!("{}{VERSION_SEPARATOR}{version}", file.id),
+        reference: make_ref(&file.id, &version),
         id: file.id,
         version,
         label: file.label,

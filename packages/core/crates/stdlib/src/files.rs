@@ -183,7 +183,8 @@ pub fn update_refs(
             before.insert(id.to_owned(), reference.clone());
         }
     }
-    let described: Vec<String> = latest.keys().cloned().collect();
+    // Every library file, the rebuilt ones too: their definitions name the versions of the
+    // groups they call, which may have moved.
     let mut others: BTreeMap<String, String> = BTreeMap::new();
     let dir = library_dir();
     for entry in fs::read_dir(&dir).map_err(io_error(&dir))? {
@@ -192,7 +193,7 @@ pub fn update_refs(
             .file_stem()
             .and_then(|s| s.to_str())
             .filter(|_| path.extension().is_some_and(|e| e == "json"));
-        if let Some(id) = id.filter(|id| !described.iter().any(|d| d == id)) {
+        if let Some(id) = id {
             others.insert(
                 id.to_owned(),
                 fs::read_to_string(&path).map_err(io_error(&path))?,
@@ -204,7 +205,8 @@ pub fn update_refs(
         before.insert(id.clone(), current.clone());
         latest.insert(id.clone(), current);
     }
-    // A file taking a new version changes the refs of the files calling it: go on until none moves.
+    // A file's version is the hash of its definition, so a file taking a new version
+    // changes the refs of the files calling it: go on until none moves.
     loop {
         let mut moved = false;
         let ids: Vec<String> = others.keys().cloned().collect();
@@ -221,8 +223,11 @@ pub fn update_refs(
                     updated = updated.replace(&format!("\"{reference}\""), &format!("\"{new}\""));
                 }
             }
+            let current = text_ref(&id, &updated)?;
+            let version = current.rsplit_once('@').map_or("", |(_, v)| v);
+            updated = with_version(&updated, version);
+            latest.insert(id.clone(), current);
             if updated != *text {
-                latest.insert(id.clone(), text_ref(&id, &updated)?);
                 others.insert(id.clone(), updated);
                 if !result.library.contains(&id) {
                     result.library.push(id);
@@ -320,4 +325,19 @@ fn text_ref(id: &str, text: &str) -> Result<String, FilesError> {
         .map(shader_graph::library::version_of)
         .unwrap_or_default();
     Ok(shader_graph::library::make_ref(id, &version))
+}
+
+/// `text` (a library file) with its stored `version` set to `version`.
+fn with_version(text: &str, version: &str) -> String {
+    const KEY: &str = "\"version\": \"";
+    let Some(start) = text.find(KEY).map(|at| at + KEY.len()) else {
+        return text.to_owned();
+    };
+    let Some(len) = text[start..].find('"') else {
+        return text.to_owned();
+    };
+    if &text[start..start + len] == version {
+        return text.to_owned();
+    }
+    format!("{}{version}{}", &text[..start], &text[start + len..])
 }

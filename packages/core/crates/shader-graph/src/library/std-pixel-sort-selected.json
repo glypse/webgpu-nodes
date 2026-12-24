@@ -4,7 +4,8 @@
 	"category": "texture",
 	"section": ["Helpers", "Pixel Sort"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-pixel-sort-key@e99803a4cf821e42"],
+	"dependencies": ["std-pixel-sort-key@d9b814d7e1d3ade7"],
+	"version": "28c922360defe564",
 	"definition": {
 		"nodes": [
 			{
@@ -12,7 +13,11 @@
 				"type": "load-texel",
 				"data": {
 					"values": {
-						"level": 0
+						"level": 0,
+						"texel": {
+							"x": 0,
+							"y": 0
+						}
 					}
 				},
 				"position": {
@@ -36,7 +41,11 @@
 				"type": "load-texel",
 				"data": {
 					"values": {
-						"level": 0
+						"level": 0,
+						"texel": {
+							"x": 0,
+							"y": 0
+						}
 					}
 				},
 				"position": {
@@ -49,6 +58,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 17
 					},
 					"settings": {
@@ -63,7 +73,13 @@
 			{
 				"id": "117300fe-bc6a-409c-a70d-8ca2cf4e1750",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 749,
 					"y": 252
@@ -78,7 +94,7 @@
 					"y": 71
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-key@e99803a4cf821e42",
+					"definitionRef": "std-pixel-sort-key@d9b814d7e1d3ade7",
 					"locked": true
 				}
 			},
@@ -86,6 +102,10 @@
 				"id": "0bb7671d-a17c-4306-81d1-aba0278732a8",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": ">="
 					}
@@ -99,6 +119,10 @@
 				"id": "53c83958-36cc-4f67-bf9b-3e8ee5aefb5d",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "<="
 					}
@@ -112,6 +136,10 @@
 				"id": "ccd1e751-c7f0-45dc-ab86-59b3209632d2",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "and"
 					}
@@ -126,7 +154,11 @@
 				"type": "load-texel",
 				"data": {
 					"values": {
-						"level": 0
+						"level": 0,
+						"texel": {
+							"x": 0,
+							"y": 0
+						}
 					}
 				},
 				"position": {
@@ -148,6 +180,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0.5
 					},
 					"settings": {
@@ -164,6 +197,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					},
 					"settings": {
@@ -178,7 +212,13 @@
 			{
 				"id": "e9ee8aae-7511-4e4a-8061-54e03a678a73",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 2311,
 					"y": 734
@@ -188,6 +228,10 @@
 				"id": "c012a2cc-e1f4-4b3d-a6f1-92fd1c93af15",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "!="
 					}

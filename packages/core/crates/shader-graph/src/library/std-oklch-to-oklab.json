@@ -4,6 +4,7 @@
 	"aliases": ["LCh to Lab", "Polar", "Color Space Conversion"],
 	"category": "color",
 	"dependencies": [],
+	"version": "a07d7dd1ada42505",
 	"definition": {
 		"nodes": [
 			{
@@ -34,7 +35,7 @@
 					"note": "Chroma along the hue's direction (hue in degrees)."
 				},
 				"position": {
-					"x": 716,
+					"x": 718,
 					"y": 59
 				}
 			},
@@ -53,7 +54,7 @@
 					}
 				},
 				"position": {
-					"x": 740,
+					"x": 742,
 					"y": 262
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
@@ -63,17 +64,21 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 980,
-					"y": 322
+					"x": 982,
+					"y": 317
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
 			{
 				"id": "7da5963b-4306-466e-ac93-4b9852177bf7",
 				"type": "cos",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
-					"x": 1258,
+					"x": 1260,
 					"y": 287
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
@@ -83,7 +88,7 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1508,
+					"x": 1510,
 					"y": 257
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
@@ -91,9 +96,13 @@
 			{
 				"id": "505aa7db-8ba8-477e-ad8c-0d653986d7c4",
 				"type": "sin",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
-					"x": 1258,
+					"x": 1260,
 					"y": 137
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
@@ -103,7 +112,7 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1508,
+					"x": 1510,
 					"y": 407
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
@@ -112,12 +121,18 @@
 				"id": "24e3ea9e-40a4-4d1f-ba33-babf690aed5a",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
 				},
 				"position": {
-					"x": 1852,
+					"x": 1853,
 					"y": 197
 				}
 			},
@@ -128,7 +143,7 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2152,
+					"x": 2153,
 					"y": 227
 				}
 			},
@@ -137,7 +152,7 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1220,
+					"x": 1222,
 					"y": 393
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
@@ -147,7 +162,7 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 613,
+					"x": 614,
 					"y": 106
 				}
 			}

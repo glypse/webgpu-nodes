@@ -4,6 +4,7 @@
 	"aliases": ["Color Space Conversion", "Perceptual Color"],
 	"category": "color",
 	"dependencies": [],
+	"version": "25ee3143a7040dc6",
 	"definition": {
 		"nodes": [
 			{
@@ -23,6 +24,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 1,
 							"y": 0.3963377774,
@@ -53,6 +55,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 1,
 							"y": -0.1055613458,
@@ -71,6 +74,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 1,
 							"y": -0.0894841775,
@@ -88,6 +92,12 @@
 				"id": "a7647e9a-8b33-48fa-b514-23f16c362bc2",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -113,7 +123,11 @@
 			{
 				"id": "6e678572-d196-4c16-bbb9-b9a7486994d0",
 				"type": "sign",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 1187,
 					"y": 378
@@ -123,7 +137,11 @@
 			{
 				"id": "5857ea84-f551-432c-88e7-a0fac6eaf40f",
 				"type": "abs",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 947,
 					"y": 198
@@ -135,6 +153,7 @@
 				"type": "pow",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": 3
 					}
 				},
@@ -171,6 +190,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 1.2268798737,
 							"y": -0.5578149969,
@@ -189,6 +209,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": -0.0405757627,
 							"y": 1.1122868365,
@@ -207,6 +228,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": -0.0763729496,
 							"y": -0.4214933241,
@@ -224,6 +246,12 @@
 				"id": "1a3e50ce-6623-4745-826e-86d72249d3bd",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}

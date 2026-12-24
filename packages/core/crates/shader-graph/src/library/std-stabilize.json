@@ -5,11 +5,12 @@
 	"category": "texture",
 	"section": ["Motion"],
 	"dependencies": [
-		"std-previous-frame@702c5cd83b6773ff",
-		"std-block-motion@afbcacba4868ebe8",
-		"std-global-motion@980c6f1a3ec50768",
-		"std-stabilize-step@f15e7fe1604c7f35"
+		"std-previous-frame@9d80c08706b2a0b6",
+		"std-block-motion@b39bf6b95231e1d9",
+		"std-global-motion@c2416b19f8ea7097",
+		"std-stabilize-step@378f2f8f85bd9cd7"
 	],
+	"version": "98484fca3a36d764",
 	"definition": {
 		"nodes": [
 			{
@@ -49,6 +50,12 @@
 				"id": "b02fa307-0759-4ce1-bd90-3ac8ddcb888c",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -70,7 +77,12 @@
 			{
 				"id": "9b78e268-512d-46ef-88fd-bf43f054263f",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1957,
 					"y": 453
@@ -131,6 +143,10 @@
 				"type": "render-texture",
 				"data": {
 					"values": {
+						"pixels": {
+							"x": 256,
+							"y": 256
+						},
 						"scale": 0.5
 					},
 					"settings": {
@@ -197,6 +213,7 @@
 				"type": "div",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 2
 					}
 				},
@@ -240,7 +257,7 @@
 					"y": 1423
 				},
 				"group": {
-					"definitionRef": "std-previous-frame@702c5cd83b6773ff",
+					"definitionRef": "std-previous-frame@9d80c08706b2a0b6",
 					"locked": true
 				},
 				"frame": "f5d52155-7d28-4646-9bb4-06df59571dec"
@@ -254,7 +271,7 @@
 					"y": 983
 				},
 				"group": {
-					"definitionRef": "std-block-motion@afbcacba4868ebe8",
+					"definitionRef": "std-block-motion@b39bf6b95231e1d9",
 					"locked": true
 				},
 				"frame": "f5d52155-7d28-4646-9bb4-06df59571dec"
@@ -268,7 +285,7 @@
 					"y": 1341
 				},
 				"group": {
-					"definitionRef": "std-global-motion@980c6f1a3ec50768",
+					"definitionRef": "std-global-motion@c2416b19f8ea7097",
 					"locked": true
 				},
 				"frame": "f5d52155-7d28-4646-9bb4-06df59571dec"
@@ -287,7 +304,8 @@
 						"pixels": {
 							"x": 1,
 							"y": 1
-						}
+						},
+						"scale": 1
 					},
 					"settings": {
 						"mips": "off",
@@ -311,6 +329,9 @@
 				"id": "7708f24e-f283-48af-972e-a7b1c2a778d9",
 				"type": "simulation-output",
 				"data": {
+					"values": {
+						"skip": false
+					},
 					"items": [
 						{
 							"id": "09a41af8-1128-43d9-bd98-01902d9f2fa2",
@@ -352,7 +373,7 @@
 					"y": 2082
 				},
 				"group": {
-					"definitionRef": "std-stabilize-step@f15e7fe1604c7f35",
+					"definitionRef": "std-stabilize-step@378f2f8f85bd9cd7",
 					"locked": true
 				}
 			},
@@ -384,6 +405,7 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0.5
 					}
 				},
@@ -397,7 +419,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"y": 1
+						"w": 0,
+						"x": 0,
+						"y": 1,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec2f"
@@ -448,7 +473,12 @@
 			{
 				"id": "3ea0b1ab-1071-466a-97c1-725a017a4f8a",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 5772,
 					"y": 297
@@ -493,7 +523,12 @@
 			{
 				"id": "3a151c8a-4eb3-466b-8d93-44abf3694580",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 7003,
 					"y": 159
@@ -530,6 +565,12 @@
 				"id": "441ee8a5-9dc6-4a28-9cd9-39f8f276cea1",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -543,6 +584,12 @@
 				"id": "c86c2346-96d4-4a15-8633-7d9cd0744479",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -566,7 +613,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"y": 1
+						"w": 0,
+						"x": 0,
+						"y": 1,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec2f"
@@ -580,7 +630,12 @@
 			{
 				"id": "c8de6074-d90c-4f01-acc9-0706a30a2106",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 7932,
 					"y": 634
@@ -619,6 +674,7 @@
 				"type": "sample-texture",
 				"data": {
 					"values": {
+						"extension": 0,
 						"interpolation": 0,
 						"level": 0
 					}

@@ -5,7 +5,8 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-lattice-gradient@ea2a0e4222e31364", "std-component-sum@6109098178c2f9c6"],
+	"dependencies": ["std-lattice-gradient@29184da71d39066c", "std-component-sum@b81e0a3d416fd428"],
+	"version": "e6d1b0476b11df69",
 	"definition": {
 		"nodes": [
 			{
@@ -17,7 +18,7 @@
 					"y": 156
 				},
 				"group": {
-					"definitionRef": "std-lattice-gradient@ea2a0e4222e31364",
+					"definitionRef": "std-lattice-gradient@29184da71d39066c",
 					"locked": true
 				}
 			},
@@ -50,7 +51,7 @@
 				"data": {},
 				"position": {
 					"x": 907,
-					"y": 342
+					"y": 372
 				},
 				"frame": "7a377af2-db58-4cfd-af46-e7e546b4e26c"
 			},
@@ -62,7 +63,7 @@
 				},
 				"position": {
 					"x": 629,
-					"y": 402
+					"y": 432
 				},
 				"frame": "7a377af2-db58-4cfd-af46-e7e546b4e26c"
 			},
@@ -72,10 +73,10 @@
 				"data": {},
 				"position": {
 					"x": 1147,
-					"y": 312
+					"y": 342
 				},
 				"group": {
-					"definitionRef": "std-component-sum@6109098178c2f9c6",
+					"definitionRef": "std-component-sum@b81e0a3d416fd428",
 					"locked": true
 				},
 				"frame": "7a377af2-db58-4cfd-af46-e7e546b4e26c"
@@ -83,10 +84,15 @@
 			{
 				"id": "f5ff6c85-be0a-489c-975f-6bef8deef7ff",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1387,
-					"y": 372
+					"y": 402
 				},
 				"frame": "7a377af2-db58-4cfd-af46-e7e546b4e26c"
 			},
@@ -116,7 +122,7 @@
 				"data": {},
 				"position": {
 					"x": 1627,
-					"y": 377
+					"y": 372
 				},
 				"frame": "7a377af2-db58-4cfd-af46-e7e546b4e26c"
 			},
@@ -149,7 +155,7 @@
 					"y": 96
 				},
 				"group": {
-					"definitionRef": "std-component-sum@6109098178c2f9c6",
+					"definitionRef": "std-component-sum@b81e0a3d416fd428",
 					"locked": true
 				},
 				"frame": "7a377af2-db58-4cfd-af46-e7e546b4e26c"
@@ -182,7 +188,7 @@
 				"data": {},
 				"position": {
 					"x": 869,
-					"y": 448
+					"y": 478
 				},
 				"frame": "7a377af2-db58-4cfd-af46-e7e546b4e26c"
 			},

@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Color"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "91a543d648c66a45",
 	"definition": {
 		"nodes": [
 			{
@@ -31,6 +32,12 @@
 				"id": "e4e392ac-8889-4779-bfc3-de2fdfef4331",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -62,6 +69,12 @@
 				"id": "8ef44917-1f20-45c5-9d22-702f18380270",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec4f"
 					}

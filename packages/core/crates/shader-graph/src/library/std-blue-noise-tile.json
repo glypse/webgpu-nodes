@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Dithering"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "8d373c7e4398ab30",
 	"definition": {
 		"nodes": [
 			{
@@ -114,7 +115,11 @@
 			{
 				"id": "518e8114-f14b-4ce9-b8d3-6a2213fd0c5b",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 608,
 					"y": 1086
@@ -133,6 +138,12 @@
 				"id": "59d82290-e328-4d61-89d4-29edbb153dd0",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -201,6 +212,12 @@
 				"id": "8b03c6cf-f8a7-41d0-99ac-584b4823786b",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -224,7 +241,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"w": 1
+						"w": 1,
+						"x": 0,
+						"y": 0,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec4f"
@@ -243,7 +263,8 @@
 						"pixels": {
 							"x": 64,
 							"y": 64
-						}
+						},
+						"scale": 1
 					},
 					"settings": {
 						"mips": "off",

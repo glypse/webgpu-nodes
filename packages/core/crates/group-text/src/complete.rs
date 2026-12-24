@@ -9,7 +9,9 @@ use std::sync::LazyLock;
 use serde_json::{Value, json};
 use shader_graph::graph::GraphDocument;
 use shader_graph::graph::GraphModel;
-use shader_graph::graph::group_text::{node_handles, signature_entries, variant_key};
+use shader_graph::graph::group_text::{
+    node_handles, project_group_names, project_signature_entries, signature_entries, variant_key,
+};
 use shader_graph::library;
 use shader_graph::nodes::registered;
 use shader_graph::types::{EnumVariant, InputControl, toggle_variants};
@@ -104,20 +106,24 @@ pub fn complete(text: &str, offset: usize, model: &GraphModel, path: &[String]) 
     let significant: Vec<&Token> = tokens.iter().filter(|t| t.tok != Tok::Newline).collect();
 
     let mut out = Vec::new();
-    match context(&tokens, &significant) {
+    match context(&tokens, &significant, model) {
         Context::None => {}
         Context::Variants(variants) => out.extend(variants.iter().map(|v| Completion {
             label: variant_key(v),
             kind: Kind::Variant,
             detail: Some(v.label.clone()),
         })),
-        Context::Statement => out.extend(callables().iter().cloned()),
+        Context::Statement => {
+            out.extend(callables().iter().cloned());
+            out.extend(project_groups(model, path));
+        }
         Context::Expression => {
             out.extend(callables().iter().cloned());
+            out.extend(project_groups(model, path));
             out.extend(names_in_scope(&significant, model, path));
         }
         Context::Arguments { callee } => {
-            out.extend(sockets(&callee));
+            out.extend(sockets(&callee, model));
             out.extend(names_in_scope(&significant, model, path));
         }
     }
@@ -138,7 +144,7 @@ enum Context {
     Variants(Vec<EnumVariant>),
 }
 
-fn context(raw: &[Token], significant: &[&Token]) -> Context {
+fn context(raw: &[Token], significant: &[&Token], model: &GraphModel) -> Context {
     if let Some(open) = open_call(significant) {
         let Tok::Ident(callee) = &significant[open - 1].tok else {
             return Context::None;
@@ -148,7 +154,7 @@ fn context(raw: &[Token], significant: &[&Token]) -> Context {
         if n >= 2
             && let (Tok::Ident(socket), Tok::Op("=")) = (&args[n - 2].tok, &args[n - 1].tok)
         {
-            return match enum_variants(callee, socket) {
+            return match enum_variants(callee, socket, model) {
                 Some(variants) => Context::Variants(variants),
                 None => Context::Expression,
             };
@@ -211,8 +217,68 @@ fn callables() -> &'static [Completion] {
     &CALLABLES
 }
 
-/// The sockets of a registry node, or of a library group, by the name the text uses.
-fn sockets(callee: &str) -> Vec<Completion> {
+/// The project's groups a call in the group at `path` can name: each group's signature,
+/// except the group itself and those whose call would make a cycle with it.
+fn project_groups(model: &GraphModel, path: &[String]) -> Vec<Completion> {
+    let edited = model.definition_ref_at(path);
+    project_signature_entries(model.project())
+        .into_iter()
+        .filter(|(_, key, _)| *key != edited && !reaches_group(model, key, &edited))
+        .map(|(name, _, signature)| Completion {
+            label: spelled_as_call(&name),
+            kind: Kind::Group,
+            detail: Some(signature),
+        })
+        .collect()
+}
+
+/// A group's text name spelled as a call: `my-sum` is `my_sum`.
+fn spelled_as_call(name: &str) -> String {
+    name.replace('-', "_")
+}
+
+/// Whether the group `from` contains a call to `target`, directly or through other groups.
+fn reaches_group(model: &GraphModel, from: &str, target: &str) -> bool {
+    let mut seen = HashSet::new();
+    let mut stack = vec![from.to_owned()];
+    while let Some(current) = stack.pop() {
+        if current == target {
+            return true;
+        }
+        if !seen.insert(current.clone()) {
+            continue;
+        }
+        if let Some(doc) = model.project().document(&current) {
+            stack.extend(doc.group_refs().map(str::to_owned));
+        }
+    }
+    false
+}
+
+/// The definition of the project's group that a call of `name` names.
+fn project_definition<'a>(model: &'a GraphModel, name: &str) -> Option<&'a GraphDocument> {
+    let key = project_group_names(model.project())
+        .into_iter()
+        .find(|(_, group)| *group == names::kebab(name))
+        .map(|(key, _)| key)?;
+    model.project().document(&key)
+}
+
+/// The sockets of a project group, a registry node or a library group, by the name the text uses.
+fn sockets(callee: &str, model: &GraphModel) -> Vec<Completion> {
+    if let Some(doc) = project_definition(model, callee) {
+        return doc
+            .inputs
+            .iter()
+            .filter_map(|h| {
+                Some(Completion {
+                    label: h.key.clone()?,
+                    kind: Kind::Socket,
+                    detail: Some(h.label.clone()),
+                })
+            })
+            .collect();
+    }
     if let Some(desc) = registered(&names::kebab(callee)).filter(|d| !d.dev) {
         return desc
             .inputs
@@ -241,7 +307,15 @@ fn sockets(callee: &str) -> Vec<Completion> {
 }
 
 /// The variants of the enum socket `socket` of `callee`, when it is one.
-fn enum_variants(callee: &str, socket: &str) -> Option<Vec<EnumVariant>> {
+fn enum_variants(callee: &str, socket: &str, model: &GraphModel) -> Option<Vec<EnumVariant>> {
+    if let Some(doc) = project_definition(model, callee) {
+        return doc
+            .inputs
+            .iter()
+            .find(|h| h.key.as_deref() == Some(socket))
+            .and_then(|h| h.variants.clone())
+            .filter(|variants| *variants != toggle_variants());
+    }
     if let Some(desc) = registered(&names::kebab(callee)).filter(|d| !d.dev) {
         return desc
             .inputs

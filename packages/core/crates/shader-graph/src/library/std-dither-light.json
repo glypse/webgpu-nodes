@@ -4,7 +4,8 @@
 	"category": "texture",
 	"section": ["Helpers", "Dithering"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-srgb-decode@dc48758a33c67bd8"],
+	"dependencies": ["std-srgb-decode@696b5395ac07aff2"],
+	"version": "65d70636587e2a51",
 	"definition": {
 		"nodes": [
 			{
@@ -28,7 +29,7 @@
 					"y": 486
 				},
 				"group": {
-					"definitionRef": "std-srgb-decode@dc48758a33c67bd8",
+					"definitionRef": "std-srgb-decode@696b5395ac07aff2",
 					"locked": true
 				},
 				"frame": "949996c0-4b9b-430d-bf25-5dae8302049c"
@@ -60,6 +61,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					},
 					"settings": {
@@ -75,7 +77,13 @@
 			{
 				"id": "4a56e4d9-fee7-4d8b-a329-deacde84b970",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 1044,
 					"y": 330
@@ -87,6 +95,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 2
 					},
 					"settings": {
@@ -112,7 +121,13 @@
 			{
 				"id": "fe6f3537-e8e7-4930-82cb-3b31316c5d0a",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 1387,
 					"y": 270

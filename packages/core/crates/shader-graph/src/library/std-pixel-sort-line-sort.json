@@ -5,10 +5,11 @@
 	"section": ["Helpers", "Pixel Sort"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-pixel-sort-prefix@bd6ea1f13640b62d",
-		"std-pixel-sort-radix@141f554c5cc99cc4",
-		"std-pixel-sort-rekey@56ba77f31e7c844b"
+		"std-pixel-sort-prefix@517215bff2d62fdb",
+		"std-pixel-sort-radix@30aef086fe01b46e",
+		"std-pixel-sort-rekey@90c16f640a4b48b0"
 	],
+	"version": "1407c5d835e6f47d",
 	"definition": {
 		"nodes": [
 			{
@@ -55,6 +56,7 @@
 				"type": "div",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 256
 					}
 				},
@@ -77,7 +79,7 @@
 					"y": 396
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-prefix@bd6ea1f13640b62d",
+					"definitionRef": "std-pixel-sort-prefix@517215bff2d62fdb",
 					"locked": true
 				}
 			},
@@ -95,7 +97,7 @@
 					"y": 396
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-prefix@bd6ea1f13640b62d",
+					"definitionRef": "std-pixel-sort-prefix@517215bff2d62fdb",
 					"locked": true
 				}
 			},
@@ -132,6 +134,7 @@
 				"type": "div",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 256
 					}
 				},
@@ -154,7 +157,7 @@
 					"y": 618
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-prefix@bd6ea1f13640b62d",
+					"definitionRef": "std-pixel-sort-prefix@517215bff2d62fdb",
 					"locked": true
 				}
 			},
@@ -162,6 +165,9 @@
 				"id": "95e427ef-9659-4414-af7b-29ef950e6867",
 				"type": "pass-repeat-output",
 				"data": {
+					"values": {
+						"length:60b08253-1814-4d02-b2c9-dc5391f0e1cf": 256
+					},
 					"items": [
 						{
 							"id": "60b08253-1814-4d02-b2c9-dc5391f0e1cf",
@@ -192,7 +198,14 @@
 			{
 				"id": "2dd3c170-8dff-434e-a86f-7b7e51e2faad",
 				"type": "to-uint",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 989,
 					"y": 222
@@ -235,14 +248,21 @@
 					"y": 85
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-radix@141f554c5cc99cc4",
+					"definitionRef": "std-pixel-sort-radix@30aef086fe01b46e",
 					"locked": true
 				}
 			},
 			{
 				"id": "b927704f-0428-44eb-8e3f-6b07276388e4",
 				"type": "to-uint",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 989,
 					"y": 442
@@ -313,7 +333,7 @@
 					"y": 277
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-radix@141f554c5cc99cc4",
+					"definitionRef": "std-pixel-sort-radix@30aef086fe01b46e",
 					"locked": true
 				}
 			},
@@ -326,7 +346,7 @@
 					"y": 498
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-rekey@56ba77f31e7c844b",
+					"definitionRef": "std-pixel-sort-rekey@90c16f640a4b48b0",
 					"locked": true
 				}
 			},
@@ -334,6 +354,9 @@
 				"id": "74336a45-8d80-4dce-bdbf-6e9e37c23621",
 				"type": "pass-repeat-output",
 				"data": {
+					"values": {
+						"length:a406b5a7-990b-4567-8472-5da873d11d13": 256
+					},
 					"items": [
 						{
 							"id": "a406b5a7-990b-4567-8472-5da873d11d13",
@@ -364,7 +387,14 @@
 			{
 				"id": "6b1b47ac-483a-4e13-9f7a-aa6bb43ceda0",
 				"type": "to-uint",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 4490,
 					"y": 963
@@ -407,14 +437,21 @@
 					"y": 826
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-radix@141f554c5cc99cc4",
+					"definitionRef": "std-pixel-sort-radix@30aef086fe01b46e",
 					"locked": true
 				}
 			},
 			{
 				"id": "462f1ceb-f0a3-4abe-b7ca-f0f56b015463",
 				"type": "to-uint",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 4490,
 					"y": 1144
@@ -485,7 +522,7 @@
 					"y": 1018
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-radix@141f554c5cc99cc4",
+					"definitionRef": "std-pixel-sort-radix@30aef086fe01b46e",
 					"locked": true
 				}
 			},

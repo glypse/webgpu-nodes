@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Blend"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "ffbcd7e1d0209561",
 	"definition": {
 		"nodes": [
 			{
@@ -84,7 +85,12 @@
 			{
 				"id": "93d06d58-974b-4474-aa5e-0ee82b7e5c9f",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1098,
 					"y": 242
@@ -94,7 +100,12 @@
 			{
 				"id": "088e1aa8-5dc6-45e3-87f9-3854221f62f3",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1098,
 					"y": 422
@@ -116,6 +127,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -133,6 +145,8 @@
 				"type": "switch",
 				"data": {
 					"values": {
+						"condition": false,
+						"false": 0,
 						"true": 1
 					}
 				},
@@ -145,7 +159,12 @@
 			{
 				"id": "a12b9ea1-5ddd-4c43-a252-7c2c87968910",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 2058,
 					"y": 447

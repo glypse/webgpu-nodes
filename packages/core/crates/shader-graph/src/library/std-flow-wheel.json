@@ -5,7 +5,8 @@
 	"category": "color",
 	"section": ["Helpers", "Motion"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-color@2326b4e9162942aa"],
+	"dependencies": ["std-color@4f20687b32c41c2f"],
+	"version": "0edb6bbc9117473c",
 	"definition": {
 		"nodes": [
 			{
@@ -31,7 +32,11 @@
 			{
 				"id": "76ffa775-46da-4f3b-8295-bd159409863e",
 				"type": "length",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0
+					}
+				},
 				"position": {
 					"x": 630,
 					"y": 216
@@ -42,6 +47,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -58,6 +64,7 @@
 				"type": "switch",
 				"data": {
 					"values": {
+						"condition": false,
 						"false": 0,
 						"true": 1
 					}
@@ -79,7 +86,12 @@
 			{
 				"id": "c6dfd5a8-bc86-4c7f-8f56-53f28e2d8a82",
 				"type": "atan2",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0,
+						"e2": 0
+					}
+				},
 				"position": {
 					"x": 1965,
 					"y": 66
@@ -90,6 +102,7 @@
 				"type": "div",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 6.283185307179586
 					}
 				},
@@ -101,7 +114,11 @@
 			{
 				"id": "5fe367c4-af5f-4127-9187-24eaff09b123",
 				"type": "fract",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 2585,
 					"y": 419
@@ -138,7 +155,12 @@
 			{
 				"id": "a44c3227-7712-4c3a-9e06-58de0f439622",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1049,
 					"y": 600
@@ -186,7 +208,7 @@
 					"y": 174
 				},
 				"group": {
-					"definitionRef": "std-color@2326b4e9162942aa",
+					"definitionRef": "std-color@4f20687b32c41c2f",
 					"locked": true
 				}
 			},

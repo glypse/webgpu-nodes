@@ -3,4 +3,4 @@
 "$core": patch
 ---
 
-Editing large graphs is quicker: dragging many nodes, scrubbing values and ending a pan or zoom do less work, and a change that rebuilds the shader is drawn in the graph before the shader is built. Projects open faster and the Code pane checks a text faster, as neither copies or checks the standard library again.
+Editing large graphs is quicker: dragging many nodes, scrubbing values and ending a pan or zoom do less work, and a change that rebuilds the shader is drawn in the graph before the shader is built. Projects open faster, and the editor starts sooner: the core's WebAssembly is requested as the page arrives, the standard library reaches the page once rather than twice, and a project file is read once rather than three times. A loading shell covers the page until the editor is up, in the editor's colours. The Code pane checks a text faster, as it doesn't copy or check the standard library again.

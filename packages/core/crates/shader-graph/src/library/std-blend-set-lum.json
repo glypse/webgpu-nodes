@@ -4,7 +4,8 @@
 	"category": "color",
 	"section": ["Helpers", "Blend"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-blend-clip-color@4ad033383d15f262"],
+	"dependencies": ["std-blend-clip-color@be429d5ae79f1b45"],
+	"version": "7ae9c17565c378eb",
 	"definition": {
 		"nodes": [
 			{
@@ -24,6 +25,7 @@
 				"type": "declare",
 				"data": {
 					"values": {
+						"w": 0,
 						"x": 0.3,
 						"y": 0.59,
 						"z": 0.11
@@ -41,7 +43,12 @@
 			{
 				"id": "421e997e-3a9c-45c0-8d42-6f2695109ae9",
 				"type": "dot",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0,
+						"e2": 0
+					}
+				},
 				"position": {
 					"x": 504,
 					"y": 174
@@ -63,7 +70,12 @@
 			{
 				"id": "90b732a1-339b-4a10-898e-747014038913",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 744,
 					"y": 114
@@ -89,7 +101,7 @@
 					"y": 84
 				},
 				"group": {
-					"definitionRef": "std-blend-clip-color@4ad033383d15f262",
+					"definitionRef": "std-blend-clip-color@be429d5ae79f1b45",
 					"locked": true
 				}
 			},

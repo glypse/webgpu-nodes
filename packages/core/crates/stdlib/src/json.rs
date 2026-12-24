@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use serde_json::{Number, Value};
-use shader_graph::graph::GroupEntry;
+use shader_graph::graph::{GroupEntry, normalise_document};
 use thiserror::Error;
 
 use crate::build::BuiltGroup;
@@ -23,6 +23,8 @@ fn group_entry(group: &BuiltGroup) -> GroupEntry {
     let definition = Arc::make_mut(&mut entry.definition);
     definition.label = Some(entry.label.clone());
     definition.locked = true;
+    // The file holds the document as loading uses it: its node data with the defaults filled in.
+    normalise_document(definition);
     entry
 }
 
@@ -55,9 +57,23 @@ pub fn definition_value(group: &BuiltGroup) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// The whole library file of `group`, as reading it gives it.
+/// The whole library file of `group`, as reading it gives it: its version, the hash of its
+/// definition, written before the definition.
 pub fn file_value(group: &BuiltGroup) -> Result<Value, JsonError> {
-    to_value(&group_entry(group))
+    let Value::Object(map) = to_value(&group_entry(group))? else {
+        return Err(JsonError::Invalid(serde::ser::Error::custom(
+            "a group entry isn't an object",
+        )));
+    };
+    let version = shader_graph::library::version_of(map.get("definition").unwrap_or(&Value::Null));
+    let mut file = serde_json::Map::new();
+    for (key, value) in map {
+        if key == "definition" {
+            file.insert("version".to_owned(), Value::String(version.clone()));
+        }
+        file.insert(key, value);
+    }
+    Ok(Value::Object(file))
 }
 
 /// `file` (a library file's value) with every node at the origin: where nodes are is the layout's business.

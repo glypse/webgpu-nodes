@@ -66,6 +66,9 @@ pub struct ModelPatch {
     pub meta: BTreeMap<String, DocumentMetaWire>,
     /// Documents that didn't exist before, whole.
     pub added: BTreeMap<String, GraphDocument>,
+    /// Library documents that didn't exist before, by key: each is the library's own, which the
+    /// front end already has.
+    pub added_library: Vec<String>,
     pub removed: Vec<String>,
     pub settings: Option<ProjectSettings>,
     pub assets: Option<Vec<Asset>>,
@@ -155,6 +158,7 @@ pub struct HistoryWire {
 pub struct ModelPatchWire {
     pub documents: BTreeMap<String, DocumentPatchWire>,
     pub added: BTreeMap<String, GraphDocument>,
+    pub added_library: Vec<String>,
     pub removed: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<ProjectSettings>,
@@ -200,6 +204,7 @@ impl From<&ModelPatch> for ModelPatchWire {
                 })
                 .collect(),
             added: patch.added.clone(),
+            added_library: patch.added_library.clone(),
             removed: patch.removed.clone(),
             settings: patch.settings,
             assets: patch.assets.clone(),
@@ -250,6 +255,9 @@ impl GraphModel {
         let mut patch = ModelPatch::default();
         for (key, doc) in &self.project.definitions {
             match base.revisions.get(key) {
+                None if self.project.definitions.is_librarys(key) => {
+                    patch.added_library.push(key.clone());
+                }
                 None => {
                     patch.added.insert(key.clone(), doc.clone());
                 }

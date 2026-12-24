@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Pixel Sort"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "0077caf1e7d095f8",
 	"definition": {
 		"nodes": [
 			{
@@ -32,6 +33,7 @@
 				"type": "div",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 16
 					}
 				},
@@ -54,6 +56,7 @@
 				"type": "div",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 16
 					}
 				},
@@ -104,6 +107,7 @@
 				"type": "mod",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 16
 					}
 				},
@@ -145,6 +149,7 @@
 				"type": "mod",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 16
 					}
 				},

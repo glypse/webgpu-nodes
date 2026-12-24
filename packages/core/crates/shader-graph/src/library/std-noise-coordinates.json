@@ -6,6 +6,7 @@
 	"section": ["Helpers"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "092a48d1fb8fda6c",
 	"definition": {
 		"nodes": [
 			{
@@ -20,7 +21,11 @@
 			{
 				"id": "ae05d435-ceae-4d89-a054-4ace4da9d8ce",
 				"type": "fallback",
-				"data": {},
+				"data": {
+					"values": {
+						"default": 0
+					}
+				},
 				"position": {
 					"x": 304,
 					"y": 0

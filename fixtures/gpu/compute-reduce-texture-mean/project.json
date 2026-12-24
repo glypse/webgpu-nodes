@@ -36,7 +36,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-reduce-texture@a5601426e57e3755",
+						"definitionRef": "std-reduce-texture@ae6bda7ad80ad28b",
 						"locked": true
 					}
 				},

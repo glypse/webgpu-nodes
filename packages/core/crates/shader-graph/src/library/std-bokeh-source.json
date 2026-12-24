@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Blur"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "91464793590ad823",
 	"definition": {
 		"nodes": [
 			{
@@ -81,6 +82,12 @@
 				"id": "c76123db-44a2-4774-8529-1899e8e623a7",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -96,6 +103,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 0.2126,
 							"y": 0.7152,
@@ -144,6 +152,7 @@
 				"type": "pow",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": 0.4166666666666667
 					}
 				},
@@ -188,6 +197,7 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0.055
 					}
 				},
@@ -232,6 +242,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0.0031308
 					},
 					"settings": {
@@ -247,7 +258,13 @@
 			{
 				"id": "350d67f8-2664-434e-b0e8-ffb01bfe2cef",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 2722,
 					"y": 2154
@@ -279,7 +296,12 @@
 			{
 				"id": "3b6cfe07-a1dd-47f2-95a3-90d4d0801f24",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 3740,
 					"y": 1553
@@ -301,7 +323,11 @@
 			{
 				"id": "8c81674a-c82f-4df3-8b23-d1e7622a1d80",
 				"type": "abs",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 4018,
 					"y": 1733
@@ -341,7 +367,12 @@
 			{
 				"id": "9aead3fc-4674-4f2d-b244-881bfa486045",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 4268,
 					"y": 1728
@@ -411,7 +442,12 @@
 			{
 				"id": "69cf85b5-8e0a-494e-992d-74a5e9d8f7e8",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 5008,
 					"y": 1999
@@ -433,6 +469,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -450,6 +487,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -535,7 +573,13 @@
 			{
 				"id": "89ce59de-e45f-43a0-ae04-d7b4834359e1",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 4768,
 					"y": 809
@@ -585,7 +629,11 @@
 			{
 				"id": "8f1e0c6b-9a2a-4d5a-8f96-656b41f69e63",
 				"type": "negate",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 4599,
 					"y": 2305
@@ -616,6 +664,7 @@
 				"type": "clamp",
 				"data": {
 					"values": {
+						"e": 0,
 						"high": 1,
 						"low": 0
 					}
@@ -643,6 +692,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -658,6 +708,10 @@
 				"id": "d9dcc6d0-3108-4324-ba89-760b1a505d53",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "and"
 					}
@@ -686,6 +740,7 @@
 				"type": "switch",
 				"data": {
 					"values": {
+						"condition": false,
 						"false": 0,
 						"true": 1
 					}
@@ -714,7 +769,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"w": 1
+						"w": 1,
+						"x": 0,
+						"y": 0,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec4f"
@@ -729,6 +787,13 @@
 				"id": "4efba763-f361-4ab8-bf1b-00057d91f03a",
 				"type": "render-texture",
 				"data": {
+					"values": {
+						"pixels": {
+							"x": 256,
+							"y": 256
+						},
+						"scale": 1
+					},
 					"settings": {
 						"mips": "off",
 						"mode": "scale"

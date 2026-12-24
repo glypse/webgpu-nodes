@@ -41,6 +41,8 @@ pub fn entry_of(
     definition.label = Some(label.to_owned());
     definition.locked = true;
     definition.widget = widget.clone();
+    // The file holds the definition normalised, so its version is the hash of that.
+    shader_graph::graph::normalise_document(&mut definition);
     let version =
         library::version_of(&serde_json::to_value(&definition).map_err(|e| e.to_string())?);
     let entry = GroupEntry {

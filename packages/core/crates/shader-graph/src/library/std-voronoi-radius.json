@@ -6,10 +6,11 @@
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-lattice-neighbor@a584613cebf8bcdb",
-		"std-voronoi-point@2369d56169ca3806",
-		"std-voronoi-distance@a576ff17f0a9404c"
+		"std-lattice-neighbor@87dc5ebdb864505f",
+		"std-voronoi-point@eeeb115604096fc2",
+		"std-voronoi-distance@406a88300a8597d1"
 	],
+	"version": "4a77f3075558521d",
 	"definition": {
 		"nodes": [
 			{
@@ -37,7 +38,7 @@
 					"y": 277
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
+					"definitionRef": "std-lattice-neighbor@87dc5ebdb864505f",
 					"locked": true
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
@@ -77,9 +78,11 @@
 				"type": "repeat-input",
 				"data": {
 					"values": {
-						"8c5d63ee-0775-4b04-a609-2319a194feaa": 10000000000
+						"8c5d63ee-0775-4b04-a609-2319a194feaa": 10000000000,
+						"iterations": 1
 					},
-					"pairedOutput": "3a0e1168-a956-411e-a206-a875a4b7df29"
+					"pairedOutput": "3a0e1168-a956-411e-a206-a875a4b7df29",
+					"maxIterations": 1024
 				},
 				"position": {
 					"x": 647,
@@ -96,7 +99,7 @@
 					"y": 264
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
+					"definitionRef": "std-lattice-neighbor@87dc5ebdb864505f",
 					"locked": true
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
@@ -104,7 +107,11 @@
 			{
 				"id": "6a8efc68-6b7f-4e17-af23-5baec5e02e0b",
 				"type": "length",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0
+					}
+				},
 				"position": {
 					"x": 1405,
 					"y": 234
@@ -116,6 +123,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0.5
 					},
 					"settings": {
@@ -147,7 +155,7 @@
 					"y": 384
 				},
 				"group": {
-					"definitionRef": "std-voronoi-point@2369d56169ca3806",
+					"definitionRef": "std-voronoi-point@eeeb115604096fc2",
 					"locked": true
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
@@ -161,7 +169,7 @@
 					"y": 595
 				},
 				"group": {
-					"definitionRef": "std-voronoi-distance@a576ff17f0a9404c",
+					"definitionRef": "std-voronoi-distance@406a88300a8597d1",
 					"locked": true
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
@@ -179,7 +187,13 @@
 			{
 				"id": "40e0925f-f672-4acc-a385-06709decaf8c",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 2145,
 					"y": 174

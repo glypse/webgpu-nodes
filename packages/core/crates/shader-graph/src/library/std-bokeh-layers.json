@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Blur"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "f356d7687ffcd941",
 	"definition": {
 		"nodes": [
 			{
@@ -58,7 +59,11 @@
 			{
 				"id": "c5bdc4d7-e086-4e40-9236-eece9149f0c7",
 				"type": "ceil",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 792,
 					"y": 1301
@@ -70,7 +75,8 @@
 				"type": "div",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -82,7 +88,11 @@
 			{
 				"id": "5c90e7ae-2096-492b-a438-9b05d36526a8",
 				"type": "round",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 1272,
 					"y": 1435
@@ -92,7 +102,14 @@
 			{
 				"id": "3d010b22-b252-43df-ad2a-13dc1fd05b6a",
 				"type": "to-int",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 1752,
 					"y": 1375
@@ -144,7 +161,8 @@
 				"type": "sub",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -157,6 +175,12 @@
 				"id": "d9b28353-b9dc-4ae5-8e00-da2d19d2e71c",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -180,7 +204,11 @@
 			{
 				"id": "a7cbbaba-ec05-43ef-880b-44fd6108f447",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 1512,
 					"y": 1711
@@ -201,6 +229,12 @@
 				"id": "a0a099e1-f193-40ff-999d-cea33611530e",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -265,7 +299,8 @@
 						"e96b15a6-5186-417c-9945-49c557793d2b": 0,
 						"iterations": 4
 					},
-					"pairedOutput": "c6fb5ad2-8d55-4f2e-815e-2b404bdfa915"
+					"pairedOutput": "c6fb5ad2-8d55-4f2e-815e-2b404bdfa915",
+					"maxIterations": 1024
 				},
 				"position": {
 					"x": 2547,
@@ -278,6 +313,7 @@
 				"type": "mod",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 2
 					}
 				},
@@ -292,6 +328,7 @@
 				"type": "div",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 2
 					}
 				},
@@ -305,6 +342,12 @@
 				"id": "80d02ac6-a4ed-4ae3-b6aa-a0a2f5ba097f",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -320,6 +363,7 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					}
 				},
@@ -354,7 +398,11 @@
 				"type": "load-texel",
 				"data": {
 					"values": {
-						"level": 0
+						"level": 0,
+						"texel": {
+							"x": 0,
+							"y": 0
+						}
 					}
 				},
 				"position": {
@@ -368,7 +416,11 @@
 				"type": "load-texel",
 				"data": {
 					"values": {
-						"level": 0
+						"level": 0,
+						"texel": {
+							"x": 0,
+							"y": 0
+						}
 					}
 				},
 				"position": {
@@ -403,7 +455,8 @@
 				"data": {
 					"values": {
 						"high": 1.5,
-						"low": 0.5
+						"low": 0.5,
+						"x": 0
 					}
 				},
 				"position": {
@@ -457,7 +510,8 @@
 				"type": "sub",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -541,7 +595,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"w": 1
+						"w": 1,
+						"x": 0,
+						"y": 0,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec4f"
@@ -649,6 +706,8 @@
 				"data": {
 					"values": {
 						"w": 1,
+						"x": 0,
+						"y": 0,
 						"z": 0
 					},
 					"types": {
@@ -715,6 +774,12 @@
 				"id": "5c6d85a7-6bf8-4166-a610-2a86f8895fa1",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2u"
 					}
@@ -729,6 +794,13 @@
 				"id": "77b47516-ace7-4184-829d-732716c29a66",
 				"type": "render-texture",
 				"data": {
+					"values": {
+						"pixels": {
+							"x": 256,
+							"y": 256
+						},
+						"scale": 1
+					},
 					"settings": {
 						"mips": "on",
 						"mode": "pixels"

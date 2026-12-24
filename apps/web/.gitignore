@@ -25,3 +25,5 @@ vite.config.ts.timestamp-*
 src/routes/export-test/generated/
 # Copied from packages/player/inline by scripts/copy-player.ts
 /static/player/
+# Built from src/lib/mode-init.ts by scripts/build-mode-init.ts
+/static/mode-init.js

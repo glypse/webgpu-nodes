@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Color"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "696b5395ac07aff2",
 	"definition": {
 		"nodes": [
 			{
@@ -22,7 +23,11 @@
 			{
 				"id": "f74c7c54-07e4-4ebc-9e65-79ec4e95ec32",
 				"type": "abs",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 564,
 					"y": 300
@@ -76,6 +81,7 @@
 				"type": "div",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1.055
 					}
 				},
@@ -90,6 +96,7 @@
 				"type": "pow",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": 2.4
 					}
 				},
@@ -104,6 +111,7 @@
 				"type": "div",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 12.92
 					}
 				},
@@ -118,6 +126,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0.04045
 					},
 					"settings": {
@@ -133,7 +142,13 @@
 			{
 				"id": "d965b38a-ec8c-4b84-beb4-736a1b86f03a",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 1764,
 					"y": 390
@@ -143,7 +158,11 @@
 			{
 				"id": "6c4affe0-b264-4a45-a3f2-e803a512378a",
 				"type": "sign",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 1047,
 					"y": 0

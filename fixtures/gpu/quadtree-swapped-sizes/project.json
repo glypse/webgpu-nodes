@@ -50,7 +50,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-quadtree-pixelate@486842b6444d9005",
+						"definitionRef": "std-quadtree-pixelate@4551c1ccfe545c2f",
 						"locked": true
 					}
 				}

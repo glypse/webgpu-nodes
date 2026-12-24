@@ -1,0 +1,57 @@
+<div id="loading-shell" role="status" aria-label="Loading the editor">
+	<span class="loading-shell-dot"></span>
+	<p class="loading-shell-late">Still loading. If this doesn't change, reload the page.</p>
+</div>
+<style>
+	/* Behind the page's own content, so whatever SvelteKit draws shows over it. */
+	#loading-shell {
+		position: fixed;
+		inset: 0;
+		z-index: -1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 1rem;
+		background: oklch(1 0 0);
+		color: oklch(0.145 0 0);
+		font-family: "Atkinson Hyperlegible Next Variable", sans-serif;
+	}
+	.dark #loading-shell {
+		background: oklch(0.145 0 0);
+		color: oklch(0.985 0 0);
+	}
+	/* Nothing is loading any more once the error page is drawn. */
+	body:has(h1) #loading-shell {
+		visibility: hidden;
+	}
+	.loading-shell-dot {
+		width: 0.5rem;
+		height: 0.5rem;
+		border-radius: 999px;
+		background: currentColor;
+		opacity: 0.4;
+		animation: loading-shell-pulse 1.2s ease-in-out infinite;
+	}
+	/* Hidden until 15 s, then shown: an animation with a delay, so no script is needed. */
+	.loading-shell-late {
+		margin: 0;
+		opacity: 0;
+		animation: loading-shell-late 0s 15s forwards;
+	}
+	@keyframes loading-shell-pulse {
+		50% {
+			opacity: 0.9;
+		}
+	}
+	@keyframes loading-shell-late {
+		to {
+			opacity: 1;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.loading-shell-dot {
+			animation: none;
+		}
+	}
+</style>

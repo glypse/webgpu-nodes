@@ -4,7 +4,8 @@
 	"aliases": ["Motion Error", "Warp Error", "Temporal Error", "Compensation Error"],
 	"category": "texture",
 	"section": ["Motion"],
-	"dependencies": ["std-warp@b169186d11f2c451", "std-luma@7324f8d002d751a3"],
+	"dependencies": ["std-warp@17cb69080bf4e70f", "std-luma@5cee4a27cc7469b7"],
+	"version": "e3b7b5ee25b02dfe",
 	"definition": {
 		"nodes": [
 			{
@@ -51,7 +52,7 @@
 					"y": 642
 				},
 				"group": {
-					"definitionRef": "std-warp@b169186d11f2c451",
+					"definitionRef": "std-warp@17cb69080bf4e70f",
 					"locked": true
 				}
 			},
@@ -68,6 +69,12 @@
 				"id": "47f6ce0c-678e-49a7-a0f2-c8f9311910e4",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -86,7 +93,7 @@
 					"y": 90
 				},
 				"group": {
-					"definitionRef": "std-luma@7324f8d002d751a3",
+					"definitionRef": "std-luma@5cee4a27cc7469b7",
 					"locked": true
 				}
 			},
@@ -103,6 +110,12 @@
 				"id": "3b87631e-7636-490a-81be-0f58bb5f309e",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -121,14 +134,19 @@
 					"y": 222
 				},
 				"group": {
-					"definitionRef": "std-luma@7324f8d002d751a3",
+					"definitionRef": "std-luma@5cee4a27cc7469b7",
 					"locked": true
 				}
 			},
 			{
 				"id": "0a55a1af-21a4-45f8-8670-100792497b18",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1534,
 					"y": 30
@@ -137,7 +155,11 @@
 			{
 				"id": "094e0536-d237-4ca5-9bce-cae27a8ed714",
 				"type": "abs",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 1834,
 					"y": 0

@@ -4,6 +4,7 @@
 	"aliases": ["Fit Image", "Image Aspect", "Contain", "Cover", "Letterbox", "Object Fit"],
 	"category": "texture",
 	"dependencies": [],
+	"version": "77070522e495e3a3",
 	"definition": {
 		"nodes": [
 			{
@@ -28,7 +29,7 @@
 				},
 				"position": {
 					"x": 568,
-					"y": 720
+					"y": 750
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -40,7 +41,7 @@
 				},
 				"position": {
 					"x": 328,
-					"y": 810
+					"y": 840
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -90,17 +91,22 @@
 				"data": {},
 				"position": {
 					"x": 1048,
-					"y": 465
+					"y": 450
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
 			{
 				"id": "c3c93c7b-f95b-44dc-97af-b3e6b952ca88",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1288,
-					"y": 400
+					"y": 390
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -110,7 +116,7 @@
 				"data": {},
 				"position": {
 					"x": 808,
-					"y": 630
+					"y": 660
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -130,7 +136,7 @@
 				},
 				"position": {
 					"x": 808,
-					"y": 810
+					"y": 840
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -140,27 +146,37 @@
 				"data": {},
 				"position": {
 					"x": 1048,
-					"y": 795
+					"y": 810
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
 			{
 				"id": "03b6b966-20ae-4e27-ba2b-6fa7e1853747",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1288,
-					"y": 730
+					"y": 750
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
 			{
 				"id": "875f98b9-f536-4374-afc3-ad68df776cc8",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1528,
-					"y": 670
+					"y": 690
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -172,7 +188,7 @@
 					"note": "Around the centre, the texture's longer side fits the canvas (Contain,\nleaving bands of its edges around it) or its shorter one does (Cover,\ncropping it), unless it's stretched to fit."
 				},
 				"position": {
-					"x": 1914,
+					"x": 1913,
 					"y": 222
 				}
 			},
@@ -181,12 +197,13 @@
 				"type": "div",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
-					"x": 1938,
-					"y": 638
+					"x": 1937,
+					"y": 698
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -205,7 +222,7 @@
 					}
 				},
 				"position": {
-					"x": 2178,
+					"x": 2177,
 					"y": 336
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -215,8 +232,8 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 2428,
-					"y": 396
+					"x": 2427,
+					"y": 391
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -235,8 +252,8 @@
 					}
 				},
 				"position": {
-					"x": 2178,
-					"y": 487
+					"x": 2177,
+					"y": 517
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -245,8 +262,8 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 2428,
-					"y": 643
+					"x": 2427,
+					"y": 668
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -254,13 +271,19 @@
 				"id": "bcd9d5a5-a625-47f2-91c3-e3ab9b306e2d",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
 				},
 				"position": {
-					"x": 2668,
-					"y": 578
+					"x": 2667,
+					"y": 608
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -279,8 +302,8 @@
 					}
 				},
 				"position": {
-					"x": 2178,
-					"y": 838
+					"x": 2177,
+					"y": 848
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -289,8 +312,8 @@
 				"type": "min",
 				"data": {},
 				"position": {
-					"x": 2428,
-					"y": 823
+					"x": 2427,
+					"y": 818
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -309,8 +332,8 @@
 					}
 				},
 				"position": {
-					"x": 2178,
-					"y": 1018
+					"x": 2177,
+					"y": 1028
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -319,8 +342,8 @@
 				"type": "min",
 				"data": {},
 				"position": {
-					"x": 2428,
-					"y": 1003
+					"x": 2427,
+					"y": 998
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -328,12 +351,18 @@
 				"id": "36c96d37-4a43-438e-850e-bda655c0453a",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
 				},
 				"position": {
-					"x": 2668,
+					"x": 2667,
 					"y": 938
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -347,8 +376,8 @@
 					}
 				},
 				"position": {
-					"x": 2908,
-					"y": 518
+					"x": 2907,
+					"y": 548
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -359,8 +388,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2668,
-					"y": 488
+					"x": 2667,
+					"y": 518
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -376,7 +405,11 @@
 			{
 				"id": "8c517924-8949-49e7-855f-2d54ffa8b9b7",
 				"type": "fallback",
-				"data": {},
+				"data": {
+					"values": {
+						"default": 0
+					}
+				},
 				"position": {
 					"x": 734,
 					"y": 30
@@ -398,11 +431,12 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0.5
 					}
 				},
 				"position": {
-					"x": 2423,
+					"x": 2422,
 					"y": 0
 				}
 			},
@@ -411,8 +445,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 3262,
-					"y": 488
+					"x": 3263,
+					"y": 518
 				}
 			},
 			{
@@ -430,7 +464,7 @@
 					}
 				},
 				"position": {
-					"x": 3262,
+					"x": 3263,
 					"y": 326
 				}
 			},
@@ -439,8 +473,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 3572,
-					"y": 311
+					"x": 3573,
+					"y": 296
 				}
 			},
 			{
@@ -450,8 +484,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3872,
-					"y": 336
+					"x": 3873,
+					"y": 326
 				}
 			},
 			{
@@ -460,7 +494,7 @@
 				"data": {},
 				"position": {
 					"x": 1768,
-					"y": 746
+					"y": 766
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -469,8 +503,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2279,
-					"y": 714
+					"x": 2278,
+					"y": 774
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			}

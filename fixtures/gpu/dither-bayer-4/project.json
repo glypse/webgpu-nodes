@@ -144,7 +144,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-dither-pattern@3a777b3e3ec7790d",
+						"definitionRef": "std-dither-pattern@384ff8bb2f5441a7",
 						"locked": true
 					}
 				},

@@ -1,38 +1,4 @@
 @category(custom)
-group fractal-noise-2 "Fractal Noise" {
-  type T = vec2f | vec3f | vec4f | f32
-  in vector: T "Vector"
-  in scale: f32 "Scale" = 5
-  in type: enum { fbm "fBm", multifractal, hybrid_multifractal, heterogeneous_terrain, ridged_multifractal } "Type"
-  @min(0) @max(15) in detail: f32 "Detail" = 0
-  @min(0) @max(1) in roughness: f32 "Roughness" = 0.5
-  @min(0) in lacunarity: f32 "Lacunarity" = 2
-  @show_if(type == fbm) in normalize: bool "Normalize" = true
-  @show_if(type == hybrid_multifractal) in hybrid_offset: f32 "Offset" = 0.5
-  @show_if(type == hybrid_multifractal) in hybrid_gain: f32 "Gain" = 1
-  @show_if(type == heterogeneous_terrain) in hetero_offset: f32 "Offset" = 0.5
-  @show_if(type == ridged_multifractal) in ridged_offset: f32 "Offset" = 1
-  @show_if(type == ridged_multifractal) in ridged_gain: f32 "Gain" = 2
-  in distortion: f32 "Distortion" = 0
-  @show_if(T: vec2f | vec3f | vec4f) in variant: enum { fast, smooth } "Variant" = smooth
-  @show_if(T: vec2f | vec3f | vec4f) in orientation: enum(T) { standard(vec2f), y_vertical(vec2f), xy_plane(vec3f | vec4f) "XY Plane", xz_plane(vec3f | vec4f) "XZ Plane", xyz_volume(vec4f) "XYZ Volume", xy_and_zw_planes(vec4f) "XY and ZW Planes", classic(vec3f | vec4f) } "Orientation" = xy_plane
-  in seed: i32 "Seed" = 0
-  frame "Coordinates" "Vector (the UV when unlinked) times Scale, moved by a noise\nof its own along each axis, times Distortion." {
-    @wireless let coordinates = noise_distortion(noise_coordinates(vector) * scale, distortion, variant, orientation, seed)
-  }
-  frame "Fac" "The octaves, combined as Type does." {
-    let fac = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed)
-    out fac: f32 "Fac" = fac
-  }
-  frame "Color" "Fac and two more fractal noises, seeded apart." {
-    let constant = i32(1540483477)
-    let fractal_noise_octaves_value = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed ^ constant)
-    let constant2 = i32(668265263)
-    let color_value = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed ^ constant2)
-    out color: vec3f "Color" = vec3f(fac, fractal_noise_octaves_value, color_value)
-  }
-}
-@category(custom)
 group scene-moving-picture "Moving Picture" {
   in speed: f32 "Speed" = 1
   let resolution_value = resolution()
@@ -50,7 +16,7 @@ group scene-moving-picture "Moving Picture" {
     let add_value2 = mul_value3 + vector2
     let constant2 = vec3f(0.01, 0.02, 0.05)
     let constant3 = vec3f(0.35, 0.5, 0.6)
-    let background = mix(constant2, constant3, smoothstep(0.25, 0.75, fractal_noise_2(add_value2, detail = 5, seed = 1, scale = 4).fac))
+    let background = mix(constant2, constant3, smoothstep(0.25, 0.75, fractal_noise(add_value2, detail = 5, seed = 1, scale = 4).fac))
   }
   frame "Disc" "Circles the centre, turning about its own." {
     let mul_value4 = mul_value2 * 0.8
@@ -62,133 +28,11 @@ group scene-moving-picture "Moving Picture" {
     let mul_value6 = vec2f(sub_value2_x * cos_value - sub_value2.y * sin_value, sub_value2_x * sin_value + sub_value2.y * cos_value) * 1.5
     let constant4 = vec3f(0.12, 0.015, 0.01)
     let constant5 = vec3f(1, 0.55, 0.12)
-    let mix_value = mix(constant4, constant5, smoothstep(0.25, 0.75, fractal_noise_2(mul_value6, detail = 5, seed = 7, scale = 4).fac))
+    let mix_value = mix(constant4, constant5, smoothstep(0.25, 0.75, fractal_noise(mul_value6, detail = 5, seed = 7, scale = 4).fac))
     let disc = 1 - smoothstep(0.19, 0.196, length(vec2f(sub_value2_x, sub_value2.y)))
   }
   let mix_value2 = mix(background, mix_value, disc)
   out color: vec4f "Color" = vec4f(mix_value2.xyz, 1)
-}
-@category(custom)
-group flow-legend-2 "Flow Legend" {
-  let resolution_value = resolution()
-  let vector = vec2f(resolution_value.x / resolution_value.y, 1)
-  let div_value = 1 / resolution_value.y
-  frame "Offset" "From the centre, in fractions of the height." {
-    let uv_value = uv()
-    let constant = vec2f(0.5, 0.5)
-    let offset = (uv_value - constant) * vector
-  }
-  let flow_wheel_value = flow_wheel(offset, 0.5)
-  let flow_wheel_value_x = flow_wheel_value.x
-  let sub_value = 0.5 - length(offset)
-  let clamp_value = clamp(sub_value / div_value + 0.5, 0, 1)
-  out color "Color" = vec4f(flow_wheel_value_x, flow_wheel_value.y, flow_wheel_value.z, clamp_value)
-}
-@category(custom)
-group optical-flow-2 "Optical Flow" {
-  in current: texture "Current"
-  in previous: texture "Previous"
-  in guess: texture "Guess"
-  @min(1) in levels: i32 "Levels" = 6
-  @min(0) in iterations: i32 "Iterations" = 1
-  @min(0) in window: f32 "Window" = 5
-  @min(0) in damping: f32 "Damping" = 0.0005
-  frame "Pyramids" "The logarithm of both frames' luma, each with its mip chain." {
-    let sample_texture_value = sample_texture(current, uv(), linear, clamp, 0)
-    let textures = render @size(scale(1, like = current)) @mips {
-      @format(r16float) out luma: f32 = log(max(luma(sample_texture_value.color.xyz), 0) + 0.02)
-    }
-    let sample_texture_value2 = sample_texture(previous, uv(), linear, clamp, 0)
-    let pyramids = render @size(scale(1, like = previous)) @mips {
-      @format(r16float) out luma: f32 = log(max(luma(sample_texture_value2.color.xyz), 0) + 0.02)
-    }
-  }
-  let max_value = max(min(levels, texture_size(textures, 0).levels), 1)
-  passes max_value as i {
-    let sub_value = (max_value - 1) - i
-    let pow_value = pow(2, -f32(sub_value))
-    @format(rgba16float) @size(scale(pow_value, like = current)) state flow: texture = guess
-    passes iterations as i2 {
-      @label("flow") @format(rgba16float) @size(scale(pow_value, like = current)) state flow2: texture = flow
-      let lucas_kanade_step_value = lucas_kanade_step(pyramids, textures, flow2, sub_value, window, damping)
-      flow2 = lucas_kanade_step_value
-    }
-    flow = flow2
-  }
-  out flow "Flow" = flow
-  out confidence "Confidence" = sample_texture(flow, uv(), linear, clamp, 0).color.z
-}
-@category(custom)
-group flow-to-color-2 "Flow to Color" {
-  in flow: texture "Flow"
-  @min(0) in max: f32 "Max" = 0.1
-  let resolution_value = resolution()
-  let vector = vec2f(resolution_value.x / resolution_value.y, 1)
-  let sample_texture_value = sample_texture(flow, uv(), linear, clamp, 0)
-  frame "Motion" "The vector in fractions of the height, as the other sizes are." {
-    let motion = sample_texture_value.color.xy * vector
-  }
-  out color "Color" = flow_wheel(motion, max)
-}
-@category(custom)
-group motion-arrows-2 "Motion Arrows" {
-  in color: texture "Color"
-  in flow: texture "Flow"
-  @min(0.001) in cell: f32 "Cell" = 0.05
-  @min(0) in scale: f32 "Scale" = 1
-  @min(0) in thickness: f32 "Thickness" = 0.004
-  in arrow: vec3f "Arrow Color" = vec3f(1, 1, 1)
-  let resolution_value = resolution()
-  let vector = vec2f(resolution_value.x / resolution_value.y, 1)
-  let div_value = 1 / resolution_value.y
-  let mul_value = uv() * vector
-  let floor_value = floor(mul_value / cell)
-  let constant = vec2f(0.5, 0.5)
-  repeat 9 as i {
-    @label("Coverage") state coverage: f32 = 0
-    let mul_value2 = ((floor_value + lattice_neighbor(i, floor_value, 1).offset) + constant) * cell
-    let sample_texture_value = sample_texture(flow, mul_value2 / vector, linear, clamp, 0)
-    let mul_value3 = (sample_texture_value.color.xy * vector) * scale
-    let mul_value4 = mul_value3 * min(cell / max(length(mul_value3), 0.000000000001), 1)
-    let length_value = length(mul_value4)
-    let div_value2 = mul_value4 / max(length_value, 0.000000000001)
-    let negate_value = -div_value2.y
-    let vector2 = vec2f(negate_value, div_value2.x)
-    let add_value = mul_value2 + mul_value4
-    let min_value = min(thickness * 4, length_value)
-    let mul_value5 = div_value2 * (min_value * -0.8775825618903728)
-    let mul_value6 = min_value * 0.479425538604203
-    let mul_value7 = vector2 * mul_value6
-    let add_value2 = mul_value5 + mul_value7
-    let sub_value = mul_value5 - mul_value7
-    let sub_value2 = add_value - mul_value2
-    let sub_value3 = mul_value - mul_value2
-    let length_value2 = length(sub_value3 - sub_value2 * clamp(dot(sub_value3, sub_value2) / max(dot(sub_value2, sub_value2), 0.000000000001), 0, 1))
-    let div_value3 = thickness / 2
-    let sub_value4 = div_value3 - div_value / 2
-    let add_value3 = div_value3 + div_value / 2
-    let sub_value5 = 1 - smoothstep(sub_value4, add_value3, length_value2)
-    let sub_value6 = (add_value + add_value2) - add_value
-    let sub_value7 = mul_value - add_value
-    let length_value3 = length(sub_value7 - sub_value6 * clamp(dot(sub_value7, sub_value6) / max(dot(sub_value6, sub_value6), 0.000000000001), 0, 1))
-    let div_value4 = thickness / 2
-    let sub_value8 = div_value4 - div_value / 2
-    let add_value4 = div_value4 + div_value / 2
-    let sub_value9 = 1 - smoothstep(sub_value8, add_value4, length_value3)
-    let max_value = max(sub_value5, sub_value9)
-    let sub_value10 = (add_value + sub_value) - add_value
-    let sub_value11 = mul_value - add_value
-    let length_value4 = length(sub_value11 - sub_value10 * clamp(dot(sub_value11, sub_value10) / max(dot(sub_value10, sub_value10), 0.000000000001), 0, 1))
-    let div_value5 = thickness / 2
-    let sub_value12 = div_value5 - div_value / 2
-    let add_value5 = div_value5 + div_value / 2
-    let sub_value13 = 1 - smoothstep(sub_value12, add_value5, length_value4)
-    let max_value2 = max(coverage, max(max_value, sub_value13) * step(0.000001, length_value))
-    coverage = max_value2
-  }
-  let sample_texture_value2 = sample_texture(color, uv(), linear, clamp, 0)
-  let mix_value = mix(sample_texture_value2.color.xyz, arrow, coverage)
-  out color "Color" = vec4f(mix_value.xyz, sample_texture_value2.color.w)
 }
 @category(custom)
 group scene-glow "Glow" {
@@ -312,16 +156,16 @@ frame "2 · Optical Flow" "Previous Frame keeps the last frame in a simulation; 
   let _wm = previous_frame(_oj)
   @wireless("seconds") let _ay = max(delta(), 0.001)
   let _wu = render @size(scale(_gi * 0.25)) {
-    out legend = flow_legend_2()
+    out legend = flow_legend()
   }
   let _jd = sample_texture(_wu, uv() * 4, extension = transparent)
-  let _to = optical_flow_2(_wm.current, _wm.previous)
-  let _hc = mix(flow_to_color_2(_to.flow, 0.6 * _ay), _jd.color.xyz, _jd.color.w)
+  let _to = optical_flow(_wm.current, _wm.previous)
+  let _hc = mix(flow_to_color(_to.flow, 0.6 * _ay), _jd.color.xyz, _jd.color.w)
   @wireless("flow") let _sn = _to.flow
   let _zm = vec4f(_hc.xyz, 1)
 }
 frame "3 · Motion Arrows" "The flow at the centre of each cell, per second like the colours, and longer than it is so it can be seen." {
-  let _jg = motion_arrows_2(_oj, _sn, scale = 0.13 / _ay, cell = 0.06)
+  let _jg = motion_arrows(_oj, _sn, scale = 0.13 / _ay, cell = 0.06)
 }
 frame "4 · Flow Error" "What's left between this frame and the previous one carried by the flow, 8 times brighter: black where the estimate is right. The disc's edge uncovers pixels nothing can predict." {
   let _lvh = flow_error(current = _wm.current, previous = _wm.previous, flow = _sn) * 8

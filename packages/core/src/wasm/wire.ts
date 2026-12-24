@@ -154,7 +154,6 @@ export type StandardLibraryEntry = {
 	section: string[];
 	searchSection?: string;
 	dependencies: string[];
-	definition: GraphDocument;
 	widget?: NodeWidget;
 };
 

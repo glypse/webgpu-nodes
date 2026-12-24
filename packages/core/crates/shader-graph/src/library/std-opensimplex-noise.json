@@ -6,14 +6,15 @@
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-noise-coordinates@017c53f5de18a843",
-		"std-opensimplex-orientation@fd059c8e65cf1eef",
-		"std-component-sum@6109098178c2f9c6",
-		"std-gradient-noise-1d@b2b69d1661372b92",
-		"std-opensimplex-2d@1a6a330b425e3431",
-		"std-opensimplex-3d@91746d4389f0010c",
-		"std-opensimplex-4d@e6464f9a85ae727b"
+		"std-noise-coordinates@092a48d1fb8fda6c",
+		"std-opensimplex-orientation@6a52080311985161",
+		"std-component-sum@b81e0a3d416fd428",
+		"std-gradient-noise-1d@705efecdf0280fac",
+		"std-opensimplex-2d@6468919416a10bfa",
+		"std-opensimplex-3d@98505b4c4b792bdc",
+		"std-opensimplex-4d@fc871b4dd03e8350"
 	],
+	"version": "bf48649704187177",
 	"definition": {
 		"nodes": [
 			{
@@ -25,7 +26,7 @@
 					"y": 222
 				},
 				"group": {
-					"definitionRef": "std-noise-coordinates@017c53f5de18a843",
+					"definitionRef": "std-noise-coordinates@092a48d1fb8fda6c",
 					"locked": true
 				}
 			},
@@ -49,7 +50,7 @@
 					"y": 222
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-orientation@fd059c8e65cf1eef",
+					"definitionRef": "std-opensimplex-orientation@6a52080311985161",
 					"locked": true
 				}
 			},
@@ -74,7 +75,7 @@
 					"y": 96
 				},
 				"group": {
-					"definitionRef": "std-component-sum@6109098178c2f9c6",
+					"definitionRef": "std-component-sum@b81e0a3d416fd428",
 					"locked": true
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"
@@ -88,7 +89,7 @@
 					"y": 96
 				},
 				"group": {
-					"definitionRef": "std-gradient-noise-1d@b2b69d1661372b92",
+					"definitionRef": "std-gradient-noise-1d@705efecdf0280fac",
 					"locked": true
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"
@@ -114,7 +115,7 @@
 					"y": 246
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-2d@1a6a330b425e3431",
+					"definitionRef": "std-opensimplex-2d@6468919416a10bfa",
 					"locked": true
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"
@@ -128,7 +129,7 @@
 					"y": 426
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-3d@91746d4389f0010c",
+					"definitionRef": "std-opensimplex-3d@98505b4c4b792bdc",
 					"locked": true
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"
@@ -142,7 +143,7 @@
 					"y": 606
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-4d@e6464f9a85ae727b",
+					"definitionRef": "std-opensimplex-4d@fc871b4dd03e8350",
 					"locked": true
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"

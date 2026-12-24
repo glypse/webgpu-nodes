@@ -4,7 +4,8 @@
 	"aliases": ["Flow Colour", "Motion Colour", "Direction Colour", "Flow Hue"],
 	"category": "color",
 	"section": ["Motion"],
-	"dependencies": ["std-flow-wheel@ce745c111ec47bbd"],
+	"dependencies": ["std-flow-wheel@0edb6bbc9117473c"],
+	"version": "27b1e973e4f4ff54",
 	"definition": {
 		"nodes": [
 			{
@@ -28,7 +29,12 @@
 			{
 				"id": "ae91c66a-a1b2-444f-b3b1-36683a648134",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 600,
 					"y": 42
@@ -39,7 +45,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"y": 1
+						"w": 0,
+						"x": 0,
+						"y": 1,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec2f"
@@ -111,6 +120,12 @@
 				"id": "5e6ed22d-267b-4273-a109-8de6d9ed49a4",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -140,7 +155,7 @@
 					"y": 469
 				},
 				"group": {
-					"definitionRef": "std-flow-wheel@ce745c111ec47bbd",
+					"definitionRef": "std-flow-wheel@0edb6bbc9117473c",
 					"locked": true
 				}
 			},

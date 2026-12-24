@@ -93,7 +93,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-workgroup-reduce@fd3a6dcfc758bae2",
+						"definitionRef": "std-workgroup-reduce@075170a7833cb91e",
 						"locked": true
 					}
 				},

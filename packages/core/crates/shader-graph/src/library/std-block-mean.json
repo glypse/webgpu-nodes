@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Dithering"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "fcd8a2fb335b6207",
 	"definition": {
 		"nodes": [
 			{
@@ -69,6 +70,12 @@
 				"id": "3ec30664-739d-4e8f-b94f-803e0695f8d6",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -82,7 +89,12 @@
 			{
 				"id": "16e9016a-ed64-4818-bccf-5563ddb6c5a3",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1022,
 					"y": 168
@@ -93,6 +105,12 @@
 				"id": "db2c6cf2-2749-45ce-9657-5eac0ba8fa03",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -146,9 +164,11 @@
 				"type": "repeat-input",
 				"data": {
 					"values": {
-						"597a49a5-5977-4ea8-b96e-eac8200cbe69": 0
+						"597a49a5-5977-4ea8-b96e-eac8200cbe69": 0,
+						"iterations": 1
 					},
-					"pairedOutput": "2153a042-1ab8-4f12-9377-f31487b4f1dc"
+					"pairedOutput": "2153a042-1ab8-4f12-9377-f31487b4f1dc",
+					"maxIterations": 1024
 				},
 				"position": {
 					"x": 1845,
@@ -178,7 +198,11 @@
 				"id": "2cdf5b10-50aa-495d-aa46-cc628de9f028",
 				"type": "repeat-input",
 				"data": {
-					"pairedOutput": "5511ebc5-31a5-4ede-9ebc-518e327a712f"
+					"values": {
+						"iterations": 1
+					},
+					"pairedOutput": "5511ebc5-31a5-4ede-9ebc-518e327a712f",
+					"maxIterations": 1024
 				},
 				"position": {
 					"x": 2160,
@@ -190,6 +214,12 @@
 				"id": "6818d5ea-43ff-4836-9e2f-e96871f9de14",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -215,7 +245,11 @@
 				"type": "load-texel",
 				"data": {
 					"values": {
-						"level": 0
+						"level": 0,
+						"texel": {
+							"x": 0,
+							"y": 0
+						}
 					}
 				},
 				"position": {
@@ -274,7 +308,11 @@
 			{
 				"id": "8462cad4-520c-40dd-a8d5-e9172be500cf",
 				"type": "to-float",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 4637,
 					"y": 644
@@ -283,7 +321,12 @@
 			{
 				"id": "9e0bdad2-7d70-4eab-8378-759372815ffd",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 4940,
 					"y": 518

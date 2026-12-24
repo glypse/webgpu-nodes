@@ -187,6 +187,8 @@ type DocumentChange = {
 type ModelChange = {
 	documents: Record<string, DocumentChange>;
 	added: Record<string, GraphDocument>;
+	/** Library documents the project now holds, by key: the front end's own copies. */
+	addedLibrary: string[];
 	removed: string[];
 	settings?: ProjectSettings;
 	assets?: Asset[];
@@ -354,13 +356,11 @@ export class GraphModel {
 
 	private loadMirror() {
 		const saved = JSON.parse(this.handle.projectJson()) as GraphProject;
-		const all = JSON.parse(this.handle.definitionsJson()) as Record<
-			string,
-			GraphDocument | null
-		>;
 		const definitions = new Map<string, HydratedGraphDocument>();
-		for (const [key, doc] of Object.entries(all)) {
-			definitions.set(key, doc ? this.hydrate(doc) : this.libraryDocument(key));
+		const own = JSON.parse(this.handle.definitionsJson()) as Record<string, GraphDocument>;
+		for (const [key, doc] of Object.entries(own)) definitions.set(key, this.hydrate(doc));
+		for (const key of JSON.parse(this.handle.libraryKeys()) as string[]) {
+			definitions.set(key, this.libraryDocument(key));
 		}
 		this.state.project = { definitions };
 		if (saved.settings) this.state.settings = saved.settings;
@@ -373,10 +373,7 @@ export class GraphModel {
 
 	/** The library's own document of `key`: its lists and lookups are shared by every model. */
 	private libraryDocument(key: string): HydratedGraphDocument {
-		libraryDocuments ??= hydrateLibrary();
-		const shared = libraryDocuments.get(key);
-		if (!shared) throw new Error(`the library has no definition "${key}"`);
-		return Object.assign(this.createDocument(), shared);
+		return Object.assign(this.createDocument(), sharedLibraryDocument(key));
 	}
 
 	private hydrate(doc: GraphDocument, target: HydratedGraphDocument = this.createDocument()) {
@@ -390,7 +387,11 @@ export class GraphModel {
 	private applyPatch(change: ModelChange) {
 		const { definitions } = this.state.project;
 		const gone = new Set<string>(change.removed);
-		if (change.removed.length > 0 || Object.keys(change.added).length > 0) {
+		if (
+			change.removed.length > 0 ||
+			Object.keys(change.added).length > 0 ||
+			change.addedLibrary.length > 0
+		) {
 			const next = new Map(definitions);
 			for (const key of change.removed) {
 				next.delete(key);
@@ -398,6 +399,7 @@ export class GraphModel {
 			for (const [key, doc] of Object.entries(change.added)) {
 				next.set(key, this.hydrate(doc, this.createDocument()));
 			}
+			for (const key of change.addedLibrary) next.set(key, this.libraryDocument(key));
 			this.state.project = { definitions: next };
 		}
 		for (const [key, part] of Object.entries(change.documents)) {
@@ -492,18 +494,26 @@ export class GraphModel {
 		});
 	}
 
-	/** Replaces the project with saved JSON; the project stays as it was when the JSON doesn't load. */
-	replaceProject(text: string): LoadResult {
-		const parsed = this.parseProject(text);
-		if (!parsed.ok) return parsed;
+	/**
+	 * Replaces the project with saved JSON, which the core parses once. The project stays as it
+	 * was when the JSON doesn't load, with the error `parseProject` gives. Returns the saved
+	 * project's JSON value, which the caller can read without parsing the text again.
+	 */
+	replaceProject(text: string): LoadResult<GraphProject> {
+		const json = readJson(text);
+		if (!json.ok) return json;
 		const result = this.send({ kind: "loadFromString", args: { text } }) as
 			{ ok: true } | { ok: false; error: LoadError };
-		if (!result.ok) return err(result.error);
+		if (!result.ok) {
+			// The core refused what `parseProject` would refuse too: its message is the one to show.
+			const checked = this.parseProject(text);
+			return checked.ok ? err(result.error) : checked;
+		}
 		this.loadMirror();
 		this.memos.clear();
 		this.structure.value++;
 		this.content.value++;
-		return ok(undefined);
+		return ok(json.value);
 	}
 
 	undo() {
@@ -641,12 +651,8 @@ export class GraphModel {
 
 	/** Checks a saved project's text as the core loads it; nothing is changed. */
 	parseProject(text: string): LoadResult<GraphProject> {
-		let parsed: unknown;
-		try {
-			parsed = JSON.parse(text);
-		} catch {
-			return err({ kind: "invalid-json" });
-		}
+		const json = readJson(text);
+		if (!json.ok) return json;
 		try {
 			new (core().Core)(text, true).free();
 		} catch (error) {
@@ -655,7 +661,7 @@ export class GraphModel {
 				issues: [error instanceof Error ? error.message : String(error)],
 			});
 		}
-		return ok(parsed as ValidatedProject);
+		return ok(json.value as ValidatedProject);
 	}
 
 	getPrunableGroups(): PrunableGroupWire[] {
@@ -1433,6 +1439,15 @@ export class GraphModel {
 
 // ── Pure helpers ──────────────────────────────────────────────────────────
 
+/** The text as JSON, for a saved project; `invalid-json` when it isn't. */
+function readJson(text: string): LoadResult<GraphProject> {
+	try {
+		return ok(JSON.parse(text) as GraphProject);
+	} catch {
+		return err({ kind: "invalid-json" });
+	}
+}
+
 /** A plain, non-reactive document. */
 function createPlainDocument(): HydratedGraphDocument {
 	return {
@@ -1460,13 +1475,24 @@ function hydrateInto(target: HydratedGraphDocument, doc: GraphDocument): Hydrate
 	return target;
 }
 
-let libraryDocuments: ReadonlyMap<string, HydratedGraphDocument> | undefined;
+/** The library's own documents by reference, each hydrated on first use and shared by every model. */
+const sharedLibrary = new Map<string, HydratedGraphDocument>();
 
-function hydrateLibrary(): ReadonlyMap<string, HydratedGraphDocument> {
-	const all = JSON.parse(core().libraryDefinitions()) as Record<string, GraphDocument>;
-	return new Map(
-		Object.entries(all).map(([key, doc]) => [key, hydrateInto(createPlainDocument(), doc)]),
-	);
+function sharedLibraryDocument(reference: string): HydratedGraphDocument {
+	let shared = sharedLibrary.get(reference);
+	if (!shared) {
+		const doc = JSON.parse(core().libraryDefinition(reference)) as GraphDocument;
+		shared = hydrateInto(createPlainDocument(), doc);
+		sharedLibrary.set(reference, shared);
+	}
+	return shared;
+}
+
+/** The library's own document of the group `id` at its latest version: what projects share. */
+export function libraryGroupDocument(id: string): HydratedGraphDocument {
+	const entry = standardLibrary.find((e) => e.id === id);
+	if (!entry) throw new Error(`no standard-library group "${id}"`);
+	return sharedLibraryDocument(entry.ref);
 }
 
 function emptyProject(): GraphProject {

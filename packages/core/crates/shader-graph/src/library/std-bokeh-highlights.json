@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Blur"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "6be85771b526b019",
 	"definition": {
 		"nodes": [
 			{
@@ -104,7 +105,13 @@
 			{
 				"id": "8abae153-d1fe-4bb1-81ea-8528e64eae8d",
 				"type": "smoothstep",
-				"data": {},
+				"data": {
+					"values": {
+						"high": 1,
+						"low": 0,
+						"x": 0
+					}
+				},
 				"position": {
 					"x": 1354,
 					"y": 258
@@ -151,6 +158,12 @@
 				"id": "4198c1e0-19b5-423f-92d6-a568bcd854c0",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -182,6 +195,12 @@
 				"id": "9feaecee-7b0b-49e6-aa41-6a0eb1a2a0e2",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec4f"
 					}

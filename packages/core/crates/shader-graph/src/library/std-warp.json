@@ -5,6 +5,7 @@
 	"category": "texture",
 	"section": ["Motion"],
 	"dependencies": [],
+	"version": "17cb69080bf4e70f",
 	"definition": {
 		"nodes": [
 			{
@@ -33,6 +34,7 @@
 				"type": "sample-texture",
 				"data": {
 					"values": {
+						"extension": 0,
 						"interpolation": 0,
 						"level": 0
 					}
@@ -69,6 +71,12 @@
 				"id": "cc7a0353-e28b-48ca-b8d6-cd6f21dd186d",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -92,7 +100,12 @@
 			{
 				"id": "07abb8aa-0591-463f-9fb9-a61fcd5a7aad",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1668,
 					"y": 78
@@ -104,6 +117,7 @@
 				"type": "sample-texture",
 				"data": {
 					"values": {
+						"extension": 0,
 						"interpolation": 0,
 						"level": 0
 					}

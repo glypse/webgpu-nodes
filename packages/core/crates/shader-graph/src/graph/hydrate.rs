@@ -5,10 +5,11 @@ use super::{GraphDocument, GraphProject};
 use crate::nodes::{is_known_node_type, resolve_descriptor};
 
 /// Fill each node's data with its type's defaults, under the values it saved.
-/// Group nodes keep their data: their definitions own it.
+/// Group nodes keep their data: their definitions own it. The library's own documents are
+/// normalised already (`stdlib` writes them so), and are left shared.
 pub fn normalise_project(project: &mut GraphProject) {
     let blank = GraphProject::default();
-    for doc in project.definitions.values_mut() {
+    for doc in project.definitions.own_values_mut() {
         normalise_with(doc, &blank);
     }
 }

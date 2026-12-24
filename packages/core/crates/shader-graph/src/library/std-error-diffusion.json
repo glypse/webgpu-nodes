@@ -12,12 +12,13 @@
 	"category": "texture",
 	"section": ["Compute"],
 	"dependencies": [
-		"std-premultiply@72fb02b9dc1166b8",
-		"std-block-mean@0e18c1bd355b3d8b",
-		"std-diffusion-value@9ac85effd50930fc",
-		"std-linear-rgb-to-oklab@ad21564a9debc283",
-		"std-components-to-color@2f32764668d5ca7d"
+		"std-premultiply@91a543d648c66a45",
+		"std-block-mean@fcd8a2fb335b6207",
+		"std-diffusion-value@79acb6ad8ae8915e",
+		"std-linear-rgb-to-oklab@eb08c4b8551b4487",
+		"std-components-to-color@b3aff549ba11b047"
 	],
+	"version": "11e7d95f436946f3",
 	"definition": {
 		"nodes": [
 			{
@@ -109,7 +110,7 @@
 					"y": 6860
 				},
 				"group": {
-					"definitionRef": "std-premultiply@72fb02b9dc1166b8",
+					"definitionRef": "std-premultiply@91a543d648c66a45",
 					"locked": true
 				},
 				"frame": "97869414-769c-4776-b561-dc7d9388ddb9"
@@ -118,6 +119,13 @@
 				"id": "4447d8fc-96ec-44f3-a8e7-9afc2cb0c84e",
 				"type": "render-texture",
 				"data": {
+					"values": {
+						"pixels": {
+							"x": 256,
+							"y": 256
+						},
+						"scale": 1
+					},
 					"settings": {
 						"mips": "off",
 						"mode": "scale"
@@ -165,6 +173,12 @@
 				"id": "414d8715-5dbf-49cb-999c-de78672b69ee",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -180,6 +194,7 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					}
 				},
@@ -193,6 +208,12 @@
 				"id": "8f68e539-37f6-4e0b-9ed7-68e7d7fbce10",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -217,6 +238,12 @@
 				"id": "ef0b0244-7133-4d6f-a084-5d7ff6684008",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -230,7 +257,12 @@
 			{
 				"id": "ddf2d1ee-98da-4f42-9b24-dc5da523fa20",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 3808,
 					"y": 6320
@@ -251,6 +283,12 @@
 				"id": "ca1efd24-02ef-4a3c-ac22-3540506578c2",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2u"
 					}
@@ -306,7 +344,8 @@
 				"type": "sub",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -319,6 +358,12 @@
 				"id": "e5d1d56c-6ac5-4162-bfe9-b379baaaae7e",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -333,6 +378,12 @@
 				"id": "b9285114-7a16-427d-b7ea-f0e3f350aa76",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -356,7 +407,11 @@
 			{
 				"id": "a5d5bce0-3e5b-47bc-8dd1-628e16691bd7",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 5268,
 					"y": 6836
@@ -377,6 +432,12 @@
 				"id": "26e1978f-cdc3-47c2-a712-0959c25a2bb2",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -396,7 +457,7 @@
 					"y": 7041
 				},
 				"group": {
-					"definitionRef": "std-block-mean@0e18c1bd355b3d8b",
+					"definitionRef": "std-block-mean@fcd8a2fb335b6207",
 					"locked": true
 				},
 				"frame": "97869414-769c-4776-b561-dc7d9388ddb9"
@@ -405,6 +466,13 @@
 				"id": "acddd016-3353-46bc-8e22-188e075e489e",
 				"type": "render-texture",
 				"data": {
+					"values": {
+						"pixels": {
+							"x": 256,
+							"y": 256
+						},
+						"scale": 1
+					},
 					"settings": {
 						"mips": "off",
 						"mode": "pixels"
@@ -441,6 +509,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					},
 					"settings": {
@@ -470,6 +539,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -487,6 +557,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					},
 					"settings": {
@@ -503,6 +574,10 @@
 				"id": "8d41d91e-0495-4d62-bba0-c8d2b0fd9017",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "and"
 					}
@@ -517,6 +592,10 @@
 				"id": "4ee159c5-9f7b-4276-9b17-4d7d6e34f31b",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "or"
 					}
@@ -551,6 +630,7 @@
 				"type": "switch",
 				"data": {
 					"values": {
+						"condition": false,
 						"false": 0,
 						"true": 1
 					}
@@ -575,6 +655,12 @@
 				"id": "ab1c88b8-bb08-4c63-8b08-a567f795055e",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2u"
 					}
@@ -630,7 +716,8 @@
 				"type": "sub",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -643,6 +730,12 @@
 				"id": "8232df32-f8a1-476a-bff6-08dfd3240f63",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -657,6 +750,12 @@
 				"id": "36d7d622-8a38-4dfd-938c-67e6d9e3d4dc",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -680,7 +779,11 @@
 			{
 				"id": "6fc5462d-efa5-4141-a7ab-442d1639f218",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 7951,
 					"y": 4651
@@ -701,6 +804,12 @@
 				"id": "9e7bf532-39ba-4914-ac17-9387ceae27c3",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -716,7 +825,11 @@
 				"type": "load-texel",
 				"data": {
 					"values": {
-						"level": 0
+						"level": 0,
+						"texel": {
+							"x": 0,
+							"y": 0
+						}
 					}
 				},
 				"position": {
@@ -730,6 +843,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -747,6 +861,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 5
 					},
 					"settings": {
@@ -763,6 +878,10 @@
 				"id": "5f55cccf-44f1-4375-8871-4ea2f62394f6",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "and"
 					}
@@ -776,7 +895,11 @@
 			{
 				"id": "aa4ffee1-df16-4212-ae34-d496d47191c7",
 				"type": "not",
-				"data": {},
+				"data": {
+					"values": {
+						"e": false
+					}
+				},
 				"position": {
 					"x": 7711,
 					"y": 5408
@@ -787,6 +910,10 @@
 				"id": "703d6921-cf76-4ce0-bd86-7be0c6dcabca",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "and"
 					}
@@ -806,7 +933,7 @@
 					"y": 5288
 				},
 				"group": {
-					"definitionRef": "std-diffusion-value@9ac85effd50930fc",
+					"definitionRef": "std-diffusion-value@79acb6ad8ae8915e",
 					"locked": true
 				},
 				"frame": "2a66d441-d697-41d7-bc46-5c4f91c5e076"
@@ -815,6 +942,13 @@
 				"id": "5259ada8-860b-4518-8ede-1730f318895a",
 				"type": "render-texture",
 				"data": {
+					"values": {
+						"pixels": {
+							"x": 256,
+							"y": 256
+						},
+						"scale": 1
+					},
 					"settings": {
 						"mips": "off",
 						"mode": "pixels"
@@ -931,6 +1065,7 @@
 				"type": "bitwise",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					},
 					"settings": {
@@ -946,7 +1081,13 @@
 			{
 				"id": "031332f4-b78e-41a2-89ea-b361b04eeb0d",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 15567,
 					"y": 5035
@@ -958,6 +1099,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -973,7 +1115,13 @@
 			{
 				"id": "f03083cf-5770-40f2-89e7-797e02f8c0a7",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 16057,
 					"y": 4620
@@ -985,6 +1133,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -1000,7 +1149,13 @@
 			{
 				"id": "246f7d10-a3d9-42de-88c3-b6b922c2cdd8",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 16057,
 					"y": 5276
@@ -1011,6 +1166,12 @@
 				"id": "140481d7-166a-4b6a-ac5f-d52a200d0eb6",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3i"
 					}
@@ -1026,6 +1187,8 @@
 				"type": "declare",
 				"data": {
 					"values": {
+						"w": 0,
+						"x": 0,
 						"y": 1,
 						"z": 1
 					},
@@ -1044,6 +1207,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 5
 					},
 					"settings": {
@@ -1059,7 +1223,11 @@
 			{
 				"id": "7bbf825b-4e75-432d-bb54-f395db40e8eb",
 				"type": "not",
-				"data": {},
+				"data": {
+					"values": {
+						"e": false
+					}
+				},
 				"position": {
 					"x": 15077,
 					"y": 4540
@@ -1070,6 +1238,10 @@
 				"id": "969531f5-8cde-414b-a14e-2d7f8a63f7de",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "and"
 					}
@@ -1083,7 +1255,13 @@
 			{
 				"id": "e35c1ccf-28dc-40af-bf13-304040fedff1",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 16537,
 					"y": 4500
@@ -1195,7 +1373,9 @@
 				"type": "switch",
 				"data": {
 					"values": {
-						"false": 0
+						"condition": false,
+						"false": 0,
+						"true": 1
 					}
 				},
 				"position": {
@@ -1256,6 +1436,12 @@
 				"id": "23b8cfc2-e6df-481c-9262-13bb2c0a853d",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -1321,6 +1507,7 @@
 				"type": "clamp",
 				"data": {
 					"values": {
+						"e": 0,
 						"high": 8,
 						"low": 1
 					}
@@ -1346,6 +1533,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -1361,7 +1549,13 @@
 			{
 				"id": "330a8ae2-e687-4c37-a009-99370e4401b0",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 11829,
 					"y": 1618
@@ -1423,6 +1617,7 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					}
 				},
@@ -1435,7 +1630,12 @@
 			{
 				"id": "a163429e-c768-46e8-8bd8-b593350d81f3",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 13519,
 					"y": 1233
@@ -1446,6 +1646,12 @@
 				"id": "337f94ca-0c23-46ac-97f8-c35c68b4c8ad",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2u"
 					}
@@ -1481,7 +1687,8 @@
 				"type": "sub",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -1493,7 +1700,11 @@
 			{
 				"id": "12c64f09-957b-4c98-a602-9ae0a84df10f",
 				"type": "to-float",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 13999,
 					"y": 715
@@ -1513,7 +1724,11 @@
 			{
 				"id": "9e69314a-aca6-4ff3-aad6-9a7e9362dfbd",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 14479,
 					"y": 655
@@ -1523,7 +1738,14 @@
 			{
 				"id": "835079a1-64f5-483d-a2d3-92dda6ddc4a0",
 				"type": "to-int",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 14719,
 					"y": 595
@@ -1563,7 +1785,11 @@
 			{
 				"id": "2aad2473-9fbd-4f56-a449-81e17b948651",
 				"type": "to-float",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 13039,
 					"y": 439
@@ -1583,7 +1809,11 @@
 			{
 				"id": "0bb6b076-b6ab-44fd-8a60-1d5da9d21764",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 14239,
 					"y": 379
@@ -1593,7 +1823,14 @@
 			{
 				"id": "d2ea9003-0282-41a1-921e-9d5e5692ec51",
 				"type": "to-int",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 14479,
 					"y": 319
@@ -1640,7 +1877,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"w": 1
+						"w": 1,
+						"x": 0,
+						"y": 0,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec4f"
@@ -1677,7 +1917,8 @@
 				"type": "sub",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -1689,7 +1930,11 @@
 			{
 				"id": "f8f2aae1-8aa0-4aa9-a430-f1fe04ca7579",
 				"type": "to-float",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 13999,
 					"y": 1203
@@ -1709,7 +1954,11 @@
 			{
 				"id": "b2c4f68a-cbda-48ad-a340-1a52b5c8afd3",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 14479,
 					"y": 1293
@@ -1719,7 +1968,14 @@
 			{
 				"id": "8e9079a3-a9bb-4dd0-bae3-ca0dc77c1378",
 				"type": "to-int",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 14719,
 					"y": 1233
@@ -1759,7 +2015,11 @@
 			{
 				"id": "c6411425-db84-4019-9543-daf31832900b",
 				"type": "to-float",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 13039,
 					"y": 1953
@@ -1779,7 +2039,11 @@
 			{
 				"id": "5c70b0ac-89df-412b-ad72-562f5e80f56c",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 14479,
 					"y": 2043
@@ -1789,7 +2053,14 @@
 			{
 				"id": "b6317da9-8f16-4fc6-b49c-17d0ee38fe5e",
 				"type": "to-int",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 14719,
 					"y": 1983
@@ -1833,7 +2104,14 @@
 			{
 				"id": "7a198a9c-b5fb-46e4-ab8e-a0ba1dbdc35b",
 				"type": "to-int",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 10581,
 					"y": 2188
@@ -1873,7 +2151,12 @@
 			{
 				"id": "69151bd3-4253-4f77-b451-0708ec947b15",
 				"type": "mod",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 15439,
 					"y": 2128
@@ -1905,7 +2188,8 @@
 				"type": "sub",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -1917,7 +2201,11 @@
 			{
 				"id": "0f8873bd-1353-448e-8e46-438392c2994a",
 				"type": "to-float",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 13999,
 					"y": 2295
@@ -1937,7 +2225,11 @@
 			{
 				"id": "4af2ec4f-f4c3-48c9-9878-10a8e5b3ddfc",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 14479,
 					"y": 2385
@@ -1947,7 +2239,14 @@
 			{
 				"id": "78162d5f-cd2a-4b4b-ac6c-0f7d97e66054",
 				"type": "to-int",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 14719,
 					"y": 2325
@@ -1987,7 +2286,11 @@
 			{
 				"id": "5bd7587a-3ff3-4116-8f71-0bfbf22ef335",
 				"type": "to-float",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 13039,
 					"y": 2620
@@ -2007,7 +2310,11 @@
 			{
 				"id": "e6151d11-07e4-4edf-9622-c2b7c35edd75",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 14719,
 					"y": 2560
@@ -2017,7 +2324,14 @@
 			{
 				"id": "26fb1aa1-e85d-4280-8d5d-78554c5f8a66",
 				"type": "to-int",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 14959,
 					"y": 2500
@@ -2061,7 +2375,14 @@
 			{
 				"id": "b70ffe90-a382-4ac3-8886-d7d51e0c9726",
 				"type": "to-int",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 10581,
 					"y": 2675
@@ -2101,7 +2422,12 @@
 			{
 				"id": "bd4e474e-db85-4472-a4f7-532916b9eb28",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 15439,
 					"y": 2615
@@ -2112,6 +2438,12 @@
 				"id": "0f902947-5e7e-417d-8b6e-efc98d467c73",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -2127,7 +2459,11 @@
 				"type": "load-texel",
 				"data": {
 					"values": {
-						"level": 0
+						"level": 0,
+						"texel": {
+							"x": 0,
+							"y": 0
+						}
 					}
 				},
 				"position": {
@@ -2150,6 +2486,13 @@
 				"id": "e507eed9-ac8d-4696-af8a-dfeffb2e873e",
 				"type": "render-texture",
 				"data": {
+					"values": {
+						"pixels": {
+							"x": 256,
+							"y": 256
+						},
+						"scale": 1
+					},
 					"settings": {
 						"mips": "off",
 						"mode": "pixels"
@@ -2173,6 +2516,12 @@
 				"id": "9b605a7f-251f-4c46-82c7-748f2d1f91a2",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2u"
 					}
@@ -2228,7 +2577,8 @@
 				"type": "sub",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -2241,6 +2591,12 @@
 				"id": "684e193d-2b0d-4a5a-903c-3c3d34db6f28",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -2254,7 +2610,11 @@
 			{
 				"id": "7164e247-507e-4c2a-9861-8332ff1ef00f",
 				"type": "to-float",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 13279,
 					"y": 3011
@@ -2264,7 +2624,11 @@
 			{
 				"id": "321c835b-e40d-4b2e-bc53-cbd0b2de36c2",
 				"type": "to-float",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 13999,
 					"y": 3107
@@ -2275,6 +2639,12 @@
 				"id": "c2be5b2c-32d9-41d3-a843-1132be0496a9",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -2298,7 +2668,11 @@
 			{
 				"id": "3d2d9782-2d4c-42e0-b25a-41504321dfab",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 14719,
 					"y": 3317
@@ -2319,6 +2693,12 @@
 				"id": "5a27a03d-591e-4059-94f5-fde8a767418f",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -2334,7 +2714,11 @@
 				"type": "load-texel",
 				"data": {
 					"values": {
-						"level": 0
+						"level": 0,
+						"texel": {
+							"x": 0,
+							"y": 0
+						}
 					}
 				},
 				"position": {
@@ -2357,6 +2741,12 @@
 				"id": "3325e12a-a495-4a74-b7b4-fe68ac130562",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -2376,7 +2766,7 @@
 					"y": 3017
 				},
 				"group": {
-					"definitionRef": "std-linear-rgb-to-oklab@ad21564a9debc283",
+					"definitionRef": "std-linear-rgb-to-oklab@eb08c4b8551b4487",
 					"locked": true
 				},
 				"frame": "1baf68a8-510d-45cd-9221-6225b582e858"
@@ -2396,7 +2786,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"w": 1
+						"w": 1,
+						"x": 0,
+						"y": 0,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec4f"
@@ -2412,6 +2805,13 @@
 				"id": "1e8e32ec-912c-4741-a82f-66db34bc0f37",
 				"type": "render-texture",
 				"data": {
+					"values": {
+						"pixels": {
+							"x": 256,
+							"y": 256
+						},
+						"scale": 1
+					},
 					"settings": {
 						"mips": "off",
 						"mode": "pixels"
@@ -2448,6 +2848,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					},
 					"settings": {
@@ -2497,6 +2898,8 @@
 				"type": "switch",
 				"data": {
 					"values": {
+						"condition": false,
+						"false": 0,
 						"true": 1
 					}
 				},
@@ -2531,6 +2934,8 @@
 				"type": "switch",
 				"data": {
 					"values": {
+						"condition": false,
+						"false": 0,
 						"true": 1
 					}
 				},
@@ -2588,7 +2993,9 @@
 						"domain_size": {
 							"x": 1,
 							"y": 1
-						}
+						},
+						"length:31798fd7-c853-4aff-bceb-2479650ab553": 256,
+						"length:7bdc80b8-7eda-4697-927c-c32f84b7b019": 256
 					},
 					"settings": {
 						"domain": "size",
@@ -2719,7 +3126,8 @@
 				"type": "sub",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -2731,6 +3139,12 @@
 				"id": "5968107e-601a-440b-a164-32ddd2c0d28b",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -2761,7 +3175,11 @@
 			{
 				"id": "159a0a54-f7d1-499d-8d74-0e681f6e6380",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 1516,
 					"y": 7346
@@ -2780,6 +3198,12 @@
 				"id": "928bdaf5-b3cf-4d30-950c-590cb5411d06",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -2793,6 +3217,12 @@
 				"id": "f97f05ff-aea9-4abc-8c61-fab468ff045b",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -2805,7 +3235,12 @@
 			{
 				"id": "8599a0c1-b60d-4fbd-aa03-8a0d657efe51",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 12559,
 					"y": 6474
@@ -2816,6 +3251,7 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					}
 				},
@@ -2882,6 +3318,12 @@
 				"id": "2d17ff61-108a-43e4-8208-03b83a4c1257",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -2933,7 +3375,7 @@
 					"y": 4720
 				},
 				"group": {
-					"definitionRef": "std-components-to-color@2f32764668d5ca7d",
+					"definitionRef": "std-components-to-color@b3aff549ba11b047",
 					"locked": true
 				}
 			},
@@ -2941,6 +3383,12 @@
 				"id": "cbe0b622-902c-4e8b-b7ee-5b9456d2acb7",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -2972,6 +3420,12 @@
 				"id": "3ed30651-2987-4947-abe9-340993d06f85",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec4f"
 					}

@@ -4,9 +4,10 @@
 	"aliases": ["OKLch to sRGB", "OKLch to RGB", "Color Space Conversion", "Perceptual Color"],
 	"category": "color",
 	"dependencies": [
-		"std-oklch-to-oklab@38c4d7119842fa43",
-		"std-oklab-to-linear-rgb@242d33b9b50e9d9b"
+		"std-oklch-to-oklab@a07d7dd1ada42505",
+		"std-oklab-to-linear-rgb@5224da926f9ca4d4"
 	],
+	"version": "54013686cfe30749",
 	"definition": {
 		"nodes": [
 			{
@@ -18,7 +19,7 @@
 					"y": 30
 				},
 				"group": {
-					"definitionRef": "std-oklch-to-oklab@38c4d7119842fa43",
+					"definitionRef": "std-oklch-to-oklab@a07d7dd1ada42505",
 					"locked": true
 				}
 			},
@@ -42,7 +43,7 @@
 					"y": 0
 				},
 				"group": {
-					"definitionRef": "std-oklab-to-linear-rgb@242d33b9b50e9d9b",
+					"definitionRef": "std-oklab-to-linear-rgb@5224da926f9ca4d4",
 					"locked": true
 				}
 			},

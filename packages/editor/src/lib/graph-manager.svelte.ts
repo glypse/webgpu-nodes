@@ -350,18 +350,17 @@ export class GraphManager extends GraphModel {
 	/** Load a project bundle picked by the user; failing leaves the project as it was. */
 	async upload(file: File): Promise<boolean> {
 		const bundle = await GraphManager.readBundle(file, "project");
-		const project = bundle.ok ? this.parseProject(bundle.value.json) : bundle;
-		if (!bundle.ok || !project.ok) {
-			if (!project.ok) this.reportFile(file.name, project.error);
+		if (!bundle.ok) {
+			this.reportFile(file.name, bundle.error);
 			return false;
 		}
-		const assets = project.value.assets ?? [];
-		const { files, altered } = verifiedFiles(bundle.value, assets);
 		const loaded = this.replaceProject(bundle.value.json);
 		if (!loaded.ok) {
 			this.reportFile(file.name, loaded.error);
 			return false;
 		}
+		const assets = loaded.value.assets ?? [];
+		const { files, altered } = verifiedFiles(bundle.value, assets);
 		this.fileName = file.name;
 		this.assetFiles.reset(
 			assets.flatMap((asset): [string, Blob][] => {

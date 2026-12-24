@@ -6,6 +6,7 @@
 	"section": ["Helpers"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "87dc5ebdb864505f",
 	"definition": {
 		"nodes": [
 			{
@@ -128,7 +129,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"x": 1
+						"w": 0,
+						"x": 1,
+						"y": 0,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec4i"
@@ -143,7 +147,12 @@
 			{
 				"id": "dc84dbf3-36bb-4e94-8def-45390cd9ad3e",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 2167,
 					"y": 433
@@ -165,7 +174,12 @@
 			{
 				"id": "4dcad6b5-99ed-4bc5-be5a-3f9130e68702",
 				"type": "mod",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 2407,
 					"y": 181
@@ -175,7 +189,12 @@
 			{
 				"id": "59a4fe0a-a8f8-4281-8abb-5dac9b466675",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 2647,
 					"y": 277
@@ -185,7 +204,11 @@
 			{
 				"id": "4386feba-6b2b-478c-9045-4d2ddd260e5f",
 				"type": "to-float",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 2887,
 					"y": 247

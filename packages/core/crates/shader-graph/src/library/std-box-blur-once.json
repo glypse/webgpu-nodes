@@ -4,7 +4,8 @@
 	"category": "texture",
 	"section": ["Helpers", "Blur"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-box-blur-1d@43267c25143e9a3b", "std-box-blur-2d@0dd4b099dd814715"],
+	"dependencies": ["std-box-blur-1d@870b175f276dfaf0", "std-box-blur-2d@a1228d0d81e71212"],
+	"version": "eb54e674540cd3b3",
 	"definition": {
 		"nodes": [
 			{
@@ -105,7 +106,8 @@
 				"type": "div",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -127,7 +129,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"y": 0
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec2f"
@@ -151,7 +156,7 @@
 					"y": 307
 				},
 				"group": {
-					"definitionRef": "std-box-blur-1d@43267c25143e9a3b",
+					"definitionRef": "std-box-blur-1d@870b175f276dfaf0",
 					"locked": true
 				}
 			},
@@ -171,7 +176,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"x": 0
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec2f"
@@ -195,7 +203,7 @@
 					"y": 659
 				},
 				"group": {
-					"definitionRef": "std-box-blur-1d@43267c25143e9a3b",
+					"definitionRef": "std-box-blur-1d@870b175f276dfaf0",
 					"locked": true
 				}
 			},
@@ -208,7 +216,7 @@
 					"y": 85
 				},
 				"group": {
-					"definitionRef": "std-box-blur-2d@0dd4b099dd814715",
+					"definitionRef": "std-box-blur-2d@a1228d0d81e71212",
 					"locked": true
 				}
 			},
@@ -269,7 +277,11 @@
 			{
 				"id": "76229de6-c31f-455b-b85a-5476344d5469",
 				"type": "cos",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 1701,
 					"y": 749
@@ -279,7 +291,11 @@
 			{
 				"id": "6dd4b995-7725-42c5-8073-790f712ef86a",
 				"type": "sin",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 1701,
 					"y": 899
@@ -290,6 +306,12 @@
 				"id": "39653ab1-c99b-4b36-a223-67b08d30188b",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -303,7 +325,12 @@
 			{
 				"id": "27401daa-b56f-4650-8591-9bcb286f1c96",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 2459,
 					"y": 593
@@ -323,7 +350,11 @@
 			{
 				"id": "9fbc33b2-44ba-488a-b595-248a90d7d92d",
 				"type": "length",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0
+					}
+				},
 				"position": {
 					"x": 2459,
 					"y": 984
@@ -339,7 +370,7 @@
 					"y": 924
 				},
 				"group": {
-					"definitionRef": "std-box-blur-1d@43267c25143e9a3b",
+					"definitionRef": "std-box-blur-1d@870b175f276dfaf0",
 					"locked": true
 				},
 				"frame": "9fea4daf-fb0b-4227-8be9-5a3b67c61879"

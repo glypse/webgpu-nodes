@@ -5,12 +5,16 @@
 	"category": "texture",
 	"section": ["Motion"],
 	"dependencies": [],
+	"version": "9d80c08706b2a0b6",
 	"definition": {
 		"nodes": [
 			{
 				"id": "9f43d46d-6593-4aac-95df-e699123d04ca",
 				"type": "simulation-output",
 				"data": {
+					"values": {
+						"skip": false
+					},
 					"items": [
 						{
 							"id": "555ad83f-1690-4522-85a1-7ec421508a26",

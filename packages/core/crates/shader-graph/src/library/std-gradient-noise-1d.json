@@ -5,7 +5,8 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-simplex-kernel@90476f4adab99e48"],
+	"dependencies": ["std-simplex-kernel@e6d1b0476b11df69"],
+	"version": "705efecdf0280fac",
 	"definition": {
 		"nodes": [
 			{
@@ -23,7 +24,11 @@
 			{
 				"id": "d10a5c84-45f8-418f-a599-fa4d82f62250",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 302,
 					"y": 222
@@ -38,7 +43,7 @@
 				},
 				"position": {
 					"x": 24,
-					"y": 156
+					"y": 626
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -68,17 +73,22 @@
 				"data": {},
 				"position": {
 					"x": 782,
-					"y": 321
+					"y": 306
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
 			{
 				"id": "2b4d2e64-d621-4306-9d01-cde42480e261",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 782,
-					"y": 521
+					"y": 511
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -92,10 +102,10 @@
 				},
 				"position": {
 					"x": 1022,
-					"y": 461
+					"y": 451
 				},
 				"group": {
-					"definitionRef": "std-simplex-kernel@90476f4adab99e48",
+					"definitionRef": "std-simplex-kernel@e6d1b0476b11df69",
 					"locked": true
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
@@ -103,7 +113,12 @@
 			{
 				"id": "01d416e3-51f2-4572-8a75-79d52c6ced81",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1262,
 					"y": 96
@@ -120,10 +135,10 @@
 				},
 				"position": {
 					"x": 1502,
-					"y": 286
+					"y": 276
 				},
 				"group": {
-					"definitionRef": "std-simplex-kernel@90476f4adab99e48",
+					"definitionRef": "std-simplex-kernel@e6d1b0476b11df69",
 					"locked": true
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
@@ -134,7 +149,7 @@
 				"data": {},
 				"position": {
 					"x": 1742,
-					"y": 256
+					"y": 421
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -154,7 +169,7 @@
 				},
 				"position": {
 					"x": 1742,
-					"y": 406
+					"y": 571
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -164,7 +179,7 @@
 				"data": {},
 				"position": {
 					"x": 1982,
-					"y": 261
+					"y": 541
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -176,7 +191,7 @@
 				},
 				"position": {
 					"x": 2222,
-					"y": 286
+					"y": 571
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -186,7 +201,7 @@
 				"data": {},
 				"position": {
 					"x": 264,
-					"y": 202
+					"y": 328
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -206,7 +221,7 @@
 				"data": {},
 				"position": {
 					"x": 883,
-					"y": 712
+					"y": 702
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -216,7 +231,7 @@
 				"data": {},
 				"position": {
 					"x": 1123,
-					"y": 392
+					"y": 382
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			}

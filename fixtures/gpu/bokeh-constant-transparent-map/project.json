@@ -313,7 +313,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-bokeh-blur@b8f748410721fa67",
+						"definitionRef": "std-bokeh-blur@6c6e3d242566ce3d",
 						"locked": true
 					}
 				},

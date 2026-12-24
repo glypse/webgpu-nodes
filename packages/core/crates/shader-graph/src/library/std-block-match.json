@@ -4,7 +4,8 @@
 	"aliases": ["Block Matching", "Motion Search", "Motion Vectors", "Macroblock"],
 	"category": "texture",
 	"section": ["Motion"],
-	"dependencies": ["std-luma@7324f8d002d751a3", "std-block-match-search@1ced192737e2b4a3"],
+	"dependencies": ["std-luma@5cee4a27cc7469b7", "std-block-match-search@f71333ec917b69d7"],
+	"version": "ed7cc4f35508f852",
 	"definition": {
 		"nodes": [
 			{
@@ -97,6 +98,12 @@
 				"id": "229bb4dc-3d33-42b4-bd93-4c52537cd257",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -116,7 +123,7 @@
 					"y": 318
 				},
 				"group": {
-					"definitionRef": "std-luma@7324f8d002d751a3",
+					"definitionRef": "std-luma@5cee4a27cc7469b7",
 					"locked": true
 				},
 				"frame": "3f8116d2-0ebd-4130-aa97-8271f1268587"
@@ -125,6 +132,13 @@
 				"id": "bb181e7a-9327-420e-b1bb-adf501e58bcb",
 				"type": "render-texture",
 				"data": {
+					"values": {
+						"pixels": {
+							"x": 256,
+							"y": 256
+						},
+						"scale": 1
+					},
 					"settings": {
 						"mips": "off",
 						"mode": "scale"
@@ -158,6 +172,12 @@
 				"id": "988e3647-c4fb-4aa7-8893-1512f5cab298",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -177,7 +197,7 @@
 					"y": 859
 				},
 				"group": {
-					"definitionRef": "std-luma@7324f8d002d751a3",
+					"definitionRef": "std-luma@5cee4a27cc7469b7",
 					"locked": true
 				},
 				"frame": "3f8116d2-0ebd-4130-aa97-8271f1268587"
@@ -186,6 +206,13 @@
 				"id": "64ba232d-4e2e-4e39-ad37-da3c0dc8616c",
 				"type": "render-texture",
 				"data": {
+					"values": {
+						"pixels": {
+							"x": 256,
+							"y": 256
+						},
+						"scale": 1
+					},
 					"settings": {
 						"mips": "off",
 						"mode": "scale"
@@ -214,7 +241,7 @@
 					"y": 1345
 				},
 				"group": {
-					"definitionRef": "std-block-match-search@1ced192737e2b4a3",
+					"definitionRef": "std-block-match-search@f71333ec917b69d7",
 					"locked": true
 				}
 			},

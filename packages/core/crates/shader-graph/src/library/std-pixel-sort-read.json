@@ -4,7 +4,8 @@
 	"category": "texture",
 	"section": ["Helpers", "Pixel Sort"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-pixel-sort-index-texel@5cb050d7d7ffc37b"],
+	"dependencies": ["std-pixel-sort-index-texel@a6e50ded334eb8c4"],
+	"version": "ae03b30fc9e40a47",
 	"definition": {
 		"nodes": [
 			{
@@ -16,7 +17,7 @@
 					"y": 126
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-index-texel@5cb050d7d7ffc37b",
+					"definitionRef": "std-pixel-sort-index-texel@a6e50ded334eb8c4",
 					"locked": true
 				}
 			},
@@ -36,7 +37,11 @@
 				"type": "load-texel",
 				"data": {
 					"values": {
-						"level": 0
+						"level": 0,
+						"texel": {
+							"x": 0,
+							"y": 0
+						}
 					}
 				},
 				"position": {

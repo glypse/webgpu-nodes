@@ -4,6 +4,7 @@
 	"aliases": ["sRGB to XYZ", "RGB to XYZ", "Color Space Conversion"],
 	"category": "color",
 	"dependencies": [],
+	"version": "6b64f4c7d7040ace",
 	"definition": {
 		"nodes": [
 			{
@@ -11,6 +12,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 0.4123907993,
 							"y": 0.3575843394,
@@ -39,6 +41,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 0.2126390059,
 							"y": 0.7151686788,
@@ -56,6 +59,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 0.0193308187,
 							"y": 0.1191947798,
@@ -72,6 +76,12 @@
 				"id": "47bf101f-d489-4656-a5ca-96a700974cbf",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}

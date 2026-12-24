@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Motion"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "acfbb908f790715d",
 	"definition": {
 		"nodes": [
 			{
@@ -44,6 +45,12 @@
 				"id": "8e26b47a-c34e-4183-a721-62504ec97a2c",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -66,6 +73,12 @@
 				"id": "45955d1e-5ecd-47ea-8092-c500ca1501e9",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -80,6 +93,11 @@
 				"type": "compute-output",
 				"data": {
 					"values": {
+						"domain_size": {
+							"x": 256,
+							"y": 256
+						},
+						"index:13d3f67a-fb33-402e-9b94-772bbf4ecb2d": 0,
 						"length:13d3f67a-fb33-402e-9b94-772bbf4ecb2d": 16641
 					},
 					"settings": {
@@ -124,6 +142,12 @@
 				"id": "87305b7f-34e3-47e0-8223-5f75e556054b",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -138,7 +162,11 @@
 				"type": "load-texel",
 				"data": {
 					"values": {
-						"level": 0
+						"level": 0,
+						"texel": {
+							"x": 0,
+							"y": 0
+						}
 					}
 				},
 				"position": {
@@ -159,6 +187,12 @@
 				"id": "60298d26-f620-4b99-9b57-45495fdbf33b",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -199,7 +233,12 @@
 			{
 				"id": "becd757c-e56e-4bb7-99ee-529d156f04c4",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 3639,
 					"y": 867
@@ -292,7 +331,11 @@
 			{
 				"id": "8e761b76-74c5-4bfd-aba5-cd430f6b0475",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 4599,
 					"y": 942
@@ -311,6 +354,12 @@
 				"id": "271a36f8-aa34-4cee-980b-9a28728256e7",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -334,6 +383,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -350,6 +400,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 129
 					},
 					"settings": {
@@ -365,6 +416,10 @@
 				"id": "d93cc0f8-3f7b-4ee6-a3b1-0fbe0d4015d5",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "and"
 					}
@@ -379,6 +434,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -394,6 +450,10 @@
 				"id": "8f7eef82-9cef-47b8-961f-6e5fa1fe3e7c",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "and"
 					}
@@ -408,6 +468,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 129
 					},
 					"settings": {
@@ -423,6 +484,10 @@
 				"id": "11a583c8-b105-4924-9d8c-bbfb47f4d720",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "and"
 					}
@@ -472,7 +537,14 @@
 			{
 				"id": "d64836d5-0c9d-47d2-924d-2237fcdcffa8",
 				"type": "to-uint",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 6557,
 					"y": 962
@@ -481,7 +553,14 @@
 			{
 				"id": "ed3a3699-9081-45dd-ae23-abe57a56f666",
 				"type": "to-uint",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 6557,
 					"y": 672
@@ -563,7 +642,14 @@
 			{
 				"id": "cb742535-d456-48cf-b328-fa8b1b05f1a9",
 				"type": "to-uint",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 4119,
 					"y": 96

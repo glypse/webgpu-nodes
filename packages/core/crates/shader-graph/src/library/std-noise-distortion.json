@@ -5,7 +5,8 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-pad-vector@698dbe8b7f7f30d3", "std-opensimplex-noise@1e686390bf03fdff"],
+	"dependencies": ["std-pad-vector@7d0aea9e7b9388ea", "std-opensimplex-noise@bf48649704187177"],
+	"version": "114501eabb3c25bc",
 	"definition": {
 		"nodes": [
 			{
@@ -17,7 +18,7 @@
 					"y": 636
 				},
 				"group": {
-					"definitionRef": "std-pad-vector@698dbe8b7f7f30d3",
+					"definitionRef": "std-pad-vector@7d0aea9e7b9388ea",
 					"locked": true
 				}
 			},
@@ -37,6 +38,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -89,7 +91,13 @@
 			{
 				"id": "83baac77-a413-4bd1-ac1c-55bacf828931",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 647,
 					"y": 192
@@ -116,7 +124,11 @@
 				"id": "f4f24f42-6cbd-4474-b75d-7f5a57cf5125",
 				"type": "repeat-input",
 				"data": {
-					"pairedOutput": "00b9cf7c-5af0-40be-9f70-20fcee9e39ce"
+					"values": {
+						"iterations": 1
+					},
+					"pairedOutput": "00b9cf7c-5af0-40be-9f70-20fcee9e39ce",
+					"maxIterations": 1024
 				},
 				"position": {
 					"x": 3260,
@@ -159,6 +171,10 @@
 				"id": "9aebb418-8b57-40fd-814a-110328ee456c",
 				"type": "bitwise",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "^"
 					}
@@ -190,7 +206,7 @@
 					"y": 995
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-noise@1e686390bf03fdff",
+					"definitionRef": "std-opensimplex-noise@bf48649704187177",
 					"locked": true
 				},
 				"frame": "014dbc45-e480-4f8c-9216-eb9ee6590d2a"
@@ -219,6 +235,10 @@
 				"id": "3fc3a470-9897-4f28-91e4-cb4cceb02754",
 				"type": "bitwise",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "^"
 					}
@@ -238,7 +258,7 @@
 					"y": 1377
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-noise@1e686390bf03fdff",
+					"definitionRef": "std-opensimplex-noise@bf48649704187177",
 					"locked": true
 				},
 				"frame": "014dbc45-e480-4f8c-9216-eb9ee6590d2a"
@@ -267,6 +287,10 @@
 				"id": "d0d870b3-6e1d-4d8c-a99d-3adb57416cd7",
 				"type": "bitwise",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "^"
 					}
@@ -286,7 +310,7 @@
 					"y": 1617
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-noise@1e686390bf03fdff",
+					"definitionRef": "std-opensimplex-noise@bf48649704187177",
 					"locked": true
 				},
 				"frame": "014dbc45-e480-4f8c-9216-eb9ee6590d2a"
@@ -315,6 +339,10 @@
 				"id": "5831e400-342b-4942-aa64-66cd360e2548",
 				"type": "bitwise",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "^"
 					}
@@ -334,7 +362,7 @@
 					"y": 1917
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-noise@1e686390bf03fdff",
+					"definitionRef": "std-opensimplex-noise@bf48649704187177",
 					"locked": true
 				},
 				"frame": "014dbc45-e480-4f8c-9216-eb9ee6590d2a"
@@ -345,6 +373,7 @@
 				"data": {
 					"values": {
 						"w": 0,
+						"x": 0,
 						"y": 0,
 						"z": 0
 					},
@@ -364,6 +393,8 @@
 				"data": {
 					"values": {
 						"w": 0,
+						"x": 0,
+						"y": 0,
 						"z": 0
 					},
 					"types": {
@@ -381,7 +412,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"w": 0
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec4f"
@@ -397,6 +431,12 @@
 				"id": "229af623-34be-47c9-9cb6-476926bf3493",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec4f"
 					}

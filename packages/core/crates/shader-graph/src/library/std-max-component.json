@@ -5,7 +5,8 @@
 	"category": "vector",
 	"section": ["Helpers"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-pad-vector@698dbe8b7f7f30d3"],
+	"dependencies": ["std-pad-vector@7d0aea9e7b9388ea"],
+	"version": "a54ee1a6e88a5eb3",
 	"definition": {
 		"nodes": [
 			{
@@ -17,7 +18,7 @@
 					"y": 469
 				},
 				"group": {
-					"definitionRef": "std-pad-vector@698dbe8b7f7f30d3",
+					"definitionRef": "std-pad-vector@7d0aea9e7b9388ea",
 					"locked": true
 				}
 			},

@@ -13,10 +13,11 @@
 	],
 	"category": "texture",
 	"dependencies": [
-		"std-noise-coordinates@017c53f5de18a843",
-		"std-noise-distortion@c1693cc0fba262f7",
-		"std-fractal-noise-octaves@7f200e5cda210de2"
+		"std-noise-coordinates@092a48d1fb8fda6c",
+		"std-noise-distortion@114501eabb3c25bc",
+		"std-fractal-noise-octaves@4f46b6bfbc1fddcf"
 	],
+	"version": "d2ff044125d34d00",
 	"definition": {
 		"nodes": [
 			{
@@ -40,7 +41,7 @@
 					"y": 119
 				},
 				"group": {
-					"definitionRef": "std-noise-coordinates@017c53f5de18a843",
+					"definitionRef": "std-noise-coordinates@092a48d1fb8fda6c",
 					"locked": true
 				},
 				"frame": "761db6fc-8e52-40b2-b6a4-e01eefd37ba7"
@@ -76,7 +77,7 @@
 					"y": 139
 				},
 				"group": {
-					"definitionRef": "std-noise-distortion@c1693cc0fba262f7",
+					"definitionRef": "std-noise-distortion@114501eabb3c25bc",
 					"locked": true
 				},
 				"frame": "761db6fc-8e52-40b2-b6a4-e01eefd37ba7"
@@ -115,7 +116,7 @@
 					"y": 145
 				},
 				"group": {
-					"definitionRef": "std-fractal-noise-octaves@7f200e5cda210de2",
+					"definitionRef": "std-fractal-noise-octaves@4f46b6bfbc1fddcf",
 					"locked": true
 				},
 				"frame": "f8533d52-9c44-4469-b185-a67c4f2ff55a"
@@ -180,6 +181,10 @@
 				"id": "889ef0b0-f732-49e9-b067-ac0a48f0fece",
 				"type": "bitwise",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "^"
 					}
@@ -211,7 +216,7 @@
 					"y": 894
 				},
 				"group": {
-					"definitionRef": "std-fractal-noise-octaves@7f200e5cda210de2",
+					"definitionRef": "std-fractal-noise-octaves@4f46b6bfbc1fddcf",
 					"locked": true
 				},
 				"frame": "084cf9a8-1fde-4c77-bb06-c11ed0cbf274"
@@ -240,6 +245,10 @@
 				"id": "ad9c147d-b528-42d2-bafc-e9b18da683b9",
 				"type": "bitwise",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "^"
 					}
@@ -259,7 +268,7 @@
 					"y": 354
 				},
 				"group": {
-					"definitionRef": "std-fractal-noise-octaves@7f200e5cda210de2",
+					"definitionRef": "std-fractal-noise-octaves@4f46b6bfbc1fddcf",
 					"locked": true
 				},
 				"frame": "084cf9a8-1fde-4c77-bb06-c11ed0cbf274"
@@ -268,6 +277,12 @@
 				"id": "e707cd73-91c3-4a60-b72c-acfc5c4efdfa",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}

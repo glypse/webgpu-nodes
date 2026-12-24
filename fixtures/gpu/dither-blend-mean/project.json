@@ -147,7 +147,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-dithering@6be3ae2579322c78",
+						"definitionRef": "std-dithering@8d1bb166b6ee8ea4",
 						"locked": true
 					}
 				},
@@ -188,7 +188,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-dithering@6be3ae2579322c78",
+						"definitionRef": "std-dithering@8d1bb166b6ee8ea4",
 						"locked": true
 					}
 				},
@@ -219,7 +219,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-dithering@6be3ae2579322c78",
+						"definitionRef": "std-dithering@8d1bb166b6ee8ea4",
 						"locked": true
 					}
 				},
@@ -249,7 +249,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-dithering@6be3ae2579322c78",
+						"definitionRef": "std-dithering@8d1bb166b6ee8ea4",
 						"locked": true
 					}
 				},

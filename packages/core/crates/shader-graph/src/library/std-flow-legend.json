@@ -4,7 +4,8 @@
 	"aliases": ["Direction Legend", "Flow Key", "Motion Legend"],
 	"category": "color",
 	"section": ["Motion"],
-	"dependencies": ["std-flow-wheel@ce745c111ec47bbd"],
+	"dependencies": ["std-flow-wheel@0edb6bbc9117473c"],
+	"version": "30cd406449a14e94",
 	"definition": {
 		"nodes": [
 			{
@@ -28,7 +29,12 @@
 			{
 				"id": "33536454-60ff-426f-9942-0d9e362cab05",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 699,
 					"y": 535
@@ -39,7 +45,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"y": 1
+						"w": 0,
+						"x": 0,
+						"y": 1,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec2f"
@@ -55,7 +64,8 @@
 				"type": "div",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -90,8 +100,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
+						"w": 0,
 						"x": 0.5,
-						"y": 0.5
+						"y": 0.5,
+						"z": 0
 					},
 					"types": {
 						"declare": "vec2f"
@@ -106,7 +118,12 @@
 			{
 				"id": "5adcfb87-113b-4299-86a3-d3a466a2ca13",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1578,
 					"y": 108
@@ -136,7 +153,7 @@
 					"y": 283
 				},
 				"group": {
-					"definitionRef": "std-flow-wheel@ce745c111ec47bbd",
+					"definitionRef": "std-flow-wheel@0edb6bbc9117473c",
 					"locked": true
 				}
 			},
@@ -152,7 +169,11 @@
 			{
 				"id": "0077a2a0-74c1-4852-9aea-a592448fa7e2",
 				"type": "length",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0
+					}
+				},
 				"position": {
 					"x": 2196,
 					"y": 475
@@ -163,7 +184,8 @@
 				"type": "sub",
 				"data": {
 					"values": {
-						"a": 0.5
+						"a": 0.5,
+						"b": 0
 					}
 				},
 				"position": {
@@ -174,7 +196,12 @@
 			{
 				"id": "be55298f-aa99-440c-b70a-6d23a6d38611",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 2801,
 					"y": 445
@@ -213,6 +240,7 @@
 				"type": "clamp",
 				"data": {
 					"values": {
+						"e": 0,
 						"high": 1,
 						"low": 0
 					}
@@ -226,6 +254,12 @@
 				"id": "86f0cd33-d819-4c8c-bc45-5abad108bd30",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec4f"
 					}

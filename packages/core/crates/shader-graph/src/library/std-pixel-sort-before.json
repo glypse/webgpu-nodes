@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Pixel Sort"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "387a2382a1a8a3e3",
 	"definition": {
 		"nodes": [
 			{
@@ -40,6 +41,10 @@
 				"id": "a2efcaa5-673a-473a-a396-fa70da375bb4",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "<"
 					}
@@ -53,6 +58,10 @@
 				"id": "f352265f-b7da-4588-a60e-8e3e8c335518",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "=="
 					}
@@ -66,6 +75,10 @@
 				"id": "01eabc10-9f07-4c83-9e4b-994bfb474083",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "<"
 					}
@@ -79,6 +92,10 @@
 				"id": "e617409f-9aab-490b-a654-6032046b8d10",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "=="
 					}
@@ -92,6 +109,10 @@
 				"id": "0324c587-1135-451c-b6fe-37f634fc8666",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "<"
 					}
@@ -105,6 +126,10 @@
 				"id": "1997deaa-244e-4e15-b046-0e5e43bb18ef",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "and"
 					}
@@ -118,6 +143,10 @@
 				"id": "cc8a348c-66ab-4977-b41a-23b5dd20bb97",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "or"
 					}
@@ -131,6 +160,10 @@
 				"id": "531b54a9-2d9e-475d-9b06-a8b52c7b1bb2",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "and"
 					}
@@ -144,6 +177,10 @@
 				"id": "7e7612ae-17ac-48d5-834c-371541ad01ea",
 				"type": "boolean-math",
 				"data": {
+					"values": {
+						"a": false,
+						"b": false
+					},
 					"settings": {
 						"op": "or"
 					}

@@ -6,10 +6,11 @@
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-lattice-neighbor@a584613cebf8bcdb",
-		"std-voronoi-point@2369d56169ca3806",
-		"std-voronoi-distance@a576ff17f0a9404c"
+		"std-lattice-neighbor@87dc5ebdb864505f",
+		"std-voronoi-point@eeeb115604096fc2",
+		"std-voronoi-distance@406a88300a8597d1"
 	],
+	"version": "f778e13c65ef6d4b",
 	"definition": {
 		"nodes": [
 			{
@@ -37,7 +38,7 @@
 					"y": 1263
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
+					"definitionRef": "std-lattice-neighbor@87dc5ebdb864505f",
 					"locked": true
 				},
 				"frame": "fc786a34-ad02-41b7-8dd8-ff87df871454"
@@ -115,9 +116,11 @@
 						"36ac2c2e-7d1f-4364-b5d9-e9c25f30f901": 0,
 						"4cfde37c-b622-4d16-952e-16a744dbd03d": 10000000000,
 						"6e1576d9-d022-4cac-8736-711448e78616": 0,
-						"9b68348f-8c15-4ea0-8361-8cf962c019d9": 0
+						"9b68348f-8c15-4ea0-8361-8cf962c019d9": 0,
+						"iterations": 1
 					},
-					"pairedOutput": "0bb64e28-b3b1-4658-822a-a3a3a8fb16ff"
+					"pairedOutput": "0bb64e28-b3b1-4658-822a-a3a3a8fb16ff",
+					"maxIterations": 1024
 				},
 				"position": {
 					"x": 627,
@@ -138,7 +141,7 @@
 					"y": 1023
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
+					"definitionRef": "std-lattice-neighbor@87dc5ebdb864505f",
 					"locked": true
 				},
 				"frame": "fc786a34-ad02-41b7-8dd8-ff87df871454"
@@ -152,7 +155,7 @@
 					"y": 1324
 				},
 				"group": {
-					"definitionRef": "std-voronoi-point@2369d56169ca3806",
+					"definitionRef": "std-voronoi-point@eeeb115604096fc2",
 					"locked": true
 				},
 				"frame": "fc786a34-ad02-41b7-8dd8-ff87df871454"
@@ -166,7 +169,7 @@
 					"y": 1452
 				},
 				"group": {
-					"definitionRef": "std-voronoi-distance@a576ff17f0a9404c",
+					"definitionRef": "std-voronoi-distance@406a88300a8597d1",
 					"locked": true
 				},
 				"frame": "fc786a34-ad02-41b7-8dd8-ff87df871454"
@@ -175,6 +178,10 @@
 				"id": "b2a723df-f267-4677-8877-95c8bd9d06b0",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "<"
 					}
@@ -189,6 +196,10 @@
 				"id": "4711113c-c247-4a27-ace2-1e80bcb7394f",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "<"
 					}
@@ -222,7 +233,13 @@
 			{
 				"id": "801eea7b-4e86-4d00-9f32-5d576d3a0697",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 2089,
 					"y": 603
@@ -232,7 +249,13 @@
 			{
 				"id": "0d869f8b-413b-4737-b1da-8d165ad10e14",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 2089,
 					"y": 1024
@@ -242,7 +265,13 @@
 			{
 				"id": "c13f6101-7811-4320-8c5d-4cf6935883f2",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 2089,
 					"y": 1234
@@ -252,7 +281,13 @@
 			{
 				"id": "a2c829cc-4bbc-4c57-8a07-f2cd8d062225",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 2359,
 					"y": 1174
@@ -262,7 +297,13 @@
 			{
 				"id": "7cb5f22d-7329-4847-ab38-cee57f882895",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 2089,
 					"y": 813
@@ -272,7 +313,13 @@
 			{
 				"id": "44f6d75b-4c5a-43e2-8a99-6a88c9c3cb44",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 2089,
 					"y": 1444
@@ -282,7 +329,13 @@
 			{
 				"id": "baa3eb0b-e127-444e-b000-d73a53c1574e",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 2359,
 					"y": 1384

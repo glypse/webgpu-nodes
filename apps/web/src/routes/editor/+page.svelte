@@ -22,9 +22,15 @@
 	} from "$editor";
 	import { AlertDialog, buttonVariants, Menubar } from "$theme";
 	import { toggleMode } from "mode-watcher";
+	import { onMount } from "svelte";
 
 	const graph = new GraphManager();
 	setGraphManager(graph);
+
+	// The editor is drawn under the loading shell: removing it shows the editor.
+	onMount(() => {
+		document.getElementById("loading-shell")?.remove();
+	});
 
 	const devTools = new DevTools(dev);
 	setDevTools(devTools);

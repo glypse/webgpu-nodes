@@ -11,6 +11,7 @@ import type { ProjectSettings } from "./ProjectSettings";
 export type ModelPatchWire = {
 	documents: { [key in string]: DocumentPatchWire };
 	added: { [key in string]: GraphDocument };
+	addedLibrary: Array<string>;
 	removed: Array<string>;
 	settings?: ProjectSettings;
 	assets?: Array<Asset>;

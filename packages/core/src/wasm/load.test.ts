@@ -43,3 +43,34 @@ describe("loading over an open project", () => {
 		saved.dispose();
 	});
 });
+
+describe("replacing the project from saved text", () => {
+	it("keeps the open project when the text doesn't load, and names the error", () => {
+		const open = new GraphModel(undefined, { sequentialIds: true });
+		add(open, "add");
+		const before = open.getProjectJson();
+
+		const notJson = open.replaceProject("{");
+		expect(notJson.ok ? undefined : notJson.error.kind).toBe("invalid-json");
+		const notProject = open.replaceProject("{}");
+		expect(notProject.ok ? undefined : notProject.error.kind).toBe("invalid-schema");
+		expect(open.getProjectJson()).toBe(before);
+
+		open.dispose();
+	});
+
+	it("returns the project it loaded, read once", () => {
+		const saved = new GraphModel();
+		add(saved, "mul");
+		const file = saved.getProjectJson();
+
+		const open = new GraphModel(undefined, { sequentialIds: true });
+		const loaded = open.replaceProject(file);
+		if (!loaded.ok) throw new Error("the saved project doesn't load");
+		const savedJson = JSON.parse(file) as { definitions: Record<string, unknown> };
+		expect(Object.keys(loaded.value.definitions)).toEqual(Object.keys(savedJson.definitions));
+
+		open.dispose();
+		saved.dispose();
+	});
+});

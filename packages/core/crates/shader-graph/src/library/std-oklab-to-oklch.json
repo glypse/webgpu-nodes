@@ -4,6 +4,7 @@
 	"aliases": ["Lab to LCh", "Polar", "Color Space Conversion"],
 	"category": "color",
 	"dependencies": [],
+	"version": "4ac34b166949edea",
 	"definition": {
 		"nodes": [
 			{
@@ -12,7 +13,7 @@
 				"data": {},
 				"position": {
 					"x": 300,
-					"y": 361
+					"y": 234
 				}
 			},
 			{
@@ -23,7 +24,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 481
+					"y": 354
 				}
 			},
 			{
@@ -34,31 +35,41 @@
 					"note": "How far from grey: the length of (a, b)."
 				},
 				"position": {
-					"x": 724,
-					"y": 253
+					"x": 718,
+					"y": 126
 				}
 			},
 			{
 				"id": "05e15f51-e0f9-4cbd-8865-4c915ad843ca",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
 				},
 				"position": {
-					"x": 748,
-					"y": 361
+					"x": 742,
+					"y": 234
 				},
 				"frame": "17acc6dc-5981-4864-a4ee-20f2ef42f832"
 			},
 			{
 				"id": "b8b0ada4-d14f-4cd6-a58a-59297b6bbf97",
 				"type": "length",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0
+					}
+				},
 				"position": {
-					"x": 988,
-					"y": 331
+					"x": 982,
+					"y": 204
 				},
 				"frame": "17acc6dc-5981-4864-a4ee-20f2ef42f832"
 			},
@@ -70,8 +81,8 @@
 					"note": "The angle of (a, b), in degrees from 0 to 360. Black and grey have none, and the angle of (0, 0) is undefined on a GPU: theirs is 0."
 				},
 				"position": {
-					"x": 1374,
-					"y": 137
+					"x": 1370,
+					"y": 145
 				}
 			},
 			{
@@ -79,6 +90,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0
 					},
 					"settings": {
@@ -86,8 +98,8 @@
 					}
 				},
 				"position": {
-					"x": 1398,
-					"y": 295
+					"x": 1394,
+					"y": 469
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -96,13 +108,14 @@
 				"type": "switch",
 				"data": {
 					"values": {
+						"condition": false,
 						"false": 0,
 						"true": 1
 					}
 				},
 				"position": {
-					"x": 1638,
-					"y": 330
+					"x": 1634,
+					"y": 469
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -111,18 +124,23 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 1878,
-					"y": 295
+					"x": 1874,
+					"y": 439
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
 			{
 				"id": "870f14d6-56b2-4281-be2e-ee5471ba3732",
 				"type": "atan2",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0,
+						"e2": 0
+					}
+				},
 				"position": {
-					"x": 2118,
-					"y": 300
+					"x": 2114,
+					"y": 313
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -141,8 +159,8 @@
 					}
 				},
 				"position": {
-					"x": 2118,
-					"y": 480
+					"x": 2114,
+					"y": 493
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -151,18 +169,22 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2358,
-					"y": 270
+					"x": 2354,
+					"y": 283
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
 			{
 				"id": "83fe5057-dbf0-4338-ba58-48fe75fdc016",
 				"type": "fract",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
-					"x": 2598,
-					"y": 215
+					"x": 2594,
+					"y": 253
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -181,8 +203,8 @@
 					}
 				},
 				"position": {
-					"x": 2598,
-					"y": 515
+					"x": 2594,
+					"y": 403
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -191,8 +213,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2838,
-					"y": 240
+					"x": 2834,
+					"y": 223
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -200,12 +222,18 @@
 				"id": "97366d30-74ae-46d3-b666-5fe4c12e5fd5",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
 				},
 				"position": {
-					"x": 3175,
+					"x": 3170,
 					"y": 0
 				}
 			},
@@ -216,7 +244,7 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3475,
+					"x": 3470,
 					"y": 30
 				}
 			},
@@ -225,8 +253,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 617,
-					"y": 467
+					"x": 610,
+					"y": 340
 				}
 			},
 			{
@@ -234,8 +262,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 617,
-					"y": 517
+					"x": 610,
+					"y": 390
 				}
 			},
 			{
@@ -243,8 +271,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1228,
-					"y": 407
+					"x": 1222,
+					"y": 280
 				},
 				"frame": "17acc6dc-5981-4864-a4ee-20f2ef42f832"
 			}

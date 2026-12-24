@@ -4,6 +4,7 @@
 	"aliases": ["sRGB to OKLab", "RGB to OKLab", "Color Space Conversion", "Perceptual Color"],
 	"category": "color",
 	"dependencies": [],
+	"version": "eb08c4b8551b4487",
 	"definition": {
 		"nodes": [
 			{
@@ -23,6 +24,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 0.4122214708,
 							"y": 0.5363325363,
@@ -53,6 +55,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 0.2119034982,
 							"y": 0.6806995451,
@@ -71,6 +74,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 0.0883024619,
 							"y": 0.2817188376,
@@ -88,6 +92,12 @@
 				"id": "58a95d58-6996-4581-a5e3-f50d8364919f",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -113,7 +123,11 @@
 			{
 				"id": "e34bb71a-5a49-4e9b-aab0-67b872227928",
 				"type": "sign",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 1187,
 					"y": 378
@@ -123,7 +137,11 @@
 			{
 				"id": "8780bf6f-f3b3-4781-bdd6-dc04c50a1633",
 				"type": "abs",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 947,
 					"y": 198
@@ -135,6 +153,7 @@
 				"type": "pow",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": 0.3333333333333333
 					}
 				},
@@ -171,6 +190,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 0.2104542553,
 							"y": 0.793617785,
@@ -189,6 +209,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 1.9779984951,
 							"y": -2.428592205,
@@ -207,6 +228,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 0.0259040371,
 							"y": 0.7827717662,
@@ -224,6 +246,12 @@
 				"id": "b235b54f-ef23-4b37-92f5-5355c48c2412",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}

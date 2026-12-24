@@ -126,6 +126,23 @@ fn shuffled(definition: &GraphDocument, seed: u64) -> GraphDocument {
     serde_json::from_value(value).expect("the shuffled definition loads")
 }
 
+/// `value` with every object's keys in sorted order.
+fn sorted_keys(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(fields) => {
+            let sorted: std::collections::BTreeMap<&String, serde_json::Value> =
+                fields.iter().map(|(k, v)| (k, sorted_keys(v))).collect();
+            sorted
+                .into_iter()
+                .map(|(k, v)| (k.clone(), v))
+                .collect::<serde_json::Map<String, serde_json::Value>>()
+                .into()
+        }
+        serde_json::Value::Array(items) => items.iter().map(sorted_keys).collect::<Vec<_>>().into(),
+        other => other.clone(),
+    }
+}
+
 /// What a graph is apart from its ids, positions and order: each node's description,
 /// refined by the descriptions of what it's linked to, sorted.
 fn graph_of(definition: &GraphDocument) -> Vec<String> {
@@ -133,7 +150,8 @@ fn graph_of(definition: &GraphDocument) -> Vec<String> {
     let nodes = value["nodes"].as_array().expect("nodes");
     let edges = value["edges"].as_array().expect("edges");
     // A zone's items are named by ids of the order they were made in.
-    let items: HashMap<&str, &str> = nodes
+    // Longer ids first, so an id that is part of another is never replaced inside it.
+    let mut items: Vec<(&str, &str)> = nodes
         .iter()
         .flat_map(|n| n["data"]["items"].as_array().into_iter().flatten())
         .map(|item| {
@@ -143,6 +161,7 @@ fn graph_of(definition: &GraphDocument) -> Vec<String> {
             )
         })
         .collect();
+    items.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.0.cmp(b.0)));
     let named = |text: String| {
         items
             .iter()
@@ -155,9 +174,12 @@ fn graph_of(definition: &GraphDocument) -> Vec<String> {
         if let Some(data) = data.as_object_mut() {
             data.remove("pairedOutput");
         }
+        // Keys sorted after the naming, so they order by their labels.
+        let text = named(json!([node["type"], data, node["group"]]).to_string());
+        let parsed: serde_json::Value = serde_json::from_str(&text).expect("named JSON");
         base.insert(
             node["id"].as_str().unwrap(),
-            named(json!([node["type"], data, node["group"]]).to_string()),
+            sorted_keys(&parsed).to_string(),
         );
     }
     let hash = |text: &str| {

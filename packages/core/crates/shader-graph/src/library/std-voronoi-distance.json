@@ -10,13 +10,19 @@
 	"category": "texture",
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-component-sum@6109098178c2f9c6", "std-max-component@c5b1d3fbc86f2ef7"],
+	"dependencies": ["std-component-sum@b81e0a3d416fd428", "std-max-component@a54ee1a6e88a5eb3"],
+	"version": "406a88300a8597d1",
 	"definition": {
 		"nodes": [
 			{
 				"id": "8934e406-13ea-40a8-8617-4caeb3f27a58",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 314,
 					"y": 145
@@ -36,7 +42,11 @@
 			{
 				"id": "36d4a50e-086c-4094-ad3a-fc56bdd70581",
 				"type": "abs",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 614,
 					"y": 115
@@ -45,7 +55,11 @@
 			{
 				"id": "b722caf7-8f42-42cd-943d-3143219fe022",
 				"type": "length",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0
+					}
+				},
 				"position": {
 					"x": 1333,
 					"y": 60
@@ -60,7 +74,7 @@
 					"y": 156
 				},
 				"group": {
-					"definitionRef": "std-component-sum@6109098178c2f9c6",
+					"definitionRef": "std-component-sum@b81e0a3d416fd428",
 					"locked": true
 				}
 			},
@@ -73,14 +87,19 @@
 					"y": 211
 				},
 				"group": {
-					"definitionRef": "std-max-component@c5b1d3fbc86f2ef7",
+					"definitionRef": "std-max-component@a54ee1a6e88a5eb3",
 					"locked": true
 				}
 			},
 			{
 				"id": "90ed0b5f-111f-454b-9fb2-9f12f300c1f4",
 				"type": "pow",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0,
+						"e2": 0
+					}
+				},
 				"position": {
 					"x": 1024,
 					"y": 222
@@ -95,7 +114,7 @@
 					"y": 373
 				},
 				"group": {
-					"definitionRef": "std-component-sum@6109098178c2f9c6",
+					"definitionRef": "std-component-sum@b81e0a3d416fd428",
 					"locked": true
 				}
 			},
@@ -104,7 +123,8 @@
 				"type": "div",
 				"data": {
 					"values": {
-						"a": 1
+						"a": 1,
+						"b": 0
 					}
 				},
 				"position": {
@@ -115,7 +135,12 @@
 			{
 				"id": "3cdb0dc3-0c9c-4e34-82e1-dce82293b3af",
 				"type": "pow",
-				"data": {},
+				"data": {
+					"values": {
+						"e1": 0,
+						"e2": 0
+					}
+				},
 				"position": {
 					"x": 1637,
 					"y": 343

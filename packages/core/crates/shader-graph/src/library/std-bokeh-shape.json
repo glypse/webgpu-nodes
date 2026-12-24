@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Blur"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "c70aeba6662adef2",
 	"definition": {
 		"nodes": [
 			{
@@ -120,6 +121,7 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					}
 				},
@@ -142,7 +144,11 @@
 			{
 				"id": "c7a5dcaf-b3cb-4725-b7e1-8847391e9044",
 				"type": "cos",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 984,
 					"y": 1463
@@ -162,7 +168,11 @@
 			{
 				"id": "f2f57ef2-f380-49ca-b492-eb88e9b4c77e",
 				"type": "sin",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 984,
 					"y": 1013
@@ -192,7 +202,11 @@
 			{
 				"id": "66f8d4f9-6950-4368-87b1-534add458875",
 				"type": "cos",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 984,
 					"y": 1313
@@ -212,7 +226,11 @@
 			{
 				"id": "43b1b075-eecd-40f4-9888-a1024c53816f",
 				"type": "sin",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 984,
 					"y": 1163
@@ -232,7 +250,12 @@
 			{
 				"id": "ede8ea68-7321-4e5a-b049-0be92402d3c8",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1484,
 					"y": 1627
@@ -243,6 +266,12 @@
 				"id": "2e9cbed5-88cf-454f-86d4-31ee4a13539e",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -286,7 +315,12 @@
 			{
 				"id": "a3d54efa-4a8a-45bb-b1f0-23af0f4cbdd8",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 2204,
 					"y": 683
@@ -383,6 +417,12 @@
 				"id": "d62c2b0c-94bc-4a05-a887-6702e8c59968",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -418,6 +458,7 @@
 				"type": "dot",
 				"data": {
 					"values": {
+						"e1": 0,
 						"e2": {
 							"x": 0.2126,
 							"y": 0.7152,
@@ -435,6 +476,12 @@
 				"id": "061aa073-9789-4c9c-acb6-6f9014e72d30",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec4f"
 					}
@@ -453,7 +500,8 @@
 						"pixels": {
 							"x": 256,
 							"y": 256
-						}
+						},
+						"scale": 1
 					},
 					"settings": {
 						"mips": "on",

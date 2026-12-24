@@ -4,7 +4,8 @@
 	"category": "texture",
 	"section": ["Helpers", "Dithering"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-hash@b28b0628804689ed"],
+	"dependencies": ["std-hash@43861cb2d4f31e2f"],
+	"version": "d9008b7aa2741bca",
 	"definition": {
 		"nodes": [
 			{
@@ -22,7 +23,11 @@
 			{
 				"id": "6d1a6c6a-438d-425d-83a2-139b04f793fd",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 302,
 					"y": 1567
@@ -55,6 +60,12 @@
 				"id": "6ce6f94e-fdb3-42c2-b7b2-8a0ba777744c",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3i"
 					}
@@ -68,7 +79,11 @@
 			{
 				"id": "5dae8686-abfc-495f-aa45-b74aa7fb0ef8",
 				"type": "floor",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 302,
 					"y": 1838
@@ -89,6 +104,12 @@
 				"id": "7be044a3-21f3-477e-bc29-d648d6b1d462",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3i"
 					}
@@ -132,6 +153,7 @@
 						"iterations": 9
 					},
 					"pairedOutput": "3473203e-d06b-4be4-a94f-d06d8fb4552f",
+					"maxIterations": 1024,
 					"unroll": true
 				},
 				"position": {
@@ -145,6 +167,7 @@
 				"type": "mod",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 3
 					}
 				},
@@ -159,6 +182,7 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					}
 				},
@@ -172,6 +196,12 @@
 				"id": "cee9c89b-9361-45be-a9dd-37920e0f6d32",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3i"
 					}
@@ -197,6 +227,7 @@
 				"type": "div",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 3
 					}
 				},
@@ -211,6 +242,7 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 1
 					}
 				},
@@ -224,6 +256,12 @@
 				"id": "1f50bcd6-825f-45f0-9316-5bdf4995ccb9",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3i"
 					}
@@ -268,6 +306,12 @@
 				"id": "1d9c70bc-09be-48ef-8b67-4292b73f8d6b",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -287,7 +331,7 @@
 					"y": 1455
 				},
 				"group": {
-					"definitionRef": "std-hash@b28b0628804689ed",
+					"definitionRef": "std-hash@43861cb2d4f31e2f",
 					"locked": true
 				},
 				"frame": "29c735af-3c22-446f-97e1-eec34c3856f7"
@@ -296,6 +340,12 @@
 				"id": "2b36c72e-0202-4198-90da-1aa0be23eb2d",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -315,7 +365,7 @@
 					"y": 1695
 				},
 				"group": {
-					"definitionRef": "std-hash@b28b0628804689ed",
+					"definitionRef": "std-hash@43861cb2d4f31e2f",
 					"locked": true
 				},
 				"frame": "29c735af-3c22-446f-97e1-eec34c3856f7"
@@ -324,6 +374,12 @@
 				"id": "5785bf79-a692-48e2-9fda-5c3fbb24fe12",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2i"
 					}
@@ -343,7 +399,7 @@
 					"y": 2091
 				},
 				"group": {
-					"definitionRef": "std-hash@b28b0628804689ed",
+					"definitionRef": "std-hash@43861cb2d4f31e2f",
 					"locked": true
 				},
 				"frame": "29c735af-3c22-446f-97e1-eec34c3856f7"
@@ -352,6 +408,12 @@
 				"id": "d0cbe235-ffac-4a37-bc05-d08f7450cd69",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -365,7 +427,12 @@
 			{
 				"id": "92392154-1ce5-40f0-b88a-83859f86bfaa",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 3281,
 					"y": 1125
@@ -377,6 +444,7 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0.15
 					}
 				},
@@ -420,6 +488,12 @@
 				"id": "e84ed5c4-b83c-4cc2-9c2a-c45e48e3bdac",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -463,7 +537,12 @@
 			{
 				"id": "79866c88-d136-4fac-bcf1-fefc62b4e923",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 4041,
 					"y": 1245
@@ -474,6 +553,12 @@
 				"id": "fb1db8f3-b786-4e98-860a-29198c955b4a",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -487,7 +572,12 @@
 			{
 				"id": "25748675-0f75-4818-815e-6fa29e41a438",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 3031,
 					"y": 1875
@@ -499,6 +589,7 @@
 				"type": "sub",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0.15
 					}
 				},
@@ -512,6 +603,12 @@
 				"id": "04c6ecdf-1c1c-4118-8ba3-f089bf3aa857",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -555,7 +652,12 @@
 			{
 				"id": "f71632fe-2013-4bf3-9cfb-d768878c59a0",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 4041,
 					"y": 2097
@@ -595,7 +697,11 @@
 			{
 				"id": "1cfbee75-536b-42ad-97c9-7858b15b501c",
 				"type": "sqrt",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
 					"x": 4799,
 					"y": 2007
@@ -646,7 +752,12 @@
 			{
 				"id": "63c71872-7ed0-4784-8d97-e3db7f1cd1de",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 5977,
 					"y": 469

@@ -316,6 +316,15 @@ impl DefinitionMap {
         self.0.values_mut().map(Arc::make_mut)
     }
 
+    /// The documents that aren't the standard library's own, mutably: a pass over them copies
+    /// no shared library document.
+    pub fn own_values_mut(&mut self) -> impl Iterator<Item = &mut GraphDocument> {
+        self.0
+            .iter_mut()
+            .filter(|(key, doc)| crate::library::shared_facts(key, doc).is_none())
+            .map(|(_, doc)| Arc::make_mut(doc))
+    }
+
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (&String, &mut GraphDocument)> {
         self.0
             .iter_mut()

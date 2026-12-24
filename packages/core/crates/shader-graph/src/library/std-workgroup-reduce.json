@@ -5,6 +5,7 @@
 	"category": "texture",
 	"section": ["Compute"],
 	"dependencies": [],
+	"version": "075170a7833cb91e",
 	"definition": {
 		"nodes": [
 			{
@@ -13,7 +14,7 @@
 				"data": {},
 				"position": {
 					"x": 902,
-					"y": 895
+					"y": 1192
 				}
 			},
 			{
@@ -22,7 +23,7 @@
 				"data": {},
 				"position": {
 					"x": 0,
-					"y": 799
+					"y": 1096
 				}
 			},
 			{
@@ -31,7 +32,7 @@
 				"data": {},
 				"position": {
 					"x": 300,
-					"y": 799
+					"y": 1096
 				}
 			},
 			{
@@ -40,7 +41,7 @@
 				"data": {},
 				"position": {
 					"x": 602,
-					"y": 769
+					"y": 1066
 				}
 			},
 			{
@@ -51,27 +52,35 @@
 					"note": "Each round, an invocation joins its result with that of the one a stride further, and the stride doubles.\nThe first invocation ends up with the whole workgroup's. Of equal keys, the first invocation's is kept."
 				},
 				"position": {
-					"x": 1234,
+					"x": 1226,
 					"y": 0
 				}
 			},
 			{
 				"id": "c463b7f4-7fbf-47c6-b781-1a1ed8389797",
 				"type": "to-float",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
-					"x": 1258,
-					"y": 810
+					"x": 1250,
+					"y": 1107
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
 			{
 				"id": "58b97a0f-9893-44a8-8292-7c39184b2ba9",
 				"type": "log",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
-					"x": 1498,
-					"y": 780
+					"x": 1490,
+					"y": 1077
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -80,32 +89,44 @@
 				"type": "div",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 0.6931471805599453
 					}
 				},
 				"position": {
-					"x": 1738,
-					"y": 750
+					"x": 1730,
+					"y": 1047
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
 			{
 				"id": "7efb942a-b50f-445d-9097-02c466e23426",
 				"type": "ceil",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					}
+				},
 				"position": {
-					"x": 1978,
-					"y": 720
+					"x": 1970,
+					"y": 1017
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
 			{
 				"id": "4a74dddf-e403-45cc-aeca-05d3d1246649",
 				"type": "to-int",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
-					"x": 2218,
-					"y": 660
+					"x": 2210,
+					"y": 957
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -129,8 +150,8 @@
 					]
 				},
 				"position": {
-					"x": 5597,
-					"y": 96
+					"x": 5609,
+					"y": 156
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -138,11 +159,15 @@
 				"id": "1abda4f0-a491-468c-af17-f5f4d89dfd7e",
 				"type": "repeat-input",
 				"data": {
-					"pairedOutput": "5cb17d9e-c8a5-4ad0-81c2-fb052aca789b"
+					"values": {
+						"iterations": 1
+					},
+					"pairedOutput": "5cb17d9e-c8a5-4ad0-81c2-fb052aca789b",
+					"maxIterations": 1024
 				},
 				"position": {
-					"x": 2513,
-					"y": 780
+					"x": 2535,
+					"y": 967
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -153,18 +178,25 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1978,
-					"y": 870
+					"x": 1970,
+					"y": 1167
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
 			{
 				"id": "0e3c5483-6ef1-41c3-ad98-b00939c84825",
 				"type": "to-uint",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
-					"x": 2763,
-					"y": 690
+					"x": 2785,
+					"y": 877
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -183,8 +215,8 @@
 					}
 				},
 				"position": {
-					"x": 2218,
-					"y": 480
+					"x": 2210,
+					"y": 777
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -192,13 +224,17 @@
 				"id": "2d3b263b-2b4d-49f8-8554-befda0cddaac",
 				"type": "bit-shift",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "<<"
 					}
 				},
 				"position": {
-					"x": 3003,
-					"y": 534
+					"x": 3025,
+					"y": 817
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -207,8 +243,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 3243,
-					"y": 539
+					"x": 3265,
+					"y": 1082
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -216,13 +252,17 @@
 				"id": "845ca89e-c868-4b7f-b9d3-f94ffd02aa55",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "<"
 					}
 				},
 				"position": {
-					"x": 3723,
-					"y": 126
+					"x": 3745,
+					"y": 631
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -231,8 +271,8 @@
 				"type": "workgroup-share",
 				"data": {},
 				"position": {
-					"x": 4261,
-					"y": 438
+					"x": 4273,
+					"y": 431
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -241,8 +281,8 @@
 				"type": "workgroup-read",
 				"data": {},
 				"position": {
-					"x": 4501,
-					"y": 347
+					"x": 4523,
+					"y": 456
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -251,8 +291,8 @@
 				"type": "workgroup-share",
 				"data": {},
 				"position": {
-					"x": 3483,
-					"y": 1099
+					"x": 3505,
+					"y": 1659
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -261,8 +301,8 @@
 				"type": "workgroup-read",
 				"data": {},
 				"position": {
-					"x": 3723,
-					"y": 1044
+					"x": 3745,
+					"y": 1659
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -270,13 +310,17 @@
 				"id": "559b9c1c-aadc-43fe-a8e1-a628a721e9ad",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": "<"
 					}
 				},
 				"position": {
-					"x": 4021,
-					"y": 623
+					"x": 4033,
+					"y": 1473
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -284,13 +328,17 @@
 				"id": "3d0893aa-5185-4513-9535-bd762ee6cbdc",
 				"type": "compare",
 				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					},
 					"settings": {
 						"op": ">"
 					}
 				},
 				"position": {
-					"x": 4021,
-					"y": 833
+					"x": 4033,
+					"y": 1263
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -299,8 +347,8 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 4501,
-					"y": 883
+					"x": 4523,
+					"y": 1233
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -309,8 +357,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 4809,
-					"y": 929
+					"x": 4821,
+					"y": 96
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -319,8 +367,8 @@
 				"type": "min",
 				"data": {},
 				"position": {
-					"x": 4809,
-					"y": 612
+					"x": 4821,
+					"y": 246
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -329,18 +377,24 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 4809,
-					"y": 462
+					"x": 4821,
+					"y": 396
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
 			{
 				"id": "9221908e-42c4-4cc5-9ac9-a8c8d5fb7b2f",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
-					"x": 4809,
-					"y": 252
+					"x": 4821,
+					"y": 546
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -349,18 +403,24 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 5107,
-					"y": 482
+					"x": 5119,
+					"y": 276
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
 			{
 				"id": "2d4ec233-2fd1-4a19-b922-5aa9e63b8160",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
-					"x": 4809,
-					"y": 1305
+					"x": 4821,
+					"y": 1558
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -369,28 +429,40 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 5107,
-					"y": 1440
+					"x": 5119,
+					"y": 1402
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
 			{
 				"id": "61ba14e6-cb98-4ac8-b700-04aa2d5bcfef",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
-					"x": 5357,
-					"y": 126
+					"x": 5369,
+					"y": 186
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
 			{
 				"id": "a9a2ff23-ec60-4e2c-bd67-6a19cc14c526",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
-					"x": 5357,
-					"y": 1149
+					"x": 5369,
+					"y": 1002
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -399,8 +471,8 @@
 				"type": "workgroup-share",
 				"data": {},
 				"position": {
-					"x": 6002,
-					"y": 308
+					"x": 5989,
+					"y": 96
 				}
 			},
 			{
@@ -412,8 +484,8 @@
 					}
 				},
 				"position": {
-					"x": 6303,
-					"y": 288
+					"x": 6291,
+					"y": 96
 				}
 			},
 			{
@@ -423,8 +495,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 6613,
-					"y": 116
+					"x": 6599,
+					"y": 96
 				}
 			},
 			{
@@ -432,8 +504,8 @@
 				"type": "workgroup-share",
 				"data": {},
 				"position": {
-					"x": 6002,
-					"y": 86
+					"x": 5989,
+					"y": 258
 				}
 			},
 			{
@@ -445,8 +517,8 @@
 					}
 				},
 				"position": {
-					"x": 6303,
-					"y": 96
+					"x": 6291,
+					"y": 288
 				}
 			},
 			{
@@ -455,7 +527,7 @@
 				"data": {},
 				"position": {
 					"x": 1003,
-					"y": 845
+					"y": 1142
 				}
 			},
 			{
@@ -463,8 +535,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 3584,
-					"y": 615
+					"x": 3606,
+					"y": 1158
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -473,8 +545,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 4122,
-					"y": 514
+					"x": 4134,
+					"y": 537
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -483,8 +555,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 3344,
-					"y": 1285
+					"x": 3366,
+					"y": 1790
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -493,8 +565,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 3963,
-					"y": 1145
+					"x": 3985,
+					"y": 1705
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -503,8 +575,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2319,
-					"y": 1021
+					"x": 2311,
+					"y": 1243
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -513,8 +585,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 4362,
-					"y": 939
+					"x": 4374,
+					"y": 1369
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -523,8 +595,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 4741,
-					"y": 418
+					"x": 4763,
+					"y": 502
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -533,8 +605,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 4741,
-					"y": 959
+					"x": 4763,
+					"y": 1309
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -543,8 +615,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 5049,
-					"y": 328
+					"x": 5061,
+					"y": 622
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -553,8 +625,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 5049,
-					"y": 1381
+					"x": 5061,
+					"y": 1634
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			},
@@ -563,8 +635,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 5208,
-					"y": 232
+					"x": 5220,
+					"y": 737
 				},
 				"frame": "a75a0df5-62f2-49ee-9786-81cbe7e71271"
 			}

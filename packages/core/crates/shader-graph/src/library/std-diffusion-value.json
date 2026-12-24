@@ -4,7 +4,8 @@
 	"category": "texture",
 	"section": ["Helpers", "Dithering"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-color-to-components@6fd56a318e0e9491"],
+	"dependencies": ["std-color-to-components@e8107ee6522c709e"],
+	"version": "79acb6ad8ae8915e",
 	"definition": {
 		"nodes": [
 			{
@@ -45,6 +46,12 @@
 				"id": "12dac8ff-82cb-4abe-9dcb-ecf0a35fc8e4",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec3f"
 					}
@@ -88,7 +95,12 @@
 			{
 				"id": "1218dfbe-21fc-489d-82aa-55b254624379",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 994,
 					"y": 302
@@ -104,7 +116,7 @@
 					"y": 387
 				},
 				"group": {
-					"definitionRef": "std-color-to-components@6fd56a318e0e9491",
+					"definitionRef": "std-color-to-components@e8107ee6522c709e",
 					"locked": true
 				},
 				"frame": "5e3fbb9a-1623-4234-8664-f881632f383a"
@@ -114,6 +126,7 @@
 				"type": "clamp",
 				"data": {
 					"values": {
+						"e": 0,
 						"high": 1,
 						"low": 0
 					}
@@ -139,6 +152,8 @@
 				"type": "declare",
 				"data": {
 					"values": {
+						"w": 0,
+						"x": 0,
 						"y": 0.5,
 						"z": 0.5
 					},
@@ -155,7 +170,13 @@
 			{
 				"id": "2be0d373-775d-4d95-b55b-a5486b55e107",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 2242,
 					"y": 117
@@ -175,6 +196,12 @@
 				"id": "efe3bbfc-c9b0-4cce-a8db-ed8e70bb69e0",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec4f"
 					}

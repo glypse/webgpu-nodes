@@ -11,7 +11,8 @@
 	],
 	"category": "texture",
 	"section": ["Compute"],
-	"dependencies": ["std-reduce-texture-fully@17d5777f3beb5ad7"],
+	"dependencies": ["std-reduce-texture-fully@1a90e80178cb29d3"],
+	"version": "31c3357315b6b8a8",
 	"definition": {
 		"nodes": [
 			{
@@ -51,6 +52,12 @@
 				"id": "3ba050a3-ef47-474f-b73e-58ed92e0b821",
 				"type": "declare",
 				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
 					"types": {
 						"declare": "vec2f"
 					}
@@ -73,7 +80,7 @@
 					"y": 0
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture-fully@17d5777f3beb5ad7",
+					"definitionRef": "std-reduce-texture-fully@1a90e80178cb29d3",
 					"locked": true
 				}
 			},
@@ -98,7 +105,12 @@
 			{
 				"id": "bd7f4bcf-c1ba-4374-a73b-27293864cb1a",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1927,
 					"y": 6
@@ -128,7 +140,7 @@
 					"y": 318
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture-fully@17d5777f3beb5ad7",
+					"definitionRef": "std-reduce-texture-fully@1a90e80178cb29d3",
 					"locked": true
 				}
 			},
@@ -145,7 +157,7 @@
 					"y": 384
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture-fully@17d5777f3beb5ad7",
+					"definitionRef": "std-reduce-texture-fully@1a90e80178cb29d3",
 					"locked": true
 				}
 			},

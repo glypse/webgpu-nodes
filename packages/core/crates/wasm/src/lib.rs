@@ -195,18 +195,29 @@ impl Core {
         project_json_text(&self.model).map_err(js_error)
     }
 
-    /// Every definition the core holds, the standard library's included. A patch
-    /// treats the standard library's definitions as already mirrored, so a mirror
-    /// must start from this rather than from the saved project. A definition that is still
-    /// the library's own is `null`: `libraryDefinitions` has them all.
+    /// The project's own definitions, by key: those that aren't the standard library's, which
+    /// `libraryKeys` names and `libraryDefinition` gives. A mirror starts from these and the
+    /// library's keys, not from the saved project.
     #[wasm_bindgen(js_name = definitionsJson)]
     pub fn definitions_json(&self) -> Result<String, JsError> {
         let definitions = &self.model.project().definitions;
         map_json(
             definitions
                 .iter()
-                .map(|(key, doc)| (key, (!definitions.is_librarys(key)).then_some(doc))),
+                .filter(|(key, _)| !definitions.is_librarys(key)),
         )
+    }
+
+    /// The keys of the standard library's own documents the project holds, in its order.
+    #[wasm_bindgen(js_name = libraryKeys)]
+    pub fn library_keys(&self) -> Result<String, JsError> {
+        let definitions = &self.model.project().definitions;
+        let keys: Vec<&String> = definitions
+            .iter()
+            .map(|(key, _)| key)
+            .filter(|key| definitions.is_librarys(key))
+            .collect();
+        serde_json::to_string(&keys).map_err(js_error)
     }
 
     /// Whether an Audio In of the project is set to the microphone.
@@ -859,10 +870,13 @@ pub fn node_registry() -> Result<String, JsError> {
     to_text(&static_data::node_registry_json().map_err(js_error)?)
 }
 
-/// The standard library's definitions by reference, as every project holds them until it changes one.
-#[wasm_bindgen(js_name = libraryDefinitions)]
-pub fn library_definitions() -> Result<String, JsError> {
-    map_json(library::shared_definitions())
+/// The standard library's own definition of `reference`, as every project holds it until it changes it.
+#[wasm_bindgen(js_name = libraryDefinition)]
+pub fn library_definition(reference: &str) -> Result<String, JsError> {
+    let (_, doc) = library::shared_definitions()
+        .find(|(key, _)| *key == reference)
+        .ok_or_else(|| js_error(format!("the library has no definition \"{reference}\"")))?;
+    serde_json::to_string(doc).map_err(js_error)
 }
 
 /// `entries` as a JSON object in their order.
@@ -877,7 +891,7 @@ fn map_json<K: Serialize, V: Serialize>(
 }
 
 /// The standard library's current entries, in menu order, each with its
-/// definition and the library entries it depends on.
+/// widget and the library entries it depends on. Their definitions come from `libraryDefinition`.
 #[wasm_bindgen(js_name = standardLibrary)]
 pub fn standard_library() -> Result<String, JsError> {
     let mut value = static_data::standard_library_json();
@@ -888,7 +902,6 @@ pub fn standard_library() -> Result<String, JsError> {
         let Value::Object(map) = json else {
             return Err(js_error("a library entry isn't an object"));
         };
-        map.insert("definition".to_owned(), to_value(&entry.definition)?);
         if let Some(widget) = &entry.definition.widget {
             map.insert("widget".to_owned(), to_value(widget)?);
         }

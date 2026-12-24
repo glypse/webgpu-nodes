@@ -5,6 +5,7 @@
 	"section": ["Helpers", "Pixel Sort"],
 	"searchSection": "Helpers",
 	"dependencies": [],
+	"version": "5d9ecbc383c18622",
 	"definition": {
 		"nodes": [
 			{
@@ -30,7 +31,13 @@
 			{
 				"id": "59e66396-8a92-4f96-bb07-e7da9b9def9c",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 717,
 					"y": 222
@@ -39,7 +46,13 @@
 			{
 				"id": "84efdeb1-fa8f-4316-a7e8-5a487bee296a",
 				"type": "switch",
-				"data": {},
+				"data": {
+					"values": {
+						"condition": false,
+						"false": 0,
+						"true": 1
+					}
+				},
 				"position": {
 					"x": 717,
 					"y": 0
@@ -59,6 +72,7 @@
 				"type": "bit-shift",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 16
 					},
 					"settings": {
@@ -73,7 +87,12 @@
 			{
 				"id": "bbb17fd1-65a7-4e81-86cf-1a09dca50d53",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 1734,
 					"y": 192
@@ -82,7 +101,12 @@
 			{
 				"id": "c63668e1-b921-4c9d-bf63-13a51def5e22",
 				"type": "mod",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 2037,
 					"y": 238
@@ -100,7 +124,12 @@
 			{
 				"id": "19dc8e98-e73e-4430-8745-148ecd1085ca",
 				"type": "mod",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 2642,
 					"y": 274

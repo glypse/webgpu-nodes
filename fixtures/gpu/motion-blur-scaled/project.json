@@ -119,7 +119,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-motion-blur@315f69ad0c1716f2",
+						"definitionRef": "std-motion-blur@b30249a88b284a3e",
 						"locked": true
 					}
 				},

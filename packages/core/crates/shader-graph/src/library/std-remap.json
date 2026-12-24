@@ -4,12 +4,18 @@
 	"aliases": ["Map Range", "Fit", "Range", "Rescale", "Remap Value Range", "Linear"],
 	"category": "math",
 	"dependencies": [],
+	"version": "a288c1ba2edcc82b",
 	"definition": {
 		"nodes": [
 			{
 				"id": "d51ee573-7544-4437-b5e2-161efb5dc253",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 412,
 					"y": 373
@@ -29,7 +35,12 @@
 			{
 				"id": "6668d5d4-0a72-4a93-8201-75a0ab9e017a",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 412,
 					"y": 192
@@ -38,7 +49,12 @@
 			{
 				"id": "a6d875ba-95a6-4c8d-aff2-6e3ce36a655e",
 				"type": "div",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 723,
 					"y": 132
@@ -47,7 +63,12 @@
 			{
 				"id": "e27b031e-0129-46b4-a4b9-0b570a96f019",
 				"type": "sub",
-				"data": {},
+				"data": {
+					"values": {
+						"a": 0,
+						"b": 0
+					}
+				},
 				"position": {
 					"x": 412,
 					"y": 0

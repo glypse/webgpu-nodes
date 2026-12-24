@@ -5,10 +5,11 @@
 	"section": ["Helpers", "Pixel Sort"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-pixel-sort-line-keys@d9926f35eb34f3f9",
-		"std-pixel-sort-radix@141f554c5cc99cc4",
-		"std-pixel-sort-sequence-finish@e03cc44f145b57b1"
+		"std-pixel-sort-line-keys@a48015ae06beffe9",
+		"std-pixel-sort-radix@30aef086fe01b46e",
+		"std-pixel-sort-sequence-finish@8e4cf0ff845b19c4"
 	],
+	"version": "d54957429bed7939",
 	"definition": {
 		"nodes": [
 			{
@@ -49,7 +50,7 @@
 					"y": 1069
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-line-keys@d9926f35eb34f3f9",
+					"definitionRef": "std-pixel-sort-line-keys@a48015ae06beffe9",
 					"locked": true
 				}
 			},
@@ -57,6 +58,9 @@
 				"id": "d7eab225-87a4-40a9-b7c5-5f35175a0316",
 				"type": "pass-repeat-output",
 				"data": {
+					"values": {
+						"length:5b4ac13d-2def-4fde-88d7-0e33909baaca": 256
+					},
 					"items": [
 						{
 							"id": "5b4ac13d-2def-4fde-88d7-0e33909baaca",
@@ -87,7 +91,14 @@
 			{
 				"id": "453681c5-d046-46d8-bdbd-55f04ba08846",
 				"type": "to-uint",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 1725,
 					"y": 392
@@ -130,14 +141,21 @@
 					"y": 181
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-radix@141f554c5cc99cc4",
+					"definitionRef": "std-pixel-sort-radix@30aef086fe01b46e",
 					"locked": true
 				}
 			},
 			{
 				"id": "380291ca-b2e6-4077-8c4c-eb59af2f4671",
 				"type": "to-uint",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 1725,
 					"y": 572
@@ -208,7 +226,7 @@
 					"y": 151
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-radix@141f554c5cc99cc4",
+					"definitionRef": "std-pixel-sort-radix@30aef086fe01b46e",
 					"locked": true
 				}
 			},
@@ -217,6 +235,7 @@
 				"type": "compare",
 				"data": {
 					"values": {
+						"a": 0,
 						"b": 3
 					},
 					"settings": {
@@ -237,7 +256,7 @@
 					"y": 897
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-sequence-finish@e03cc44f145b57b1",
+					"definitionRef": "std-pixel-sort-sequence-finish@8e4cf0ff845b19c4",
 					"locked": true
 				}
 			},

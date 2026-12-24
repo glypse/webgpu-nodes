@@ -16,7 +16,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-gaussian-blur@7aec4f09cf7ca4c6",
+						"definitionRef": "std-gaussian-blur@cecc70eaa2dabd2b",
 						"locked": true
 					}
 				},

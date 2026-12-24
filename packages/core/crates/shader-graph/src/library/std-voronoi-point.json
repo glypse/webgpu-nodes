@@ -5,7 +5,8 @@
 	"category": "texture",
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-hash@b28b0628804689ed"],
+	"dependencies": ["std-hash@43861cb2d4f31e2f"],
+	"version": "eeeb115604096fc2",
 	"definition": {
 		"nodes": [
 			{
@@ -31,7 +32,14 @@
 			{
 				"id": "9ed74532-6fb8-4b1e-be7b-f55a6119a3c1",
 				"type": "to-int",
-				"data": {},
+				"data": {
+					"values": {
+						"e": 0
+					},
+					"settings": {
+						"rounding": "trunc"
+					}
+				},
 				"position": {
 					"x": 810,
 					"y": 96
@@ -46,7 +54,7 @@
 					"y": 277
 				},
 				"group": {
-					"definitionRef": "std-hash@b28b0628804689ed",
+					"definitionRef": "std-hash@43861cb2d4f31e2f",
 					"locked": true
 				}
 			},

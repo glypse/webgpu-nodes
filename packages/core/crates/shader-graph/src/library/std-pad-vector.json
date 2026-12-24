@@ -5,7 +5,8 @@
 	"category": "vector",
 	"section": ["Helpers"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-component-sum@6109098178c2f9c6"],
+	"dependencies": ["std-component-sum@b81e0a3d416fd428"],
+	"version": "7d0aea9e7b9388ea",
 	"definition": {
 		"nodes": [
 			{
@@ -29,7 +30,7 @@
 					"y": 126
 				},
 				"group": {
-					"definitionRef": "std-component-sum@6109098178c2f9c6",
+					"definitionRef": "std-component-sum@b81e0a3d416fd428",
 					"locked": true
 				},
 				"frame": "68d15d63-c0ef-47b2-b880-b70a87e8420e"
@@ -52,6 +53,7 @@
 				"data": {
 					"values": {
 						"w": 0,
+						"x": 0,
 						"y": 0,
 						"z": 0
 					},

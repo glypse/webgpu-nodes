@@ -51,7 +51,7 @@
 			"dependsOn": ["^build", "player:build-inline", "core:build-live-audio-wasm"],
 			"outputs": ["{projectRoot}/.svelte-kit", "{projectRoot}/build"],
 			"options": {
-				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/copy-player.ts && bun --bun vite build",
+				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/copy-player.ts && bun run scripts/build-mode-init.ts && bun --bun vite build",
 				"cwd": "{projectRoot}"
 			},
 			"inputs": ["production", "^production", "core-binary", "fixtures"]
@@ -60,7 +60,7 @@
 			"executor": "nx:run-commands",
 			"dependsOn": ["player:build-inline", "core:build-live-audio-wasm"],
 			"options": {
-				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/copy-player.ts && bun --bun vite dev",
+				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/copy-player.ts && bun run scripts/build-mode-init.ts && bun --bun vite dev",
 				"cwd": "{projectRoot}"
 			}
 		},
@@ -75,7 +75,7 @@
 		"check": {
 			"executor": "nx:run-commands",
 			"options": {
-				"command": "bun run scripts/generate-export-fixture.ts && bun --bun svelte-check --tsconfig ./tsconfig.json",
+				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/build-mode-init.ts && bun --bun svelte-kit sync && bun --bun svelte-check --tsconfig ./tsconfig.json",
 				"cwd": "{projectRoot}"
 			}
 		},

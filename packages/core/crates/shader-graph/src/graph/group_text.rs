@@ -3126,8 +3126,43 @@ pub fn signature_entries() -> Vec<(String, String, String)> {
     }
     for entry in library::entries() {
         let name = ident(entry.id.trim_start_matches("std-"));
-        let signature = group_signature(&name, &entry.reference, &entry.definition);
+        let resolved = output_types(&entry.reference, &entry.definition);
+        let signature = group_signature(&name, &entry.definition, &resolved);
         found.push((name, format!("group:{}", entry.id), signature));
+    }
+    found.sort();
+    found
+}
+
+/// `(name, definition key, signature)` of each group of the project a call can name,
+/// sorted by name. The outputs are resolved in one scratch model holding the whole
+/// project, so a group that calls another project group gets its types.
+pub fn project_signature_entries(project: &GraphProject) -> Vec<(String, String, String)> {
+    let names = project_group_names(project);
+    // The root is emptied: the instances added below take ids from a new source, which
+    // would repeat the ids of the root's own nodes.
+    let mut scratch = project.clone();
+    scratch
+        .definitions
+        .insert(crate::graph::ROOT_ID.to_owned(), GraphDocument::default());
+    let mut model = GraphModel::with_ids(scratch, IdSource::sequential());
+    let mut found = Vec::new();
+    for (key, doc) in &project.definitions {
+        let Some(name) = names.get(key) else {
+            continue;
+        };
+        let resolved: Vec<(String, WgslType)> = model
+            .add_group_instance(key, Point::default())
+            .map(|instance| {
+                model
+                    .resolve_node_outputs(&instance)
+                    .into_iter()
+                    .map(|o| (o.id, o.ty))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let signature = group_signature(name, doc, &resolved);
+        found.push((name.clone(), key.clone(), signature));
     }
     found.sort();
     found
@@ -3301,7 +3336,7 @@ fn node_signature(descriptor: &NodeDescriptor) -> String {
 
 /// The signature of a library group: its type variables, its inputs (with their types,
 /// variants and defaults), and its outputs by name.
-fn group_signature(name: &str, reference: &str, doc: &GraphDocument) -> String {
+fn group_signature(name: &str, doc: &GraphDocument, resolved: &[(String, WgslType)]) -> String {
     let variable_name = |id: &str| {
         doc.type_variables
             .iter()
@@ -3319,7 +3354,6 @@ fn group_signature(name: &str, reference: &str, doc: &GraphDocument) -> String {
             .collect();
         format!("<{}>", variables.join(", "))
     };
-    let resolved = output_types(reference, doc);
     let mut params = Vec::new();
     for input in &doc.inputs {
         let key = handle_key(input);

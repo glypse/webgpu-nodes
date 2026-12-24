@@ -199,7 +199,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-color-to-components@6fd56a318e0e9491",
+						"definitionRef": "std-color-to-components@e8107ee6522c709e",
 						"locked": true
 					}
 				},
@@ -216,7 +216,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-components-to-color@2f32764668d5ca7d",
+						"definitionRef": "std-components-to-color@b3aff549ba11b047",
 						"locked": true
 					}
 				},

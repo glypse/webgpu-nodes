@@ -4,6 +4,7 @@ import {
 	type GraphDocumentNode,
 	GraphModel,
 	type GraphProject,
+	libraryGroupDocument,
 	type NodeData,
 	type NodeType,
 	PLAN_TARGET,
@@ -89,7 +90,7 @@ export function entry(id: string): StandardLibraryEntry {
 
 /** The id of a group's input or output, by its label. */
 export function socket(group: string, side: "inputs" | "outputs", label: string): string {
-	const found = entry(group).definition[side]?.find((h) => h.label === label);
+	const found = libraryGroupDocument(group)[side].find((h) => h.label === label);
 	if (!found) throw new Error(`"${group}" has no ${side} labelled "${label}"`);
 	return found.id;
 }

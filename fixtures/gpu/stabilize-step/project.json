@@ -673,7 +673,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-stabilize-step@f15e7fe1604c7f35",
+						"definitionRef": "std-stabilize-step@378f2f8f85bd9cd7",
 						"locked": true
 					}
 				},
