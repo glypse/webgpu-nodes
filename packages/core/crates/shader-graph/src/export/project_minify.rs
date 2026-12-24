@@ -124,23 +124,23 @@ fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-/// `text` with each maximal identifier-like run replaced by `f` of it.
-fn map_words(text: &str, mut f: impl FnMut(&str) -> String) -> String {
+/// `text` with each maximal identifier-like run replaced by what `f` writes for
+/// it. Runs are slices of `text`, so no word is copied to be read.
+fn map_words(text: &str, mut f: impl FnMut(&str, &mut String)) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut word = String::new();
-    for c in text.chars() {
+    let mut start = None;
+    for (i, c) in text.char_indices() {
         if is_word(c) {
-            word.push(c);
+            start.get_or_insert(i);
             continue;
         }
-        if !word.is_empty() {
-            out.push_str(&f(&word));
-            word.clear();
+        if let Some(s) = start.take() {
+            f(&text[s..i], &mut out);
         }
         out.push(c);
     }
-    if !word.is_empty() {
-        out.push_str(&f(&word));
+    if let Some(s) = start {
+        f(&text[s..], &mut out);
     }
     out
 }
@@ -189,12 +189,14 @@ pub(super) fn shorten_names(values: &mut [&mut Value]) {
     let mut taken: HashSet<String> = HashSet::new();
     for value in values.iter_mut() {
         for_each_text(value, &mut |text: &str| {
-            map_words(text, |word| {
-                taken.insert(word.to_owned());
+            map_words(text, |word, out| {
+                if !taken.contains(word) {
+                    taken.insert(word.to_owned());
+                }
                 if is_generated(word) {
                     *counts.entry(word.to_owned()).or_default() += 1;
                 }
-                word.to_owned()
+                out.push_str(word);
             })
         });
     }
@@ -216,8 +218,8 @@ pub(super) fn shorten_names(values: &mut [&mut Value]) {
 
     for value in values.iter_mut() {
         for_each_text(value, &mut |text: &str| {
-            map_words(text, |word| {
-                names.get(word).cloned().unwrap_or_else(|| word.to_owned())
+            map_words(text, |word, out| {
+                out.push_str(names.get(word).map_or(word, String::as_str));
             })
         });
     }
@@ -399,11 +401,11 @@ mod tests {
                 let mut long = Vec::new();
                 let mut scan = render.clone();
                 for_each_text(&mut scan, &mut |text: &str| {
-                    map_words(text, |word| {
+                    map_words(text, |word, out| {
                         if is_generated(word) {
                             long.push(word.to_owned());
                         }
-                        word.to_owned()
+                        out.push_str(word);
                     })
                 });
                 assert!(long.is_empty(), "{text:.80}: {long:?}");

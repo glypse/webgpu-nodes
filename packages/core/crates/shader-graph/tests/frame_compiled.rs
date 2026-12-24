@@ -254,6 +254,11 @@ fn update_frame_values_snapshots() {
     }
 }
 
+/// Every project's frame program, per scope set, is planned and lowered once
+/// and checked three ways: its digests match the snapshots, a reference
+/// computed alone has the value it has beside the others, and its binary form
+/// decodes to the same program. The planning is the slow part, so it isn't
+/// repeated for each check.
 #[test]
 fn compiled_frame_programs_match_the_snapshots() {
     let mut compiled_count = 0;
@@ -276,16 +281,9 @@ fn compiled_frame_programs_match_the_snapshots() {
             let compiled =
                 lower_frame(&plan.frame, &loop_bodies(&plan.frame)).expect("the program compiles");
             compiled_count += 1;
-            for (index, (first, second)) in compiled_digests(&plan, &compiled).iter().enumerate() {
-                assert_eq!(
-                    first, &expected[index],
-                    "{name}/{label}, environment {index}"
-                );
-                assert_eq!(
-                    second, &expected[index],
-                    "{name}/{label}, environment {index}, run again"
-                );
-            }
+            check_snapshot(&name, label, &plan, &compiled, expected);
+            check_alone(&name, label, &plan, &compiled);
+            check_binary_form(&name, label, &compiled);
         }
     }
     assert!(
@@ -294,85 +292,72 @@ fn compiled_frame_programs_match_the_snapshots() {
     );
 }
 
+fn check_snapshot(
+    name: &str,
+    label: &str,
+    plan: &RenderPlan,
+    compiled: &frame_ir::Program,
+    expected: &[Digest],
+) {
+    for (index, (first, second)) in compiled_digests(plan, compiled).iter().enumerate() {
+        assert_eq!(
+            first, &expected[index],
+            "{name}/{label}, environment {index}"
+        );
+        assert_eq!(
+            second, &expected[index],
+            "{name}/{label}, environment {index}, run again"
+        );
+    }
+}
+
 /// How many of a program's references are each computed alone.
 const ALONE: usize = 200;
 
 /// A reference computed alone has the value it has beside every other one.
 /// Together, every step is asked for, so nothing a pick leaves out is skipped.
 /// The sources the schedule doesn't list are NaN, which would show in a value.
-#[test]
-fn a_reference_alone_has_the_value_it_has_beside_the_others() {
-    for (name, text) in projects() {
-        let Ok(project) = GraphProject::from_json(&text) else {
-            continue;
-        };
-        let model = GraphModel::with_ids(project, IdSource::sequential());
-        for (label, scopes) in scope_sets(&model) {
-            let Some(plan) = plan_of(&model, scopes) else {
-                continue;
-            };
-            let compiled =
-                lower_frame(&plan.frame, &loop_bodies(&plan.frame)).expect("the program compiles");
-            let refs = refs_of(&plan.frame);
-            let located: Vec<frame_ir::Ref> = refs
-                .iter()
-                .map(|r| locate_value(&compiled, r).expect("every reference is located"))
-                .collect();
-            let sources = with_environment(1, &plan.uniforms, |env| {
-                frame_source_values(&compiled, &env)
-            });
-            let values = |asked: &[frame_ir::Ref]| {
-                let schedule = compiled.schedule(asked);
-                let mut read = vec![frame_ir::Lanes::scalar(f64::NAN); sources.len()];
-                for &source in schedule.sources() {
-                    read[source as usize] = sources[source as usize];
-                }
-                let mut got: Vec<Vec<u64>> = vec![Vec::new(); asked.len()];
-                let mut run = compiled.run_state();
-                assert!(compiled.run(&mut run, &read, true, &schedule, |i, v| {
-                    got[i] = v.iter().map(|x| x.to_bits()).collect();
-                }));
-                got
-            };
-            let together = values(&located);
-            // From the end, where the values that read the most are.
-            let step = located.len().div_ceil(ALONE).max(1);
-            for i in (0..located.len()).rev().step_by(step) {
-                assert_eq!(
-                    values(&located[i..=i])[0],
-                    together[i],
-                    "{name}/{label}: {:?} alone",
-                    refs[i]
-                );
-            }
+fn check_alone(name: &str, label: &str, plan: &RenderPlan, compiled: &frame_ir::Program) {
+    let refs = refs_of(&plan.frame);
+    let located: Vec<frame_ir::Ref> = refs
+        .iter()
+        .map(|r| locate_value(compiled, r).expect("every reference is located"))
+        .collect();
+    let sources = with_environment(1, &plan.uniforms, |env| frame_source_values(compiled, &env));
+    let values = |asked: &[frame_ir::Ref]| {
+        let schedule = compiled.schedule(asked);
+        let mut read = vec![frame_ir::Lanes::scalar(f64::NAN); sources.len()];
+        for &source in schedule.sources() {
+            read[source as usize] = sources[source as usize];
         }
+        let mut got: Vec<Vec<u64>> = vec![Vec::new(); asked.len()];
+        let mut run = compiled.run_state();
+        assert!(compiled.run(&mut run, &read, true, &schedule, |i, v| {
+            got[i] = v.iter().map(|x| x.to_bits()).collect();
+        }));
+        got
+    };
+    let together = values(&located);
+    // From the end, where the values that read the most are.
+    let step = located.len().div_ceil(ALONE).max(1);
+    for i in (0..located.len()).rev().step_by(step) {
+        assert_eq!(
+            values(&located[i..=i])[0],
+            together[i],
+            "{name}/{label}: {:?} alone",
+            refs[i]
+        );
     }
 }
 
-/// The lowered program's binary form decodes to the same program, for every
-/// project, scope set and environment the snapshots cover.
-#[test]
-fn the_binary_form_decodes_to_the_same_program() {
-    for (name, text) in projects() {
-        let Ok(project) = GraphProject::from_json(&text) else {
-            continue;
-        };
-        let model = GraphModel::with_ids(project, IdSource::sequential());
-        for (label, scopes) in scope_sets(&model) {
-            let Some(plan) = plan_of(&model, scopes) else {
-                continue;
-            };
-            let compiled =
-                lower_frame(&plan.frame, &loop_bodies(&plan.frame)).expect("the program compiles");
-            let bytes = postcard::to_allocvec(&compiled).expect("the program serialises");
-            let decoded: frame_ir::Program =
-                postcard::from_bytes(&bytes).expect("the binary form decodes");
-            assert!(
-                decoded == compiled,
-                "{name} ({label}): the decoded program differs"
-            );
-        }
-    }
+/// The lowered program's binary form decodes to the same program.
+fn check_binary_form(name: &str, label: &str, compiled: &frame_ir::Program) {
+    let bytes = postcard::to_allocvec(compiled).expect("the program serialises");
+    let decoded: frame_ir::Program = postcard::from_bytes(&bytes).expect("the binary form decodes");
+    assert!(
+        decoded == *compiled,
+        "{name} ({label}): the decoded program differs"
+    );
 }
 
 /// Native time per frame of the perf projects' frame values, with every top-level
