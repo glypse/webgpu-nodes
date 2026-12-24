@@ -10,7 +10,7 @@ import {
 import type { ExportedShader } from "../exported";
 import { alignUp, SlotData } from "../slots";
 import { created, type GlContext } from "./context";
-import { linkProgram } from "./shader";
+import { finishLink, issueLink, type Link } from "./shader";
 import { type GlTexture, glTextureOf } from "./texture";
 
 /** `GL_INVALID_INDEX`: what `getUniformBlockIndex` returns for a block the shader doesn't use. */
@@ -43,16 +43,24 @@ export class GlDraw implements Draw {
 	) {}
 }
 
+/** A program whose link is issued: `finishShader` makes its `GlShader` once the link is checked. */
+export type PendingShader = {
+	readonly program: ExportedShader;
+	readonly glsl: GlslProgram;
+	readonly link: Link;
+	readonly samplers: readonly SamplerSlot[];
+};
+
 /**
- * Compiles `program` drawing into textures of `formats`. Its GLSL comes from
- * core, which translates the WGSL on request; a failure there or in the
- * GLSL compiler throws a `ProgramError`.
+ * Issues the compile and link of `program` drawing into textures of `formats`,
+ * without waiting for the driver. Its GLSL comes from core, which translates
+ * the WGSL on request; a failure there or in the GLSL compiler throws a `ProgramError`.
  */
-export function compileShader(
+export function issueShader(
 	ctx: GlContext,
 	program: ExportedShader,
 	formats: readonly TextureFormat[],
-): GlShader {
+): PendingShader {
 	const { gl, limits } = ctx;
 	if (formats.length > limits.drawBuffers) {
 		throw new ProgramError(
@@ -114,7 +122,15 @@ export function compileShader(
 		return { unit, texture, ...state };
 	});
 
-	const glProgram = linkProgram(gl, glsl.vertexSource, glsl.fragmentSource);
+	const link = issueLink(gl, glsl.vertexSource, glsl.fragmentSource);
+	return { program, glsl, link, samplers };
+}
+
+/** Checks a pending shader's link, which must have completed, and binds its blocks and samplers. */
+export function finishShader(ctx: GlContext, pending: PendingShader): GlShader {
+	const { gl } = ctx;
+	const { program, glsl, samplers } = pending;
+	const glProgram = finishLink(gl, pending.link);
 	for (const block of glsl.blocks) {
 		const index = gl.getUniformBlockIndex(glProgram, block.name);
 		if (index !== INVALID_INDEX) gl.uniformBlockBinding(glProgram, index, block.binding);

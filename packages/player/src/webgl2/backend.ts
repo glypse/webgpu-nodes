@@ -21,21 +21,22 @@ import { GL_FORMATS } from "./formats";
 import { Framebuffers } from "./framebuffers";
 import { MipGenerator } from "./mips";
 import { Presenter } from "./present";
-import { compileShader, GlInstance, GlShader } from "./program";
+import { finishShader, GlInstance, GlShader, issueShader } from "./program";
 import { SamplerCache } from "./sampler";
+import { whenLinked } from "./shader";
 import { GlSurface } from "./surface";
 import { GlTexture, type GlTextureInfo, glTextureOf } from "./texture";
 import type { GlFrameTiming } from "./timer";
 import { MediaUploader, type Uploaded } from "./upload";
 
-/* Keeps the presented frame on the canvas until the next one replaces it, even when the browser composites late. */
 const CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
 	alpha: true,
 	antialias: false,
 	depth: false,
 	stencil: false,
 	premultipliedAlpha: true,
-	preserveDrawingBuffer: true,
+	// Surfaces copy the picture in the task that drew it, so the buffer needn't be kept.
+	preserveDrawingBuffer: false,
 };
 
 /** The format media is uploaded to: linear, as the programs draw. */
@@ -79,6 +80,7 @@ export class WebGl2Backend implements Backend {
 			vertexArray,
 			samplers: new SamplerCache(gl),
 			framebuffers: new Framebuffers(gl),
+			parallelCompile: gl.getExtension("KHR_parallel_shader_compile") !== null,
 			limits: {
 				drawBuffers: Number(gl.getParameter(gl.MAX_DRAW_BUFFERS)),
 				textureUnits: Number(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)),
@@ -155,12 +157,6 @@ export class WebGl2Backend implements Backend {
 		const values = new Float32Array(data.buffer, data.byteOffset, data.byteLength / 4);
 		gl.bindTexture(gl.TEXTURE_2D, target.native);
 		gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, target.width, target.height, format, type, values);
-		const errors = takeGlErrors(gl);
-		if (errors.length > 0) {
-			throw new Error(
-				`WebGL refused a ${String(target.width)}×${String(target.height)} ${target.format} upload: ${errors.join(", ")}.`,
-			);
-		}
 	}
 
 	/** Compile `program`; throws a `ProgramError` when it doesn't compile. */
@@ -170,9 +166,20 @@ export class WebGl2Backend implements Backend {
 		);
 	}
 
+	/**
+	 * Issues the program's compile and link at once and resolves when they're
+	 * checked, so the programs a renderer compiles together compile together.
+	 */
 	compile(program: ExportedShader, formats: readonly TextureFormat[]): Promise<Shader> {
-		return new Promise((resolve) => {
-			resolve(compileShader(this.ctx, program, formats));
+		return new Promise((resolve, reject) => {
+			const pending = issueShader(this.ctx, program, formats);
+			whenLinked(this.ctx.gl, pending.link, this.ctx.parallelCompile, () => {
+				try {
+					resolve(finishShader(this.ctx, pending));
+				} catch (error) {
+					reject(error instanceof Error ? error : new Error(String(error)));
+				}
+			});
 		});
 	}
 
@@ -205,10 +212,14 @@ export class WebGl2Backend implements Backend {
 		gl.flush();
 		if (!sync) return Promise.resolve();
 		return new Promise((resolve) => {
+			const started = performance.now();
 			const check = () => {
 				const status = gl.clientWaitSync(sync, 0, 0);
 				if (status === gl.TIMEOUT_EXPIRED && !gl.isContextLost()) {
-					setTimeout(check, 1);
+					// Nested timers clamp to 4 ms, so a frame's end is seen late: a message is
+					// posted instead, and only a long wait falls back to a timer.
+					if (performance.now() - started < FAST_POLL_MS) soon(check);
+					else setTimeout(check, SLOW_POLL_MS);
 					return;
 				}
 				gl.deleteSync(sync);
@@ -297,6 +308,26 @@ export class WebGl2Backend implements Backend {
 			this.ctx.framebuffers.forget(texture);
 		});
 	}
+}
+
+/** How long a frame's completion is polled as fast as a message allows, before the poll backs off. */
+const FAST_POLL_MS = 8;
+/** The interval a long wait is polled at. */
+const SLOW_POLL_MS = 4;
+
+let channel: MessageChannel | undefined;
+const queued: (() => void)[] = [];
+
+/** Runs `callback` in a later task, not clamped as a timer is. */
+function soon(callback: () => void) {
+	if (!channel) {
+		channel = new MessageChannel();
+		channel.port1.onmessage = () => {
+			for (const run of queued.splice(0)) run();
+		};
+	}
+	queued.push(callback);
+	channel.port2.postMessage(undefined);
 }
 
 function isGlFrameTiming(timing: FrameTiming): timing is GlFrameTiming {

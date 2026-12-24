@@ -22,14 +22,17 @@ export class GlSurface implements Surface {
 	}
 
 	/**
-	 * Replaces the canvas' pixels with `source`, the backend's canvas after its
-	 * present pass. Both are the same size; `copy` keeps the premultiplied alpha as drawn.
+	 * Replaces the canvas' pixels with the `width` by `height` picture at the
+	 * bottom left of `source`, the backend's canvas after its present pass. That
+	 * canvas is taller than the picture when it has grown for a larger surface,
+	 * and WebGL's row 0 is its bottom, so the picture's rows are the last ones
+	 * of the image. `copy` keeps the premultiplied alpha as drawn.
 	 */
-	copyFrom(source: HTMLCanvasElement) {
+	copyFrom(source: HTMLCanvasElement, width: number, height: number) {
 		const context = this.context;
 		if (!context) throw new Error("The surface presents before it's configured.");
 		context.globalCompositeOperation = "copy";
-		context.drawImage(source, 0, 0, this.canvas.width, this.canvas.height);
+		context.drawImage(source, 0, source.height - height, width, height, 0, 0, width, height);
 		context.globalCompositeOperation = "source-over";
 	}
 

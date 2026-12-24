@@ -16,6 +16,8 @@ export type GlContext = {
 	readonly vertexArray: WebGLVertexArrayObject;
 	readonly samplers: SamplerCache;
 	readonly framebuffers: Framebuffers;
+	/** Whether KHR_parallel_shader_compile is enabled: its completion status can be polled. */
+	readonly parallelCompile: boolean;
 	readonly limits: {
 		drawBuffers: number;
 		textureUnits: number;

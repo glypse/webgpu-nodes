@@ -103,16 +103,18 @@ export class GlEncoder implements Encoder {
 	private runPresent(source: GlTexture, target: GlTexture | GlSurface, options: PresentOptions) {
 		const { gl, framebuffers, canvas } = this.ctx;
 		if (target instanceof GlSurface) {
+			// The canvas only grows, so surfaces of different sizes don't reallocate it on every
+			// present: a surface is drawn into the bottom left corner and copied from there.
 			const { width, height } = target.canvas;
-			if (canvas.width !== width) canvas.width = width;
-			if (canvas.height !== height) canvas.height = height;
+			if (canvas.width < width) canvas.width = width;
+			if (canvas.height < height) canvas.height = height;
 			gl.drawingBufferColorSpace = options.colorSpace;
 			this.tools.presenter.encode(
 				source,
 				{ framebuffer: null, width, height, flip: true },
 				options,
 			);
-			target.copyFrom(canvas);
+			target.copyFrom(canvas, width, height);
 			return;
 		}
 		this.tools.presenter.encode(
