@@ -17,10 +17,10 @@ use shader_graph::graph::{GraphModel, GroupEntry};
 use shader_graph::nodes::registered;
 
 use crate::ast::{File, Group, Item, Pos, Span, StmtKind};
-use crate::edit;
+use crate::edit::{self, Rebuilds};
 use crate::error::{Code, Error, Note, TextEdit};
 use crate::lexer::{Tok, Token, lex};
-use crate::lower::{lower_file, names};
+use crate::lower::{VariantReads, lower_file, names};
 use crate::parser::parse_recovering;
 
 pub use symbols::{Def, DefKind, Ref, RefKind, Symbols, Target};
@@ -164,6 +164,18 @@ impl Analysis {
     /// the diagnostics are the ones Apply would report. Lowering runs only when the
     /// text parses; otherwise its syntax errors stand alone. Builds no entries.
     pub fn analyze_in_project(text: &str, model: &GraphModel, path: &[String]) -> Analysis {
+        Self::analyze_in_project_reading(text, model, path, None).0
+    }
+
+    /// `analyze_in_project`, also returning the variant reads the check found: what
+    /// `with_reads` needs to answer hover and definition without a check. `rebuilds`
+    /// keeps the rebuilt groups for the next check of the same project.
+    pub fn analyze_in_project_reading(
+        text: &str,
+        model: &GraphModel,
+        path: &[String],
+        rebuilds: Option<&Rebuilds>,
+    ) -> (Analysis, VariantReads) {
         let index = LineIndex::new(text);
         let lexed = lex(text);
         let (file, errors) = parse_recovering(text);
@@ -176,7 +188,7 @@ impl Analysis {
         let mut notes = file.notes.clone();
         let mut reads = Vec::new();
         if errors.is_empty() {
-            match edit::compile_reading(text, model, path, &mut reads) {
+            match edit::compile_reading(text, model, path, &mut reads, rebuilds) {
                 Ok(edit) => notes = edit.notes,
                 Err(found) => diagnostics.extend(
                     found
@@ -194,13 +206,31 @@ impl Analysis {
         let tokens = tokens::classify(&index, &lexed, &symbols);
         diagnostics.sort_by_key(|d| (d.span.start, d.severity == Severity::Hint));
 
-        Analysis {
+        let analysis = Analysis {
             text: text.to_owned(),
             file,
             symbols,
             diagnostics,
             entries: Vec::new(),
             tokens,
+        };
+        (analysis, reads)
+    }
+
+    /// The names of `text` with the variant `reads` of a check of the same text: what
+    /// hover and definition resolve, without lowering the text again. No diagnostics,
+    /// entries or tokens.
+    pub fn with_reads(text: &str, reads: &[(Pos, String)]) -> Analysis {
+        let (file, _) = parse_recovering(text);
+        let mut symbols = symbols::collect(&file);
+        symbols.read_as_variants(reads);
+        Analysis {
+            text: text.to_owned(),
+            file,
+            symbols,
+            diagnostics: Vec::new(),
+            entries: Vec::new(),
+            tokens: Vec::new(),
         }
     }
 

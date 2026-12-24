@@ -6,6 +6,7 @@
 
 mod plan;
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -77,10 +78,27 @@ impl Report {
     }
 }
 
+/// The definitions the groups of a text are rebuilt into, one per group, kept while the
+/// project's content stays the same: checking a text again rebuilds nothing new.
+#[derive(Default)]
+pub struct Rebuilds {
+    held: RefCell<(u64, HashMap<String, Arc<GraphDocument>>)>,
+}
+
 /// Compiles `text` against the document at `path` (group node ids from the root;
 /// empty for the root). Every error in the text is reported at once.
 pub fn compile(text: &str, model: &GraphModel, path: &[String]) -> Result<Edit, Vec<Error>> {
-    compile_reading(text, model, path, &mut Vec::new())
+    compile_reading(text, model, path, &mut Vec::new(), None)
+}
+
+/// `compile`, keeping the rebuilt groups in `rebuilds` for the next compile of the same project.
+pub fn compile_with(
+    text: &str,
+    model: &GraphModel,
+    path: &[String],
+    rebuilds: &Rebuilds,
+) -> Result<Edit, Vec<Error>> {
+    compile_reading(text, model, path, &mut Vec::new(), Some(rebuilds))
 }
 
 /// `compile`, also saying where a bound name was read as a variant.
@@ -89,6 +107,7 @@ pub(crate) fn compile_reading(
     model: &GraphModel,
     path: &[String],
     reads: &mut VariantReads,
+    rebuilds: Option<&Rebuilds>,
 ) -> Result<Edit, Vec<Error>> {
     let file = parse(text)?;
     if model.valid_path(path) != path {
@@ -131,6 +150,9 @@ pub(crate) fn compile_reading(
                             ),
                         )),
                         None if names.values().any(|name| *name == group.id) => {
+                            // Rebuilt groups are kept only while no group of this text has been
+                            // created: the project the rebuild sees is then the one in the memo.
+                            let memo = rebuilds.filter(|_| report.created.is_empty());
                             match replace_group(
                                 &group.id,
                                 group.pos,
@@ -139,6 +161,7 @@ pub(crate) fn compile_reading(
                                 &definitions,
                                 model,
                                 &names,
+                                memo,
                             ) {
                                 Ok(Some((command, dropped))) => {
                                     commands.push(command);
@@ -346,6 +369,34 @@ fn rebuilt(
     built.map_or_else(|| Arc::new(existing.clone()), |(entry, _)| entry.definition)
 }
 
+/// `rebuilt`, kept in `memo` by the group's key while the project's content revision holds.
+#[allow(clippy::too_many_arguments)]
+fn rebuilt_cached(
+    id: &str,
+    key: &str,
+    existing: &GraphDocument,
+    known: &[(String, Callee)],
+    definitions: &[(String, Arc<GraphDocument>)],
+    model: &GraphModel,
+    names: &HashMap<String, String>,
+    memo: Option<&Rebuilds>,
+) -> Arc<GraphDocument> {
+    let Some(memo) = memo else {
+        return rebuilt(id, existing, known, definitions, model, names);
+    };
+    let revision = model.project().content_revision();
+    let mut held = memo.held.borrow_mut();
+    if held.0 != revision {
+        *held = (revision, HashMap::new());
+    }
+    if let Some(doc) = held.1.get(key) {
+        return Arc::clone(doc);
+    }
+    let doc = rebuilt(id, existing, known, definitions, model, names);
+    held.1.insert(key.to_owned(), Arc::clone(&doc));
+    doc
+}
+
 /// A block for a library group. Its text has to be the library's, so it changes
 /// nothing; `None` when the block names a project group instead.
 fn library_block(
@@ -409,6 +460,7 @@ fn create_group(
 
 /// The command that replaces a project group's definition, and the links its
 /// instances lose. `None` when the block writes the group as it is now.
+#[allow(clippy::too_many_arguments)]
 fn replace_group(
     id: &str,
     pos: Pos,
@@ -417,6 +469,7 @@ fn replace_group(
     definitions: &[(String, Arc<GraphDocument>)],
     model: &GraphModel,
     names: &HashMap<String, String>,
+    memo: Option<&Rebuilds>,
 ) -> Result<Option<(Value, Vec<String>)>, Error> {
     let key = names
         .iter()
@@ -439,7 +492,7 @@ fn replace_group(
     let unchanged = match (
         printed_group(
             id,
-            &rebuilt(id, existing, known, definitions, model, names),
+            &rebuilt_cached(id, key, existing, known, definitions, model, names, memo),
             model,
             names,
         ),

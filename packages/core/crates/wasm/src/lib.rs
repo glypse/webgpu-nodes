@@ -86,6 +86,8 @@ fn to_text(value: &Value) -> Result<String, JsError> {
 #[wasm_bindgen]
 pub struct Core {
     model: GraphModel,
+    text_reads: std::cell::RefCell<Option<group_text_analysis::TextReads>>,
+    rebuilds: group_text::edit::Rebuilds,
 }
 
 #[wasm_bindgen]
@@ -102,6 +104,8 @@ impl Core {
         };
         Ok(Core {
             model: GraphModel::with_ids(project, ids),
+            text_reads: std::cell::RefCell::new(None),
+            rebuilds: group_text::edit::Rebuilds::default(),
         })
     }
 
