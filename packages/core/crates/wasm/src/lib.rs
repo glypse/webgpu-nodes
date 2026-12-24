@@ -530,6 +530,7 @@ impl PlayerCore {
         present: u32,
         target: u32,
         premultiply: bool,
+        held: bool,
         exact: bool,
     ) -> Result<(), JsError> {
         let colour = if display_p3 {
@@ -537,7 +538,8 @@ impl PlayerCore {
         } else {
             player_core::player::ColourSpace::Srgb
         };
-        let present = player_core::player::present_from_codes(present, target, colour, premultiply);
+        let present =
+            player_core::player::present_from_codes(present, target, colour, premultiply, held);
         self.inner
             .frame(
                 player_core::player::FrameInputs { time, delta, frame },

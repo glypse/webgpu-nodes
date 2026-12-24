@@ -1056,6 +1056,7 @@ fn compare_through_changes(
                             to: PresentTo::Readback,
                             colour,
                             premultiply: false,
+                            held: false,
                         }),
                         exact_media: true,
                         surface: None,

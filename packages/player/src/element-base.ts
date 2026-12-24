@@ -410,7 +410,7 @@ export abstract class ShaderElement extends HTMLElement {
 	): Promise<void> {
 		return target
 			.render(plan, frame)
-			.then(() => backend.done())
+			.then((submitted) => (submitted ? backend.done() : undefined))
 			.then(() => {
 				host.countFrame();
 			});

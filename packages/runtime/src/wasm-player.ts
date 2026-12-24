@@ -82,6 +82,7 @@ function playerCoreOf(handle: PlayerHandle): PlayerCore {
 				present,
 				target,
 				options.presentation.to === "surface" && options.presentation.premultiply,
+				options.presentation.to === "surface" && options.presentation.held,
 				options.exact,
 			);
 		},

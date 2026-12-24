@@ -141,11 +141,27 @@ impl Player {
         }
         self.scratch = fields;
 
-        if let Some(present) = present {
+        if let Some(present) = present
+            && !self.leaves_present_out(present)
+        {
             self.emit_present(present);
         }
         self.flush_frees();
         Ok(())
+    }
+
+    /// Whether a frame's present is left out: the surface already shows the frame, and no
+    /// draw of the frame wrote the target. With `draw_all` the draws' reuse isn't decided,
+    /// so it's always presented.
+    fn leaves_present_out(&self, present: Present) -> bool {
+        let PresentTo::Surface(_) = present.to else {
+            return false;
+        };
+        present.held
+            && !self.draw_all
+            && self
+                .target
+                .is_some_and(|target| !self.reuse.rewritten(target))
     }
 
     /// Decides which of the recorded draws run.

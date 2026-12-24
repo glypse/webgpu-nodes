@@ -79,6 +79,7 @@ fn render(
                     to: PresentTo::Readback,
                     colour,
                     premultiply: false,
+                    held: false,
                 }),
                 exact_media: false,
                 surface: None,

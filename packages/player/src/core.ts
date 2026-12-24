@@ -17,9 +17,15 @@ export type FrameInputs = {
 	frame: number;
 };
 
-/** Where a frame goes: a canvas surface by index, a texture read back, or nowhere (a simulation step). */
+/**
+ * Where a frame goes: a canvas surface by index, a texture read back, or nowhere (a simulation step).
+ * `held` says the surface already shows the frame's result, so the present is left out unless a
+ * draw of the frame rewrites what it shows.
+ */
 export type Presentation =
-	{ to: "none" } | { to: "surface"; index: number; premultiply: boolean } | { to: "readback" };
+	| { to: "none" }
+	| { to: "surface"; index: number; premultiply: boolean; held: boolean }
+	| { to: "readback" };
 
 export type FrameOptions = {
 	colour: ColorSpace;

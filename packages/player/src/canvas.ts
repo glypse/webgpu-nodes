@@ -4,11 +4,17 @@ import type { FrameTiming, Surface } from "./backend";
 import type { FrameInputs } from "./core";
 import type { CompiledPlan, Renderer, Size } from "./renderer";
 
-/** Presents frames on a canvas, whose pixel size is the render resolution. */
+/**
+ * Presents frames on a canvas, whose pixel size is the render resolution. It
+ * remembers which frame the canvas shows, so a frame whose draws change nothing
+ * the canvas shows isn't presented again.
+ */
 export class CanvasTarget {
 	private surface: Surface;
 	private index: number;
 	private colorSpace: ColorSpace | undefined;
+	/** The plan and record of the frame the canvas shows, until something clears the canvas. */
+	private shows: { plan: CompiledPlan; record: number } | undefined;
 
 	constructor(
 		private renderer: Renderer,
@@ -25,25 +31,40 @@ export class CanvasTarget {
 	configure({ width, height }: Size, colorSpace: ColorSpace): boolean {
 		// A canvas can't present at zero size, e.g. before it's laid out.
 		if (width === 0 || height === 0) return false;
-		const resized = this.canvas.width !== width || this.canvas.height !== height;
-		if (this.canvas.width !== width) this.canvas.width = width;
-		if (this.canvas.height !== height) this.canvas.height = height;
-		if (colorSpace === this.colorSpace) return resized;
-		this.colorSpace = colorSpace;
-		this.surface.configure(colorSpace);
-		return true;
+		let cleared = false;
+		if (this.canvas.width !== width || this.canvas.height !== height) {
+			this.canvas.width = width;
+			this.canvas.height = height;
+			cleared = true;
+		}
+		if (colorSpace !== this.colorSpace) {
+			this.colorSpace = colorSpace;
+			this.surface.configure(colorSpace);
+			cleared = true;
+		}
+		if (cleared) this.shows = undefined;
+		return cleared;
 	}
 
-	/** Draws `frame` of `plan` onto the canvas, in the colour space it was configured with. */
-	async render(plan: CompiledPlan, frame: FrameInputs, timing?: FrameTiming) {
+	/**
+	 * Draws `frame` of `plan` onto the canvas, in the colour space it was configured
+	 * with. Resolves with whether any work was submitted: a frame that only
+	 * requests media draws nothing, and the canvas keeps what it shows.
+	 */
+	async render(plan: CompiledPlan, frame: FrameInputs, timing?: FrameTiming): Promise<boolean> {
 		const { width, height } = this.canvas;
-		if (width === 0 || height === 0 || !this.colorSpace) return;
-		await plan.draw(frame, {
+		if (width === 0 || height === 0 || !this.colorSpace) return false;
+		// Read before the draw records, which is synchronous up to its first wait.
+		const { shows } = this;
+		const held = shows?.plan === plan && shows.record === plan.recorded;
+		const drawn = await plan.draw(frame, {
 			size: { width, height },
 			colour: this.colorSpace,
-			presentation: { to: "surface", index: this.index, premultiply: true },
+			presentation: { to: "surface", index: this.index, premultiply: true, held },
 			timing,
 		});
+		if (drawn.submitted) this.shows = { plan, record: drawn.record };
+		return drawn.submitted;
 	}
 
 	destroy() {

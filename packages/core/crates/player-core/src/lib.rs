@@ -379,7 +379,9 @@ pub extern "C" fn player_invalidate() -> i32 {
 
 /// Records the commands of a frame at `time`, `delta` and `frame`. `colour` is 1 for
 /// Display P3. `present` is 0 for none, 1 for a surface (`present_target`), 2 for the
-/// readback texture. `exact` is non-zero to have media decoded before its draws.
+/// readback texture. `held` is non-zero when the surface already shows the frame's
+/// result, so the present is left out unless a draw rewrote it. `exact` is non-zero to
+/// have media decoded before its draws.
 /// 0; 1 before `player_load`; a failure code from `player::ERR_*` otherwise.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_frame(
@@ -390,11 +392,13 @@ pub extern "C" fn player_frame(
     present: u32,
     present_target: u32,
     premultiply: u32,
+    held: u32,
     exact: u32,
 ) -> u32 {
     let Some(player) = player() else { return 1 };
     let colour = player::colour_from_code(colour);
-    let present = player::present_from_codes(present, present_target, colour, premultiply != 0);
+    let present =
+        player::present_from_codes(present, present_target, colour, premultiply != 0, held != 0);
     match player.frame(
         FrameInputs { time, delta, frame },
         colour,

@@ -50,6 +50,7 @@ pub fn present_from_codes(
     target: u32,
     colour: ColourSpace,
     premultiply: bool,
+    held: bool,
 ) -> Option<Present> {
     let to = match kind {
         0 => return None,
@@ -60,6 +61,7 @@ pub fn present_from_codes(
         to,
         colour,
         premultiply,
+        held,
     })
 }
 
@@ -93,6 +95,9 @@ pub struct Present {
     pub to: PresentTo,
     pub colour: ColourSpace,
     pub premultiply: bool,
+    /// Whether the surface already shows what the frame would draw, so presenting it again
+    /// is only needed when a draw of the frame changes the target. Ignored for readbacks.
+    pub held: bool,
 }
 
 /// What a texture is made of, or a buffer.

@@ -55,6 +55,30 @@ async function open(
 }
 
 /**
+ * Counts what the page does on the GPU from now on, in `window.__work`: the
+ * queue's submits under WebGPU, the draw and clear calls under WebGL 2.
+ */
+const COUNT_WORK = `(() => {
+	window.__work = 0;
+	if (window.__workCounted) return;
+	window.__workCounted = true;
+	if (typeof GPUQueue !== "undefined") {
+		const submit = GPUQueue.prototype.submit;
+		GPUQueue.prototype.submit = function (...args) {
+			window.__work += 1;
+			return submit.apply(this, args);
+		};
+	}
+	for (const name of ["drawArrays", "drawElements", "clear", "blitFramebuffer"]) {
+		const original = WebGL2RenderingContext.prototype[name];
+		WebGL2RenderingContext.prototype[name] = function (...args) {
+			window.__work += 1;
+			return original.apply(this, args);
+		};
+	}
+})()`;
+
+/**
  * The drawing checks, on a page that drew with `expected`. The root's output
  * is tint (1, 0.5, 0.25) times gain, which the canvas encodes as sRGB.
  */
@@ -81,6 +105,32 @@ function drawingChecks(renderer: string, expected: string) {
 			await untilPixel(view, [srgb(1), srgb(0.5), srgb(0.25), 255], "the gain property");
 			await view.evaluate(`document.querySelector("root-interface").tint = [0, 1, 0]`);
 			await untilPixel(view, [0, 255, 0, 255], "the tint property");
+		});
+
+		test("a still keeps its picture while it plays, and after a resize, without drawing again", async () => {
+			await view.evaluate(`document.querySelector("root-interface").tint = [1, 0.5, 0.25]`);
+			await view.evaluate(`document.querySelector("root-interface").gain = 0.5`);
+			await untilPixel(view, [srgb(0.5), srgb(0.25), srgb(0.125), 255], "the still");
+			await view.evaluate(COUNT_WORK);
+			await Bun.sleep(1000);
+			const playing = await evaluateJson<number>(view, `JSON.stringify(window.__work)`);
+			await untilPixel(
+				view,
+				[srgb(0.5), srgb(0.25), srgb(0.125), 255],
+				"the still after a second",
+			);
+			await view.evaluate(`document.querySelector("root-interface").style.width = "400px"`);
+			await untilPixel(
+				view,
+				[srgb(0.5), srgb(0.25), srgb(0.125), 255],
+				"the still after a resize",
+			);
+			await view.evaluate(COUNT_WORK);
+			await Bun.sleep(1000);
+			const resized = await evaluateJson<number>(view, `JSON.stringify(window.__work)`);
+			// Work a second on the page: a still presents once after a resize, not every frame.
+			expect(playing).toBeLessThanOrEqual(5);
+			expect(resized).toBeLessThanOrEqual(5);
 		});
 
 		test("reflects a scalar prop to its attribute and back", async () => {

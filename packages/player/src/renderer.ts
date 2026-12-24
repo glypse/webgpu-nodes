@@ -27,7 +27,7 @@ import type {
 	Presentation,
 	UniformEntry,
 } from "./core";
-import { Executor, type ProgramSlot } from "./executor";
+import { Executor, type ProgramSlot, recordedFrame } from "./executor";
 import { FORMATS } from "./generated/commands";
 import { MediaLibrary } from "./media";
 
@@ -61,6 +61,12 @@ const SIMULATE_BATCH_LATENCIES = 3;
 const MIN_SIMULATE_BATCH_MS = 50;
 
 export type Size = { width: number; height: number };
+
+/**
+ * What a frame's draw did: the number it was recorded under, which counts the
+ * frames that drew, and whether any work was submitted for it.
+ */
+export type Drawn = { record: number; submitted: boolean };
 
 /** What a plan is compiled from: the render plan's passes, resources and uniforms, and its player core. */
 export type PlanInput = {
@@ -114,14 +120,22 @@ export class CompiledPlan {
 	private sentVersions: number[] = [];
 	private sentSamples: (readonly MediaSample[] | undefined)[] = [];
 	private drawAll = false;
-	/** Frames recorded, and the latest of them submitted, by their number. */
-	private recorded = 0;
+	/**
+	 * Frames that drew, recorded by number, and the latest of them submitted. A
+	 * frame that only requests media draws nothing, so it isn't numbered.
+	 */
+	private recordCount = 0;
 	private submitted = 0;
 	private blockSource: BlockSource | undefined;
 	private targetFormat: TextureFormat | undefined;
 
 	/** Whether the plan keeps state between frames, which drawing it then needs. */
 	readonly simulates: boolean;
+
+	/** The number of the latest frame recorded that drew; its pixels are what the plan's targets hold. */
+	get recorded(): number {
+		return this.recordCount;
+	}
 
 	constructor(
 		private renderer: Renderer,
@@ -183,6 +197,8 @@ export class CompiledPlan {
 	update(plan: PlanInput) {
 		this.executor.reset();
 		this.core.destroy();
+		// What was drawn is gone, so no canvas shows the plan's latest frame any more.
+		this.recordCount += 1;
 		this.plan = plan;
 		this.core = plan.player;
 		this.sentMedia = [];
@@ -217,9 +233,9 @@ export class CompiledPlan {
 	}
 
 	/**
-	 * Records one frame of `size` into `presentation` and submits it. Media is
-	 * decoded before the draws that read it when `exact`; otherwise the last
-	 * frame decoded stands in.
+	 * Records one frame of `size` into `presentation` and submits it, unless the
+	 * frame only requests media. Media is decoded before the draws that read it
+	 * when `exact`; otherwise the last frame decoded stands in.
 	 */
 	async draw(
 		frame: FrameInputs,
@@ -236,10 +252,11 @@ export class CompiledPlan {
 			exact?: boolean;
 			timing?: FrameTiming;
 		},
-	): Promise<void> {
+	): Promise<Drawn> {
 		const { backend, media } = this.renderer;
 		this.core.setCanvas(size.width, size.height, backend.maxTextureDimension);
 		const known = () => this.sources.map((source) => media.info(source) !== undefined);
+		let current = presentation;
 		for (;;) {
 			const before = known();
 			this.sources.forEach((source, i) => {
@@ -259,11 +276,12 @@ export class CompiledPlan {
 				this.sentMedia[i] = info;
 			});
 			this.feedBlocks(frame);
-			this.core.frame(frame, { colour, presentation, exact });
-			const record = ++this.recorded;
-			const encoder = backend.createEncoder(timing);
+			this.core.frame(frame, { colour, presentation: current, exact });
+			const recorded = recordedFrame(this.core.commands());
+			const record = recorded.draws ? ++this.recordCount : this.recordCount;
+			const encoder = recorded.draws ? backend.createEncoder(timing) : undefined;
 			try {
-				await this.executor.run(this.core.commands(), encoder);
+				await this.executor.run(recorded, encoder);
 			} catch (error) {
 				this.core.invalidate();
 				throw error;
@@ -271,18 +289,21 @@ export class CompiledPlan {
 			// An exact draw waits for media the frame's time depends on, which the
 			// library learns the size and duration of only by opening it. The frame
 			// recorded before that used the wrong duration, so it's recorded again,
-			// with the textures it made dropped and made anew.
+			// with the textures it made dropped and made anew: no canvas holds them.
 			const learned = exact && known().some((has, i) => has && !before[i]);
 			if (!learned) {
+				if (!encoder) return { record, submitted: false };
 				backend.submit(encoder);
 				// A frame recorded after this one and submitted before it left passes
 				// out as drawn already, and this one has now drawn over its results.
 				if (record < this.submitted) this.core.invalidate();
 				else this.submitted = record;
-				return;
+				return { record, submitted: true };
 			}
 			this.executor.reset();
 			this.core.lost();
+			this.recordCount += 1;
+			current = unheld(current);
 		}
 	}
 
@@ -323,6 +344,11 @@ export class CompiledPlan {
 		for (const slot of this.programs) slot.instance.destroy();
 		this.core.destroy();
 	}
+}
+
+/** A presentation that presents the frame even where the surface holds it. */
+function unheld(presentation: Presentation): Presentation {
+	return presentation.to === "surface" ? { ...presentation, held: false } : presentation;
 }
 
 /** The media source of each of a plan's assets, in the core's asset order. */

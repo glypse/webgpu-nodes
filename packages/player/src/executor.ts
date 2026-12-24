@@ -28,6 +28,26 @@ export type ProgramSlot = {
 };
 
 /**
+ * A frame's commands, decoded, and whether any of them does more than request
+ * media: a frame that doesn't draws nothing, so it needs no encoder.
+ */
+export type RecordedFrame = {
+	readonly memory: CommandMemory;
+	readonly commands: readonly Command[];
+	readonly draws: boolean;
+};
+
+/** Decodes a player core's commands for `Executor.run`. */
+export function recordedFrame(memory: CommandMemory): RecordedFrame {
+	const commands = decodeCommands(memory.words, memory.floats);
+	return {
+		memory,
+		commands,
+		draws: commands.some((command) => command.op !== "requestMedia"),
+	};
+}
+
+/**
  * Carries out a player core's command list on a backend. Texture ids index a
  * table the executor keeps, id 0 being the transparent texture. Media requests
  * are answered by `media`, under keys prefixed with `scope`, so each plan's
@@ -81,14 +101,14 @@ export class Executor {
 	}
 
 	/**
-	 * Records the commands into `encoder`, in order. Media requests that wait
-	 * are awaited before the commands after them; the blocks are copied then,
-	 * since the core may be asked for another frame meanwhile. Nothing else is
-	 * awaited: a frame without waits takes the samples it was signed with, so
-	 * a sample decoded meanwhile can't be shown under another's signature.
+	 * Records the commands into `encoder`, in order; `encoder` is needed when the
+	 * frame draws. Media requests that wait are awaited before the commands after
+	 * them; the blocks are copied then, since the core may be asked for another
+	 * frame meanwhile. Nothing else is awaited: a frame without waits takes the
+	 * samples it was signed with, so a sample decoded meanwhile can't be shown
+	 * under another's signature.
 	 */
-	async run(memory: CommandMemory, encoder: Encoder): Promise<void> {
-		const commands = decodeCommands(memory.words, memory.floats);
+	async run({ memory, commands }: RecordedFrame, encoder: Encoder | undefined): Promise<void> {
 		const waits = commands.some(
 			(c) => c.op === "requestMedia" && (c.flags & MEDIA_FLAG.wait) !== 0,
 		);
@@ -102,8 +122,10 @@ export class Executor {
 				const view = this.viewOf(command);
 				if (command.flags & MEDIA_FLAG.wait) await this.media.ready(view);
 				this.borrowed[command.texture] = this.media.texture(view);
-			} else {
+			} else if (encoder) {
 				this.execute(command, data, encoder, index === first, index === last);
+			} else {
+				throw new Error("A frame that draws was run without an encoder.");
 			}
 		}
 		for (const slot of this.programs) slot.instance.flush();

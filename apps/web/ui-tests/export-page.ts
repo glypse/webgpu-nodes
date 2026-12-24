@@ -176,6 +176,33 @@ export async function readCanvas(view: Bun.WebView): Promise<Pixels | null> {
 	return evaluateJson<Pixels | null>(view, READ_CANVAS);
 }
 
+/**
+ * The centre pixel of the page's `root-interface` canvas as the screen shows it, from a screenshot.
+ * A WebGPU canvas that wasn't drawn in the frame reads back blank, though the screen still shows
+ * its last picture, so a still is checked here rather than with `readCanvas`.
+ */
+export async function screenCentre(view: Bun.WebView): Promise<number[] | null> {
+	const png = await view.screenshot({ encoding: "base64" });
+	return evaluateJson<number[] | null>(
+		view,
+		`JSON.stringify(await (async () => {
+			const canvas = document.querySelector("root-interface").shadowRoot.querySelector("canvas");
+			if (!canvas.width) return null;
+			const rect = canvas.getBoundingClientRect();
+			const bytes = Uint8Array.from(atob(${JSON.stringify(png)}), (c) => c.charCodeAt(0));
+			const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+			const copy = document.createElement("canvas");
+			copy.width = bitmap.width;
+			copy.height = bitmap.height;
+			const context = copy.getContext("2d", { willReadFrequently: true });
+			context.drawImage(bitmap, 0, 0);
+			const x = Math.floor(((rect.left + rect.width / 2) * bitmap.width) / innerWidth);
+			const y = Math.floor(((rect.top + rect.height / 2) * bitmap.height) / innerHeight);
+			return [...context.getImageData(x, y, 1, 1).data];
+		})())`,
+	);
+}
+
 /** The RGBA of a canvas's centre pixel. */
 export function centreOf(pixels: Pixels): number[] {
 	const i = ((pixels.height >> 1) * pixels.width + (pixels.width >> 1)) * 4;
@@ -206,8 +233,7 @@ export async function untilPixel(view: Bun.WebView, expected: readonly number[],
 	const deadline = Date.now() + 15_000;
 	let last: number[] | null = null;
 	while (Date.now() < deadline) {
-		const pixels = await readCanvas(view);
-		last = pixels ? centreOf(pixels) : null;
+		last = await screenCentre(view);
 		if (last && expected.every((v, i) => Math.abs((last?.[i] ?? -999) - v) <= 3)) return;
 		await Bun.sleep(50);
 	}

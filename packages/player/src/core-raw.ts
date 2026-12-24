@@ -38,6 +38,7 @@ type RawExports = {
 		present: number,
 		presentTarget: number,
 		premultiply: number,
+		held: number,
 		exact: number,
 	): number;
 	player_commands_ptr(): number;
@@ -227,6 +228,7 @@ export function loadRawPlayer(
 				present,
 				target,
 				premultiply ? 1 : 0,
+				options.presentation.to === "surface" && options.presentation.held ? 1 : 0,
 				options.exact ? 1 : 0,
 			);
 			if (code !== 0) throw failure(code, "The frame");

@@ -124,6 +124,16 @@ fn player(plan: Plan) -> Player {
 }
 
 fn commands(player: &mut Player, frame: f64, present: Option<PresentTo>) -> Vec<(u32, u32)> {
+    presented(player, frame, present, false)
+}
+
+/// The commands of `frame`, presented to `present` when `held` is false or the surface holds the frame.
+fn presented(
+    player: &mut Player,
+    frame: f64,
+    present: Option<PresentTo>,
+    held: bool,
+) -> Vec<(u32, u32)> {
     let inputs = FrameInputs {
         time: frame / 60.0,
         delta: 1.0 / 60.0,
@@ -133,6 +143,7 @@ fn commands(player: &mut Player, frame: f64, present: Option<PresentTo>) -> Vec<
         to,
         colour: ColourSpace::Srgb,
         premultiply: false,
+        held,
     });
     player
         .frame(inputs, ColourSpace::Srgb, present, false)
@@ -674,4 +685,53 @@ fn several_targets_are_drawn_when_one_is_read_and_has_changed() {
     assert_eq!(mips(commands(&mut player, 1.0, None)), 0);
     set(&mut player, "u0", 1.0);
     assert_eq!(mips(commands(&mut player, 1.0, None)), 1);
+}
+
+/// The PRESENT commands of a frame, and whether a DRAW ran in it.
+fn presents_and_draws(ops: &[(u32, u32)]) -> (usize, usize) {
+    let presents = ops.iter().filter(|(op, _)| *op == PRESENT).count();
+    let draws = ops.iter().filter(|(op, _)| *op == DRAW).count();
+    (presents, draws)
+}
+
+#[test]
+fn a_held_surface_is_not_presented_again_while_no_draw_rewrites_the_target() {
+    let mut player = branches(&[]);
+    presented(&mut player, 0.0, Some(PresentTo::Surface(0)), false);
+    let ops = presented(&mut player, 1.0, Some(PresentTo::Surface(0)), true);
+    assert_eq!(presents_and_draws(&ops), (0, 0));
+}
+
+#[test]
+fn a_held_surface_is_presented_when_a_draw_rewrites_the_target() {
+    let mut player = branches(&[]);
+    presented(&mut player, 0.0, Some(PresentTo::Surface(0)), false);
+    set(&mut player, "u2", 1.0);
+    let ops = presented(&mut player, 0.0, Some(PresentTo::Surface(0)), true);
+    assert_eq!(presents_and_draws(&ops), (1, 1));
+}
+
+#[test]
+fn a_surface_that_is_not_held_is_presented_though_nothing_draws() {
+    let mut player = branches(&[]);
+    presented(&mut player, 0.0, Some(PresentTo::Surface(0)), false);
+    let ops = presented(&mut player, 1.0, Some(PresentTo::Surface(0)), false);
+    assert_eq!(presents_and_draws(&ops), (1, 0));
+}
+
+#[test]
+fn a_held_readback_is_always_presented() {
+    let mut player = branches(&[]);
+    presented(&mut player, 0.0, Some(PresentTo::Readback), false);
+    let ops = presented(&mut player, 1.0, Some(PresentTo::Readback), true);
+    assert_eq!(presents_and_draws(&ops), (1, 0));
+}
+
+#[test]
+fn a_held_surface_is_presented_when_every_draw_runs() {
+    let mut player = branches(&[]);
+    player.set_draw_all(true);
+    presented(&mut player, 0.0, Some(PresentTo::Surface(0)), false);
+    let ops = presented(&mut player, 1.0, Some(PresentTo::Surface(0)), true);
+    assert_eq!(presents_and_draws(&ops), (1, 3));
 }

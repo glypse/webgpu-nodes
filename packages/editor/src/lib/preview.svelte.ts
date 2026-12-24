@@ -669,11 +669,16 @@ export class Preview {
 				target ? [target.render(program, frame, timing)] : [],
 			),
 		);
-		void rendering.then(async () => {
+		// A frame that only requests media submits nothing, so the GPU meter keeps its value.
+		void rendering.then(async (submitted) => {
 			const seconds = await timing?.end();
-			if (seconds !== undefined) this.player.meter.recordGpuTime(seconds);
+			if (submitted.includes(true) && seconds !== undefined) {
+				this.player.meter.recordGpuTime(seconds);
+			}
 		});
-		return rendering.then(() => this.renderer?.backend.done());
+		return rendering.then(async (submitted) => {
+			if (submitted.includes(true)) await this.renderer?.backend.done();
+		});
 	}
 
 	/**
