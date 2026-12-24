@@ -1,4 +1,4 @@
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::iter;
 use std::rc::Rc;
@@ -8,12 +8,12 @@ use super::reuse::Reusing;
 use super::upstream::visit_upstream;
 use crate::codegen::CodegenGraph;
 use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH};
-use crate::graph::{GROUP_INPUT, GraphEdge, GraphNode, NODE_GROUP, REROUTE};
+use crate::graph::{FrameKey, GROUP_INPUT, GraphEdge, GraphNode, NODE_GROUP, REROUTE};
 use crate::nodes::block::BLOCK_TO_FRAME;
 use crate::nodes::{
     BUFFER_LENGTH, COMPONENT_COUNT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, INVOCATION,
     SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, WORKGROUP_READ,
-    WORKGROUP_SHARE, has_stored_uv, is_video_metadata,
+    WORKGROUP_SHARE, frame_key, has_stored_uv, is_video_metadata, unpicked_nodes,
 };
 use crate::passes::{Instance, TextureSources};
 use crate::types::{WgslType, is_connection_compatible};
@@ -270,7 +270,15 @@ pub struct FrameValueAnalysis<'g> {
     any_pass: bool,
     /// The analysis with `any_pass`, made when first asked.
     uniform: OnceCell<Box<FrameValueAnalysis<'g>>>,
+    /// The nodes each instance's settings leave out, by instance id.
+    unpicked: RefCell<FxHashMap<u32, Rc<FxHashSet<String>>>>,
+    /// The same, shared by the instances with the same types and picked cases.
+    unpicked_shared: RefCell<FxHashMap<UnpickedKey, Rc<FxHashSet<String>>>>,
 }
+
+/// The types of an instance and the group values that pick its cases, which
+/// decide the nodes its settings leave out.
+type UnpickedKey = (usize, FrameKey);
 
 /// The inputs a node's value depends on: all of them, or those listed.
 pub(crate) enum Read {
@@ -292,6 +300,8 @@ impl<'g> FrameValueAnalysis<'g> {
         Self {
             any_pass: false,
             uniform: OnceCell::new(),
+            unpicked: RefCell::default(),
+            unpicked_shared: RefCell::default(),
             reusing,
             graph,
             sources,
@@ -360,6 +370,33 @@ impl<'g> FrameValueAnalysis<'g> {
         )
     }
 
+    /// The nodes of an instance its settings leave out, by id. Instances with the
+    /// same types and the same picked cases share the result.
+    fn unpicked(&self, instance: &Rc<Instance<'g>>) -> Rc<FxHashSet<String>> {
+        if let Some(known) = self.unpicked.borrow().get(&instance.id) {
+            return known.clone();
+        }
+        let key = (
+            instance.shape_key(),
+            frame_key(instance.doc, self.graph.project, &instance.constants),
+        );
+        let known = self.unpicked_shared.borrow().get(&key).cloned();
+        let found = match known {
+            Some(found) => found,
+            None => {
+                let found = Rc::new(self.sources.with_enums(instance, |enums| {
+                    unpicked_nodes(instance.doc, self.graph.project, enums, &instance.constants)
+                }));
+                self.unpicked_shared.borrow_mut().insert(key, found.clone());
+                found
+            }
+        };
+        self.unpicked
+            .borrow_mut()
+            .insert(instance.id, found.clone());
+        found
+    }
+
     /// What `edge`, of the document computed at `path`, does with frame values, if anything.
     pub fn link(&self, path: &[String], edge: &GraphEdge) -> Option<FrameLink> {
         let instance = self.sources.instance(path)?;
@@ -367,6 +404,7 @@ impl<'g> FrameValueAnalysis<'g> {
         match self.output_in(&instance, &edge.source, &edge.source_handle) {
             FrameResult::Frame => Some(FrameLink::Frame),
             FrameResult::Texture => None,
+            FrameResult::PerPixel(_) if self.unpicked(&instance).contains(&edge.target) => None,
             FrameResult::PerPixel(_) if enters_compute_zone(&instance.zones, edge) => {
                 let source = instance.doc.node_index(&edge.source);
                 self.varies_by_pixel(&instance, source, &edge.source_handle)

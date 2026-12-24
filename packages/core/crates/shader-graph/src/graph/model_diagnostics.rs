@@ -14,11 +14,11 @@ use rustc_hash::FxHashSet;
 
 use super::query_results::{DiagnosticWire, Severity};
 use super::validate::{GraphIssue, project_issues};
-use super::{GraphDocument, GraphModel, GraphNode, GraphProject, ROOT_ID};
+use super::{GraphDocument, GraphModel, GraphNode, GraphProject, NODE_GROUP, ROOT_ID};
 use crate::codegen::{CodegenError, CodegenGraph, ShaderOptions};
 use crate::compatibility::{NodePath, Requirement, Target, of_plan};
 use crate::frame::{FrameLink, FrameValueAnalysis};
-use crate::nodes::CUSTOM_COMPUTE;
+use crate::nodes::{CUSTOM_COMPUTE, resolve_descriptor};
 use crate::types::InputValue;
 use crate::zones::{
     DEFAULT_ITERATIONS, ITERATIONS_HANDLE, MAX_UNROLL_ITERATIONS, REPEAT_INPUT, enters_compute_zone,
@@ -94,6 +94,38 @@ fn document_paths(project: &GraphProject) -> Vec<Placed> {
         placed.reached = false;
     }
     order
+}
+
+/// The document and path of every instance reached from the root, one per
+/// placement, as the analyses see them.
+fn instance_paths(project: &GraphProject) -> Vec<(String, Vec<String>)> {
+    fn walk(
+        project: &GraphProject,
+        key: &str,
+        path: Vec<String>,
+        stack: &mut Vec<String>,
+        out: &mut Vec<(String, Vec<String>)>,
+    ) {
+        if stack.iter().any(|k| k == key) {
+            return;
+        }
+        out.push((key.to_owned(), path.clone()));
+        let Some(doc) = project.document(key) else {
+            return;
+        };
+        stack.push(key.to_owned());
+        for node in doc.nodes() {
+            if let Some(child) = node.definition_ref() {
+                let mut next = path.clone();
+                next.push(node.id.clone());
+                walk(project, child, next, stack, out);
+            }
+        }
+        stack.pop();
+    }
+    let mut out = Vec::new();
+    walk(project, ROOT_ID, Vec::new(), &mut Vec::new(), &mut out);
+    out
 }
 
 /// The code and message of a problem the loader's rules reject.
@@ -327,7 +359,22 @@ impl GraphModel {
         for placed in documents.iter().filter(|p| p.reached) {
             if let Some(doc) = self.project.document(&placed.key) {
                 self.document_diagnostics(doc, &placed.path, with_file, &mut found);
-                self.dispatch_diagnostics(&frames, doc, &placed.path, &mut found);
+            }
+        }
+        // Every instance is checked, as those of one group can have other settings, and a link
+        // is reported at the first where it's invalid.
+        let mut reported = FxHashSet::default();
+        for (key, path) in instance_paths(&self.project) {
+            if let Some(doc) = self.project.document(&key) {
+                let mut links = Vec::new();
+                self.frame_link_diagnostics(&frames, doc, &path, &mut links);
+                links.retain(|link| reported.insert((key.clone(), link.edge_id.clone())));
+                found.append(&mut links);
+            }
+        }
+        for placed in documents.iter().filter(|p| !p.reached) {
+            if let Some(doc) = self.project.document(&placed.key) {
+                self.frame_link_diagnostics(&frames, doc, &placed.path, &mut found);
             }
         }
         found.extend(self.plan_diagnostics());
@@ -406,9 +453,12 @@ impl GraphModel {
         }
     }
 
-    /// Links giving a dispatch a value it can't compute, whose input then
-    /// reads its stored value.
-    fn dispatch_diagnostics(
+    /// Links giving a value that varies per pixel to an input that needs a
+    /// frame value, whose input then reads its stored value. A group instance's
+    /// input is reported on the instance, in the document the user sees: a
+    /// link inside the group from that input is never refused, its value is
+    /// the stored one.
+    fn frame_link_diagnostics(
         &self,
         frames: &FrameValueAnalysis,
         doc: &GraphDocument,
@@ -417,19 +467,42 @@ impl GraphModel {
     ) {
         let zones = self.zone_analysis(doc);
         for edge in doc.edges() {
-            if zones.invalid_edges.contains(&edge.id)
-                || !(enters_compute_zone(&zones, edge)
-                    || doc.node(&edge.target).is_some_and(|n| n.is(CUSTOM_COMPUTE)))
-            {
+            if zones.invalid_edges.contains(&edge.id) {
                 continue;
             }
-            if let Some(FrameLink::Invalid { reason }) = frames.link(path, edge) {
-                let mut link = problem(Severity::Error, "compute-link-invalid", reason, path);
-                link.edge_id = Some(edge.id.clone());
-                link.socket = Some(edge.target_handle.clone());
-                found.push(with_node(link, &edge.target));
-            }
+            let Some(FrameLink::Invalid { reason }) = frames.link(path, edge) else {
+                continue;
+            };
+            let target = doc.node(&edge.target);
+            let (code, message) = if enters_compute_zone(&zones, edge)
+                || target.is_some_and(|n| n.is(CUSTOM_COMPUTE))
+            {
+                ("compute-link-invalid", reason)
+            } else {
+                let message = target
+                    .filter(|n| n.is(NODE_GROUP))
+                    .and_then(|n| self.group_input_label(n, &edge.target_handle))
+                    .map_or(reason, |label| {
+                        format!(
+                            "{label} varies per pixel, and this group needs it to be the same for the whole frame."
+                        )
+                    });
+                ("frame-link-invalid", message)
+            };
+            let mut link = problem(Severity::Error, code, message, path);
+            link.edge_id = Some(edge.id.clone());
+            link.socket = Some(edge.target_handle.clone());
+            found.push(with_node(link, &edge.target));
         }
+    }
+
+    /// The label of a group instance's input, which a per-pixel value can't reach.
+    fn group_input_label(&self, node: &GraphNode, handle: &str) -> Option<String> {
+        resolve_descriptor(node, &self.project)
+            .inputs
+            .iter()
+            .find(|input| input.id == handle)
+            .map(|input| input.label.clone())
     }
 
     /// Unrolled repeat zones: only a repeat zone can be, and its count must be

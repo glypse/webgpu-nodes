@@ -28,8 +28,9 @@ use crate::graph::{
 use crate::nodes::block::ARRAY_TO_TEXTURE;
 use crate::nodes::{
     CUSTOM_COMPUTE, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_TEXTURE,
-    compute_input_sockets, compute_items, index_switch_cases, mips_problem, render_item_format,
-    render_item_type, render_texture_items, renders_in_pixels, renders_mips, resolve_descriptor,
+    compute_input_sockets, compute_items, group_descriptor, index_switch_cases, mips_problem,
+    render_item_format, render_item_type, render_texture_items, renders_in_pixels, renders_mips,
+    resolve_descriptor,
 };
 
 use crate::types::{
@@ -398,7 +399,8 @@ fn invalid(reason: impl Into<String>, edge: impl Into<String>) -> TextureResolut
 
 const ZONE_STATE_REASON: &str = "A value computed in a repeat zone can't be rendered to a texture: it changes with every iteration.";
 
-/// What every instance of one document shares: its zones and its nodes' descriptors.
+/// What every instance of one document shares: its zones and the descriptors
+/// of its nodes that don't depend on an instance's values.
 struct DocInfo {
     zones: Rc<ZoneAnalysis>,
     /// By node index, built on first use.
@@ -436,6 +438,8 @@ pub struct Instance<'g> {
     shape: Rc<Shape<'g>>,
     /// The instances of its group nodes, by node index, once looked up.
     children: RefCell<FxHashMap<u32, Option<u32>>>,
+    /// The descriptors of its group nodes, by node index, once built.
+    groups: RefCell<FxHashMap<usize, Arc<NodeDescriptor>>>,
 }
 
 impl<'g> Instance<'g> {
@@ -525,15 +529,41 @@ impl<'g> Instance<'g> {
             })
     }
 
-    /// The descriptor of a node of the document.
-    pub fn descriptor(&self, node: &GraphNode) -> Arc<NodeDescriptor> {
-        let Some(index) = self.doc.index_of(node) else {
-            return resolve_descriptor(node, self.graph.project);
+    /// The enum and compiled values this group node has in this instance.
+    fn group_constants_of(&self, node: &GraphNode) -> BTreeMap<String, i64> {
+        let bindings = self.types(node).bindings.clone().unwrap_or_default();
+        let enums = EnumDocument {
+            nodes: self.doc.nodes(),
+            edges: EdgeList::Refs(self.edges()),
+            inputs: &self.doc.inputs,
+            input_type: None,
         };
+        group_constants(&enums, node, self.graph.project, &bindings, &self.constants)
+    }
+
+    /// The descriptor of a node of the document. A group's depends on this
+    /// instance's values, so it is kept here and not with the document's nodes.
+    pub fn descriptor(&self, node: &GraphNode) -> Arc<NodeDescriptor> {
+        let project = self.graph.project;
+        let Some(index) = self.doc.index_of(node) else {
+            return resolve_descriptor(node, project);
+        };
+        if node.is(NODE_GROUP)
+            && node
+                .definition_ref()
+                .is_some_and(|r| project.document(r).is_some())
+        {
+            if let Some(known) = self.groups.borrow().get(&index) {
+                return known.clone();
+            }
+            let descriptor = group_descriptor(node, project, &self.group_constants_of(node));
+            self.groups.borrow_mut().insert(index, descriptor.clone());
+            return descriptor;
+        }
         if let Some(Some(known)) = self.info.descriptors.borrow().get(index) {
             return known.clone();
         }
-        let descriptor = resolve_descriptor(node, self.graph.project);
+        let descriptor = resolve_descriptor(node, project);
         let mut cache = self.info.descriptors.borrow_mut();
         if cache.len() <= index {
             cache.resize(self.doc.nodes().len().max(index + 1), None);
@@ -866,6 +896,7 @@ impl<'g> TextureSources<'g> {
             info,
             shape,
             children: RefCell::default(),
+            groups: RefCell::default(),
         }
     }
 

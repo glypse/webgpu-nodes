@@ -2,21 +2,24 @@
 //! Index Switch, Custom WGSL, group nodes and their boundaries.
 
 use rustc_hash::FxHashSet;
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::enums::{
-    CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle, case_value,
-    widths,
+    CASES_FAMILY, EnumDocument, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE,
+    case_handle, case_value, group_constants, widths,
 };
+use crate::graph::FrameKey;
 use crate::graph::{
     GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject, MAX_CASES,
     NODE_GROUP, REROUTE,
 };
 use crate::types::{
     EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue, NodeCategory, NodeData,
-    NodeDescriptor, NodeInputDef, NodeOutputDef, NodeWidget, SOCKET_TYPES, TypeFamily,
-    TypeVariable, WgslType, bound_type, enum_value,
+    NodeDescriptor, NodeInputDef, NodeOutputDef, NodeWidget, SOCKET_TYPES, TypeBindings,
+    TypeFamily, TypeVariable, WgslType, bound_type, enum_value,
 };
 use crate::zones::{
     COMPUTE_OUTPUT, ZoneKind, paired_input, paired_output_id, texture_position_handle, zone_items,
@@ -402,15 +405,137 @@ pub fn fallback_handle_ids(
     result
 }
 
+/// The values a group's enum and compiled inputs take, by handle id, of the
+/// ones of `definition` that its frame inputs depend on: a group's frame
+/// inputs are keyed by them.
+pub fn frame_key(
+    definition: &GraphDocument,
+    project: &GraphProject,
+    constants: &BTreeMap<String, i64>,
+) -> FrameKey {
+    let picking = selecting_inputs(definition, project);
+    constants
+        .iter()
+        .filter(|(id, _)| picking.contains(id.as_str()))
+        .map(|(id, value)| (id.clone(), *value))
+        .collect()
+}
+
+/// The group inputs of `definition` whose value can pick a Match case: those a
+/// Match selector reads, directly or through the input of a nested group that
+/// picks one. Other values, compiled numbers say, never change which nodes a
+/// group uses. Remembered in the project until the definitions change.
+pub fn selecting_inputs(
+    definition: &GraphDocument,
+    project: &GraphProject,
+) -> Rc<FxHashSet<String>> {
+    selecting_within(definition, project, &mut Vec::new())
+}
+
+fn selecting_within(
+    definition: &GraphDocument,
+    project: &GraphProject,
+    visiting: &mut Vec<*const GraphDocument>,
+) -> Rc<FxHashSet<String>> {
+    if let Some(known) = project.cached_pickers(definition) {
+        return known;
+    }
+    let here = std::ptr::from_ref(definition);
+    if visiting.contains(&here) {
+        return Rc::default();
+    }
+    visiting.push(here);
+    let mut found = FxHashSet::default();
+    for node in definition.nodes() {
+        if node.is(MATCH) {
+            found.extend(group_input_feeding(definition, &node.id, MATCH_SELECTOR));
+        } else if node.is(NODE_GROUP) {
+            let Some(inner) = node.definition_ref().and_then(|r| project.document(r)) else {
+                continue;
+            };
+            for input in selecting_within(inner, project, visiting).iter() {
+                found.extend(group_input_feeding(definition, &node.id, input));
+            }
+        }
+    }
+    visiting.pop();
+    let found = Rc::new(found);
+    project.remember_pickers(definition, found.clone());
+    found
+}
+
+/// The group input that feeds an input of a node, through reroutes.
+fn group_input_feeding(definition: &GraphDocument, node: &str, input: &str) -> Option<String> {
+    let edge = definition
+        .edges_into(node)
+        .find(|e| e.target_handle == input)?;
+    let source = definition.node(&edge.source)?;
+    if source.is(GROUP_INPUT) {
+        Some(edge.source_handle.clone())
+    } else if source.is(REROUTE) {
+        group_input_feeding(definition, &edge.source, "in")
+    } else {
+        None
+    }
+}
+
+/// The descriptor of a group node for the values `constants` give its inputs,
+/// cached in the project by the values that pick its frame inputs. Instances of
+/// one document share the project's cache, so nothing here is per document.
+pub fn group_descriptor(
+    node: &GraphNode,
+    project: &GraphProject,
+    constants: &BTreeMap<String, i64>,
+) -> Arc<NodeDescriptor> {
+    let Some(reference) = node.definition_ref() else {
+        return Arc::new(build_group_descriptor(node, project, constants));
+    };
+    let Some(definition) = project.document(reference) else {
+        return Arc::new(build_group_descriptor(node, project, constants));
+    };
+    let key = frame_key(definition, project, constants);
+    if let Some(known) = project.cached_group_descriptor(reference, &key) {
+        return known;
+    }
+    let built = Arc::new(build_group_descriptor(node, project, constants));
+    project.remember_group_descriptor(reference, &key, built.clone());
+    built
+}
+
+/// Whether a group input's value is known while compiling: an enum, or a compiled input.
+pub fn takes_constant(handle: &GroupHandleDef) -> bool {
+    handle.variants.is_some() || handle.compiled == Some(true)
+}
+
+/// The values a group node sets while compiling in its own document, as its
+/// own settings and its definition's defaults give them. A value linked in
+/// from the group input of its parent is unknown here, so every case of a
+/// Match it selects stays in.
+pub fn node_constants(node: &GraphNode, project: &GraphProject) -> BTreeMap<String, i64> {
+    let Some(parent) = project.document_of(&node.id) else {
+        return BTreeMap::new();
+    };
+    group_constants(
+        &EnumDocument::of(parent),
+        node,
+        project,
+        &TypeBindings::new(),
+        &BTreeMap::new(),
+    )
+}
+
 /// Group-input handles of a definition whose value reaches, inside, an input
 /// that needs a frame value (`NodeInputDef::frame`): through reroutes, nodes
-/// computed on the CPU, repeat zones and nested groups. Reaching is
-/// structural, so a handle only a Match that doesn't pick it reads is still
-/// one. Nested definitions are followed by recursion bounded by the nesting
-/// depth; within a definition the walk is explicit.
+/// computed on the CPU, repeat zones and nested groups. The nodes only a case
+/// a Match doesn't pick reads don't count, for the values in `constants` (a
+/// Match whose selector isn't known keeps every case, and so does a Width
+/// Switch: its case depends on types). Nested
+/// definitions take the values their group nodes give them, and are followed
+/// by recursion bounded by the nesting depth.
 pub fn frame_handle_ids(
     definition: &GraphDocument,
     project: &GraphProject,
+    constants: &BTreeMap<String, i64>,
     visiting: &mut Vec<*const GraphDocument>,
 ) -> BTreeSet<String> {
     let here = std::ptr::from_ref(definition);
@@ -418,10 +543,14 @@ pub fn frame_handle_ids(
         return BTreeSet::new();
     }
     visiting.push(here);
+    let enums = EnumDocument::of(definition);
+    let unpicked = unpicked_nodes(definition, project, &enums, constants);
     let mut reach = FrameReach {
         definition,
         project,
         visiting,
+        enums,
+        constants: constants.clone(),
         texture_handles: definition
             .inputs
             .iter()
@@ -433,7 +562,11 @@ pub fn frame_handle_ids(
         pending: Vec::new(),
     };
     for node in definition.nodes() {
-        if node.is(GROUP_INPUT) || node.is(GROUP_OUTPUT) || node.is(REROUTE) {
+        if unpicked.contains(&node.id)
+            || node.is(GROUP_INPUT)
+            || node.is(GROUP_OUTPUT)
+            || node.is(REROUTE)
+        {
             continue;
         }
         if node.is(NODE_GROUP) {
@@ -443,15 +576,10 @@ pub fn frame_handle_ids(
             if reach.visiting.contains(&std::ptr::from_ref(inner)) {
                 continue;
             }
+            let inner_constants = reach.nested_constants(node);
             let reference = node.definition_ref().unwrap_or_default();
-            let handles = match project.cached_frame_handles(reference) {
-                Some(known) => known,
-                None => {
-                    let found = Rc::new(frame_handle_ids(inner, project, reach.visiting));
-                    project.remember_frame_handles(reference, found.clone());
-                    found
-                }
-            };
+            let handles =
+                frame_handles_of(reference, inner, &inner_constants, project, reach.visiting);
             reach.feed(&node.id, |target| handles.contains(target));
             continue;
         }
@@ -472,10 +600,96 @@ pub fn frame_handle_ids(
     ids
 }
 
+/// The nodes of `definition` that its outputs use when every Match case is
+/// kept, and not once the `constants` pick their cases: a link into one is
+/// never computed, so it doesn't count.
+pub fn unpicked_nodes(
+    definition: &GraphDocument,
+    project: &GraphProject,
+    enums: &EnumDocument<'_>,
+    constants: &BTreeMap<String, i64>,
+) -> FxHashSet<String> {
+    if !definition
+        .nodes()
+        .iter()
+        .any(|n| n.is(MATCH) || n.is(WIDTH_SWITCH))
+    {
+        return FxHashSet::default();
+    }
+    let all = used_nodes(definition, project, enums, &BTreeMap::new());
+    let picked = used_nodes(definition, project, enums, constants);
+    all.into_iter().filter(|id| !picked.contains(id)).collect()
+}
+
+/// The nodes of `definition` that its outputs use, for the values in
+/// `constants`. A node is used by what it reads through its live links, and a
+/// nested group only through the inputs that reach the output it's read for.
+fn used_nodes(
+    definition: &GraphDocument,
+    project: &GraphProject,
+    enums: &EnumDocument<'_>,
+    constants: &BTreeMap<String, i64>,
+) -> FxHashSet<String> {
+    let mut used = FxHashSet::default();
+    let mut seen: FxHashSet<(String, String)> = FxHashSet::default();
+    let mut walk: Vec<(String, String)> = Vec::new();
+    for node in definition.nodes().iter().filter(|n| n.is(GROUP_OUTPUT)) {
+        for edge in enums.live_edges(definition.edges_into(&node.id), constants) {
+            walk.push((edge.source.clone(), edge.source_handle.clone()));
+        }
+    }
+    while let Some((id, handle)) = walk.pop() {
+        if !seen.insert((id.clone(), handle.clone())) {
+            continue;
+        }
+        used.insert(id.clone());
+        let Some(node) = definition.node(&id) else {
+            continue;
+        };
+        if node.is(GROUP_INPUT) {
+            continue;
+        }
+        if node.is(NODE_GROUP) {
+            let Some(inner) = project.document(node.definition_ref().unwrap_or_default()) else {
+                continue;
+            };
+            let inner_constants =
+                group_constants(enums, node, project, &TypeBindings::new(), constants);
+            let inputs = reaching_inputs(inner, &handle, &inner_constants);
+            for edge in definition.edges_into(&id) {
+                if inputs.contains(&edge.target_handle) {
+                    walk.push((edge.source.clone(), edge.source_handle.clone()));
+                }
+            }
+            continue;
+        }
+        // A zone's input node feeds its output, so both are read together.
+        let mut ids = vec![id.as_str()];
+        if zone_kind_of(&node.node_type).is_some() {
+            let output = paired_output_id(node).unwrap_or(&id);
+            ids = paired_input(definition.nodes(), output)
+                .map(|n| n.id.as_str())
+                .into_iter()
+                .chain([output])
+                .collect();
+        }
+        for node_id in ids {
+            for edge in enums.live_edges(definition.edges_into(node_id), constants) {
+                walk.push((edge.source.clone(), edge.source_handle.clone()));
+            }
+        }
+    }
+    used
+}
+
 struct FrameReach<'a, 'v> {
     definition: &'a GraphDocument,
     project: &'a GraphProject,
     visiting: &'v mut Vec<*const GraphDocument>,
+    /// The definition's enum documents, for the cases its Matches pick.
+    enums: EnumDocument<'a>,
+    /// The values the definition's enum and compiled inputs take.
+    constants: BTreeMap<String, i64>,
     texture_handles: FxHashSet<String>,
     ids: BTreeSet<String>,
     seen: FxHashSet<(String, String)>,
@@ -488,14 +702,27 @@ impl<'a> FrameReach<'a, '_> {
         self.project.document(node.definition_ref()?)
     }
 
-    /// Queues the outputs feeding `node`'s inputs that `accepts`.
+    /// The values a nested group node of the definition sets while compiling.
+    fn nested_constants(&self, node: &GraphNode) -> BTreeMap<String, i64> {
+        group_constants(
+            &self.enums,
+            node,
+            self.project,
+            &TypeBindings::new(),
+            &self.constants,
+        )
+    }
+
+    /// Queues the outputs feeding `node`'s inputs that `accepts`, through the links it reads.
     fn feed(&mut self, node: &str, accepts: impl Fn(&str) -> bool) {
-        for edge in self.definition.edges_into(node) {
-            if accepts(&edge.target_handle) {
-                self.pending
-                    .push((edge.source.clone(), edge.source_handle.clone()));
-            }
-        }
+        let picked: Vec<(String, String)> = self
+            .enums
+            .live_edges(self.definition.edges_into(node), &self.constants)
+            .into_iter()
+            .filter(|edge| accepts(&edge.target_handle))
+            .map(|edge| (edge.source.clone(), edge.source_handle.clone()))
+            .collect();
+        self.pending.extend(picked);
     }
 
     fn run(&mut self) {
@@ -530,7 +757,8 @@ impl<'a> FrameReach<'a, '_> {
             if self.visiting.contains(&std::ptr::from_ref(inner)) {
                 return;
             }
-            let inputs = reaching_inputs(inner, handle);
+            let inner_constants = self.nested_constants(node);
+            let inputs = reaching_inputs(inner, handle, &inner_constants);
             self.feed(node_id, |target| inputs.contains(target));
             return;
         }
@@ -560,8 +788,14 @@ impl<'a> FrameReach<'a, '_> {
     }
 }
 
-/// The group inputs of `inner` that reach its group output `handle`, whatever the nodes between.
-fn reaching_inputs(inner: &GraphDocument, handle: &str) -> FxHashSet<String> {
+/// The group inputs of `inner` that reach its group output `handle`, whatever
+/// the nodes between, for the values in `constants` (see `frame_handle_ids`).
+fn reaching_inputs(
+    inner: &GraphDocument,
+    handle: &str,
+    constants: &BTreeMap<String, i64>,
+) -> FxHashSet<String> {
+    let enums = EnumDocument::of(inner);
     let mut found = FxHashSet::default();
     let mut done: FxHashSet<&str> = FxHashSet::default();
     let mut walk: Vec<&str> = Vec::new();
@@ -576,7 +810,7 @@ fn reaching_inputs(inner: &GraphDocument, handle: &str) -> FxHashSet<String> {
         if !done.insert(id) {
             continue;
         }
-        for edge in inner.edges_into(id) {
+        for edge in enums.live_edges(inner.edges_into(id), constants) {
             visit_source(inner, edge, &mut walk, &mut found);
         }
     }
@@ -612,21 +846,30 @@ fn fallback_handles_of(
     handles
 }
 
-/// A group definition's frame input handles, worked out once per project state.
+/// A group definition's frame input handles for the values in `constants`,
+/// worked out once per project state and set of values that matter to them.
 fn frame_handles_of(
     reference: &str,
     definition: &GraphDocument,
+    constants: &BTreeMap<String, i64>,
     project: &GraphProject,
+    visiting: &mut Vec<*const GraphDocument>,
 ) -> Rc<BTreeSet<String>> {
-    if let Some(known) = project.cached_frame_handles(reference) {
+    let key = frame_key(definition, project, constants);
+    if let Some(known) = project.cached_frame_handles(reference, &key) {
         return known;
     }
-    let handles = Rc::new(frame_handle_ids(definition, project, &mut Vec::new()));
-    project.remember_frame_handles(reference, handles.clone());
+    let handles = Rc::new(frame_handle_ids(definition, project, constants, visiting));
+    project.remember_frame_handles(reference, &key, handles.clone());
     handles
 }
 
-pub fn build_group_descriptor(node: &GraphNode, project: &GraphProject) -> NodeDescriptor {
+/// The descriptor of a group node whose enum inputs take the values in `constants`.
+pub fn build_group_descriptor(
+    node: &GraphNode,
+    project: &GraphProject,
+    constants: &BTreeMap<String, i64>,
+) -> NodeDescriptor {
     let definition_ref = node.definition_ref();
     let Some((reference, definition)) =
         definition_ref.and_then(|r| project.document(r).map(|d| (r, d)))
@@ -635,7 +878,7 @@ pub fn build_group_descriptor(node: &GraphNode, project: &GraphProject) -> NodeD
             .static_outputs();
     };
     let fallbacks = fallback_handles_of(reference, definition, project);
-    let frames = frame_handles_of(reference, definition, project);
+    let frames = frame_handles_of(reference, definition, constants, project, &mut Vec::new());
     // The group's defaults are what instances hold until they're edited.
     let mut data = NodeData::default();
     for h in &definition.inputs {

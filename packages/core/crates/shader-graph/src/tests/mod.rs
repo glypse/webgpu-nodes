@@ -15,6 +15,7 @@ mod custom_compute;
 mod edits;
 mod enums;
 mod fold;
+mod frame_links;
 mod frame_values;
 mod frames;
 mod glsl;

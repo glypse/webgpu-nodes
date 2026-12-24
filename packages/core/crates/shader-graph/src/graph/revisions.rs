@@ -221,10 +221,10 @@ impl GraphProject {
         }
 
         if definition_change {
-            for map in [&mut handles.fallbacks, &mut handles.frames] {
-                map.get_mut().clear();
-            }
+            handles.fallbacks.get_mut().clear();
+            handles.frames.get_mut().clear();
             handles.group_descriptors.get_mut().clear();
+            handles.pickers.get_mut().clear();
         }
     }
 

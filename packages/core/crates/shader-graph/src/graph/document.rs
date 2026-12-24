@@ -1228,13 +1228,22 @@ pub struct GraphProject {
     pub(crate) identities: crate::codegen::IdentityMemo,
 }
 
+/// The values a group's enum and compiled inputs take, by handle id, that its frame inputs depend on.
+pub(crate) type FrameKey = Vec<(String, i64)>;
+
+/// A group definition and the values its frame inputs were found for.
+pub(crate) type GroupKey = (String, FrameKey);
+
 /// Each group definition's fallback and frame input handles, remembered until the next sync with changes.
 /// It is derived data: copies start empty and it never makes two projects differ.
 #[derive(Default)]
 pub(crate) struct GroupHandleCache {
     pub(crate) fallbacks: RefCell<FxHashMap<String, Rc<BTreeSet<String>>>>,
-    pub(crate) frames: RefCell<FxHashMap<String, Rc<BTreeSet<String>>>>,
-    pub(crate) group_descriptors: RefCell<FxHashMap<String, Arc<crate::types::NodeDescriptor>>>,
+    pub(crate) frames: RefCell<FxHashMap<GroupKey, Rc<BTreeSet<String>>>>,
+    pub(crate) group_descriptors:
+        RefCell<FxHashMap<(String, FrameKey), Arc<crate::types::NodeDescriptor>>>,
+    /// The group inputs that can pick a Match case, by definition address.
+    pub(crate) pickers: RefCell<FxHashMap<usize, Rc<FxHashSet<String>>>>,
     /// Each document's zone analysis, by the document's address, with the
     /// fingerprint of what it was analysed from: it holds while that matches.
     pub(crate) zones: RefCell<FxHashMap<usize, (u128, Rc<crate::zones::ZoneAnalysis>)>>,
@@ -1339,34 +1348,77 @@ impl GraphProject {
         remember_handles(&self.handles.fallbacks, reference, handles);
     }
 
+    /// The descriptor of a group, for the values `key` gives its enum inputs.
     pub(crate) fn cached_group_descriptor(
         &self,
         reference: &str,
+        key: &FrameKey,
     ) -> Option<Arc<crate::types::NodeDescriptor>> {
         self.handles
             .group_descriptors
             .borrow()
-            .get(reference)
+            .get(&(reference.to_owned(), key.clone()))
             .cloned()
     }
 
     pub(crate) fn remember_group_descriptor(
         &self,
         reference: &str,
+        key: &FrameKey,
         descriptor: Arc<crate::types::NodeDescriptor>,
     ) {
         self.handles
             .group_descriptors
             .borrow_mut()
-            .insert(reference.to_owned(), descriptor);
+            .insert((reference.to_owned(), key.clone()), descriptor);
     }
 
-    pub(crate) fn cached_frame_handles(&self, reference: &str) -> Option<Rc<BTreeSet<String>>> {
-        cached_handles(&self.handles.frames, reference)
+    /// The group inputs of a definition that can pick a Match case, if known.
+    pub(crate) fn cached_pickers(
+        &self,
+        definition: &GraphDocument,
+    ) -> Option<Rc<FxHashSet<String>>> {
+        self.handles
+            .pickers
+            .borrow()
+            .get(&(std::ptr::from_ref(definition) as usize))
+            .cloned()
     }
 
-    pub(crate) fn remember_frame_handles(&self, reference: &str, handles: Rc<BTreeSet<String>>) {
-        remember_handles(&self.handles.frames, reference, handles);
+    pub(crate) fn remember_pickers(
+        &self,
+        definition: &GraphDocument,
+        pickers: Rc<FxHashSet<String>>,
+    ) {
+        self.handles
+            .pickers
+            .borrow_mut()
+            .insert(std::ptr::from_ref(definition) as usize, pickers);
+    }
+
+    /// The frame input handles of a group, for the values `key` gives its enum inputs.
+    pub(crate) fn cached_frame_handles(
+        &self,
+        reference: &str,
+        key: &FrameKey,
+    ) -> Option<Rc<BTreeSet<String>>> {
+        self.handles
+            .frames
+            .borrow()
+            .get(&(reference.to_owned(), key.clone()))
+            .cloned()
+    }
+
+    pub(crate) fn remember_frame_handles(
+        &self,
+        reference: &str,
+        key: &FrameKey,
+        handles: Rc<BTreeSet<String>>,
+    ) {
+        self.handles
+            .frames
+            .borrow_mut()
+            .insert((reference.to_owned(), key.clone()), handles);
     }
 
     /// A project without a root is reported by `project_issues`; reading one
