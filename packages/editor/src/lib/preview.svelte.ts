@@ -18,6 +18,7 @@ import {
 	Player,
 	playerClock,
 	ProgramError,
+	readPixels,
 	Renderer,
 	type Size,
 	type Timing,
@@ -484,7 +485,7 @@ export class Preview {
 		const renderer = await this.ensureRenderer();
 		const plan = state ?? this.program;
 		if (!plan) throw new Error("The shader hasn't compiled yet.");
-		return renderer.readPixels(plan, frame, size, colorSpace);
+		return readPixels(renderer, plan, frame, size, colorSpace);
 	}
 
 	/** Whether the shader keeps state between frames, which a frame then depends on. */

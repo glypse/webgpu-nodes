@@ -1,9 +1,9 @@
 {
 	"wasmBrotli": {
-		"base": 80900,
-		"compute": 83100,
-		"cpu": 80900,
-		"compute-cpu": 83100
+		"base": 77880,
+		"compute": 80240,
+		"cpu": 77880,
+		"compute-cpu": 80040
 	},
-	"playerJsBrotli": 21850
+	"playerJsBrotli": 21880
 }

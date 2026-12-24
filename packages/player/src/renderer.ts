@@ -508,27 +508,6 @@ export class Renderer {
 		await this.backend.done();
 	}
 
-	/**
-	 * Draw one frame at `size` and read its pixels back: straight-alpha RGBA,
-	 * 8 bits per channel, encoded in `colour`.
-	 */
-	async readPixels(
-		plan: CompiledPlan,
-		frame: FrameInputs,
-		size: Size,
-		colour: ColorSpace,
-	): Promise<Uint8ClampedArray<ArrayBuffer>> {
-		await plan.draw(frame, {
-			size,
-			colour,
-			presentation: { to: "readback" },
-			exact: true,
-		});
-		const texture = plan.readback();
-		if (!texture) throw new Error("The frame wasn't presented to be read back.");
-		return this.backend.readPixels(texture);
-	}
-
 	destroy() {
 		this.media.destroy();
 		this.backend.destroy();
@@ -575,6 +554,28 @@ export class Renderer {
 		}
 		return shader as Promise<S>;
 	}
+}
+
+/**
+ * Draw one frame at `size` and read its pixels back: straight-alpha RGBA,
+ * 8 bits per channel, encoded in `colour`.
+ */
+export async function readPixels(
+	renderer: Renderer,
+	plan: CompiledPlan,
+	frame: FrameInputs,
+	size: Size,
+	colour: ColorSpace,
+): Promise<Uint8ClampedArray<ArrayBuffer>> {
+	await plan.draw(frame, {
+		size,
+		colour,
+		presentation: { to: "readback" },
+		exact: true,
+	});
+	const texture = plan.readback();
+	if (!texture) throw new Error("The frame wasn't presented to be read back.");
+	return renderer.backend.readPixels(texture);
 }
 
 /** Median milliseconds between submitting no work and being told it's done. */

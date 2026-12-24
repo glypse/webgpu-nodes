@@ -3,8 +3,6 @@
 //! command list is written into memory, where the backend reads it through
 //! typed-array views. See `commands.rs` for the format.
 //!
-//! The exports of the frame program alone (`load`, `set_refs`, `evaluate`) are
-//! the earlier evaluator, kept for the core's checks; the player's are `player_*`.
 //! Return codes: 0 is success; others are listed on each export.
 
 extern crate alloc;
@@ -32,44 +30,19 @@ pub mod generate;
 use core::cell::UnsafeCell;
 use core::slice;
 
-use frame_ir::{FRAME_SLOT_WIDTH, InputSlot, Lanes, Program, Ref, Run, Schedule, write_slot};
+use frame_ir::Program;
 use player::{FrameInputs, MediaInfo, Player, VideoSample};
 
-struct State {
-    program: Program,
-    run: Run,
-    refs: Vec<Ref>,
-    /// The schedule of `refs`, built when they're set.
-    schedule: Schedule,
-    /// The inputs of the last evaluation other than the pass size, loops, textures and sizes.
-    frame: Vec<f32>,
-    /// Where each of the program's sources is in the inputs, and the sources' values of the last evaluation.
-    slots: Vec<InputSlot>,
-    sources: Vec<Lanes>,
-}
-
-/// The loaded frame program and the player. WebAssembly runs one thread, and the exports are the only users.
-struct Loaded(UnsafeCell<Option<State>>);
-
-// SAFETY: a WebAssembly module here runs on one thread, and no export keeps a reference across calls.
-unsafe impl Sync for Loaded {}
-
-static STATE: Loaded = Loaded(UnsafeCell::new(None));
-
+/// The loaded player. WebAssembly runs one thread, and the exports are the only users.
 struct PlayerSlot(UnsafeCell<Option<Player>>);
 
-// SAFETY: as for `Loaded`.
+// SAFETY: a WebAssembly module here runs on one thread, and no export keeps a reference across calls.
 unsafe impl Sync for PlayerSlot {}
 
 static PLAYER: PlayerSlot = PlayerSlot(UnsafeCell::new(None));
 
-fn state() -> Option<&'static mut State> {
-    // SAFETY: see `Loaded`.
-    unsafe { (*STATE.0.get()).as_mut() }
-}
-
 fn player() -> Option<&'static mut Player> {
-    // SAFETY: see `Loaded`.
+    // SAFETY: see `PlayerSlot`.
     unsafe { (*PLAYER.0.get()).as_mut() }
 }
 
@@ -113,138 +86,6 @@ fn layout(len: usize) -> core::alloc::Layout {
     unsafe { core::alloc::Layout::from_size_align_unchecked(len.max(1), ALIGN) }
 }
 
-/// The floats each reference's slot holds in `evaluate`'s output.
-#[unsafe(no_mangle)]
-pub extern "C" fn slot_width() -> usize {
-    FRAME_SLOT_WIDTH
-}
-
-/// Loads a program from its binary form. 0, or 1 when the bytes don't decode.
-///
-/// # Safety
-/// `pointer` must address `len` readable bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn load(pointer: *const u8, len: usize) -> i32 {
-    let bytes = unsafe { slice::from_raw_parts(pointer, len) };
-    let Ok(program) = postcard::from_bytes::<Program>(bytes) else {
-        return 1;
-    };
-    let run = program.run_state();
-    let slots = program.input_slots();
-    let schedule = program.schedule(&[]);
-    // SAFETY: see `Loaded`.
-    unsafe {
-        *STATE.0.get() = Some(State {
-            program,
-            run,
-            refs: Vec::new(),
-            schedule,
-            frame: Vec::new(),
-            slots,
-            sources: Vec::new(),
-        });
-    }
-    0
-}
-
-/// How many flat inputs `evaluate` takes; 0 before a successful `load`.
-#[unsafe(no_mangle)]
-pub extern "C" fn input_length() -> usize {
-    state().map_or(0, |s| s.program.input_length())
-}
-
-/// Sets the references `evaluate` writes, as `count` triples of step, register and
-/// component (`u32::MAX` for the whole value). 0; 1 before a `load`; 2 when a
-/// reference isn't a value outside the program's loops.
-///
-/// # Safety
-/// `pointer` must address `count * 3` readable `u32`s.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn set_refs(pointer: *const u32, count: usize) -> i32 {
-    let Some(state) = state() else {
-        return 1;
-    };
-    let triples = unsafe { slice::from_raw_parts(pointer, count * 3) };
-    let mut refs = Vec::with_capacity(count);
-    for triple in triples.as_chunks::<3>().0 {
-        let (step, reg, component) = (triple[0], triple[1], triple[2]);
-        if !state.program.is_top_level(step as usize) {
-            return 2;
-        }
-        refs.push(Ref {
-            step,
-            reg,
-            component: if component == u32::MAX {
-                None
-            } else {
-                match u8::try_from(component) {
-                    Ok(c) => Some(c),
-                    Err(_) => return 2,
-                }
-            },
-        });
-    }
-    state.schedule = state.program.schedule(&refs);
-    state.refs = refs;
-    0
-}
-
-/// How many references `set_refs` gave.
-#[unsafe(no_mangle)]
-pub extern "C" fn ref_count() -> usize {
-    state().map_or(0, |s| s.refs.len())
-}
-
-/// Evaluates the references for one frame from `inputs` into `out`,
-/// `FRAME_SLOT_WIDTH` floats per reference in the order `set_refs` gave.
-/// 0; 1 before a `load`; 2 when `inputs` isn't `input_length()` long; 3 when `out`
-/// is too short; 4 when a value has more components than a register holds.
-///
-/// # Safety
-/// `inputs` must address `inputs_len` readable floats and `out` `out_len`
-/// writable ones.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn evaluate(
-    inputs: *const f32,
-    inputs_len: usize,
-    out: *mut f32,
-    out_len: usize,
-) -> i32 {
-    let Some(state) = state() else {
-        return 1;
-    };
-    let inputs = unsafe { slice::from_raw_parts(inputs, inputs_len) };
-    if inputs.len() != state.program.input_length() {
-        return 2;
-    }
-    let out = unsafe { slice::from_raw_parts_mut(out, out_len) };
-    if out.len() < state.refs.len() * FRAME_SLOT_WIDTH {
-        return 3;
-    }
-    // The block values and uniforms are part of the frame's inputs, so they're compared too.
-    let frame_base = state.program.block_base();
-    let same_frame = state.frame.len() == 5 + inputs.len() - frame_base
-        && state.frame[..5] == inputs[..5]
-        && state.frame[5..] == inputs[frame_base..];
-    if !same_frame {
-        state.frame.clear();
-        state.frame.extend_from_slice(&inputs[..5]);
-        state.frame.extend_from_slice(&inputs[frame_base..]);
-    }
-    Program::source_lanes_into(&state.slots, inputs, &mut state.sources);
-    let done = state.program.run(
-        &mut state.run,
-        &state.sources,
-        !same_frame,
-        &state.schedule,
-        |i, value| {
-            let at = i * FRAME_SLOT_WIDTH;
-            write_slot(&mut out[at..at + FRAME_SLOT_WIDTH], value);
-        },
-    );
-    if done { 0 } else { 4 }
-}
-
 /// Loads a project file (`player_plan::file`) and its plan and frame program. 0; 1 when the
 /// bytes aren't a project file or the plan doesn't decode; 2 when the plan refers to what it
 /// doesn't have; 3 when the file is of a newer major version than this player reads.
@@ -268,7 +109,7 @@ pub unsafe extern "C" fn player_load(pointer: *const u8, len: usize) -> i32 {
     };
     match Player::load(plan, program) {
         Ok(loaded) => {
-            // SAFETY: see `Loaded`.
+            // SAFETY: see `PlayerSlot`.
             unsafe { *PLAYER.0.get() = Some(loaded) };
             0
         }
@@ -454,13 +295,13 @@ pub extern "C" fn player_reset_state() -> i32 {
 /// The project clock: it outlives the plan, so a new plan keeps the time.
 struct ClockSlot(UnsafeCell<Option<clock::Clock>>);
 
-// SAFETY: as for `Loaded`.
+// SAFETY: as for `PlayerSlot`.
 unsafe impl Sync for ClockSlot {}
 
 static CLOCK: ClockSlot = ClockSlot(UnsafeCell::new(None));
 
 fn clock() -> &'static mut clock::Clock {
-    // SAFETY: see `Loaded`.
+    // SAFETY: see `PlayerSlot`.
     unsafe {
         (*CLOCK.0.get()).get_or_insert_with(|| {
             clock::Clock::new(clock::Timing {
@@ -550,6 +391,6 @@ pub unsafe extern "C" fn player_asset_name(asset: u32, length: *mut usize) -> *c
 /// Frees the player and the frame program.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_unload() {
-    // SAFETY: see `Loaded`.
+    // SAFETY: see `PlayerSlot`.
     unsafe { *PLAYER.0.get() = None };
 }

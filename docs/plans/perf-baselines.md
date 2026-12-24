@@ -22,7 +22,7 @@ GPU rows are the frame time of `fixtures/gpu/perf-demo` and `fixtures/gpu/perf-l
 - CPU, through the `$core` facade on Bun: `bun run perf` in `packages/core` (uses the release WASM build). Measure on a quiet machine: parallel builds or browsers double the numbers.
 - CPU, native: `cargo test --release -p shader-graph --test perf -- --ignored --nocapture` from `packages/core/crates`.
 - Player core, size: `bun scripts/build-player-wasm.ts` then `bun scripts/check-player-size.ts` in `packages/core` (the budget is `crates/player-core/size-budget.json`).
-- Player core, frame time: `PLAYER_BENCH=1 bun test src/player-core.test.ts` in `packages/core`; native: `cargo test --release -p shader-graph --test frame_compiled -- --ignored --nocapture frame_evaluation_time` from `packages/core/crates`.
+- Frame time: `cargo test --release -p shader-graph --test frame_compiled -- --ignored --nocapture frame_evaluation_time` from `packages/core/crates`.
 - GPU: with the web app served (`vite preview` or the dev server), open `/gpu-tests?only=perf` at 1920 by 1200 and read the `ms a frame` and `ms encoding` of each fixture.
 
 Bun runs on JavaScriptCore and the editor on V8, so compare a change in the same runtime it was recorded in.

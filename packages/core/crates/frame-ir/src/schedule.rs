@@ -183,16 +183,25 @@ impl Program<FrameKind> {
             sort_entries(list);
         }
         let top = lists.remove(0);
-        let mut sources: Vec<u32> = Vec::new();
+        // Marked by index, so the sources come out in order without a sort.
+        let mut used: Vec<bool> = Vec::new();
         for (step, _) in self.steps.iter().zip(&needed).filter(|(_, need)| **need) {
             step.kind.for_each_input(|input| {
                 if let Operand::Source(source) = input.from {
-                    sources.push(source);
+                    let at = source as usize;
+                    if used.len() <= at {
+                        used.resize(at + 1, false);
+                    }
+                    used[at] = true;
                 }
             });
         }
-        sources.sort_unstable();
-        sources.dedup();
+        let sources: Vec<u32> = used
+            .iter()
+            .enumerate()
+            .filter(|(_, marked)| **marked)
+            .map(|(source, _)| source as u32)
+            .collect();
         Schedule {
             refs: refs.to_vec(),
             top,

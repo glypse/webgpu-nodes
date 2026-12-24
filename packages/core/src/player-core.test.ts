@@ -1,192 +1,275 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { inflateRawSync } from "node:zlib";
 
 import { freeFrameProgram, GraphModel, type GraphProject, type RenderPlan } from "./index";
+import { coreMemory, initCore } from "./wasm/init";
 
-type PlayerExports = {
+/**
+ * The player binary a shipped export runs (`player-wasm/player-core*.wasm`), loaded from the
+ * exporter's `project.bin`, and the core's own PlayerCore for the same plan. Both record the same
+ * frames, so every frame's command words and data bytes must be equal.
+ *
+ * Both run at the plan's default uniforms: the exporter shortens uniform names in the file, so
+ * uniforms set by the plan's names don't reach the shipped player.
+ */
+
+await initCore();
+
+type Shipped = {
 	memory: WebAssembly.Memory;
 	alloc(len: number): number;
 	dealloc(pointer: number, len: number): void;
-	load(pointer: number, len: number): number;
-	input_length(): number;
-	slot_width(): number;
-	set_refs(pointer: number, count: number): number;
-	ref_count(): number;
-	evaluate(inputs: number, inputsLen: number, out: number, outLen: number): number;
+	player_load(pointer: number, len: number): number;
+	player_unload(): void;
+	player_set_canvas(width: number, height: number, maxDimension: number): number;
+	player_set_media(asset: number, width: number, height: number, duration: number): number;
+	player_frame(
+		time: number,
+		delta: number,
+		frame: number,
+		colour: number,
+		present: number,
+		target: number,
+		premultiply: number,
+		held: number,
+		exact: number,
+	): number;
+	player_commands_ptr(): number;
+	player_commands_len(): number;
+	player_data_ptr(): number;
+	player_data_len(): number;
 };
 
-type FrameRef = { step: number; output: string; component?: number };
-type Layout = { inputs: number; loops: string[]; textures: string[] };
+/** One frame as recorded: its command words and the data region they read. */
+type Recorded = { words: Uint32Array; data: Uint8Array };
 
-const PLAYER_WASM = join(import.meta.dir, "../player-wasm/player-core.wasm");
+/** A frame to play: its inputs and the colour space it's drawn in. */
+type Step = { time: number; delta: number; frame: number; displayP3: boolean };
+
+/** Frames at a steady rate, a seek back to an earlier time, and a colour space change. */
+const ONCE: Step[] = [
+	{ time: 0, delta: 0, frame: 0, displayP3: false },
+	{ time: 1 / 60, delta: 1 / 60, frame: 1, displayP3: false },
+	{ time: 2 / 60, delta: 1 / 60, frame: 2, displayP3: false },
+	{ time: 0.5, delta: 1 / 60, frame: 30, displayP3: false },
+	{ time: 0.25, delta: 1 / 60, frame: 15, displayP3: false },
+	{ time: 0.25, delta: 1 / 60, frame: 15, displayP3: true },
+	{ time: 0.25 + 1 / 60, delta: 1 / 60, frame: 16, displayP3: true },
+];
+
+/** The sequence played twice over, so the second pass runs on the state the first left. */
+const STEPS: Step[] = [...ONCE, ...ONCE];
+
+/** The canvas every run draws into, and the media every asset reports. */
+const CANVAS = { width: 640, height: 360, maxDimension: 8192 };
+const MEDIA = { width: 64, height: 48, duration: 2.5 };
+
+/** The frame is read back as pixels, as a preview of an export draws it. */
+const PRESENT = 2;
+
+const PLAYER_BINARIES = ["player-core.wasm", "player-core-compute.wasm"];
 const FIXTURES = join(import.meta.dir, "../../../fixtures");
+const PLAYER_WASM = join(import.meta.dir, "../player-wasm");
 
-/** Every reference in a plan's resources, passes and uniforms that the top level computes. */
-function topLevelRefs(plan: RenderPlan): FrameRef[] {
-	const found = new Map<string, FrameRef>();
-	const visit = (value: unknown) => {
-		if (Array.isArray(value)) value.forEach(visit);
-		else if (value && typeof value === "object") {
-			const record = value as Record<string, unknown>;
-			if (typeof record.step === "number" && typeof record.output === "string") {
-				found.set(JSON.stringify(record), record as FrameRef);
-			} else Object.values(record).forEach(visit);
-		}
-	};
-	const { resources, passes, uniforms } = plan as Omit<RenderPlan, "frame">;
-	visit(resources);
-	visit(passes);
-	visit(uniforms);
-	return [...found.values()].filter((ref) => {
-		try {
-			plan.frame.locate(JSON.stringify([ref]));
-			return true;
-		} catch {
-			return false;
-		}
+const FIXTURE_PATHS: [name: string, path: string][] = [
+	["perf-demo", "perf/demo.json"],
+	["perf-large", "perf/large.json"],
+	["frame-graph-maths", "frame-graph-maths/project.json"],
+];
+
+/** The project file the exporter writes for the model, as `project.bin` holds it. */
+function exportedProjectFile(model: GraphModel): Uint8Array {
+	const result = model.exportProject({
+		tag: "pc-check",
+		renderers: ["webgpu"],
+		language: "typescript",
+		mode: "npm",
+		framework: null,
+	});
+	const file = result.files.find((f) => f.path === "project.bin");
+	if (!file || typeof file.contents === "string") {
+		throw new Error("the export has no project.bin");
+	}
+	const bytes = file.contents;
+	// A compressed file is `WGNZ` and then deflate-raw, as the player reads it.
+	if (new TextDecoder().decode(bytes.subarray(0, 4)) === "WGNZ") {
+		return new Uint8Array(inflateRawSync(bytes.subarray(4)));
+	}
+	return bytes;
+}
+
+/** The next float32 above `x`: the precision a frame's time is kept at in the program's inputs. */
+function nextFloat32(x: number): number {
+	const float = new Float32Array([x]);
+	const bits = new Uint32Array(float.buffer);
+	bits[0] = (bits[0] ?? 0) + (x >= 0 ? 1 : -1);
+	return float[0] ?? x;
+}
+
+/** The shipped player, instantiated from the first binary that loads the project (the compute tier when the base can't). */
+async function loadShipped(file: Uint8Array): Promise<Shipped> {
+	let lastCode = 0;
+	for (const binary of PLAYER_BINARIES) {
+		const { instance } = await WebAssembly.instantiate(readFileSync(join(PLAYER_WASM, binary)));
+		const wasm = instance.exports as unknown as Shipped;
+		const pointer = wasm.alloc(file.length);
+		new Uint8Array(wasm.memory.buffer, pointer, file.length).set(file);
+		lastCode = wasm.player_load(pointer, file.length);
+		wasm.dealloc(pointer, file.length);
+		if (lastCode === 0) return wasm;
+	}
+	throw new Error(`the player couldn't load the project (code ${String(lastCode)})`);
+}
+
+/** Plays `STEPS` on the shipped player, recording each frame. */
+function playShipped(wasm: Shipped, assets: number): Recorded[] {
+	expect(wasm.player_set_canvas(CANVAS.width, CANVAS.height, CANVAS.maxDimension)).toBe(0);
+	for (let asset = 0; asset < assets; asset++) {
+		expect(wasm.player_set_media(asset, MEDIA.width, MEDIA.height, MEDIA.duration)).toBe(0);
+	}
+	return STEPS.map((step) => {
+		const code = wasm.player_frame(
+			step.time,
+			step.delta,
+			step.frame,
+			step.displayP3 ? 1 : 0,
+			PRESENT,
+			0,
+			0,
+			0,
+			1,
+		);
+		expect(code).toBe(0);
+		const words = new Uint32Array(
+			wasm.memory.buffer,
+			wasm.player_commands_ptr(),
+			wasm.player_commands_len(),
+		).slice();
+		const data = new Uint8Array(
+			wasm.memory.buffer,
+			wasm.player_data_ptr(),
+			wasm.player_data_len(),
+		).slice();
+		return { words, data };
 	});
 }
 
-/** Inputs of the layout with fixed values, so both evaluators see the same frame. */
-function inputsFor(layout: Layout, frame: number): Float32Array {
-	const inputs = new Float32Array(layout.inputs);
-	inputs.set([0.5, 1 / 60, frame, 640, 480, 640, 480]);
-	const loops = 7 + layout.loops.length;
-	inputs.fill(Number.NaN, 7, loops);
-	for (let i = 0; i < layout.textures.length; i++) inputs.set([256, 256, 9], loops + 3 * i);
-	for (let i = loops + 3 * layout.textures.length; i < layout.inputs; i++) {
-		inputs[i] = 0.5 + 0.125 * i;
+/** Plays `STEPS` on a core PlayerCore, recording each frame. `timeOf` gives each step's time. */
+function playCore(
+	core: RenderPlan["player"],
+	assets: number,
+	timeOf: (index: number) => number,
+): Recorded[] {
+	core.setCanvas(CANVAS.width, CANVAS.height, CANVAS.maxDimension);
+	for (let asset = 0; asset < assets; asset++) {
+		core.setMedia(asset, MEDIA.width, MEDIA.height, MEDIA.duration);
 	}
-	return inputs;
+	return STEPS.map((step, index) => {
+		core.frame(
+			timeOf(index),
+			step.delta,
+			step.frame,
+			step.displayP3,
+			PRESENT,
+			0,
+			false,
+			false,
+			true,
+		);
+		const memory = coreMemory();
+		const words = new Uint32Array(
+			memory.buffer,
+			core.commandsPtr(),
+			core.commandsLen(),
+		).slice();
+		const data = new Uint8Array(memory.buffer, core.dataPtr(), core.dataLen()).slice();
+		return { words, data };
+	});
 }
 
-async function instantiate(): Promise<PlayerExports> {
-	const { instance } = await WebAssembly.instantiate(readFileSync(PLAYER_WASM));
-	return instance.exports as unknown as PlayerExports;
+/** The first frame whose command words or data bytes differ, as a message; undefined when none do. */
+function firstDifference(shipped: Recorded[], core: Recorded[]): string | undefined {
+	if (core.length !== shipped.length) {
+		return `${String(shipped.length)} frames, not ${String(core.length)}`;
+	}
+	for (let frame = 0; frame < shipped.length; frame++) {
+		const a = shipped[frame];
+		const b = core[frame];
+		if (!a || !b) return `frame ${String(frame)} is missing`;
+		if (a.words.length !== b.words.length) {
+			return `frame ${String(frame)}: ${String(a.words.length)} command words, not ${String(b.words.length)}`;
+		}
+		const word = a.words.findIndex((w, i) => w !== b.words[i]);
+		if (word >= 0) return `frame ${String(frame)}: command word ${String(word)} differs`;
+		if (a.data.length !== b.data.length) {
+			return `frame ${String(frame)}: ${String(a.data.length)} data bytes, not ${String(b.data.length)}`;
+		}
+		const byte = a.data.findIndex((x, i) => x !== b.data[i]);
+		if (byte >= 0) return `frame ${String(frame)}: data byte ${String(byte)} differs`;
+	}
+	return undefined;
 }
 
-/** A project's references and inputs, evaluated by the core WASM and by the player WASM. */
+/** Loads one fixture on both players: the export's project file on the shipped one, the plan on the core's. */
 async function setUp(path: string) {
 	const project = JSON.parse(readFileSync(join(FIXTURES, path), "utf8")) as GraphProject;
 	const model = new GraphModel(project);
-	const plan = model.renderPlan();
-	const refs = topLevelRefs(plan);
-	const layout = JSON.parse(plan.frame.layout()) as Layout;
-	const core = plan.frame.evaluator();
-	const slots = Uint32Array.from(refs, (ref) => core.add(JSON.stringify(ref)));
-	const player = await instantiate();
-
-	const bytes = new Uint8Array(plan.frame.binary());
-	const programAt = player.alloc(bytes.length);
-	new Uint8Array(player.memory.buffer, programAt, bytes.length).set(bytes);
-	expect(player.load(programAt, bytes.length)).toBe(0);
-	player.dealloc(programAt, bytes.length);
-	expect(player.input_length()).toBe(layout.inputs);
-	expect(player.slot_width()).toBe(core.slotWidth);
-
-	const triples = new Uint32Array(plan.frame.locate(JSON.stringify(refs)));
-	const refsAt = player.alloc(triples.byteLength);
-	new Uint32Array(player.memory.buffer, refsAt, triples.length).set(triples);
-	expect(player.set_refs(refsAt, refs.length)).toBe(0);
-	player.dealloc(refsAt, triples.byteLength);
-
+	const plan = model.renderPlan({ uniformScopes: model.editableScopes() });
+	const shipped = await loadShipped(exportedProjectFile(model));
+	const assets = (JSON.parse(plan.player.assetNames()) as string[]).length;
 	return {
 		plan,
-		model,
-		refs,
-		layout,
-		core,
-		slots,
-		player,
-		width: core.slotWidth,
+		assets,
+		shipped,
 		dispose() {
+			shipped.player_unload();
+			plan.player.free();
 			freeFrameProgram(plan.frame);
 			model.dispose();
 		},
 	};
 }
 
-describe("player-core WASM", () => {
-	for (const path of ["perf/demo.json", "frame-graph-maths/project.json"]) {
-		test(`evaluates ${path} as the core WASM does`, async () => {
+describe("the shipped player matches the core's PlayerCore", () => {
+	for (const [name, path] of FIXTURE_PATHS) {
+		test(name, async () => {
 			const set = await setUp(path);
 			try {
-				expect(set.refs.length).toBeGreaterThan(0);
-				expect(set.player.ref_count()).toBe(set.refs.length);
-				const { player, width } = set;
-				const outLen = set.refs.length * width;
-				for (const frame of [1, 2]) {
-					const inputs = inputsFor(set.layout, frame);
-					const expected = new Float32Array(outLen);
-					set.core.evaluate(inputs, set.slots, expected);
-
-					const inAt = player.alloc(inputs.byteLength);
-					const outAt = player.alloc(outLen * 4);
-					new Float32Array(player.memory.buffer, inAt, inputs.length).set(inputs);
-					expect(player.evaluate(inAt, inputs.length, outAt, outLen)).toBe(0);
-					const got = new Float32Array(player.memory.buffer, outAt, outLen).slice();
-					player.dealloc(inAt, inputs.byteLength);
-					player.dealloc(outAt, outLen * 4);
-
-					for (let i = 0; i < outLen; i++) {
-						if (!Object.is(got[i], expected[i])) {
-							throw new Error(
-								`frame ${String(frame)}, float ${String(i)}: player ${String(got[i])}, core ${String(expected[i])}`,
-							);
-						}
-					}
-				}
+				const shipped = playShipped(set.shipped, set.assets);
+				const core = playCore(set.plan.player, set.assets, (i) => STEPS[i]?.time ?? 0);
+				expect(shipped[0]?.words.length ?? 0).toBeGreaterThan(0);
+				expect(firstDifference(shipped, core)).toBeUndefined();
 			} finally {
 				set.dispose();
 			}
 		});
 	}
-});
 
-/**
- * Per-frame time of evaluating every top-level reference, on both WASM evaluators.
- * Each frame writes its inputs first, as an exported component does. Opt in with
- * `PLAYER_BENCH=1 bun test src/player-core.test.ts`; the figures go in docs/plans/perf-baselines.md.
- */
-(process.env.PLAYER_BENCH === "1" ? describe : describe.skip)("frame evaluation time", () => {
-	const FRAMES = 20_000;
-	for (const path of ["perf/demo.json", "perf/large.json"]) {
-		test(path, async () => {
-			const set = await setUp(path);
+	test("a frame time one float32 ulp apart is caught", async () => {
+		const set = await setUp("perf/demo.json");
+		try {
+			const shipped = playShipped(set.shipped, set.assets);
+			// A fork is a second core player of the same plan, with fresh state.
+			const fork = set.plan.player.fork();
 			try {
-				const { player, width } = set;
-				const outLen = set.refs.length * width;
-				const inAt = player.alloc(set.layout.inputs * 4);
-				const outAt = player.alloc(outLen * 4);
-				const inputs = inputsFor(set.layout, 0);
-				const core = set.core;
-				const coreOut = new Float32Array(outLen);
-				const coreMs = timeFrames(FRAMES, (frame) => {
-					inputs[2] = frame;
-					core.evaluate(inputs, set.slots, coreOut);
-				});
-				const playerMs = timeFrames(FRAMES, (frame) => {
-					inputs[2] = frame;
-					new Float32Array(player.memory.buffer, inAt, inputs.length).set(inputs);
-					player.evaluate(inAt, inputs.length, outAt, outLen);
-				});
-				player.dealloc(inAt, set.layout.inputs * 4);
-				player.dealloc(outAt, outLen * 4);
-				console.log(
-					`${path}: ${String(set.refs.length)} references; core ${((coreMs * 1000) / FRAMES).toFixed(2)} us, player ${((playerMs * 1000) / FRAMES).toFixed(2)} us per frame`,
+				const core = playCore(fork, set.assets, (i) =>
+					i === 1 ? nextFloat32(STEPS[i]?.time ?? 0) : (STEPS[i]?.time ?? 0),
 				);
+				expect(firstDifference(shipped, core)).toBeDefined();
 			} finally {
-				set.dispose();
+				fork.free();
 			}
-		});
-	}
+		} finally {
+			set.dispose();
+		}
+	});
 });
 
-/** Milliseconds for `frames` calls of `frame`, after a warm-up of the same length over 1/10th. */
-function timeFrames(frames: number, frame: (index: number) => void): number {
-	for (let i = 0; i < frames / 10; i++) frame(i);
-	const start = performance.now();
-	for (let i = 0; i < frames; i++) frame(i);
-	return performance.now() - start;
-}
+describe("nextFloat32", () => {
+	test("is the next float32 above", () => {
+		expect(nextFloat32(0.5)).toBe(0.5 + 2 ** -24);
+		expect(nextFloat32(0.25)).toBeGreaterThan(0.25);
+	});
+});

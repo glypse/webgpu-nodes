@@ -6,15 +6,15 @@ import type { InlineManifest } from "../src/inline-files";
 
 /**
  * Gzip size at level 9, in bytes, per inline variant. Each budget is the size it was measured at
- * plus about 3%. Lower a budget when its variant shrinks.
+ * plus about 0.3%, rounded to tens. Lower a budget when its variant shrinks.
  */
 const INLINE_BUDGETS: Record<string, number> = {
 	both: 25340,
-	"both-video": 93634,
-	webgpu: 18870,
-	"webgpu-video": 87014,
+	"both-video": 92620,
+	webgpu: 18860,
+	"webgpu-video": 86160,
 	webgl2: 19600,
-	"webgl2-video": 87904,
+	"webgl2-video": 86870,
 };
 
 const inline = join(import.meta.dir, "../inline");
