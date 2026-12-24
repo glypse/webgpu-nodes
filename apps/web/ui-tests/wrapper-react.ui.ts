@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "
 
 import { probeWebGpu, srgb, until, untilPixel } from "./export-page";
 import { absorbFirstReload, chromeBackend, evaluateJson } from "./harness";
-import { serveWrapperPage } from "./wrapper-page";
+import { canvasAndCss, serveWrapperPage } from "./wrapper-page";
 
 setDefaultTimeout(60_000);
 
@@ -40,6 +40,8 @@ createRoot(document.getElementById("app")!).render(
 	<RootInterface
 		gain={0.5}
 		renderer={(params.get("renderer") ?? "auto") as "auto" | "webgpu" | "webgl2"}
+		pixelRatio={Number(params.get("pixelRatio")) || undefined}
+		maxPixels={Number(params.get("maxPixels")) || undefined}
 		onError={(event) => window.__reactErrors.push(event.detail.message)}
 		ref={(handle) => {
 			window.__handle = handle;
@@ -134,6 +136,39 @@ if (WEBGPU) {
 		});
 	});
 }
+
+describe("the React wrapper's canvas size options", () => {
+	test("pixelRatio draws the canvas at that ratio of its CSS size", async () => {
+		const view = await open("renderer=webgl2&pixelRatio=0.5");
+		try {
+			await until(
+				view,
+				`document.querySelector("root-interface").drawnWith !== undefined`,
+				"the element to draw",
+			);
+			const { canvas, css } = await canvasAndCss(view);
+			expect(canvas).toEqual([Math.round(css[0] * 0.5), Math.round(css[1] * 0.5)]);
+		} finally {
+			view.close();
+		}
+	});
+
+	test("maxPixels shrinks the canvas to fit, keeping its shape", async () => {
+		const view = await open("renderer=webgl2&maxPixels=10000");
+		try {
+			await until(
+				view,
+				`document.querySelector("root-interface").drawnWith !== undefined`,
+				"the element to draw",
+			);
+			const { canvas, css } = await canvasAndCss(view);
+			expect(canvas[0] * canvas[1]).toBeLessThanOrEqual(10000);
+			expect(canvas[0] / canvas[1]).toBeCloseTo(css[0] / css[1], 1);
+		} finally {
+			view.close();
+		}
+	});
+});
 
 describe("the React wrapper given a project of a newer format", () => {
 	test("calls onError once with the reason, and the element shows its children", async () => {

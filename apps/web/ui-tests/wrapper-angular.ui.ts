@@ -15,7 +15,7 @@ import type { BunPlugin } from "bun";
 
 import { probeWebGpu, srgb, until, untilPixel } from "./export-page";
 import { absorbFirstReload, chromeBackend, evaluateJson } from "./harness";
-import { serveWrapperPage, type WrapperPage } from "./wrapper-page";
+import { canvasAndCss, serveWrapperPage, type WrapperPage } from "./wrapper-page";
 
 setDefaultTimeout(600_000);
 
@@ -69,10 +69,12 @@ import { RootInterfaceComponent } from "\${WRAPPER}";
 	selector: "demo-app",
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [RootInterfaceComponent],
-	template: \`<root-interface-component [gain]="0.5" [renderer]="renderer" (error)="onError($event)" />\`,
+	template: \`<root-interface-component [gain]="0.5" [renderer]="renderer" [pixelRatio]="pixelRatio" [maxPixels]="maxPixels" (error)="onError($event)" />\`,
 })
 export class App {
 	readonly renderer = (new URLSearchParams(location.search).get("renderer") ?? "auto") as "auto" | "webgpu" | "webgl2";
+	readonly pixelRatio = Number(new URLSearchParams(location.search).get("pixelRatio")) || undefined;
+	readonly maxPixels = Number(new URLSearchParams(location.search).get("maxPixels")) || undefined;
 	readonly errors: string[] = [];
 	readonly wrapper = viewChild.required(RootInterfaceComponent);
 
@@ -104,11 +106,11 @@ afterAll(page.stop);
 // Decided before the suites are declared: which of them can run here.
 const WEBGPU = await probeWebGpu(page.origin, "/?renderer=webgl2");
 
-/** Opens the page for `renderer` in a view of its own, and waits for the app and the element to draw. */
-async function open(renderer: string): Promise<Bun.WebView> {
+/** Opens the page for `renderer` (and any `extra` query text) in a view of its own, and waits for the app and the element to draw. */
+async function open(renderer: string, extra = ""): Promise<Bun.WebView> {
 	const view = new Bun.WebView({ width: 800, height: 600, backend: await chromeBackend() });
 	await absorbFirstReload(view, page.origin);
-	await view.navigate(`${page.origin}/?renderer=${renderer}`);
+	await view.navigate(`${page.origin}/?renderer=${renderer}${extra}`);
 	await until(view, `window.__app !== undefined`, "the app to bootstrap");
 	await until(
 		view,
@@ -117,6 +119,29 @@ async function open(renderer: string): Promise<Bun.WebView> {
 	);
 	return view;
 }
+
+describe("the Angular wrapper's canvas size options", () => {
+	test("pixelRatio draws the canvas at that ratio of its CSS size", async () => {
+		const view = await open("webgl2", "&pixelRatio=0.5");
+		try {
+			const { canvas, css } = await canvasAndCss(view);
+			expect(canvas).toEqual([Math.round(css[0] * 0.5), Math.round(css[1] * 0.5)]);
+		} finally {
+			view.close();
+		}
+	});
+
+	test("maxPixels shrinks the canvas to fit, keeping its shape", async () => {
+		const view = await open("webgl2", "&maxPixels=10000");
+		try {
+			const { canvas, css } = await canvasAndCss(view);
+			expect(canvas[0] * canvas[1]).toBeLessThanOrEqual(10000);
+			expect(canvas[0] / canvas[1]).toBeCloseTo(css[0] / css[1], 1);
+		} finally {
+			view.close();
+		}
+	});
+});
 
 /** The drawing checks on a page that drew with `expected`: the gain 0.5 centre pixel, and `pause()` through the wrapper. */
 function wrapperChecks(renderer: string, expected: string) {

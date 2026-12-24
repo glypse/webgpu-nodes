@@ -11,7 +11,17 @@ use crate::graph::{GROUP_INPUT, GraphProject};
 use crate::types::{EnumVariant, GroupHandleDef, HandleType, InputValue, ScalarKind, WgslType};
 
 /// Names the player's own members take, which a prop can't shadow.
-const RESERVED: [&str; 6] = ["playing", "time", "renderer", "play", "pause", "seek"];
+const RESERVED: [&str; 9] = [
+    "playing",
+    "time",
+    "renderer",
+    "drawnWith",
+    "pixelRatio",
+    "maxPixels",
+    "play",
+    "pause",
+    "seek",
+];
 
 #[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]

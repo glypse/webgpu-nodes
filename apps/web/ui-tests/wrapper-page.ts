@@ -30,6 +30,7 @@ import { type Framework, GraphModel, type GraphProject } from "$core";
 import type { BunPlugin } from "bun";
 
 import { FIXTURE, RECORD_PAGE } from "./export-page";
+import { evaluateJson } from "./harness";
 
 const ROOT = join(import.meta.dir, "../../..");
 const PLAYER = join(ROOT, "packages/player/src");
@@ -42,6 +43,20 @@ type WrapperApp = {
 	/** The source, given the wrapper's module specifier without extension, such as `./RootInterface`. */
 	source: (wrapper: string) => string;
 };
+
+/** The element's canvas size and its CSS size, as the page has them now. */
+export function canvasAndCss(
+	view: Bun.WebView,
+): Promise<{ canvas: [number, number]; css: [number, number] }> {
+	return evaluateJson(
+		view,
+		`JSON.stringify((() => {
+			const canvas = document.querySelector("root-interface").shadowRoot.querySelector("canvas");
+			const { width, height } = canvas.getBoundingClientRect();
+			return { canvas: [canvas.width, canvas.height], css: [width, height] };
+		})())`,
+	);
+}
 
 export type WrapperPageOptions = {
 	framework: Framework;

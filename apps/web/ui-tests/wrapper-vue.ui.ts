@@ -9,7 +9,7 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import { probeWebGpu, srgb, until, untilPixel } from "./export-page";
 import { absorbFirstReload, chromeBackend, evaluateJson } from "./harness";
-import { serveWrapperPage } from "./wrapper-page";
+import { canvasAndCss, serveWrapperPage } from "./wrapper-page";
 
 setDefaultTimeout(60_000);
 
@@ -25,6 +25,8 @@ window.__emitted = [];
 window.__instance = createApp(RootInterface, {
 	gain: 0.5,
 	renderer: params.get("renderer") ?? undefined,
+	pixelRatio: Number(params.get("pixelRatio")) || undefined,
+	maxPixels: Number(params.get("maxPixels")) || undefined,
 	onError: (message) => window.__emitted.push(message),
 }).mount("#app");`,
 	},
@@ -97,6 +99,31 @@ function drawingChecks(renderer: string, expected: string) {
 
 drawingChecks("webgl2", "webgl2");
 if (WEBGPU) drawingChecks("webgpu", "webgpu");
+
+describe("the Vue wrapper's canvas size options", () => {
+	test("pixelRatio draws the canvas at that ratio of its CSS size", async () => {
+		const view = await open("renderer=webgl2&pixelRatio=0.5");
+		try {
+			await drawnWith(view);
+			const { canvas, css } = await canvasAndCss(view);
+			expect(canvas).toEqual([Math.round(css[0] * 0.5), Math.round(css[1] * 0.5)]);
+		} finally {
+			view.close();
+		}
+	});
+
+	test("maxPixels shrinks the canvas to fit, keeping its shape", async () => {
+		const view = await open("renderer=webgl2&maxPixels=10000");
+		try {
+			await drawnWith(view);
+			const { canvas, css } = await canvasAndCss(view);
+			expect(canvas[0] * canvas[1]).toBeLessThanOrEqual(10000);
+			expect(canvas[0] / canvas[1]).toBeCloseTo(css[0] / css[1], 1);
+		} finally {
+			view.close();
+		}
+	});
+});
 
 describe("the Vue wrapper's error emit", () => {
 	test("emits the element's error message when WebGPU is asked for and not there", async () => {

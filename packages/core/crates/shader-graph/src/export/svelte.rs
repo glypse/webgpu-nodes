@@ -10,7 +10,17 @@ use crate::props::{Prop, PropBinding, PropsSchema};
 
 /// The names the wrapper uses itself: a prop with one of them would shadow it.
 const WRAPPER_NAMES: &[&str] = &[
-    "children", "element", "onerror", "pause", "play", "playing", "renderer", "rest", "seek",
+    "children",
+    "element",
+    "maxPixels",
+    "onerror",
+    "pause",
+    "play",
+    "playing",
+    "pixelRatio",
+    "renderer",
+    "rest",
+    "seek",
     "time",
 ];
 
@@ -26,6 +36,16 @@ const PLAYBACK: &[(&str, &str, &str)] = &[
         "time",
         "number",
         "The project time shown, in seconds. Setting it seeks to that time.",
+    ),
+    (
+        "pixelRatio",
+        "number",
+        "The pixel ratio the canvas draws at, instead of the device's: the device's when absent.",
+    ),
+    (
+        "maxPixels",
+        "number",
+        "The most pixels the canvas draws: it shrinks to fit when it would have more. No limit when absent.",
     ),
     (
         "renderer",
@@ -136,7 +156,7 @@ pub(super) fn source(tag: &str, props: &PropsSchema, typed: bool) -> Result<Stri
             literal(&prop.default)
         ));
     }
-    out.push_str("\t\tplaying = true,\n\t\ttime,\n\t\trenderer = \"auto\",\n\t\tonerror,\n\t\tchildren,\n\t\t...rest\n");
+    out.push_str("\t\tplaying = true,\n\t\ttime,\n\t\tpixelRatio,\n\t\tmaxPixels,\n\t\trenderer = \"auto\",\n\t\tonerror,\n\t\tchildren,\n\t\t...rest\n");
     out.push_str(if typed {
         "\t}: Props = $props();\n\n\tlet element: Handle | undefined = $state();\n\n"
     } else {
@@ -173,7 +193,7 @@ pub(super) fn source(tag: &str, props: &PropsSchema, typed: bool) -> Result<Stri
     for prop in &live {
         out.push_str(&format!("\n\t{}={{{}}}", prop.name, prop.name));
     }
-    out.push_str("\n\tplaying={playing}\n\trenderer={renderer}>\n");
+    out.push_str("\n\tplaying={playing}\n\tpixelRatio={pixelRatio}\n\tmaxPixels={maxPixels}\n\trenderer={renderer}>\n");
     out.push_str("\t{@render children?.()}\n");
     out.push_str(&format!("</{tag}>\n"));
     Ok(out)

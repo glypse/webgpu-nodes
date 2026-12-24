@@ -9,11 +9,11 @@ import type { InlineManifest } from "../src/inline-files";
  * plus about 0.3%, rounded to tens. Lower a budget when its variant shrinks.
  */
 const INLINE_BUDGETS: Record<string, number> = {
-	both: 25840,
+	both: 25990,
 	"both-video": 93130,
-	webgpu: 18860,
+	webgpu: 19040,
 	"webgpu-video": 86160,
-	webgl2: 20040,
+	webgl2: 20230,
 	"webgl2-video": 87320,
 };
 

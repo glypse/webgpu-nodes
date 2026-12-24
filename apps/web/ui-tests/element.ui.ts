@@ -326,6 +326,119 @@ describe("renderer auto", () => {
 	});
 });
 
+/** The canvas's pixel size, as the page has it now. */
+function canvasSize(view: Bun.WebView): Promise<number[]> {
+	return evaluateJson<number[]>(
+		view,
+		`JSON.stringify((() => {
+			const canvas = document.querySelector("root-interface").shadowRoot.querySelector("canvas");
+			return [canvas.width, canvas.height];
+		})())`,
+	);
+}
+
+describe("the canvas size options", () => {
+	/** Opens a WebGL 2 page and gives the element a CSS size of 200 by 100 pixels. */
+	async function sized(): Promise<Bun.WebView> {
+		const { view, drawnWith } = await open("webgl2");
+		expect(drawnWith).toBe("webgl2");
+		await view.evaluate(`(() => {
+			const el = document.querySelector("root-interface");
+			el.style.width = "200px";
+			el.style.height = "100px";
+		})()`);
+		return view;
+	}
+
+	test("pixel-ratio draws at that ratio, and reflects to its attribute", async () => {
+		const view = await sized();
+		try {
+			await view.evaluate(
+				`document.querySelector("root-interface").setAttribute("pixel-ratio", "0.5")`,
+			);
+			expect(await canvasSize(view)).toEqual([100, 50]);
+			await view.evaluate(`document.querySelector("root-interface").pixelRatio = 1`);
+			expect(await canvasSize(view)).toEqual([200, 100]);
+			expect(
+				await evaluateJson<string | null>(
+					view,
+					`JSON.stringify(document.querySelector("root-interface").getAttribute("pixel-ratio"))`,
+				),
+			).toBe("1");
+		} finally {
+			view.close();
+		}
+	});
+
+	test("max-pixels shrinks both sides by one factor to fit, and no limit removes it", async () => {
+		const view = await sized();
+		try {
+			await view.evaluate(`(() => {
+				const el = document.querySelector("root-interface");
+				el.setAttribute("pixel-ratio", "1");
+				el.setAttribute("max-pixels", "5000");
+			})()`);
+			expect(await canvasSize(view)).toEqual([100, 50]);
+			await view.evaluate(`document.querySelector("root-interface").maxPixels = undefined`);
+			expect(await canvasSize(view)).toEqual([200, 100]);
+		} finally {
+			view.close();
+		}
+	});
+
+	test("both options apply the ratio first, then the shrink", async () => {
+		const view = await sized();
+		try {
+			await view.evaluate(`(() => {
+				const el = document.querySelector("root-interface");
+				el.pixelRatio = 2;
+				el.maxPixels = 20000;
+			})()`);
+			// 400 by 200 is 80000 pixels: a factor of 0.5 brings it to 20000, back to 200 by 100 CSS pixels.
+			expect(await canvasSize(view)).toEqual([200, 100]);
+		} finally {
+			view.close();
+		}
+	});
+
+	test("a change while drawing redraws the same output at the new size", async () => {
+		const view = await sized();
+		try {
+			await untilPixel(view, [srgb(0.5), srgb(0.25), srgb(0.125), 255], "the drawn output");
+			await view.evaluate(`document.querySelector("root-interface").pixelRatio = 0.5`);
+			expect(await canvasSize(view)).toEqual([100, 50]);
+			await untilPixel(view, [srgb(0.5), srgb(0.25), srgb(0.125), 255], "the output at 0.5");
+		} finally {
+			view.close();
+		}
+	});
+
+	test("a value that isn't a positive number is the device's", async () => {
+		const view = await sized();
+		try {
+			const device = await evaluateJson<number[]>(
+				view,
+				`JSON.stringify([200, 100].map((side) => Math.round(side * (globalThis.devicePixelRatio || 1))))`,
+			);
+			for (const value of ["abc", "0", "-2", ""]) {
+				await view.evaluate(`(() => {
+					const el = document.querySelector("root-interface");
+					el.setAttribute("pixel-ratio", ${JSON.stringify(value)});
+				})()`);
+				expect(await canvasSize(view)).toEqual(device);
+			}
+			expect(
+				await evaluateJson<boolean>(
+					view,
+					`JSON.stringify(document.querySelector("root-interface").pixelRatio === undefined)`,
+				),
+			).toBe(true);
+		} finally {
+			view.close();
+		}
+	});
+});
+
 describe("an export of a newer format major version", () => {
 	test("is refused with an error event, and the element shows its children", async () => {
 		served.newerFormat = true;

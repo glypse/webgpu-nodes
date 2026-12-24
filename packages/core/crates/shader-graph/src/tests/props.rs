@@ -294,6 +294,9 @@ fn prop_names_are_camel_case_unique_and_avoid_the_playback_members() {
         "2nd level",
         "!!!",
         "Playing now",
+        "Pixel ratio",
+        "Max pixels",
+        "Drawn with",
     ];
     for label in labels {
         let handle = model
@@ -318,6 +321,9 @@ fn prop_names_are_camel_case_unique_and_avoid_the_playback_members() {
             "input2ndLevel",
             "input",
             "playingNow",
+            "pixelRatio2",
+            "maxPixels2",
+            "drawnWith2",
         ]
     );
 }

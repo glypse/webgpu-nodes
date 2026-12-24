@@ -25,6 +25,12 @@ export type { PropsSchema };
 
 const RENDERERS: readonly ShaderRenderer[] = ["auto", "webgpu", "webgl2"];
 
+/** A positive number from an attribute's text, or `undefined` when it isn't one. */
+function positive(text: string | null): number | undefined {
+	const value = Number(text);
+	return value > 0 && Number.isFinite(value) ? value : undefined;
+}
+
 /** Everything a started element holds: its own drawing, on the page's renderer. */
 type Session = {
 	renderer: Renderer;
@@ -82,7 +88,7 @@ export abstract class ShaderElement extends HTMLElement {
 		const attributes = this.props.props
 			.filter(isLive)
 			.flatMap((prop) => (prop.attribute === undefined ? [] : [prop.attribute]));
-		return [...attributes, "renderer"];
+		return [...attributes, "renderer", "pixel-ratio", "max-pixels"];
 	}
 
 	#canvas: HTMLCanvasElement;
@@ -131,6 +137,26 @@ export abstract class ShaderElement extends HTMLElement {
 
 	set renderer(choice: ShaderRenderer) {
 		this.setAttribute("renderer", choice);
+	}
+
+	/** The pixel ratio the canvas draws at, instead of the device's: `undefined` for the device's. */
+	get pixelRatio(): number | undefined {
+		return positive(this.getAttribute("pixel-ratio"));
+	}
+
+	set pixelRatio(value: number | undefined) {
+		if (value === undefined) this.removeAttribute("pixel-ratio");
+		else this.setAttribute("pixel-ratio", String(value));
+	}
+
+	/** The most pixels the canvas draws, which it shrinks to fit: `undefined` for no limit. */
+	get maxPixels(): number | undefined {
+		return positive(this.getAttribute("max-pixels"));
+	}
+
+	set maxPixels(value: number | undefined) {
+		if (value === undefined) this.removeAttribute("max-pixels");
+		else this.setAttribute("max-pixels", String(value));
 	}
 
 	/** The renderer drawing the element, once it's drawing. */
@@ -187,6 +213,10 @@ export abstract class ShaderElement extends HTMLElement {
 		if (this.#reflecting === name) return;
 		if (name === "renderer") {
 			if (this.isConnected) this.#start();
+			return;
+		}
+		if (name === "pixel-ratio" || name === "max-pixels") {
+			this.#resize();
 			return;
 		}
 		const prop = this.#liveProp(name);
@@ -396,8 +426,15 @@ export abstract class ShaderElement extends HTMLElement {
 		const session = this.#session;
 		if (!session) return;
 		const { width, height } = this.#canvas.getBoundingClientRect();
-		const scale = globalThis.devicePixelRatio || 1;
-		const size = { width: Math.round(width * scale), height: Math.round(height * scale) };
+		let scale = this.pixelRatio ?? (globalThis.devicePixelRatio || 1);
+		const pixels = width * height * scale * scale;
+		const max = this.maxPixels ?? Infinity;
+		// A shrink rounds its sides down, so the canvas never has more pixels than the limit.
+		const round = pixels > max ? Math.floor : Math.round;
+		scale *= Math.min(1, Math.sqrt(max / pixels));
+		// A side stays at least one pixel, unless the element has no size yet: the canvas can't present at zero.
+		const side = (css: number) => Math.max(css && 1, round(css * scale));
+		const size = { width: side(width), height: side(height) };
 		if (session.target.configure(size, session.colorSpace)) session.player.invalidate();
 	}
 

@@ -14,7 +14,18 @@ use crate::props::{Prop, PropBinding, PropsSchema};
 
 /// The names the wrapper uses itself: a prop with one of them would shadow it.
 const WRAPPER_NAMES: &[&str] = &[
-    "children", "element", "onError", "pause", "play", "playing", "ref", "renderer", "seek", "time",
+    "children",
+    "element",
+    "maxPixels",
+    "onError",
+    "pause",
+    "play",
+    "playing",
+    "pixelRatio",
+    "ref",
+    "renderer",
+    "seek",
+    "time",
 ];
 
 /// The playback props and the event the wrapper takes beside the project's props, each
@@ -25,6 +36,18 @@ const PLAYBACK: &[(&str, &str, &str, &str)] = &[
         "boolean",
         "Whether frames advance with time. Starts playing.",
         "true",
+    ),
+    (
+        "pixelRatio",
+        "number",
+        "The pixel ratio the canvas draws at, instead of the device's: the device's when absent.",
+        "undefined",
+    ),
+    (
+        "maxPixels",
+        "number",
+        "The most pixels the canvas draws: it shrinks to fit when it would have more. No limit when absent.",
+        "undefined",
     ),
     (
         "renderer",

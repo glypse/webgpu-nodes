@@ -12,8 +12,22 @@ use crate::props::{Prop, PropBinding, PropsSchema};
 /// The names the wrapper uses itself: a prop with one of them would shadow it, or collide
 /// with a Preact reserved prop (`key`, `ref`, `children`).
 const WRAPPER_NAMES: &[&str] = &[
-    "children", "DEFAULTS", "element", "key", "onError", "pause", "play", "playing", "ref",
-    "renderer", "rest", "seek", "Tag", "time",
+    "children",
+    "DEFAULTS",
+    "element",
+    "key",
+    "maxPixels",
+    "onError",
+    "pause",
+    "play",
+    "playing",
+    "pixelRatio",
+    "ref",
+    "renderer",
+    "rest",
+    "seek",
+    "Tag",
+    "time",
 ];
 
 /// The playback members and the props the wrapper takes beside the project's: each with its
@@ -28,6 +42,16 @@ const PLAYBACK: &[(&str, &str, &str)] = &[
         "time",
         "number",
         "The project time shown, in seconds. Setting it seeks to that time.",
+    ),
+    (
+        "pixelRatio",
+        "number",
+        "The pixel ratio the canvas draws at, instead of the device's: the device's when absent.",
+    ),
+    (
+        "maxPixels",
+        "number",
+        "The most pixels the canvas draws: it shrinks to fit when it would have more. No limit when absent.",
     ),
     (
         "renderer",
@@ -156,7 +180,7 @@ pub(super) fn source(
         let omitted_intrinsic = live
             .iter()
             .map(|p| p.name.as_str())
-            .chain(["playing", "renderer"])
+            .chain(["maxPixels", "pixelRatio", "playing", "renderer"])
             .map(|name| format!("\"{name}\""))
             .collect::<Vec<_>>()
             .join(" | ");
@@ -168,7 +192,7 @@ pub(super) fn source(
             out.push_str(&format!("\t\t\t\t{}?: {};\n", prop.name, ts_type(prop)));
         }
         out.push_str(
-            "\t\t\t\tplaying?: boolean;\n\t\t\t\trenderer?: \"auto\" | \"webgpu\" | \"webgl2\";\n",
+            "\t\t\t\tmaxPixels?: number;\n\t\t\t\tpixelRatio?: number;\n\t\t\t\tplaying?: boolean;\n\t\t\t\trenderer?: \"auto\" | \"webgpu\" | \"webgl2\";\n",
         );
         out.push_str("\t\t\t};\n\t\t}\n\t}\n}\n\n");
     } else if typed {
@@ -198,7 +222,7 @@ pub(super) fn source(
     for prop in &live {
         out.push_str(&format!("\t\t{} = DEFAULTS.{},\n", prop.name, prop.name));
     }
-    out.push_str("\t\tplaying = true,\n\t\ttime,\n\t\trenderer = \"auto\",\n\t\tonError,\n\t\tchildren,\n\t\tref,\n\t\t...rest\n");
+    out.push_str("\t\tplaying = true,\n\t\ttime,\n\t\tpixelRatio,\n\t\tmaxPixels,\n\t\trenderer = \"auto\",\n\t\tonError,\n\t\tchildren,\n\t\tref,\n\t\t...rest\n");
     out.push_str("\t} = props;\n\n");
     if typed {
         out.push_str("\tconst element = useRef<Handle>(null);\n\n");
@@ -236,7 +260,7 @@ pub(super) fn source(
     for prop in &live {
         out.push_str(&format!("\n\t\t\t{}={{{}}}", prop.name, prop.name));
     }
-    out.push_str("\n\t\t\tplaying={playing}\n\t\t\trenderer={renderer}>\n");
+    out.push_str("\n\t\t\tplaying={playing}\n\t\t\tpixelRatio={pixelRatio}\n\t\t\tmaxPixels={maxPixels}\n\t\t\trenderer={renderer}>\n");
     out.push_str("\t\t\t{children}\n");
     out.push_str(&format!("\t\t</{name}>\n\t);\n}}\n"));
     Ok(out)

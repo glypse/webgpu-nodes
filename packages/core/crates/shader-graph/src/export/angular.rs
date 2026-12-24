@@ -11,7 +11,17 @@ use crate::props::{Prop, PropBinding, PropsSchema};
 
 /// The names the component uses itself: a prop with one of them would shadow it.
 const WRAPPER_NAMES: &[&str] = &[
-    "element", "error", "onError", "pause", "play", "playing", "renderer", "seek", "time",
+    "element",
+    "error",
+    "maxPixels",
+    "onError",
+    "pause",
+    "play",
+    "playing",
+    "pixelRatio",
+    "renderer",
+    "seek",
+    "time",
 ];
 
 /// The component's source. The element module is `./<tag>.js`, which
@@ -49,12 +59,14 @@ pub(super) fn source(
     let component = format!("{class}Component");
     let selector = format!("{}-component", tag.replace('.', "-"));
 
-    // The element's properties, bound from the inputs; playing and renderer are the element's too.
+    // The element's properties, bound from the inputs; playing, the pixel options and renderer are the element's too.
     let bindings: Vec<String> = live
         .iter()
         .map(|p| format!("[{0}]=\"{0}()\"", p.name))
         .chain([
             "[playing]=\"playing()\"".to_owned(),
+            "[pixelRatio]=\"pixelRatio()\"".to_owned(),
+            "[maxPixels]=\"maxPixels()\"".to_owned(),
             "[renderer]=\"renderer()\"".to_owned(),
         ])
         .collect();
@@ -95,6 +107,12 @@ pub(super) fn source(
     );
     out.push_str(
         "\t/** The project time shown, in seconds. Setting it seeks to that time. */\n\treadonly time = input<number | undefined>(undefined);\n\n",
+    );
+    out.push_str(
+        "\t/** The pixel ratio the canvas draws at, instead of the device's: the device's when absent. */\n\treadonly pixelRatio = input<number | undefined>(undefined);\n\n",
+    );
+    out.push_str(
+        "\t/** The most pixels the canvas draws: it shrinks to fit when it would have more. No limit when absent. */\n\treadonly maxPixels = input<number | undefined>(undefined);\n\n",
     );
     out.push_str(
         "\t/** The renderer asked for: `auto` when absent. */\n\treadonly renderer = input<\"auto\" | \"webgpu\" | \"webgl2\">(\"auto\");\n\n",

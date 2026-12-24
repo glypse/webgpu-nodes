@@ -13,7 +13,15 @@ use crate::props::{Prop, PropBinding, PropType, PropsSchema};
 /// The names the render function reads itself, or that Vue reads from the props of a
 /// `h()` call: a prop with one of them would clash.
 const WRAPPER_NAMES: &[&str] = &[
-    "class", "key", "playing", "ref", "renderer", "style", "time",
+    "class",
+    "key",
+    "maxPixels",
+    "playing",
+    "pixelRatio",
+    "ref",
+    "renderer",
+    "style",
+    "time",
 ];
 
 /// A prop of the component: its name, its Vue constructor, its type (valid in TypeScript and
@@ -65,6 +73,20 @@ pub(super) fn source(
             ty: "number".to_owned(),
             default: None,
             doc: "The project time shown, in seconds. Setting it seeks to that time.".to_owned(),
+        },
+        Input {
+            name: "pixelRatio".to_owned(),
+            ctor: "Number",
+            ty: "number".to_owned(),
+            default: None,
+            doc: "The pixel ratio the canvas draws at, instead of the device's: the device's when absent.".to_owned(),
+        },
+        Input {
+            name: "maxPixels".to_owned(),
+            ctor: "Number",
+            ty: "number".to_owned(),
+            default: None,
+            doc: "The most pixels the canvas draws: it shrinks to fit when it would have more. No limit when absent.".to_owned(),
         },
         Input {
             name: "renderer".to_owned(),

@@ -14,8 +14,10 @@ const WRAPPER_NAMES: &[&str] = &[
     "children",
     "DEFAULTS",
     "element",
+    "maxPixels",
     "onError",
     "playing",
+    "pixelRatio",
     "props",
     "ref",
     "renderer",
@@ -40,6 +42,16 @@ const PLAYBACK: &[(&str, &str, &str)] = &[
         "time",
         "number",
         "The project time shown, in seconds. Setting it seeks to that time.",
+    ),
+    (
+        "pixelRatio",
+        "number",
+        "The pixel ratio the canvas draws at, instead of the device's: the device's when absent.",
+    ),
+    (
+        "maxPixels",
+        "number",
+        "The most pixels the canvas draws: it shrinks to fit when it would have more. No limit when absent.",
     ),
     (
         "renderer",
@@ -195,7 +207,7 @@ pub(super) fn source(
         out.push_str(&format!("\t\t{} = DEFAULTS.{},\n", prop.name, prop.name));
     }
     out.push_str(
-        "\t\tplaying = true,\n\t\ttime,\n\t\trenderer = \"auto\",\n\t\tonError,\n\t\tref,\n\t\tchildren,\n\t\t...rest\n\t} = props;\n\n",
+        "\t\tplaying = true,\n\t\ttime,\n\t\tpixelRatio,\n\t\tmaxPixels,\n\t\trenderer = \"auto\",\n\t\tonError,\n\t\tref,\n\t\tchildren,\n\t\t...rest\n\t} = props;\n\n",
     );
     if typed {
         out.push_str("\tconst element = useRef<Tag>(null);\n\n");
@@ -240,7 +252,7 @@ pub(super) fn source(
     for prop in &live {
         out.push_str(&format!("\n\t\t\t{}={{{}}}", prop.name, prop.name));
     }
-    out.push_str("\n\t\t\tplaying={playing}\n\t\t\trenderer={renderer}>\n");
+    out.push_str("\n\t\t\tplaying={playing}\n\t\t\tpixelRatio={pixelRatio}\n\t\t\tmaxPixels={maxPixels}\n\t\t\trenderer={renderer}>\n");
     out.push_str("\t\t\t{children}\n");
     out.push_str(&format!("\t\t</{name}>\n\t);\n}}\n"));
     Ok(out)
