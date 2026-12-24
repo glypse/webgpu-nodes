@@ -21,7 +21,7 @@ pub use hash::*;
 pub use helpers::*;
 pub use literals::*;
 pub use plan::*;
-pub use player::{PlayerPlanError, to_player_plan};
+pub use player::{PlayerPlanError, to_player_plan, to_player_plan_lowered};
 pub use program::*;
 pub use target::{
     ComputeBuffer, LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage,

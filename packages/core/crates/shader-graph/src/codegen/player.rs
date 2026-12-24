@@ -39,7 +39,17 @@ pub fn to_player_plan(
     plan: &RenderPlan,
 ) -> Result<(player_plan::Plan, frame_ir::Program), PlayerPlanError> {
     let compiled = lower_frame(&plan.frame, &loop_bodies(&plan.frame))?;
-    let converter = Converter::new(plan, &compiled)?;
+    let out = to_player_plan_lowered(plan, &compiled)?;
+    Ok((out, compiled))
+}
+
+/// The plan as the player reads it, given its frame program already lowered
+/// (`CachedPlan::lowered_frame`), which must be the lowering of `plan.frame`.
+pub fn to_player_plan_lowered(
+    plan: &RenderPlan,
+    compiled: &frame_ir::Program,
+) -> Result<player_plan::Plan, PlayerPlanError> {
+    let converter = Converter::new(plan, compiled)?;
     let nodes = plan
         .passes
         .iter()
@@ -55,7 +65,7 @@ pub fn to_player_plan(
         .iter()
         .map(|(name, value)| (name.clone(), value.values.clone()))
         .collect();
-    let out = player_plan::Plan {
+    Ok(player_plan::Plan {
         resources,
         nodes,
         uniforms,
@@ -65,8 +75,7 @@ pub fn to_player_plan(
         loop_textures: converter.loop_textures.len() as u32,
         loops: plan_loops(&plan.passes).len() as u32,
         passes: plan_passes(&plan.passes).len() as u32,
-    };
-    Ok((out, compiled.clone()))
+    })
 }
 
 /// Names by index, in the order first met.

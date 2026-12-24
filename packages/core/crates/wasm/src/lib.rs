@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 use shader_graph::archive;
 use shader_graph::assets::{self, AssetKind, BundleKind, VideoEnd};
-use shader_graph::codegen::{ShaderOptions, plan_key, plan_uniform_inputs, to_player_plan};
+use shader_graph::codegen::{ShaderOptions, plan_key, plan_uniform_inputs, to_player_plan_lowered};
 use shader_graph::evaluate::EvalOptions;
 use shader_graph::frame::{
     FRAME_SLOT_WIDTH, FrameProgram, FrameRef, frame_dependencies, locate_value, loop_bodies,
@@ -306,7 +306,7 @@ enum ProgramSource {
 
 struct ProgramInner {
     source: ProgramSource,
-    compiled: frame_ir::Program,
+    compiled: Rc<frame_ir::Program>,
     loops: Vec<String>,
     textures: Vec<String>,
     blocks: Vec<String>,
@@ -315,11 +315,12 @@ struct ProgramInner {
 
 impl ProgramInner {
     fn new(source: ProgramSource) -> Result<Self, JsError> {
-        let program = match &source {
-            ProgramSource::Plan(plan) => &plan.plan.frame,
-            ProgramSource::Own(program) => program,
+        let compiled = match &source {
+            ProgramSource::Plan(plan) => plan.lowered_frame().map_err(js_error)?,
+            ProgramSource::Own(program) => {
+                Rc::new(lower_frame(program, &loop_bodies(program)).map_err(js_error)?)
+            }
         };
-        let compiled = lower_frame(program, &loop_bodies(program)).map_err(js_error)?;
         let lowered = &compiled;
         Ok(Self {
             source,
@@ -403,8 +404,10 @@ impl Core {
 impl RenderPlanParts {
     /// The player of the plan (`player-core`): its own textures, uniforms and simulation state.
     pub fn player(&self) -> Result<PlayerCore, JsError> {
-        let (plan, program) = to_player_plan(&self.plan.plan).map_err(js_error)?;
-        let inner = Player::load(plan, program).map_err(|code| js_error(error_text(code)))?;
+        let program = self.plan.lowered_frame().map_err(js_error)?;
+        let plan = to_player_plan_lowered(&self.plan.plan, &program).map_err(js_error)?;
+        let inner =
+            Player::load(plan, (*program).clone()).map_err(|code| js_error(error_text(code)))?;
         Ok(PlayerCore { inner })
     }
 }

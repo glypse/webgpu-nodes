@@ -876,6 +876,8 @@ pub struct CachedPlan {
     ignored: Rc<IgnoredValues>,
     json: OnceCell<String>,
     compatibility: OnceCell<Vec<Incompatibility>>,
+    /// The frame program lowered to run, made by `lowered_frame`.
+    lowered: OnceCell<Rc<frame_ir::Program>>,
     /// The places of the uniform inputs in `plan.uniform_inputs`, by node.
     inputs_by_node: Vec<(String, Vec<usize>)>,
     /// The uniform inputs' values as the plan's JSON gives them.
@@ -936,7 +938,22 @@ impl CachedPlan {
             ignored,
             json: OnceCell::new(),
             compatibility: OnceCell::new(),
+            lowered: OnceCell::new(),
         }
+    }
+
+    /// The plan's frame program lowered to run. Lowered on first use and kept
+    /// with the plan, since each player and frame program of it reads the same
+    /// result. A failure is not kept, so it is reported again on the next call.
+    pub fn lowered_frame(&self) -> Result<Rc<frame_ir::Program>, crate::frame::FrameProgramError> {
+        if let Some(program) = self.lowered.get() {
+            return Ok(program.clone());
+        }
+        let program = crate::frame::lower_frame(
+            &self.plan.frame,
+            &crate::frame::loop_bodies(&self.plan.frame),
+        )?;
+        Ok(self.lowered.get_or_init(|| Rc::new(program)).clone())
     }
 
     /// The uniform inputs whose values changed since they were last given out,
