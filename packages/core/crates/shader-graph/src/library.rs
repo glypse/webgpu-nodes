@@ -553,6 +553,10 @@ const SOURCES: &[(&str, &str)] = &[
         "std-bokeh-blur",
         include_str!("library/std-bokeh-blur.json"),
     ),
+    (
+        "std-variable-blur",
+        include_str!("library/std-variable-blur.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

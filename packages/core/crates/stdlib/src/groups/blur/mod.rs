@@ -5,6 +5,7 @@
 
 mod kernel;
 mod reduced;
+mod variable;
 
 use std::f64::consts::PI;
 
@@ -17,6 +18,7 @@ use crate::groups::helpers::resolution;
 
 pub const GAUSSIAN_BLUR: &str = "std-gaussian-blur";
 pub const BOX_BLUR_ONCE: &str = "std-box-blur-once";
+pub const VARIABLE_BLUR: &str = "std-variable-blur";
 const BLUR_INPUTS: [&str; 6] = [
     "texture",
     "radius",
@@ -207,6 +209,21 @@ pub fn all() -> Vec<GroupSpec> {
             |g| blur_body(g, BOX_BLUR_1D, BOX_BLUR_2D, false),
         )
         .helper(&["Blur"]),
+        GroupSpec::new(
+            VARIABLE_BLUR,
+            "Variable Blur",
+            "texture",
+            &["texture", "radius", "edges"],
+            &["texture"],
+            variable::variable_body,
+        )
+        .aliases(&[
+            "Progressive Blur",
+            "Tilt Shift",
+            "Blur Map",
+            "Lens Blur Map",
+        ])
+        .section(&["Blur"]),
     ]);
     groups
 }

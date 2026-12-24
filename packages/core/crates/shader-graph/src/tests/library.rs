@@ -3,6 +3,7 @@ use std::sync::Arc;
 use rustc_hash::FxHashSet;
 
 use crate::catalog::{EntryKind, add_menu_entries};
+use crate::codegen::Program;
 use crate::graph::{Connection, GraphIssue, GraphModel, GraphProject, LoadError, Point, ROOT_ID};
 use crate::library::{self, entries, is_library_ref};
 use crate::testing::TestGraph;
@@ -188,10 +189,10 @@ fn a_ref_to_an_older_version_loads_and_an_unknown_id_fails() {
     assert!(GraphProject::from_json(&json).is_ok());
 }
 
-/// An instance of `reference` with every output linked, summed into the
-/// fragment output, generates valid WGSL. A group whose values exist only in a
-/// compute zone is summed into one's item, which the output samples.
-fn check(reference: &str, bindings: &[(String, WgslType)]) {
+/// The compiled program of an instance of `reference` with every output linked, summed into the
+/// fragment output. A group whose values exist only in a compute zone is summed into one's item,
+/// which the output samples.
+fn program_of(reference: &str, bindings: &[(String, WgslType)]) -> Program {
     let mut g = TestGraph::new();
     let node = g
         .model
@@ -251,7 +252,12 @@ fn check(reference: &str, bindings: &[(String, WgslType)]) {
             g.link((&sum, "result"), (&out, "color"));
         }
     }
-    let program = g.program();
+    g.program()
+}
+
+/// An instance of `reference` generates valid WGSL, in each of its passes.
+fn check(reference: &str, bindings: &[(String, WgslType)]) {
+    let program = program_of(reference, bindings);
     let codes: Vec<&str> = crate::codegen::plan_passes(&program.plan.passes)
         .iter()
         .map(|pass| pass.program.code())
@@ -275,6 +281,26 @@ fn every_library_group_generates_valid_wgsl() {
             for ty in &variable.types {
                 check(&entry.reference, &[(variable.id.clone(), *ty)]);
             }
+        }
+    }
+}
+
+/// WebGPU guarantees a stage at most 16 sampled textures and 16 samplers: a pass over that
+/// binds more and fails on a browser that keeps the guarantee.
+const PER_STAGE_LIMIT: usize = 16;
+
+#[test]
+fn no_library_pass_binds_more_than_16_sampled_textures() {
+    for entry in entries() {
+        let program = program_of(&entry.reference, &[]);
+        for pass in crate::codegen::plan_passes(&program.plan.passes) {
+            let textures = pass.program.textures().len();
+            let samplers = pass.program.samplers().len();
+            assert!(
+                textures <= PER_STAGE_LIMIT && samplers <= PER_STAGE_LIMIT,
+                "{} has a pass with {textures} sampled textures and {samplers} samplers",
+                entry.reference
+            );
         }
     }
 }
@@ -328,6 +354,7 @@ fn the_texture_groups_are_in_the_library() {
         "std-box-blur-1d",
         "std-box-blur-2d",
         "std-box-blur-once",
+        "std-variable-blur",
     ] {
         assert!(
             entries().iter().any(|e| e.id == id),

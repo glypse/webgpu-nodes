@@ -5,7 +5,9 @@
 use shader_graph::types::{InputValue, WgslType};
 use shader_graph::zones::DEFAULT_MAX_ITERATIONS;
 
-use crate::builder::{EnumRef, Frame, GroupBuilder, GroupSpec, Input, Output, Ref, RepeatItem};
+use crate::builder::{
+    EnumRef, Frame, GroupBuilder, GroupSpec, Input, Operand, Output, Ref, RepeatItem,
+};
 use crate::groups::helpers::{edge_mode, uv};
 
 pub const GAUSSIAN_BLUR_1D: &str = "std-gaussian-blur-1d";
@@ -113,15 +115,26 @@ fn tap_spacing(g: &GroupBuilder<'_>, radius: Ref, reach: f64) -> Spacing {
     )
 }
 
-/// `texture`'s colour at `at`, as stored.
-pub(super) fn stored_tap(g: &GroupBuilder<'_>, texture: Ref, at: Ref, edges: Ref) -> Ref {
+/// `texture`'s colour at `at`, as stored. A literal edge mode lets the sampler be picked at
+/// compile time; a varying one binds all three samplers.
+pub(super) fn stored_tap(
+    g: &GroupBuilder<'_>,
+    texture: Ref,
+    at: Ref,
+    edges: impl Into<Operand>,
+) -> Ref {
     g.op("sample-texture", (texture, at, 0, edges, 0))
         .out("color")
 }
 
 /// `texture`'s colour at `at`, premultiplied by its alpha: else transparent
 /// pixels would darken their neighbours.
-pub(super) fn premultiplied_tap(g: &GroupBuilder<'_>, texture: Ref, at: Ref, edges: Ref) -> Ref {
+pub(super) fn premultiplied_tap(
+    g: &GroupBuilder<'_>,
+    texture: Ref,
+    at: Ref,
+    edges: impl Into<Operand>,
+) -> Ref {
     let color = stored_tap(g, texture, at, edges);
     let split = g.op("separate-vector", color);
     let alpha = split.out("w");

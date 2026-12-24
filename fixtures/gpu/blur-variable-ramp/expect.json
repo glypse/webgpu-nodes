@@ -1,0 +1,22 @@
+{
+	"description": "A variable blur of a radius rising from 0 to 0.3 of the height left to right, clamp at the edges, of the gradient picture: within the tolerance of the Gaussian Blur with Separable off at each pixel's radius.",
+	"size": {
+		"width": 96,
+		"height": 64
+	},
+	"format": "rgba16float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 96,
+				"height": 64
+			},
+			"maxError": 0.004313725490196079,
+			"relativeError": 0
+		}
+	]
+}

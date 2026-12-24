@@ -1,0 +1,488 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Progressive Blur", "Tilt Shift", "Blur Map", "Lens Blur Map") @section("Blur")
+group std-variable-blur {
+  in texture: texture "Texture"
+  @min(0) in radius: f32 "Radius" = 0.01
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  let sample_texture_value = sample_texture(texture, uv(), linear, clamp, 0)
+  let mul_value = sample_texture_value.color.x * sample_texture_value.color.w
+  let mul_value2 = sample_texture_value.color.y * sample_texture_value.color.w
+  let mul_value3 = sample_texture_value.color.z * sample_texture_value.color.w
+  let textures = render {
+    out plain = vec4f(mul_value, mul_value2, mul_value3, sample_texture_value.color.w)
+  }
+  let texture_size_value = texture_size(textures, 0)
+  frame "Radius" "The radius is a fraction of the canvas' height, as in Gaussian Blur, and may differ in each pixel: up to 1,024 pixels count, and a larger one is clamped to that.\nFor one small radius everywhere, Gaussian Blur is faster." {
+    let mul_value4 = radius * texture_size_value.size.y
+    let clamp_value = clamp(select(0, mul_value4, mul_value4 == mul_value4), 0, 1024)
+    let radius2 = render {
+      @format(r16float) out radius = vec4f(clamp_value, clamp_value, clamp_value, 1)
+    }
+  }
+  let vector = vec2f(ceil(texture_size_value.size.x / 2), ceil(texture_size_value.size.y / 2))
+  let texture_size_value_x = texture_size_value.size.x
+  let mul_value5 = uv() * vector
+  let vector2 = vec2f(floor(mul_value5.x), floor(mul_value5.y))
+  let add_value = vector2.x * 2 + 0.5
+  let add_value2 = vector2.y * 2 + 0.5
+  let sample_texture_value2 = sample_texture(radius2, vec2f(add_value / texture_size_value_x, add_value2 / texture_size_value.size.y), linear, clamp, 0)
+  let add_value3 = vector2.x * 2 + 1.5
+  let add_value4 = vector2.y * 2 + 0.5
+  let sample_texture_value3 = sample_texture(radius2, vec2f(add_value3 / texture_size_value_x, add_value4 / texture_size_value.size.y), linear, clamp, 0)
+  let max_value = max(sample_texture_value2.color, sample_texture_value3.color)
+  let add_value5 = vector2.x * 2 + 0.5
+  let add_value6 = vector2.y * 2 + 1.5
+  let sample_texture_value4 = sample_texture(radius2, vec2f(add_value5 / texture_size_value_x, add_value6 / texture_size_value.size.y), linear, clamp, 0)
+  let max_value2 = max(max_value, sample_texture_value4.color)
+  let add_value7 = vector2.x * 2 + 1.5
+  let add_value8 = vector2.y * 2 + 1.5
+  let sample_texture_value5 = sample_texture(radius2, vec2f(add_value7 / texture_size_value_x, add_value8 / texture_size_value.size.y), linear, clamp, 0)
+  let textures2 = render @size(px(vector)) {
+    @format(r16float) out max = max(max_value2, sample_texture_value5.color)
+  }
+  let vector3 = vec2f(ceil(texture_size_value.size.x / 4), ceil(texture_size_value.size.y / 4))
+  let vector_x = vector.x
+  let mul_value6 = uv() * vector3
+  let vector4 = vec2f(floor(mul_value6.x), floor(mul_value6.y))
+  let add_value9 = vector4.x * 2 + 0.5
+  let add_value10 = vector4.y * 2 + 0.5
+  let sample_texture_value6 = sample_texture(textures2, vec2f(add_value9 / vector_x, add_value10 / vector.y), linear, clamp, 0)
+  let add_value11 = vector4.x * 2 + 1.5
+  let add_value12 = vector4.y * 2 + 0.5
+  let sample_texture_value7 = sample_texture(textures2, vec2f(add_value11 / vector_x, add_value12 / vector.y), linear, clamp, 0)
+  let max_value3 = max(sample_texture_value6.color, sample_texture_value7.color)
+  let add_value13 = vector4.x * 2 + 0.5
+  let add_value14 = vector4.y * 2 + 1.5
+  let sample_texture_value8 = sample_texture(textures2, vec2f(add_value13 / vector_x, add_value14 / vector.y), linear, clamp, 0)
+  let max_value4 = max(max_value3, sample_texture_value8.color)
+  let add_value15 = vector4.x * 2 + 1.5
+  let add_value16 = vector4.y * 2 + 1.5
+  let sample_texture_value9 = sample_texture(textures2, vec2f(add_value15 / vector_x, add_value16 / vector.y), linear, clamp, 0)
+  let textures3 = render @size(px(vector3)) {
+    @format(r16float) out max = max(max_value4, sample_texture_value9.color)
+  }
+  let vector5 = vec2f(ceil(texture_size_value.size.x / 8), ceil(texture_size_value.size.y / 8))
+  let vector3_x = vector3.x
+  let mul_value7 = uv() * vector5
+  let vector6 = vec2f(floor(mul_value7.x), floor(mul_value7.y))
+  let add_value17 = vector6.x * 2 + 0.5
+  let add_value18 = vector6.y * 2 + 0.5
+  let sample_texture_value10 = sample_texture(textures3, vec2f(add_value17 / vector3_x, add_value18 / vector3.y), linear, clamp, 0)
+  let add_value19 = vector6.x * 2 + 1.5
+  let add_value20 = vector6.y * 2 + 0.5
+  let sample_texture_value11 = sample_texture(textures3, vec2f(add_value19 / vector3_x, add_value20 / vector3.y), linear, clamp, 0)
+  let max_value5 = max(sample_texture_value10.color, sample_texture_value11.color)
+  let add_value21 = vector6.x * 2 + 0.5
+  let add_value22 = vector6.y * 2 + 1.5
+  let sample_texture_value12 = sample_texture(textures3, vec2f(add_value21 / vector3_x, add_value22 / vector3.y), linear, clamp, 0)
+  let max_value6 = max(max_value5, sample_texture_value12.color)
+  let add_value23 = vector6.x * 2 + 1.5
+  let add_value24 = vector6.y * 2 + 1.5
+  let sample_texture_value13 = sample_texture(textures3, vec2f(add_value23 / vector3_x, add_value24 / vector3.y), linear, clamp, 0)
+  let textures4 = render @size(px(vector5)) {
+    @format(r16float) out max = max(max_value6, sample_texture_value13.color)
+  }
+  let vector7 = vec2f(ceil(texture_size_value.size.x / 16), ceil(texture_size_value.size.y / 16))
+  let vector5_x = vector5.x
+  let mul_value8 = uv() * vector7
+  let vector8 = vec2f(floor(mul_value8.x), floor(mul_value8.y))
+  let add_value25 = vector8.x * 2 + 0.5
+  let add_value26 = vector8.y * 2 + 0.5
+  let sample_texture_value14 = sample_texture(textures4, vec2f(add_value25 / vector5_x, add_value26 / vector5.y), linear, clamp, 0)
+  let add_value27 = vector8.x * 2 + 1.5
+  let add_value28 = vector8.y * 2 + 0.5
+  let sample_texture_value15 = sample_texture(textures4, vec2f(add_value27 / vector5_x, add_value28 / vector5.y), linear, clamp, 0)
+  let max_value7 = max(sample_texture_value14.color, sample_texture_value15.color)
+  let add_value29 = vector8.x * 2 + 0.5
+  let add_value30 = vector8.y * 2 + 1.5
+  let sample_texture_value16 = sample_texture(textures4, vec2f(add_value29 / vector5_x, add_value30 / vector5.y), linear, clamp, 0)
+  let max_value8 = max(max_value7, sample_texture_value16.color)
+  let add_value31 = vector8.x * 2 + 1.5
+  let add_value32 = vector8.y * 2 + 1.5
+  let sample_texture_value17 = sample_texture(textures4, vec2f(add_value31 / vector5_x, add_value32 / vector5.y), linear, clamp, 0)
+  let textures5 = render @size(px(vector7)) {
+    @format(r16float) out max = max(max_value8, sample_texture_value17.color)
+  }
+  let vector9 = vec2f(ceil(texture_size_value.size.x / 32), ceil(texture_size_value.size.y / 32))
+  let vector7_x = vector7.x
+  let mul_value9 = uv() * vector9
+  let vector10 = vec2f(floor(mul_value9.x), floor(mul_value9.y))
+  let add_value33 = vector10.x * 2 + 0.5
+  let add_value34 = vector10.y * 2 + 0.5
+  let sample_texture_value18 = sample_texture(textures5, vec2f(add_value33 / vector7_x, add_value34 / vector7.y), linear, clamp, 0)
+  let add_value35 = vector10.x * 2 + 1.5
+  let add_value36 = vector10.y * 2 + 0.5
+  let sample_texture_value19 = sample_texture(textures5, vec2f(add_value35 / vector7_x, add_value36 / vector7.y), linear, clamp, 0)
+  let max_value9 = max(sample_texture_value18.color, sample_texture_value19.color)
+  let add_value37 = vector10.x * 2 + 0.5
+  let add_value38 = vector10.y * 2 + 1.5
+  let sample_texture_value20 = sample_texture(textures5, vec2f(add_value37 / vector7_x, add_value38 / vector7.y), linear, clamp, 0)
+  let max_value10 = max(max_value9, sample_texture_value20.color)
+  let add_value39 = vector10.x * 2 + 1.5
+  let add_value40 = vector10.y * 2 + 1.5
+  let sample_texture_value21 = sample_texture(textures5, vec2f(add_value39 / vector7_x, add_value40 / vector7.y), linear, clamp, 0)
+  let textures6 = render @size(px(vector9)) {
+    @format(r16float) out max = max(max_value10, sample_texture_value21.color)
+  }
+  let texture_size_value_x2 = texture_size_value.size.x
+  let vector11 = vec2f(1 / texture_size_value.size.x, 0)
+  let texture_size_value_x3 = texture_size_value.size.x
+  let mul_value10 = uv() * texture_size_value.size
+  let vector12 = vec2f(floor(mul_value10.x), floor(mul_value10.y))
+  let add_value41 = (vector12.x - 0) + 0.5
+  let div_value = clamp(sample_texture(radius2, vec2f(add_value41 / texture_size_value_x3, ((vector12.y - 0) + 0.5) / texture_size_value.size.y), linear, clamp, 0).color.x, 8, 16) / 3
+  let div_value2 = (sqrt(max(div_value * div_value - 0, 0)) * 3) / 1
+  let textures7 = render @size(px(texture_size_value.size)) {
+    out color = gaussian_blur_1d(textures, vector11, div_value2, edges, paired = 1, premultiplied = 1)
+  }
+  let vector13 = vec2f(0, 1 / texture_size_value.size.y)
+  let texture_size_value_x4 = texture_size_value.size.x
+  let mul_value11 = uv() * texture_size_value.size
+  let vector14 = vec2f(floor(mul_value11.x), floor(mul_value11.y))
+  let add_value42 = (vector14.x - 0) + 0.5
+  let div_value3 = clamp(sample_texture(radius2, vec2f(add_value42 / texture_size_value_x4, ((vector14.y - 0) + 0.5) / texture_size_value.size.y), linear, clamp, 0).color.x, 8, 16) / 3
+  let div_value4 = (sqrt(max(div_value3 * div_value3 - 0, 0)) * 3) / 1
+  let textures8 = render @size(px(texture_size_value.size)) {
+    out color = gaussian_blur_1d(textures7, vector13, div_value4, edges, paired = 1, premultiplied = 1)
+  }
+  let texture_size_value_x5 = texture_size_value.size.x
+  let vector15 = vec2f(1 / texture_size_value.size.x, 0)
+  let texture_size_value_x6 = texture_size_value.size.x
+  let mul_value12 = uv() * texture_size_value.size
+  let vector16 = vec2f(floor(mul_value12.x), floor(mul_value12.y))
+  let add_value43 = (vector16.x - 0) + 0.5
+  let div_value5 = clamp(sample_texture(radius2, vec2f(add_value43 / texture_size_value_x6, ((vector16.y - 0) + 0.5) / texture_size_value.size.y), linear, clamp, 0).color.x, 16, 32) / 3
+  let div_value6 = (sqrt(max(div_value5 * div_value5 - 0, 0)) * 3) / 1
+  let textures9 = render @size(px(texture_size_value.size)) {
+    out color = gaussian_blur_1d(textures, vector15, div_value6, edges, paired = 1, premultiplied = 1)
+  }
+  let vector17 = vec2f(0, 1 / texture_size_value.size.y)
+  let texture_size_value_x7 = texture_size_value.size.x
+  let mul_value13 = uv() * texture_size_value.size
+  let vector18 = vec2f(floor(mul_value13.x), floor(mul_value13.y))
+  let add_value44 = (vector18.x - 0) + 0.5
+  let div_value7 = clamp(sample_texture(radius2, vec2f(add_value44 / texture_size_value_x7, ((vector18.y - 0) + 0.5) / texture_size_value.size.y), linear, clamp, 0).color.x, 16, 32) / 3
+  let div_value8 = (sqrt(max(div_value7 * div_value7 - 0, 0)) * 3) / 1
+  let textures10 = render @size(px(texture_size_value.size)) {
+    out color = gaussian_blur_1d(textures9, vector17, div_value8, edges, paired = 1, premultiplied = 1)
+  }
+  let texture_size_value_x8 = texture_size_value.size.x
+  frame "Copy" "The copy's size: the picture's size over the factor, plus the margin on each side." {
+    let copy = vec2f(ceil(texture_size_value_x8 / 2) + 66, ceil(texture_size_value.size.y / 2) + 66)
+  }
+  let mul_value14 = uv() * copy
+  let vector19 = vec2f(floor(mul_value14.x), floor(mul_value14.y))
+  let vector20 = vec2f((vector19.x - 33) * 2, (vector19.y - 33) * 2)
+  let vector20_x = vector20.x
+  let texture_size_value_x9 = texture_size_value.size.x
+  let constant = vec4f(0)
+  repeat 2 as i {
+    state sum: vec4f = constant
+    repeat 2 as i2 {
+      @label("sum") state sum2: vec4f = sum
+      let to_float_value = f32(i2)
+      let to_float_value2 = f32(i)
+      let add_value45 = vector20_x + to_float_value
+      let add_value46 = vector20.y + to_float_value2
+      let add_value47 = add_value45 + 0.5
+      let add_value48 = sum2 + sample_texture(textures, vec2f(add_value47 / texture_size_value_x9, (add_value46 + 0.5) / texture_size_value.size.y), linear, edges, 0).color
+      sum2 = add_value48
+    }
+    sum = sum2
+  }
+  let textures11 = render @size(px(copy)) {
+    out copy = sum / 4
+  }
+  let vector21 = vec2f(1 / copy.x, 0)
+  let vector_x2 = vector.x
+  let mul_value15 = uv() * copy
+  let vector22 = vec2f(floor(mul_value15.x), floor(mul_value15.y))
+  let add_value49 = (vector22.x - 33) + 0.5
+  let div_value9 = clamp(sample_texture(textures2, vec2f(add_value49 / vector_x2, ((vector22.y - 33) + 0.5) / vector.y), linear, clamp, 0).color.x, 32, 64) / 3
+  let div_value10 = (sqrt(max(div_value9 * div_value9 - 0.9166666666666666, 0)) * 3) / 2
+  let textures12 = render @size(px(copy)) {
+    out color = gaussian_blur_1d(textures11, vector21, div_value10, clamp, paired = 1, premultiplied = 1)
+  }
+  let vector23 = vec2f(0, 1 / copy.y)
+  let vector_x3 = vector.x
+  let mul_value16 = uv() * copy
+  let vector24 = vec2f(floor(mul_value16.x), floor(mul_value16.y))
+  let add_value50 = (vector24.x - 33) + 0.5
+  let div_value11 = clamp(sample_texture(textures2, vec2f(add_value50 / vector_x3, ((vector24.y - 33) + 0.5) / vector.y), linear, clamp, 0).color.x, 32, 64) / 3
+  let div_value12 = (sqrt(max(div_value11 * div_value11 - 0.9166666666666666, 0)) * 3) / 2
+  let textures13 = render @size(px(copy)) {
+    out color = gaussian_blur_1d(textures12, vector23, div_value12, clamp, paired = 1, premultiplied = 1)
+  }
+  let texture_size_value_x10 = texture_size_value.size.x
+  frame "Copy" "The copy's size: the picture's size over the factor, plus the margin on each side." {
+    let copy2 = vec2f(ceil(texture_size_value_x10 / 4) + 66, ceil(texture_size_value.size.y / 4) + 66)
+  }
+  let mul_value17 = uv() * copy2
+  let vector25 = vec2f(floor(mul_value17.x), floor(mul_value17.y))
+  let vector26 = vec2f((vector25.x - 33) * 4, (vector25.y - 33) * 4)
+  let vector26_x = vector26.x
+  let texture_size_value_x11 = texture_size_value.size.x
+  let constant2 = vec4f(0)
+  repeat 4 as i3 {
+    @label("sum") state sum3: vec4f = constant2
+    repeat 4 as i4 {
+      @label("sum") state sum4: vec4f = sum3
+      let to_float_value3 = f32(i4)
+      let to_float_value4 = f32(i3)
+      let add_value51 = vector26_x + to_float_value3
+      let add_value52 = vector26.y + to_float_value4
+      let add_value53 = add_value51 + 0.5
+      let add_value54 = sum4 + sample_texture(textures, vec2f(add_value53 / texture_size_value_x11, (add_value52 + 0.5) / texture_size_value.size.y), linear, edges, 0).color
+      sum4 = add_value54
+    }
+    sum3 = sum4
+  }
+  let textures14 = render @size(px(copy2)) {
+    out copy = sum3 / 16
+  }
+  let vector27 = vec2f(1 / copy2.x, 0)
+  let vector3_x2 = vector3.x
+  let mul_value18 = uv() * copy2
+  let vector28 = vec2f(floor(mul_value18.x), floor(mul_value18.y))
+  let add_value55 = (vector28.x - 33) + 0.5
+  let div_value13 = clamp(sample_texture(textures3, vec2f(add_value55 / vector3_x2, ((vector28.y - 33) + 0.5) / vector3.y), linear, clamp, 0).color.x, 64, 128) / 3
+  let div_value14 = (sqrt(max(div_value13 * div_value13 - 3.9166666666666665, 0)) * 3) / 4
+  let textures15 = render @size(px(copy2)) {
+    out color = gaussian_blur_1d(textures14, vector27, div_value14, clamp, paired = 1, premultiplied = 1)
+  }
+  let vector29 = vec2f(0, 1 / copy2.y)
+  let vector3_x3 = vector3.x
+  let mul_value19 = uv() * copy2
+  let vector30 = vec2f(floor(mul_value19.x), floor(mul_value19.y))
+  let add_value56 = (vector30.x - 33) + 0.5
+  let div_value15 = clamp(sample_texture(textures3, vec2f(add_value56 / vector3_x3, ((vector30.y - 33) + 0.5) / vector3.y), linear, clamp, 0).color.x, 64, 128) / 3
+  let div_value16 = (sqrt(max(div_value15 * div_value15 - 3.9166666666666665, 0)) * 3) / 4
+  let textures16 = render @size(px(copy2)) {
+    out color = gaussian_blur_1d(textures15, vector29, div_value16, clamp, paired = 1, premultiplied = 1)
+  }
+  let texture_size_value_x12 = texture_size_value.size.x
+  frame "Copy" "The copy's size: the picture's size over the factor, plus the margin on each side." {
+    let copy3 = vec2f(ceil(texture_size_value_x12 / 8) + 66, ceil(texture_size_value.size.y / 8) + 66)
+  }
+  let mul_value20 = uv() * copy3
+  let vector31 = vec2f(floor(mul_value20.x), floor(mul_value20.y))
+  let vector32 = vec2f((vector31.x - 33) * 8, (vector31.y - 33) * 8)
+  let vector32_x = vector32.x
+  let texture_size_value_x13 = texture_size_value.size.x
+  let constant3 = vec4f(0)
+  repeat 8 as i5 {
+    @label("sum") state sum5: vec4f = constant3
+    repeat 8 as i6 {
+      @label("sum") state sum6: vec4f = sum5
+      let to_float_value5 = f32(i6)
+      let to_float_value6 = f32(i5)
+      let add_value57 = vector32_x + to_float_value5
+      let add_value58 = vector32.y + to_float_value6
+      let add_value59 = add_value57 + 0.5
+      let add_value60 = sum6 + sample_texture(textures, vec2f(add_value59 / texture_size_value_x13, (add_value58 + 0.5) / texture_size_value.size.y), linear, edges, 0).color
+      sum6 = add_value60
+    }
+    sum5 = sum6
+  }
+  let textures17 = render @size(px(copy3)) {
+    out copy = sum5 / 64
+  }
+  let vector33 = vec2f(1 / copy3.x, 0)
+  let vector5_x2 = vector5.x
+  let mul_value21 = uv() * copy3
+  let vector34 = vec2f(floor(mul_value21.x), floor(mul_value21.y))
+  let add_value61 = (vector34.x - 33) + 0.5
+  let div_value17 = clamp(sample_texture(textures4, vec2f(add_value61 / vector5_x2, ((vector34.y - 33) + 0.5) / vector5.y), linear, clamp, 0).color.x, 128, 256) / 3
+  let div_value18 = (sqrt(max(div_value17 * div_value17 - 15.916666666666666, 0)) * 3) / 8
+  let textures18 = render @size(px(copy3)) {
+    out color = gaussian_blur_1d(textures17, vector33, div_value18, clamp, paired = 1, premultiplied = 1)
+  }
+  let vector35 = vec2f(0, 1 / copy3.y)
+  let vector5_x3 = vector5.x
+  let mul_value22 = uv() * copy3
+  let vector36 = vec2f(floor(mul_value22.x), floor(mul_value22.y))
+  let add_value62 = (vector36.x - 33) + 0.5
+  let div_value19 = clamp(sample_texture(textures4, vec2f(add_value62 / vector5_x3, ((vector36.y - 33) + 0.5) / vector5.y), linear, clamp, 0).color.x, 128, 256) / 3
+  let div_value20 = (sqrt(max(div_value19 * div_value19 - 15.916666666666666, 0)) * 3) / 8
+  let textures19 = render @size(px(copy3)) {
+    out color = gaussian_blur_1d(textures18, vector35, div_value20, clamp, paired = 1, premultiplied = 1)
+  }
+  let texture_size_value_x14 = texture_size_value.size.x
+  frame "Copy" "The copy's size: the picture's size over the factor, plus the margin on each side." {
+    let copy4 = vec2f(ceil(texture_size_value_x14 / 16) + 66, ceil(texture_size_value.size.y / 16) + 66)
+  }
+  let mul_value23 = uv() * copy4
+  let vector37 = vec2f(floor(mul_value23.x), floor(mul_value23.y))
+  let vector38 = vec2f((vector37.x - 33) * 16, (vector37.y - 33) * 16)
+  let vector38_x = vector38.x
+  let texture_size_value_x15 = texture_size_value.size.x
+  let constant4 = vec4f(0)
+  repeat 16 as i7 {
+    @label("sum") state sum7: vec4f = constant4
+    repeat 16 as i8 {
+      @label("sum") state sum8: vec4f = sum7
+      let to_float_value7 = f32(i8)
+      let to_float_value8 = f32(i7)
+      let add_value63 = vector38_x + to_float_value7
+      let add_value64 = vector38.y + to_float_value8
+      let add_value65 = add_value63 + 0.5
+      let add_value66 = sum8 + sample_texture(textures, vec2f(add_value65 / texture_size_value_x15, (add_value64 + 0.5) / texture_size_value.size.y), linear, edges, 0).color
+      sum8 = add_value66
+    }
+    sum7 = sum8
+  }
+  let textures20 = render @size(px(copy4)) {
+    out copy = sum7 / 256
+  }
+  let vector39 = vec2f(1 / copy4.x, 0)
+  let vector7_x2 = vector7.x
+  let mul_value24 = uv() * copy4
+  let vector40 = vec2f(floor(mul_value24.x), floor(mul_value24.y))
+  let add_value67 = (vector40.x - 33) + 0.5
+  let div_value21 = clamp(sample_texture(textures5, vec2f(add_value67 / vector7_x2, ((vector40.y - 33) + 0.5) / vector7.y), linear, clamp, 0).color.x, 256, 512) / 3
+  let div_value22 = (sqrt(max(div_value21 * div_value21 - 63.916666666666664, 0)) * 3) / 16
+  let textures21 = render @size(px(copy4)) {
+    out color = gaussian_blur_1d(textures20, vector39, div_value22, clamp, paired = 1, premultiplied = 1)
+  }
+  let vector41 = vec2f(0, 1 / copy4.y)
+  let vector7_x3 = vector7.x
+  let mul_value25 = uv() * copy4
+  let vector42 = vec2f(floor(mul_value25.x), floor(mul_value25.y))
+  let add_value68 = (vector42.x - 33) + 0.5
+  let div_value23 = clamp(sample_texture(textures5, vec2f(add_value68 / vector7_x3, ((vector42.y - 33) + 0.5) / vector7.y), linear, clamp, 0).color.x, 256, 512) / 3
+  let div_value24 = (sqrt(max(div_value23 * div_value23 - 63.916666666666664, 0)) * 3) / 16
+  let textures22 = render @size(px(copy4)) {
+    out color = gaussian_blur_1d(textures21, vector41, div_value24, clamp, paired = 1, premultiplied = 1)
+  }
+  let texture_size_value_x16 = texture_size_value.size.x
+  frame "Copy" "The copy's size: the picture's size over the factor, plus the margin on each side." {
+    let copy5 = vec2f(ceil(texture_size_value_x16 / 32) + 66, ceil(texture_size_value.size.y / 32) + 66)
+  }
+  let mul_value26 = uv() * copy5
+  let vector43 = vec2f(floor(mul_value26.x), floor(mul_value26.y))
+  let vector44 = vec2f((vector43.x - 33) * 32, (vector43.y - 33) * 32)
+  let vector44_x = vector44.x
+  let texture_size_value_x17 = texture_size_value.size.x
+  let constant5 = vec4f(0)
+  repeat 32 as i9 {
+    @label("sum") state sum9: vec4f = constant5
+    repeat 32 as i10 {
+      @label("sum") state sum10: vec4f = sum9
+      let to_float_value9 = f32(i10)
+      let to_float_value10 = f32(i9)
+      let add_value69 = vector44_x + to_float_value9
+      let add_value70 = vector44.y + to_float_value10
+      let add_value71 = add_value69 + 0.5
+      let add_value72 = sum10 + sample_texture(textures, vec2f(add_value71 / texture_size_value_x17, (add_value70 + 0.5) / texture_size_value.size.y), linear, edges, 0).color
+      sum10 = add_value72
+    }
+    sum9 = sum10
+  }
+  let textures23 = render @size(px(copy5)) {
+    out copy = sum9 / 1024
+  }
+  let vector45 = vec2f(1 / copy5.x, 0)
+  let vector9_x = vector9.x
+  let mul_value27 = uv() * copy5
+  let vector46 = vec2f(floor(mul_value27.x), floor(mul_value27.y))
+  let add_value73 = (vector46.x - 33) + 0.5
+  let div_value25 = clamp(sample_texture(textures6, vec2f(add_value73 / vector9_x, ((vector46.y - 33) + 0.5) / vector9.y), linear, clamp, 0).color.x, 512, 1024) / 3
+  let div_value26 = (sqrt(max(div_value25 * div_value25 - 255.91666666666666, 0)) * 3) / 32
+  let textures24 = render @size(px(copy5)) {
+    out color = gaussian_blur_1d(textures23, vector45, div_value26, clamp, paired = 1, premultiplied = 1)
+  }
+  let vector47 = vec2f(0, 1 / copy5.y)
+  let vector9_x2 = vector9.x
+  let mul_value28 = uv() * copy5
+  let vector48 = vec2f(floor(mul_value28.x), floor(mul_value28.y))
+  let add_value74 = (vector48.x - 33) + 0.5
+  let div_value27 = clamp(sample_texture(textures6, vec2f(add_value74 / vector9_x2, ((vector48.y - 33) + 0.5) / vector9.y), linear, clamp, 0).color.x, 512, 1024) / 3
+  let div_value28 = (sqrt(max(div_value27 * div_value27 - 255.91666666666666, 0)) * 3) / 32
+  let textures25 = render @size(px(copy5)) {
+    out color = gaussian_blur_1d(textures24, vector47, div_value28, clamp, paired = 1, premultiplied = 1)
+  }
+  frame "Upscale" "A picture pixel reads the level its own radius is in, linearly. Each level's weight is 1 inside its range and 0 outside it. A radius from DISC to REACH reads the canvas' levels, and one under DISC is blurred in two dimensions, or copied under half a pixel." {
+    let sample_texture_value22 = sample_texture(radius2, uv(), linear, clamp, 0)
+    let sample_texture_value22_x = sample_texture_value22.color.x
+    let texture_size_value_x18 = texture_size_value.size.x
+    let mul_value29 = uv() * vec2f(texture_size_value_x18, texture_size_value.size.y)
+    let mul_value29_x = mul_value29.x
+    let sub_value = 1 - step(0.5, sample_texture_value22_x)
+    let mul_value30 = step(0.5, sample_texture_value22_x) * (1 - step(8, sample_texture_value22_x))
+    let sample_texture_value23 = sample_texture(textures, uv(), linear, clamp, 0)
+    let mul_value31 = sample_texture_value23.color * sub_value
+    frame "Disc" "The canvas over the square of the pixel's radius, weighted as Gaussian Blur with Separable off weights it, for a radius from half a pixel to DISC." {
+      let uv_value = uv()
+      let texture_size_value_x19 = texture_size_value.size.x
+      let max_value11 = max(sample_texture_value22_x, 0.5)
+      let ceil_value = ceil(max_value11)
+      let add_value75 = ceil_value * 2 + 1
+      let max_value12 = max(max_value11 / 3, 0.0001)
+      let negate_value = -((max_value12 * max_value12) * 2)
+      let add_value76 = max_value11 + 1
+      let exp_value = exp((add_value76 * add_value76) / negate_value)
+      let mul_value32 = mul_value30 * add_value75
+      let constant6 = vec4f(0)
+      repeat mul_value32 as i11 {
+        @label("sum") state sum11: vec4f = constant6
+        state total: f32 = 0
+        let sub_value2 = f32(i11) - ceil_value
+        let max_value13 = max(exp((sub_value2 * sub_value2) / negate_value) - exp_value, 0)
+        repeat mul_value32 as i12 {
+          @label("sum") state sum12: vec4f = sum11
+          @label("total") state total2: f32 = total
+          let sub_value3 = f32(i12) - ceil_value
+          let max_value14 = max(exp((sub_value3 * sub_value3) / negate_value) - exp_value, 0)
+          let mul_value33 = max_value14 * max_value13
+          let vector49 = vec2f(sub_value3 / texture_size_value_x19, sub_value2 / texture_size_value.size.y)
+          let add_value77 = sum12 + sample_texture(textures, uv_value + vector49, linear, edges, 0).color * mul_value33
+          let add_value78 = total2 + mul_value33
+          sum12 = add_value77
+          total2 = add_value78
+        }
+        sum11 = sum12
+        total = total2
+      }
+      let disc = sum11 / max(total, 0.000000000000000000000000000001)
+    }
+    let mul_value34 = disc * mul_value30
+    let add_value79 = mul_value31 + mul_value34
+    let texture_size_value_x20 = texture_size_value.size.x
+    let add_value80 = mul_value29_x / 1 + 0
+    let mul_value35 = sample_texture(textures8, vec2f(add_value80 / texture_size_value_x20, (mul_value29.y / 1 + 0) / texture_size_value.size.y), linear, clamp, 0).color * (step(8, sample_texture_value22_x) * (1 - step(16, sample_texture_value22_x)))
+    let add_value81 = add_value79 + mul_value35
+    let texture_size_value_x21 = texture_size_value.size.x
+    let add_value82 = mul_value29_x / 1 + 0
+    let mul_value36 = sample_texture(textures10, vec2f(add_value82 / texture_size_value_x21, (mul_value29.y / 1 + 0) / texture_size_value.size.y), linear, clamp, 0).color * (step(16, sample_texture_value22_x) * (1 - step(32, sample_texture_value22_x)))
+    let add_value83 = add_value81 + mul_value36
+    let copy_x = copy.x
+    let add_value84 = mul_value29_x / 2 + 33
+    let mul_value37 = sample_texture(textures13, vec2f(add_value84 / copy_x, (mul_value29.y / 2 + 33) / copy.y), linear, clamp, 0).color * (step(32, sample_texture_value22_x) * (1 - step(64, sample_texture_value22_x)))
+    let add_value85 = add_value83 + mul_value37
+    let copy2_x = copy2.x
+    let add_value86 = mul_value29_x / 4 + 33
+    let mul_value38 = sample_texture(textures16, vec2f(add_value86 / copy2_x, (mul_value29.y / 4 + 33) / copy2.y), linear, clamp, 0).color * (step(64, sample_texture_value22_x) * (1 - step(128, sample_texture_value22_x)))
+    let add_value87 = add_value85 + mul_value38
+    let copy3_x = copy3.x
+    let add_value88 = mul_value29_x / 8 + 33
+    let mul_value39 = sample_texture(textures19, vec2f(add_value88 / copy3_x, (mul_value29.y / 8 + 33) / copy3.y), linear, clamp, 0).color * (step(128, sample_texture_value22_x) * (1 - step(256, sample_texture_value22_x)))
+    let add_value89 = add_value87 + mul_value39
+    let copy4_x = copy4.x
+    let add_value90 = mul_value29_x / 16 + 33
+    let mul_value40 = sample_texture(textures22, vec2f(add_value90 / copy4_x, (mul_value29.y / 16 + 33) / copy4.y), linear, clamp, 0).color * (step(256, sample_texture_value22_x) * (1 - step(512, sample_texture_value22_x)))
+    let add_value91 = add_value89 + mul_value40
+    let copy5_x = copy5.x
+    let add_value92 = mul_value29_x / 32 + 33
+    let mul_value41 = sample_texture(textures25, vec2f(add_value92 / copy5_x, (mul_value29.y / 32 + 33) / copy5.y), linear, clamp, 0).color * step(512, sample_texture_value22_x)
+    let add_value93 = add_value91 + mul_value41
+    let upscale = f32(1)
+    frame "Normalised" "The sum over the weights' sum, its colour divided by its alpha again." {
+      let div_value29 = add_value93 / upscale
+      let div_value30 = div_value29.x / div_value29.w
+      let div_value31 = div_value29.y / div_value29.w
+      let div_value32 = div_value29.z / div_value29.w
+      let texture2 = vec4f(div_value30, div_value31, div_value32, div_value29.w)
+    }
+  }
+  out texture: texture "Texture" = texture2
+}

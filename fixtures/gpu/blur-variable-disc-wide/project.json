@@ -1,0 +1,413 @@
+{
+	"definitions": {
+		"test-blur@ea084b84c38721a5": {
+			"nodes": [
+				{
+					"id": "2d68fbdc-57a7-4b74-9256-9c8dd4a7aa5b",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "f64d393a-f2c3-4708-8c1b-ac51d3d0a986",
+					"type": "sub",
+					"data": {
+						"values": {
+							"a": 0,
+							"b": {
+								"x": 0.5,
+								"y": 0.5
+							}
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "dc4632c4-cb52-4469-9650-fed8a8a9c326",
+					"type": "length",
+					"data": {
+						"values": {
+							"e1": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "170612ab-cdd3-44cf-bb11-283d1159baeb",
+					"type": "step",
+					"data": {
+						"values": {
+							"e1": 0.3,
+							"e2": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "29087f5b-39d0-4715-878a-68aee23731bd",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0.2,
+							"x": 0.2,
+							"y": 0.2,
+							"z": 0.2
+						},
+						"types": {
+							"declare": "f32"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "53683c32-ef89-41e0-af08-cc576328a680",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "44368a83-1709-4037-871b-2563f4fa304b",
+					"type": "node-group",
+					"data": {
+						"values": {
+							"7e352b44-66dc-4e6a-8c62-93d008681584": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					},
+					"group": {
+						"definitionRef": "std-variable-blur@adc483b5b865bb9e",
+						"locked": true
+					}
+				},
+				{
+					"id": "1a4b4404-4453-4459-b9e6-de0ec8e46e7a",
+					"type": "group-input",
+					"data": {
+						"hideUnlinked": true
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "f87f49de-e7cf-4181-92ce-4dd423beae60",
+					"type": "group-output",
+					"data": {
+						"hideUnlinked": true
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "d64c6666-4dca-41b2-a798-8e7917ea1773",
+					"source": "2d68fbdc-57a7-4b74-9256-9c8dd4a7aa5b",
+					"target": "f64d393a-f2c3-4708-8c1b-ac51d3d0a986",
+					"sourceHandle": "uv",
+					"targetHandle": "a"
+				},
+				{
+					"id": "61efbf6a-97a0-47ae-b5a0-085b8bc1cb85",
+					"source": "f64d393a-f2c3-4708-8c1b-ac51d3d0a986",
+					"target": "dc4632c4-cb52-4469-9650-fed8a8a9c326",
+					"sourceHandle": "result",
+					"targetHandle": "e1"
+				},
+				{
+					"id": "cf051512-7a10-47ee-9957-34db39d76e85",
+					"source": "dc4632c4-cb52-4469-9650-fed8a8a9c326",
+					"target": "170612ab-cdd3-44cf-bb11-283d1159baeb",
+					"sourceHandle": "result",
+					"targetHandle": "e2"
+				},
+				{
+					"id": "bfd6d97f-8059-4dd4-88d2-84690011f000",
+					"source": "29087f5b-39d0-4715-878a-68aee23731bd",
+					"target": "53683c32-ef89-41e0-af08-cc576328a680",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "709ec37a-aa80-4da2-8b2a-b44165b2ea6b",
+					"source": "170612ab-cdd3-44cf-bb11-283d1159baeb",
+					"target": "53683c32-ef89-41e0-af08-cc576328a680",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "fa29c3a1-b3cc-498a-817b-0a8f77372bc9",
+					"source": "1a4b4404-4453-4459-b9e6-de0ec8e46e7a",
+					"target": "44368a83-1709-4037-871b-2563f4fa304b",
+					"sourceHandle": "89aea72c-76ec-4361-bc15-b6beb9045dec",
+					"targetHandle": "6e357e88-1777-44a2-a81b-af5c6eaa69d4"
+				},
+				{
+					"id": "8570724e-779c-405a-aa04-c45844829f5a",
+					"source": "53683c32-ef89-41e0-af08-cc576328a680",
+					"target": "44368a83-1709-4037-871b-2563f4fa304b",
+					"sourceHandle": "result",
+					"targetHandle": "2fcd0c09-4e8d-4439-b58d-d73608bfe48c"
+				},
+				{
+					"id": "a9310afd-28d4-4e6d-b1d9-f66698a283fd",
+					"source": "44368a83-1709-4037-871b-2563f4fa304b",
+					"target": "f87f49de-e7cf-4181-92ce-4dd423beae60",
+					"sourceHandle": "efc490cc-fa10-4c1a-8c66-feaa1f3c1aa0",
+					"targetHandle": "54e06130-062c-4150-83ee-1ec53ed74c57"
+				}
+			],
+			"label": "Test Blur",
+			"locked": true,
+			"inputs": [
+				{
+					"id": "89aea72c-76ec-4361-bc15-b6beb9045dec",
+					"key": "image",
+					"label": "image",
+					"type": "texture"
+				}
+			],
+			"outputs": [
+				{
+					"id": "54e06130-062c-4150-83ee-1ec53ed74c57",
+					"key": "result",
+					"label": "result"
+				}
+			]
+		},
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "content",
+					"type": "custom-wgsl",
+					"data": {
+						"code": "let alpha = clamp(4.0 * uv.x - 0.5, 0.0, 1.0) * select(1.0, 0.04, uv.y > 0.75);\nlet red = 3.0 * uv.x;\nlet green = 0.5 + 0.5 * sin(18.0 * uv.y);\nlet blue = select(0.1, 2.0, fract(7.0 * (uv.x + uv.y)) < 0.5);\ncolor = vec4f(red, green, blue, alpha);",
+						"sockets": {
+							"inputs": [
+								{
+									"id": "uv",
+									"label": "uv",
+									"type": "vec2f"
+								}
+							],
+							"outputs": [
+								{
+									"id": "color",
+									"label": "color",
+									"type": "vec4f"
+								}
+							]
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "drawn",
+					"type": "render-texture",
+					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba16float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "test",
+					"type": "node-group",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					},
+					"group": {
+						"definitionRef": "test-blur@ea084b84c38721a5",
+						"locked": false
+					}
+				},
+				{
+					"id": "premultiply",
+					"type": "custom-wgsl",
+					"data": {
+						"code": "color = vec4f(source.rgb * source.a, source.a);",
+						"sockets": {
+							"inputs": [
+								{
+									"id": "source",
+									"label": "source",
+									"type": "vec4f"
+								}
+							],
+							"outputs": [
+								{
+									"id": "color",
+									"label": "color",
+									"type": "vec4f"
+								}
+							]
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "uv",
+					"target": "content",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "1",
+					"source": "content",
+					"target": "drawn",
+					"sourceHandle": "color",
+					"targetHandle": "item"
+				},
+				{
+					"id": "2",
+					"source": "drawn",
+					"target": "test",
+					"sourceHandle": "item",
+					"targetHandle": "89aea72c-76ec-4361-bc15-b6beb9045dec"
+				},
+				{
+					"id": "3",
+					"source": "test",
+					"target": "premultiply",
+					"sourceHandle": "54e06130-062c-4150-83ee-1ec53ed74c57",
+					"targetHandle": "source"
+				},
+				{
+					"id": "4",
+					"source": "premultiply",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

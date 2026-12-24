@@ -19,7 +19,7 @@ use shader_graph::types::WgslType;
 
 use super::BlurInputs;
 use super::kernel::{normalised, premultiplied_tap, stored_tap};
-use crate::builder::{Frame, GroupBuilder, Ref, RenderItem, RenderOptions, RepeatItem};
+use crate::builder::{Frame, GroupBuilder, Operand, Ref, RenderItem, RenderOptions, RepeatItem};
 use crate::groups::helpers::uv;
 
 /// The most texels a reduced radius reaches: the radius a blur keeps exact up to, in pixels.
@@ -136,13 +136,14 @@ fn box_mean(g: &GroupBuilder<'_>, canvas: Ref, edges: Ref, x: Axis, y: Axis) -> 
 
 /// One of the two one-dimensional passes: the blur `along` along `direction`, paired and
 /// premultiplied, over the copy of `size` texels in `pixels`.
-fn pass(
+pub(super) fn pass(
     g: &GroupBuilder<'_>,
     along: &str,
     input: Ref,
     direction: Ref,
     radius: Ref,
     pixels: Ref,
+    edges: impl Into<Operand>,
 ) -> Ref {
     g.render_texture(
         vec![RenderItem::new(
@@ -151,7 +152,7 @@ fn pass(
                 .input("texture", input)
                 .input("direction", direction)
                 .input("radius", radius)
-                .input("edges", 0.0)
+                .input("edges", edges)
                 .input("premultiplied", 1.0)
                 .input("paired", 1.0)
                 .add()
@@ -242,6 +243,7 @@ pub(super) fn reduced_blur(g: &GroupBuilder<'_>, along: &str, inputs: &BlurInput
         texel_step(g, x.length, "x"),
         x.radius,
         length_pixels,
+        0.0,
     );
     let vertical = pass(
         g,
@@ -250,6 +252,7 @@ pub(super) fn reduced_blur(g: &GroupBuilder<'_>, along: &str, inputs: &BlurInput
         texel_step(g, y.length, "y"),
         y.radius,
         length_pixels,
+        0.0,
     );
     g.frame(
         Frame::new("Upscale").note(

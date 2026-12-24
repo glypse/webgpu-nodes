@@ -8431,7 +8431,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-gaussian-blur@2495a1cec934cabc",
+					"definitionRef": "std-gaussian-blur@5a9245369af09340",
 					"choices": [
 						[
 							{
@@ -8522,7 +8522,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-box-blur@8173497aa4acbe23",
+					"definitionRef": "std-box-blur@37fc6db0a7771b9b",
 					"choices": [
 						[
 							{
@@ -8614,7 +8614,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-box-blur-once@bfb580ae10be8e61",
+					"definitionRef": "std-box-blur-once@962644c641a8463a",
 					"choices": [
 						[
 							{
@@ -9699,7 +9699,7 @@
 					"aliases": ["Pixel Sorting", "Sort Pixels", "Glitch Sort", "Pixel Glitch"],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-pixel-sort@03237b9fc07d60cc",
+					"definitionRef": "std-pixel-sort@96cb6bb0b6c7ab70",
 					"choices": [
 						[
 							{
@@ -11967,6 +11967,57 @@
 								"data": {
 									"values": {
 										"4e260f72-d14a-472b-b8cd-1c9a4de0cf4d": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-variable-blur",
+					"label": "Variable Blur",
+					"aliases": ["Progressive Blur", "Tilt Shift", "Blur Map", "Lens Blur Map"],
+					"heading": "Texture",
+					"section": ["Blur"],
+					"kind": "group",
+					"definitionRef": "std-variable-blur@a9d0909de147a791",
+					"choices": [
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"7e352b44-66dc-4e6a-8c62-93d008681584": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"7e352b44-66dc-4e6a-8c62-93d008681584": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"7e352b44-66dc-4e6a-8c62-93d008681584": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"7e352b44-66dc-4e6a-8c62-93d008681584": 3.0
 									}
 								},
 								"isDefault": false
@@ -21776,7 +21827,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-gaussian-blur@50273de3e65b7e9f",
+					"definitionRef": "std-gaussian-blur@5a9245369af09340",
 					"choices": [
 						[
 							{
@@ -28098,6 +28149,57 @@
 								"data": {
 									"values": {
 										"092f90b7-3fda-410a-8d05-3cfb45533057": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-variable-blur",
+					"label": "Variable Blur",
+					"aliases": ["Progressive Blur", "Tilt Shift", "Blur Map", "Lens Blur Map"],
+					"heading": "Texture",
+					"section": ["Blur"],
+					"kind": "group",
+					"definitionRef": "std-variable-blur@a9d0909de147a791",
+					"choices": [
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"7e352b44-66dc-4e6a-8c62-93d008681584": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"7e352b44-66dc-4e6a-8c62-93d008681584": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"7e352b44-66dc-4e6a-8c62-93d008681584": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"7e352b44-66dc-4e6a-8c62-93d008681584": 3.0
 									}
 								},
 								"isDefault": false

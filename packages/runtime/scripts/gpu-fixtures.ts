@@ -1833,7 +1833,11 @@ function motionTimingFixtures(): Fixture[] {
 // Blur
 
 /** The blur groups by the name a fixture calls them with. */
-const BLUR_GROUPS = { gaussian: "gaussian_blur", box: "box_blur_once" } as const;
+const BLUR_GROUPS = {
+	gaussian: "gaussian_blur",
+	box: "box_blur_once",
+	variable: "variable_blur",
+} as const;
 
 type Rect = { x: number; y: number; width: number; height: number };
 
@@ -1992,6 +1996,20 @@ function blurPicture(
 	};
 }
 
+/**
+ * Per-pixel radii, as group text of the picture's uv: the radius a blur takes per pixel, in
+ * Variable Blur and in Gaussian Blur with Separable off alike.
+ */
+const RADIUS_MAPS = {
+	disc: "0.1 * step(0.3, length(uv() - vec2f(0.5, 0.5)))",
+	wide: "0.2 * step(0.3, length(uv() - vec2f(0.5, 0.5)))",
+	ramp: "0.3 * uv().x",
+	edges: "0.1 + 0.2 * uv().x",
+	// One pixel, at 20 and 10 of 96 by 64, is NaN; the zero map has 0 there.
+	nan: "select(0.1, sqrt(-1.0 + 0.0 * uv().x), max(abs(uv().x * 96.0 - 20.5), abs(uv().y * 64.0 - 10.5)) < 0.25)",
+	zero: "select(0.1, 0.0, max(abs(uv().x * 96.0 - 20.5), abs(uv().y * 64.0 - 10.5)) < 0.25)",
+} as const;
+
 function blurFixtures(): Fixture[] {
 	const small = { width: 96, height: 64 };
 	const whole = (size: Size): Rect => ({ x: 0, y: 0, ...size });
@@ -2002,6 +2020,17 @@ function blurFixtures(): Fixture[] {
 		blurTimingFixture("gaussian", 0.1, "auto"),
 		blurTimingFixture("box", 0.01),
 		blurTimingFixture("box", 0.1),
+		blurTimingFixture("variable", 0.01),
+		blurTimingFixture("variable", 0.1),
+		// A variable blur of a uniform radius: the Gaussian Blur's picture (separable, Exact by
+		// its defaults), within a step.
+		blurPicture(
+			"blur-variable-uniform",
+			"variable_blur(image, radius = 0.1, edges = clamp)",
+			small,
+			[whole(small)],
+			"A variable blur of a uniform radius of 0.1 of the height, clamp at the edges, of the gradient picture: the Gaussian Blur's picture, within a step.",
+		),
 		// A radius over 64 pixels of the canvas (0.3 of 256 is 77): the auto blur, checked against
 		// the exact blur's picture of the same content.
 		...(["clamp", "transparent"] as const).map((edges) =>
@@ -2048,8 +2077,100 @@ function blurFixtures(): Fixture[] {
 			"A Gaussian blur of 0.05 of the height of colour up to 5000 at full alpha beside ordinary values: within 1/255 of each value, relative above it.",
 			BLUR_CONTENT_HDR,
 		),
+		...variablePictures(small),
 	];
 }
+
+/**
+ * Variable Blur at per-pixel radii, against the Gaussian Blur with Separable off at the same
+ * radii (its truth, drawn once and recorded as the expected images). The whole picture is
+ * within `tolerance` of the truth.
+ */
+function variablePictures(small: Size): Fixture[] {
+	const whole: Rect = { x: 0, y: 0, ...small };
+	const picture = (
+		name: string,
+		map: keyof typeof RADIUS_MAPS,
+		edges: "clamp" | "transparent",
+		regions: Rect[],
+		tolerance: number,
+		description: string,
+		call = `variable_blur(image, radius = radius_map, edges = ${edges})`,
+	): Fixture => {
+		const fixture = blurPicture(
+			name,
+			call,
+			small,
+			regions,
+			description,
+			BLUR_CONTENT,
+			0,
+			`  let radius_map = ${RADIUS_MAPS[map]}\n`,
+		);
+		const checks = fixture.expect.checks.map((check) => ({
+			...check,
+			maxError: tolerance,
+			relativeError: 0,
+		}));
+		return { ...fixture, expect: { ...fixture.expect, checks } };
+	};
+	return [
+		picture(
+			"blur-variable-disc",
+			"disc",
+			"clamp",
+			[whole],
+			TOLERANCE.disc,
+			"A variable blur of 0 inside a disc and 0.1 of the height outside it, clamp at the edges, of the gradient picture: within the tolerance of the Gaussian Blur with Separable off at each pixel's radius.",
+		),
+		picture(
+			"blur-variable-disc-wide",
+			"wide",
+			"clamp",
+			[whole],
+			TOLERANCE.wide,
+			"A variable blur of 0 inside a disc and 0.2 of the height outside it, clamp at the edges, of the gradient picture: the radii outside lie in the canvas' own range, from 8 to 16 pixels, within the tolerance of the Gaussian Blur with Separable off at each pixel's radius.",
+		),
+		picture(
+			"blur-variable-ramp",
+			"ramp",
+			"clamp",
+			[whole],
+			TOLERANCE.ramp,
+			"A variable blur of a radius rising from 0 to 0.3 of the height left to right, clamp at the edges, of the gradient picture: within the tolerance of the Gaussian Blur with Separable off at each pixel's radius.",
+		),
+		picture(
+			"blur-variable-edges",
+			"edges",
+			"transparent",
+			[whole],
+			TOLERANCE.edges,
+			"A variable blur of a radius rising from 0.1 to 0.3 of the height left to right, transparent at the edges, of the gradient picture: within the tolerance of the Gaussian Blur with Separable off at each pixel's radius.",
+		),
+		picture(
+			"blur-variable-nan",
+			"nan",
+			"clamp",
+			[whole],
+			TOLERANCE.nan,
+			"A variable blur of 0.1 of the height with one pixel's radius NaN: the picture with that pixel's radius 0, within the tolerance.",
+			`variable_blur(image, radius = radius_map, edges = clamp)`,
+		),
+	];
+}
+
+/**
+ * The tolerances, in 8-bit steps of the picture (measured natively, see `variablePictures`).
+ */
+const TOLERANCE = {
+	disc: 0.6 / 255,
+	// The 1D passes of a range from 8 to 16 pixels mix a radius of 0 with the range's, across the
+	// disc's edge: 17.4 steps there on this picture, the largest error of the variable fixtures.
+	wide: 17.5 / 255,
+	ramp: 1.1 / 255,
+	edges: 1.1 / 255,
+	nan: 0.6 / 255,
+} as const;
 
 // Datamosh
 
