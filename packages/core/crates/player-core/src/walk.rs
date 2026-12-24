@@ -504,7 +504,7 @@ impl Player {
                 store_components(
                     &mut self.data[frame_at..frame_at + pass.frame.size as usize],
                     field,
-                    &value,
+                    value,
                 );
             }
         }
