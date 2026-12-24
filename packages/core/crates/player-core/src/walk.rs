@@ -489,16 +489,14 @@ impl Player {
             0.0
         };
         let (time, delta, frame) = (self.inputs.time, self.inputs.delta, self.inputs.frame);
-        let writes = [
-            (slots.time, vec![time]),
-            (slots.delta, vec![delta]),
-            (slots.frame, vec![frame]),
-            (
-                slots.resolution,
-                vec![f64::from(first.0), f64::from(first.1)],
-            ),
-            (slots.display_p3, vec![display_p3]),
-            (slots.simulation_delta, vec![simulation_delta]),
+        let resolution = [f64::from(first.0), f64::from(first.1)];
+        let writes: [(Option<usize>, &[f64]); 6] = [
+            (slots.time, &[time]),
+            (slots.delta, &[delta]),
+            (slots.frame, &[frame]),
+            (slots.resolution, &resolution),
+            (slots.display_p3, &[display_p3]),
+            (slots.simulation_delta, &[simulation_delta]),
         ];
         for (slot, value) in writes {
             if let Some(index) = slot {
