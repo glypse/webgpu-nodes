@@ -3,6 +3,7 @@
 //! as they're made; `GraphProject::reindex` takes them, so nothing is compared.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -79,12 +80,29 @@ pub(crate) struct DocRecord {
     pub(crate) born: u64,
     /// The revision the metadata, but the camera, last changed at.
     pub(crate) meta: u64,
-    pub(crate) nodes: FxHashMap<String, u64>,
-    pub(crate) edges: FxHashMap<String, u64>,
+    /// Shared between projects while the document is the library's.
+    pub(crate) nodes: Arc<FxHashMap<String, u64>>,
+    pub(crate) edges: Arc<FxHashMap<String, u64>>,
     /// Removed nodes and links, by the revision that removed them. An id that
     /// is back in the document is dropped from here.
     removed_nodes: BTreeMap<String, u64>,
     removed_edges: BTreeMap<String, u64>,
+}
+
+/// The revisions of a document's nodes and links.
+#[derive(Debug)]
+pub(crate) struct NodeRevisions {
+    nodes: Arc<FxHashMap<String, u64>>,
+    edges: Arc<FxHashMap<String, u64>>,
+}
+
+/// What the first sync of a project holding `doc` records.
+pub(crate) fn first_revisions(doc: &GraphDocument) -> NodeRevisions {
+    let first = |id: &String| (id.clone(), 1);
+    NodeRevisions {
+        nodes: Arc::new(doc.nodes().iter().map(|n| first(&n.id)).collect()),
+        edges: Arc::new(doc.edges().iter().map(|e| first(&e.id)).collect()),
+    }
 }
 
 impl GraphProject {
@@ -153,7 +171,13 @@ impl GraphProject {
             }
             if is_new || changes.all {
                 tracker.pending.clear = true;
-                read_whole(record, doc, key, index, rev);
+                match definitions.facts_at(at).filter(|_| is_new) {
+                    Some(facts) => {
+                        record.nodes = Arc::clone(&facts.revisions.nodes);
+                        record.edges = Arc::clone(&facts.revisions.edges);
+                    }
+                    None => read_whole(record, doc, key, index, rev),
+                }
             } else {
                 apply(
                     record,
@@ -325,12 +349,13 @@ fn read_whole(
         .cloned()
         .collect();
     for id in gone {
-        record.nodes.remove(&id);
+        Arc::make_mut(&mut record.nodes).remove(&id);
         unindex(index, &id, key);
         record.removed_nodes.insert(id, rev);
     }
+    let known = Arc::make_mut(&mut record.nodes);
     for node in doc.nodes() {
-        record.nodes.insert(node.id.clone(), rev);
+        known.insert(node.id.clone(), rev);
         record.removed_nodes.remove(&node.id);
         index.insert(node.id.clone(), key.to_owned());
     }
@@ -343,11 +368,12 @@ fn read_whole(
         .cloned()
         .collect();
     for id in gone {
-        record.edges.remove(&id);
+        Arc::make_mut(&mut record.edges).remove(&id);
         record.removed_edges.insert(id, rev);
     }
+    let known = Arc::make_mut(&mut record.edges);
     for edge in doc.edges() {
-        record.edges.insert(edge.id.clone(), rev);
+        known.insert(edge.id.clone(), rev);
         record.removed_edges.remove(&edge.id);
     }
 }
@@ -365,14 +391,14 @@ fn apply(
 ) {
     for id in &changes.nodes {
         if doc.has_node(id) {
-            record.nodes.insert(id.clone(), rev);
+            Arc::make_mut(&mut record.nodes).insert(id.clone(), rev);
             record.removed_nodes.remove(id);
             index.insert(id.clone(), key.to_owned());
         }
     }
     for id in &changes.removed_nodes {
         if !doc.has_node(id) {
-            if record.nodes.remove(id).is_some() {
+            if Arc::make_mut(&mut record.nodes).remove(id).is_some() {
                 record.removed_nodes.insert(id.clone(), rev);
             }
             unindex(index, id, key);
@@ -381,12 +407,12 @@ fn apply(
     }
     for id in &changes.edges {
         if doc.edge(id).is_some() {
-            record.edges.insert(id.clone(), rev);
+            Arc::make_mut(&mut record.edges).insert(id.clone(), rev);
             record.removed_edges.remove(id);
         }
     }
     for id in &changes.removed_edges {
-        if doc.edge(id).is_none() && record.edges.remove(id).is_some() {
+        if doc.edge(id).is_none() && Arc::make_mut(&mut record.edges).remove(id).is_some() {
             record.removed_edges.insert(id.clone(), rev);
         }
     }

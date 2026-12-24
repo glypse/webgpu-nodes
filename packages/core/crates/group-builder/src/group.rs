@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use shader_graph::enums::{
     CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
@@ -154,7 +155,7 @@ struct State {
     dependencies: Vec<String>,
     errors: Vec<ErrorKind>,
     /// Definitions of groups this one calls that aren't in the library, for the type queries.
-    known: Vec<(String, GraphDocument)>,
+    known: Vec<(String, Arc<GraphDocument>)>,
     /// The model type queries ask, with how many of `known` it holds: its root is
     /// replaced by the group so far on each query.
     types: Option<(GraphModel, usize)>,
@@ -1040,7 +1041,7 @@ impl<'r> GroupBuilder<'r> {
 
     /// Makes `definition` known to type queries under `id`: a group this one
     /// calls that isn't in the library.
-    pub fn know(&self, id: &str, definition: GraphDocument) {
+    pub fn know(&self, id: &str, definition: Arc<GraphDocument>) {
         self.state
             .borrow_mut()
             .known
@@ -1075,7 +1076,9 @@ impl<'r> GroupBuilder<'r> {
         if stale {
             let mut project = GraphProject::default();
             for (id, definition) in &state.known {
-                project.definitions.insert(id.clone(), definition.clone());
+                project
+                    .definitions
+                    .insert_shared(id.clone(), Arc::clone(definition));
             }
             project.definitions.insert(ROOT_ID.to_owned(), document);
             // A group that differs from the library's version shares its node ids,
@@ -2449,7 +2452,7 @@ impl<'r> GroupBuilder<'r> {
         let state = self.state.borrow();
         let known = state.known.iter().find(|(id, _)| *id == resolved.reference);
         let Some(definition) = known
-            .map(|(_, definition)| definition)
+            .map(|(_, definition)| &**definition)
             .or_else(|| library::entry_for_ref(&resolved.reference).map(|e| &e.definition))
         else {
             return Vec::new();

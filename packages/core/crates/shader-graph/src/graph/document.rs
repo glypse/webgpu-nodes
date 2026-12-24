@@ -280,6 +280,38 @@ impl DefinitionMap {
         DefinitionIter(self.0.iter())
     }
 
+    /// Each document as it can be held elsewhere without copying it.
+    pub fn iter_shared(&self) -> impl Iterator<Item = (&String, &Arc<GraphDocument>)> {
+        self.0.iter()
+    }
+
+    /// Each document, with what's known of the ones shared with the library.
+    pub(crate) fn iter_with_facts(
+        &self,
+    ) -> impl Iterator<
+        Item = (
+            &String,
+            &GraphDocument,
+            Option<&'static crate::library::SharedFacts>,
+        ),
+    > {
+        self.0
+            .iter()
+            .map(|(key, doc)| (key, &**doc, crate::library::shared_facts(key, doc)))
+    }
+
+    /// Whether `key`'s document is still the standard library's own.
+    pub fn is_librarys(&self, key: &str) -> bool {
+        self.0
+            .get(key)
+            .is_some_and(|doc| crate::library::shared_facts(key, doc).is_some())
+    }
+
+    pub(crate) fn facts_at(&self, at: usize) -> Option<&'static crate::library::SharedFacts> {
+        let (key, doc) = self.0.get_index(at)?;
+        crate::library::shared_facts(key, doc)
+    }
+
     pub fn values_mut(&mut self) -> impl Iterator<Item = &mut GraphDocument> {
         self.0.values_mut().map(Arc::make_mut)
     }
@@ -291,15 +323,19 @@ impl DefinitionMap {
     }
 
     pub fn insert(&mut self, key: String, doc: GraphDocument) {
-        self.0.insert(key, Arc::new(doc));
+        self.insert_shared(key, Arc::new(doc));
     }
 
     pub fn shift_remove(&mut self, key: &str) {
         self.0.shift_remove(key);
     }
 
-    /// Adds a document the library shares, as it is: it's not copied until changed.
-    pub(crate) fn insert_shared(&mut self, key: String, doc: Arc<GraphDocument>) {
+    /// Adds a document held elsewhere too, as it is: it's not copied until changed.
+    pub fn insert_shared(&mut self, key: String, mut doc: Arc<GraphDocument>) {
+        // One that takes another's place is read whole by the next sync, as a new one always is.
+        if self.0.contains_key(&key) {
+            Arc::make_mut(&mut doc).mark_whole();
+        }
         self.0.insert(key, doc);
     }
 
@@ -391,6 +427,12 @@ impl FromIterator<(String, GraphDocument)> for DefinitionMap {
                 .map(|(key, doc)| (key, Arc::new(doc)))
                 .collect(),
         )
+    }
+}
+
+impl FromIterator<(String, Arc<GraphDocument>)> for DefinitionMap {
+    fn from_iter<I: IntoIterator<Item = (String, Arc<GraphDocument>)>>(iter: I) -> Self {
+        Self(iter.into_iter().collect())
     }
 }
 
@@ -1087,6 +1129,13 @@ impl GraphDocument {
         self.rebuild_index();
     }
 
+    /// The finished document, for any number of projects to share: without the changes that
+    /// made it, which each project would copy it to take.
+    pub fn into_shared(mut self) -> Arc<Self> {
+        self.take_changes();
+        Arc::new(self)
+    }
+
     pub(crate) fn has_changes(&self) -> bool {
         !self.changes.is_empty()
     }
@@ -1165,7 +1214,8 @@ pub struct GraphProject {
     /// through `set_assets` or `edit_assets`.
     #[serde(default)]
     pub assets: Vec<crate::assets::Asset>,
-    /// Which definition each node is in, by node id.
+    /// Which definition each node is in, by node id, but for the nodes of documents shared with
+    /// the library: `definition_ref_of` finds those too.
     #[serde(skip)]
     pub(crate) index: FxHashMap<String, String>,
     #[serde(skip)]
@@ -1192,8 +1242,8 @@ pub(crate) struct GroupHandleCache {
 }
 
 /// The places of a document's nodes that need a compute zone, or nest a group, and are in
-/// none, with the fingerprint of the document they were found in.
-pub(crate) type OutsideCompute = (u128, Rc<Vec<usize>>);
+/// none, with the `doc_stamp` of the document they were found in.
+pub(crate) type OutsideCompute = ((u64, u64), Rc<Vec<usize>>);
 
 impl Clone for GroupHandleCache {
     fn clone(&self) -> Self {
@@ -1340,7 +1390,14 @@ impl GraphProject {
 
     /// The key of the document holding a node, anywhere in the project.
     pub fn definition_ref_of(&self, node_id: &str) -> Option<&str> {
-        self.index.get(node_id).map(String::as_str)
+        if let Some(key) = self.index.get(node_id) {
+            return Some(key);
+        }
+        crate::library::reference_of_node(node_id).filter(|key| {
+            self.definitions
+                .get(key)
+                .is_some_and(|doc| doc.has_node(node_id))
+        })
     }
 
     /// The document holding a node, anywhere in the project.

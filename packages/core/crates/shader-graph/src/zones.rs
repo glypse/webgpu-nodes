@@ -751,28 +751,46 @@ fn zone_fingerprint(doc: &GraphDocument, options: &ZoneOptions) -> u128 {
     hasher.digest128()
 }
 
+/// What a document's own nodes hold of what `ZoneOptions` lists.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ZoneHoldings {
+    pub simulating: bool,
+    pub looping: bool,
+    pub varying: bool,
+    pub computing: bool,
+    /// Whether it has a node whose values exist only inside a compute zone.
+    pub in_call: bool,
+}
+
+impl ZoneHoldings {
+    pub(crate) fn of(doc: &GraphDocument) -> Self {
+        let mut holds = Self::default();
+        for node in doc.nodes() {
+            holds.simulating |= node.is(SIMULATION_INPUT);
+            holds.looping |= node.is(PASS_REPEAT_INPUT);
+            holds.varying |= crate::compute::varies_by_itself(node);
+            holds.computing |= node.is(COMPUTE_INPUT);
+            holds.in_call |= needs_compute_zone(node);
+        }
+        holds
+    }
+}
+
 /// What a project's zones need to know about the groups nesting them.
 pub fn zone_options(project: &GraphProject) -> ZoneOptions {
-    // One pass over every node of every definition, for both kinds.
     let mut simulating = FxHashSet::default();
     let mut looping = FxHashSet::default();
     let mut varying = FxHashSet::default();
     let mut computing = FxHashSet::default();
     let mut in_call = false;
-    for (key, doc) in &project.definitions {
-        let (mut sim, mut pass, mut vary, mut compute) = (false, false, false, false);
-        for node in doc.nodes() {
-            sim |= node.is(SIMULATION_INPUT);
-            pass |= node.is(PASS_REPEAT_INPUT);
-            vary |= crate::compute::varies_by_itself(node);
-            compute |= node.is(COMPUTE_INPUT);
-            in_call |= needs_compute_zone(node);
-        }
+    for (key, doc, facts) in project.definitions.iter_with_facts() {
+        let holds = facts.map_or_else(|| ZoneHoldings::of(doc), |f| f.holds);
+        in_call |= holds.in_call;
         for (set, held) in [
-            (&mut simulating, sim),
-            (&mut looping, pass),
-            (&mut varying, vary),
-            (&mut computing, compute),
+            (&mut simulating, holds.simulating),
+            (&mut looping, holds.looping),
+            (&mut varying, holds.varying),
+            (&mut computing, holds.computing),
         ] {
             if held {
                 set.insert(key.clone());
@@ -808,12 +826,18 @@ fn held_outside_compute(
 ) -> [FxHashSet<String>; 3] {
     let outside: FxHashMap<&str, Vec<&GraphNode>> = project
         .definitions
-        .iter()
-        .map(|(key, doc)| {
-            let nodes: Vec<&GraphNode> = outside_compute(project, key, doc, zoned.contains(key))
-                .iter()
-                .filter_map(|&at| doc.nodes().get(at))
-                .collect();
+        .iter_with_facts()
+        .map(|(key, doc, facts)| {
+            let nodes_at = |places: &[usize]| -> Vec<&GraphNode> {
+                places
+                    .iter()
+                    .filter_map(|&at| doc.nodes().get(at))
+                    .collect()
+            };
+            let nodes = match facts {
+                Some(facts) => nodes_at(&facts.outside_compute),
+                None => nodes_at(&outside_compute(project, key, doc, zoned.contains(key))),
+            };
             (key.as_str(), nodes)
         })
         .collect();
@@ -838,43 +862,48 @@ fn held_outside_compute(
     })
 }
 
-/// The places of the nodes of `doc` that need a compute zone, or nest a group, and are in
-/// none of its own (it has some when `zoned`). Found again only when the document changes:
-/// every front end's queries ask after each edit, and most edit one document.
+/// `outside_compute_zones`, found again only when the document changes: every front end's
+/// queries ask after each edit, and most edit one document.
 fn outside_compute(
     project: &GraphProject,
     key: &str,
     doc: &GraphDocument,
     zoned: bool,
 ) -> Rc<Vec<usize>> {
-    let fingerprint = zone_fingerprint(doc, &ZoneOptions::default());
+    let Some(stamp) = project.doc_stamp(key).filter(|_| !doc.has_changes()) else {
+        return Rc::new(outside_compute_zones(doc, zoned));
+    };
     let cache = &project.handles.outside_compute;
     if let Some((known, places)) = cache.borrow().get(key)
-        && *known == fingerprint
+        && *known == stamp
     {
         return places.clone();
     }
-    let analysis =
-        zoned.then(|| analyze_zones(doc.nodes(), doc.edges(), &ZoneOptions::default(), false));
-    let places = Rc::new(
-        doc.nodes()
-            .iter()
-            .enumerate()
-            .filter(|(_, n)| needs_compute_zone(n) || n.definition_ref().is_some())
-            .filter(|(_, n)| {
-                analysis
-                    .as_ref()
-                    .is_none_or(|a| compute_zone_of(&a.zones, &a.node_zone, &n.id).is_none())
-            })
-            .map(|(at, _)| at)
-            .collect::<Vec<_>>(),
-    );
+    let places = Rc::new(outside_compute_zones(doc, zoned));
     let mut cache = cache.borrow_mut();
     if cache.len() > 2 * project.definitions.len() + 8 {
         cache.retain(|key, _| project.definitions.contains_key(key));
     }
-    cache.insert(key.to_owned(), (fingerprint, places.clone()));
+    cache.insert(key.to_owned(), (stamp, places.clone()));
     places
+}
+
+/// The places of the nodes of `doc` that need a compute zone, or nest a group, and are in
+/// none of its own (it has some when `zoned`).
+pub(crate) fn outside_compute_zones(doc: &GraphDocument, zoned: bool) -> Vec<usize> {
+    let analysis =
+        zoned.then(|| analyze_zones(doc.nodes(), doc.edges(), &ZoneOptions::default(), false));
+    doc.nodes()
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| needs_compute_zone(n) || n.definition_ref().is_some())
+        .filter(|(_, n)| {
+            analysis
+                .as_ref()
+                .is_none_or(|a| compute_zone_of(&a.zones, &a.node_zone, &n.id).is_none())
+        })
+        .map(|(at, _)| at)
+        .collect()
 }
 
 /// `holding` with the definitions that nest one of them, through any depth of groups.

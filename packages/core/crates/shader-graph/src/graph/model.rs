@@ -111,12 +111,12 @@ impl DocSnapshot {
             nodes: shared(
                 doc.nodes(),
                 |n| &n.id,
-                reuse.map(|((at, prev), r)| (at, &prev.nodes[..], &r.nodes)),
+                reuse.map(|((at, prev), r)| (at, &prev.nodes[..], &*r.nodes)),
             ),
             edges: shared(
                 doc.edges(),
                 |e| &e.id,
-                reuse.map(|((at, prev), r)| (at, &prev.edges[..], &r.edges)),
+                reuse.map(|((at, prev), r)| (at, &prev.edges[..], &*r.edges)),
             ),
         }
     }

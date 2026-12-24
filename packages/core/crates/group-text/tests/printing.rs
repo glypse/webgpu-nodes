@@ -20,7 +20,7 @@ fn printed_group(source: &str) -> String {
     .expect("a project");
     project
         .definitions
-        .insert(entry.id.clone(), entry.definition.clone());
+        .insert_shared(entry.id.clone(), entry.definition.clone());
     let model = GraphModel::with_ids(project, IdSource::sequential());
     let query: Query =
         serde_json::from_value(json!({ "kind": "groupAsText", "args": { "reference": entry.id } }))

@@ -1,5 +1,7 @@
 //! Placing the nodes of built groups with the graph crate's layout.
 
+use std::sync::Arc;
+
 use std::collections::BTreeMap;
 
 use shader_graph::graph::{GraphDocument, GraphModel, GraphProject, Point, ROOT_ID};
@@ -37,7 +39,7 @@ pub fn project_of(groups: &[BuiltGroup], root: Option<GraphDocument>) -> GraphPr
         project.definitions.insert(ROOT_ID.to_owned(), root);
     }
     for group in groups {
-        let mut definition = group.entry.definition.clone();
+        let mut definition = GraphDocument::clone(&group.entry.definition);
         definition.label = Some(group.entry.label.to_owned());
         definition.edit_all_nodes(|node| {
             if let Some(group_ref) = &mut node.group
@@ -68,8 +70,9 @@ fn take_positions(group: &mut BuiltGroup, laid_out: &GraphDocument) -> Result<()
             .ok_or_else(|| LayoutError::Changed(group.id.to_owned()))?;
         moves.push((node.id.clone(), Point::new(p.x.round(), p.y.round())));
     }
+    let definition = Arc::make_mut(&mut group.entry.definition);
     for (id, at) in &moves {
-        group.entry.definition.set_position(id, *at);
+        definition.set_position(id, *at);
     }
     Ok(())
 }

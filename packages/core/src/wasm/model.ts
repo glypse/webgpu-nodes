@@ -351,10 +351,13 @@ export class GraphModel {
 
 	private loadMirror() {
 		const saved = JSON.parse(this.handle.projectJson()) as GraphProject;
-		const all = JSON.parse(this.handle.definitionsJson()) as Record<string, GraphDocument>;
+		const all = JSON.parse(this.handle.definitionsJson()) as Record<
+			string,
+			GraphDocument | null
+		>;
 		const definitions = new Map<string, HydratedGraphDocument>();
 		for (const [key, doc] of Object.entries(all)) {
-			definitions.set(key, this.hydrate(doc));
+			definitions.set(key, doc ? this.hydrate(doc) : this.libraryDocument(key));
 		}
 		this.state.project = { definitions };
 		if (saved.settings) this.state.settings = saved.settings;
@@ -365,12 +368,16 @@ export class GraphModel {
 		this.counts.redo = 0;
 	}
 
+	/** The library's own document of `key`: its lists and lookups are shared by every model. */
+	private libraryDocument(key: string): HydratedGraphDocument {
+		libraryDocuments ??= hydrateLibrary();
+		const shared = libraryDocuments.get(key);
+		if (!shared) throw new Error(`the library has no definition "${key}"`);
+		return Object.assign(this.createDocument(), shared);
+	}
+
 	private hydrate(doc: GraphDocument, target: HydratedGraphDocument = this.createDocument()) {
-		target.nodes = doc.nodes.map(hydrateNode);
-		target.edges = doc.edges;
-		indexDocument(target);
-		Object.assign(target, metaOf(doc));
-		return target;
+		return hydrateInto(target, doc);
 	}
 
 	/**
@@ -1439,6 +1446,24 @@ function createPlainDocument(): HydratedGraphDocument {
 		outputs: [],
 		defaults: {},
 	};
+}
+
+/** Fills `target` with the content of `doc`. */
+function hydrateInto(target: HydratedGraphDocument, doc: GraphDocument): HydratedGraphDocument {
+	target.nodes = doc.nodes.map(hydrateNode);
+	target.edges = doc.edges;
+	indexDocument(target);
+	Object.assign(target, metaOf(doc));
+	return target;
+}
+
+let libraryDocuments: ReadonlyMap<string, HydratedGraphDocument> | undefined;
+
+function hydrateLibrary(): ReadonlyMap<string, HydratedGraphDocument> {
+	const all = JSON.parse(core().libraryDefinitions()) as Record<string, GraphDocument>;
+	return new Map(
+		Object.entries(all).map(([key, doc]) => [key, hydrateInto(createPlainDocument(), doc)]),
+	);
 }
 
 function emptyProject(): GraphProject {

@@ -7,6 +7,7 @@
 mod plan;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use shader_graph::graph::group_text::GroupMeta;
@@ -99,10 +100,10 @@ pub(crate) fn compile_reading(
     }
     let project = model.project();
     let key = model.definition_ref_at(path);
-    let mut definitions: Vec<(String, GraphDocument)> = project
+    let mut definitions: Vec<(String, Arc<GraphDocument>)> = project
         .definitions
-        .iter()
-        .map(|(k, d)| (k.clone(), d.clone()))
+        .iter_shared()
+        .map(|(k, d)| (k.clone(), Arc::clone(d)))
         .collect();
     let mut names = project_group_names(project);
     let mut known: Vec<(String, Callee)> = project_callees(&definitions, &names);
@@ -133,7 +134,7 @@ pub(crate) fn compile_reading(
                             match replace_group(
                                 &group.id,
                                 group.pos,
-                                entry.definition,
+                                Arc::unwrap_or_clone(entry.definition),
                                 &known,
                                 &definitions,
                                 model,
@@ -154,7 +155,7 @@ pub(crate) fn compile_reading(
                                     commands.push(command);
                                     report.created.push(group.id.clone());
                                     names.insert(group.id.clone(), group.id.clone());
-                                    definitions.push((group.id.clone(), definition));
+                                    definitions.push((group.id.clone(), Arc::new(definition)));
                                     known = project_callees(&definitions, &names);
                                 }
                                 Err(error) => errors.push(error),
@@ -289,7 +290,7 @@ pub fn apply(text: &str, model: &mut GraphModel, path: &[String]) -> Result<Appl
 fn group_block(
     group: &crate::ast::Group,
     known: &[(String, Callee)],
-    definitions: &[(String, GraphDocument)],
+    definitions: &[(String, Arc<GraphDocument>)],
     reads: &mut VariantReads,
 ) -> Result<(GroupEntry, Vec<Note>), Vec<Error>> {
     crate::lower::lower_block(group, known, definitions, reads)
@@ -328,10 +329,10 @@ fn rebuilt(
     id: &str,
     existing: &GraphDocument,
     known: &[(String, Callee)],
-    definitions: &[(String, GraphDocument)],
+    definitions: &[(String, Arc<GraphDocument>)],
     model: &GraphModel,
     names: &HashMap<String, String>,
-) -> GraphDocument {
+) -> Arc<GraphDocument> {
     let built = printed_group(id, existing, model, names)
         .ok()
         .and_then(|text| crate::parser::parse(&text).ok())
@@ -342,7 +343,7 @@ fn rebuilt(
             })
         })
         .and_then(|group| group_block(&group, known, definitions, &mut Vec::new()).ok());
-    built.map_or_else(|| existing.clone(), |(entry, _)| entry.definition)
+    built.map_or_else(|| Arc::new(existing.clone()), |(entry, _)| entry.definition)
 }
 
 /// A block for a library group. Its text has to be the library's, so it changes
@@ -382,7 +383,7 @@ fn create_group(
     id: &str,
     pos: Pos,
     entry: GroupEntry,
-    definitions: &[(String, GraphDocument)],
+    definitions: &[(String, Arc<GraphDocument>)],
     model: &GraphModel,
 ) -> Result<(Value, GraphDocument), Error> {
     if model.project().definitions.contains_key(id) || definitions.iter().any(|(k, _)| k == id) {
@@ -392,7 +393,7 @@ fn create_group(
             format!("a group keyed \"{id}\" already exists in this project; pick another name"),
         ));
     }
-    let mut definition = entry.definition;
+    let mut definition = Arc::unwrap_or_clone(entry.definition);
     definition.locked = false;
     definition.category = (!entry.category.is_empty()).then_some(entry.category);
     let command = json!({
@@ -413,7 +414,7 @@ fn replace_group(
     pos: Pos,
     definition: GraphDocument,
     known: &[(String, Callee)],
-    definitions: &[(String, GraphDocument)],
+    definitions: &[(String, Arc<GraphDocument>)],
     model: &GraphModel,
     names: &HashMap<String, String>,
 ) -> Result<Option<(Value, Vec<String>)>, Error> {
@@ -455,6 +456,9 @@ fn replace_group(
     let inputs: Vec<&str> = definition.inputs.iter().map(|h| h.id.as_str()).collect();
     let outputs: Vec<&str> = definition.outputs.iter().map(|h| h.id.as_str()).collect();
     for (_, doc) in definitions {
+        if !doc.group_refs().any(|reference| reference == id) {
+            continue;
+        }
         let handles = shader_graph::graph::group_text::node_handles(doc).unwrap_or_default();
         let name = |node: &str| {
             let node = doc.node(node);

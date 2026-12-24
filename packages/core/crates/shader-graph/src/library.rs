@@ -1,14 +1,18 @@
 //! The standard library: locked group definitions shipped with the app.
 
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use serde_json::{Map, Value};
 use thiserror::Error;
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::graph::{GraphDocument, GraphProject, GroupEntry, normalise_document};
+use crate::graph::{
+    GraphDocument, GraphProject, GroupEntry, NodeRevisions, breaks_no_rule, first_revisions,
+    normalise_document,
+};
+use crate::zones::{ZoneHoldings, outside_compute_zones};
 
 /// Each library file's id and text, in menu order.
 const SOURCES: &[(&str, &str)] = &[
@@ -587,6 +591,74 @@ pub struct LibraryEntry {
     pub definition: GraphDocument,
     /// `definition` with the node defaults a file's definitions get on load: what projects share.
     pub(crate) shared: Arc<GraphDocument>,
+    facts: Arc<OnceLock<SharedFacts>>,
+}
+
+/// What holds of a library document for as long as a project shares it unchanged: found once
+/// for every project, since the library has far more nodes than most projects.
+#[derive(Debug)]
+pub(crate) struct SharedFacts {
+    /// Whether it breaks no rule a document keeps by itself.
+    pub valid: bool,
+    /// The groups it instances, each once.
+    pub refs: Vec<String>,
+    /// What a project's first sync records of it.
+    pub revisions: NodeRevisions,
+    pub holds: ZoneHoldings,
+    /// The places `outside_compute_zones` gives.
+    pub outside_compute: Vec<usize>,
+}
+
+impl SharedFacts {
+    fn of(reference: &str, doc: &GraphDocument) -> Self {
+        let holds = ZoneHoldings::of(doc);
+        let refs: FxHashSet<&str> = doc.group_refs().collect();
+        Self {
+            valid: breaks_no_rule(reference, doc),
+            refs: refs.into_iter().map(str::to_owned).collect(),
+            revisions: first_revisions(doc),
+            outside_compute: outside_compute_zones(doc, holds.computing),
+            holds,
+        }
+    }
+}
+
+/// The facts of `doc`, when it is the library's own document of `reference`: a project that
+/// changes one holds a copy.
+pub(crate) fn shared_facts(
+    reference: &str,
+    doc: &Arc<GraphDocument>,
+) -> Option<&'static SharedFacts> {
+    static CURRENT: LazyLock<FxHashMap<&'static str, &'static LibraryEntry>> =
+        LazyLock::new(|| {
+            entries()
+                .iter()
+                .map(|e| (e.reference.as_str(), e))
+                .collect()
+        });
+    // Loading the library makes projects of its own, which can't share what isn't loaded yet.
+    LazyLock::get(&LIBRARY)?;
+    let entry = CURRENT.get(reference)?;
+    Arc::ptr_eq(&entry.shared, doc)
+        .then(|| entry.facts.get_or_init(|| SharedFacts::of(reference, doc)))
+}
+
+/// The reference of the current entry whose definition has a node `id`.
+pub(crate) fn reference_of_node(id: &str) -> Option<&'static str> {
+    static NODES: LazyLock<FxHashMap<&'static str, &'static str>> = LazyLock::new(|| {
+        entries()
+            .iter()
+            .flat_map(|e| {
+                e.shared
+                    .nodes()
+                    .iter()
+                    .map(|n| (n.id.as_str(), e.reference.as_str()))
+            })
+            .collect()
+    });
+    // As in `shared_facts`.
+    LazyLock::get(&LIBRARY)?;
+    NODES.get(id).copied()
 }
 
 /// The id and version a library ref points at; `None` for other refs.
@@ -616,7 +688,7 @@ fn load_source(id: &'static str, source: &str) -> Result<LibraryEntry, LibraryEr
     let raw: Value = serde_json::from_str(source).map_err(invalid)?;
     let version = raw.get("definition").map_or_else(String::new, version_of);
     let file: GroupEntry = serde_json::from_value(raw).map_err(invalid)?;
-    let mut definition = file.definition;
+    let mut definition = Arc::unwrap_or_clone(file.definition);
     definition.label = Some(file.label.clone());
     definition.locked = true;
     definition.widget = file.widget;
@@ -637,6 +709,7 @@ fn load_source(id: &'static str, source: &str) -> Result<LibraryEntry, LibraryEr
         dependencies: file.dependencies,
         definition,
         shared: Arc::new(shared),
+        facts: Arc::default(),
     })
 }
 
@@ -667,6 +740,11 @@ pub fn entries() -> &'static [LibraryEntry] {
 #[cfg(test)]
 pub fn load_error() -> Option<&'static LibraryError> {
     (*LIBRARY).as_ref().err()
+}
+
+/// Each current entry's reference, and the document projects share for it.
+pub fn shared_definitions() -> impl Iterator<Item = (&'static str, &'static GraphDocument)> {
+    entries().iter().map(|e| (e.reference.as_str(), &*e.shared))
 }
 
 fn find_in<'a>(library: &'a Library, reference: &str) -> Option<&'a LibraryEntry> {

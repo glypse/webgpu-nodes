@@ -25,6 +25,7 @@ use shader_graph::graph::query_results::Severity;
 use shader_graph::graph::{GraphDocument, GroupEntry, ROOT_ID};
 use shader_graph::library;
 use shader_graph::types::{EnumVariant, toggle_variants};
+use std::sync::Arc;
 
 use crate::ast::{File, Group, Ident, Item, Pos, Type};
 use crate::error::{Code, Error, Note};
@@ -140,7 +141,7 @@ impl Callee {
 pub(crate) fn lower_block(
     group: &Group,
     known: &[(String, Callee)],
-    definitions: &[(String, shader_graph::graph::GraphDocument)],
+    definitions: &[(String, Arc<GraphDocument>)],
     reads: &mut VariantReads,
 ) -> Result<(GroupEntry, Vec<Note>), Vec<Error>> {
     // The block's diagnostics check it in a project of these definitions, so each
@@ -156,7 +157,7 @@ pub(crate) fn lower_block(
             section: Vec::new(),
             search_section: None,
             dependencies: Vec::new(),
-            definition: doc.clone(),
+            definition: Arc::clone(doc),
             widget: None,
         })
         .collect();
@@ -164,7 +165,7 @@ pub(crate) fn lower_block(
     // The group's current definition isn't the one being built: types read through
     // it would be the old group's.
     for dep in deps.iter().filter(|dep| dep.id != group.id) {
-        lowerer.g.know(&dep.id, dep.definition.clone());
+        lowerer.g.know(&dep.id, Arc::clone(&dep.definition));
     }
     lowerer.statements(&group.body);
     reads.append(&mut lowerer.variant_reads);
@@ -179,7 +180,7 @@ fn lower_group(
 ) -> Result<(GroupEntry, Callee, Vec<Note>), Vec<Error>> {
     let mut lowerer = Lowerer::new(group, known, deps);
     for dep in deps {
-        lowerer.g.know(&dep.id, dep.definition.clone());
+        lowerer.g.know(&dep.id, Arc::clone(&dep.definition));
     }
     lowerer.statements(&group.body);
     reads.append(&mut lowerer.variant_reads);
@@ -514,7 +515,7 @@ pub(crate) fn lower_edit(
     body: Vec<crate::ast::Stmt>,
     mut existing: existing::Existing<'_>,
     known: &[(String, Callee)],
-    definitions: &[(String, shader_graph::graph::GraphDocument)],
+    definitions: &[(String, Arc<GraphDocument>)],
     reads: &mut VariantReads,
 ) -> Result<(EditGraph, Vec<Note>), Vec<Error>> {
     existing.group_id = "edit".to_owned();
@@ -529,7 +530,7 @@ pub(crate) fn lower_edit(
     };
     let mut lowerer = Lowerer::new(&group, known, &[]);
     for (id, doc) in definitions {
-        lowerer.g.know(id, doc.clone());
+        lowerer.g.know(id, Arc::clone(doc));
     }
     lowerer.edit = Some(Box::new(existing));
     lowerer.statements(&group.body);
@@ -630,7 +631,7 @@ impl Lowerer<'_> {
 
 /// The groups of the project a call can name, as the lowering knows them.
 pub(crate) fn project_callees(
-    definitions: &[(String, shader_graph::graph::GraphDocument)],
+    definitions: &[(String, Arc<GraphDocument>)],
     names: &std::collections::HashMap<String, String>,
 ) -> Vec<(String, Callee)> {
     definitions

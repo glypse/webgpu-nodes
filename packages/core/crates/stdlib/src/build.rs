@@ -1,6 +1,8 @@
 //! The library's groups, built from their sources, and the generators' groups
 //! described in Rust.
 
+use std::sync::Arc;
+
 use shader_graph::graph::group_text::handle_key;
 use shader_graph::graph::{GroupEntry, Point};
 use shader_graph::library;
@@ -24,8 +26,9 @@ impl BuiltGroup {
             .iter()
             .map(|n| n.id.clone())
             .collect();
+        let definition = Arc::make_mut(&mut entry.definition);
         for node in &nodes {
-            entry.definition.set_position(node, Point::new(0.0, 0.0));
+            definition.set_position(node, Point::new(0.0, 0.0));
         }
         Self { id, entry }
     }

@@ -119,7 +119,7 @@ fn build_groups(specs: &[GroupSpec]) -> Result<Vec<BuiltGroup>, BuildErrors> {
                         section: spec.section.iter().map(|s| (*s).to_owned()).collect(),
                         search_section: spec.search_section.map(str::to_owned),
                         dependencies: finished.dependencies,
-                        definition: finished.document,
+                        definition: finished.document.into_shared(),
                         widget: None,
                     };
                     let mut group = BuiltGroup::new(entry);

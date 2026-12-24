@@ -1,5 +1,7 @@
 //! A library file's JSON: tab indentation, and arrays of scalars on one line.
 
+use std::sync::Arc;
+
 use serde::Serialize;
 use serde_json::{Number, Value};
 use shader_graph::graph::GroupEntry;
@@ -18,8 +20,9 @@ pub enum JsonError {
 fn group_entry(group: &BuiltGroup) -> GroupEntry {
     let mut entry = group.entry.clone();
     entry.id.clone_from(&group.id);
-    entry.definition.label = Some(entry.label.clone());
-    entry.definition.locked = true;
+    let definition = Arc::make_mut(&mut entry.definition);
+    definition.label = Some(entry.label.clone());
+    definition.locked = true;
     entry
 }
 

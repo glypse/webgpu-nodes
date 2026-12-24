@@ -3,6 +3,7 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -41,7 +42,7 @@ pub struct GroupEntry {
     pub search_section: Option<String>,
     #[serde(default)]
     pub dependencies: Vec<String>,
-    pub definition: GraphDocument,
+    pub definition: Arc<GraphDocument>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widget: Option<GroupWidget>,
 }
@@ -127,7 +128,7 @@ pub fn parse_groups(text: &str) -> Result<GroupsFile, LoadError> {
     let mut probe = GraphProject::from_definitions(
         file.groups
             .iter()
-            .map(|g| (g.id.clone(), g.definition.clone()))
+            .map(|g| (g.id.clone(), Arc::clone(&g.definition)))
             .collect(),
     );
     probe.assets = file.assets.clone();
@@ -289,7 +290,7 @@ impl GraphModel {
             section: Vec::new(),
             search_section: None,
             dependencies: self.nested_user_refs(definition_ref),
-            definition: doc.clone(),
+            definition: Arc::new(doc.clone()),
             widget: None,
         })
     }
@@ -338,7 +339,7 @@ impl GraphModel {
         let mut entries: Vec<(&GroupEntry, GraphDocument)> = Vec::new();
         for (index, file) in files.iter().enumerate() {
             for group in file.groups.iter().filter(|g| !is_library_ref(&g.id)) {
-                let mut definition = group.definition.clone();
+                let mut definition = GraphDocument::clone(&group.definition);
                 for node in definition.nodes_mut_unrecorded() {
                     let mapped = node
                         .data
@@ -550,7 +551,7 @@ mod tests {
             section: Vec::new(),
             search_section: None,
             dependencies: dependencies.iter().map(|d| (*d).to_owned()).collect(),
-            definition,
+            definition: Arc::new(definition),
             widget: None,
         }
     }

@@ -597,6 +597,47 @@ fn node_id_issues(project: &GraphProject) -> Vec<GraphIssue> {
     issues
 }
 
+/// What's wrong with a node of `definition`, whatever else the project holds.
+fn node_issues(definition: &str, node: &GraphNode) -> Vec<GraphIssue> {
+    let mut issues = Vec::new();
+    if !is_known_node_type(&node.node_type) {
+        issues.push(GraphIssue::UnknownNodeType {
+            definition: definition.to_owned(),
+            node: node.id.clone(),
+            node_type: node.node_type.clone(),
+        });
+    }
+    let valid_names = if node.is(CUSTOM_COMPUTE) {
+        has_valid_compute_names(&node.data)
+    } else {
+        node.data.sockets.as_ref().is_none_or(|sockets| {
+            // Only a kernel reads buffers.
+            has_valid_socket_names(sockets) && !sockets.inputs.iter().any(|s| s.ty.is_buffer())
+        })
+    };
+    if !valid_names {
+        issues.push(GraphIssue::InvalidSocketNames {
+            definition: definition.to_owned(),
+            node: node.id.clone(),
+        });
+    }
+    if node.definition_ref() == Some(ROOT_ID) {
+        issues.push(GraphIssue::RootInstance {
+            definition: definition.to_owned(),
+        });
+    }
+    issues
+}
+
+/// Whether nothing is wrong within a document, whatever else the project holds.
+pub(crate) fn breaks_no_rule(definition: &str, doc: &GraphDocument) -> bool {
+    document_issues(definition, doc).is_empty()
+        && doc
+            .nodes()
+            .iter()
+            .all(|node| node_issues(definition, node).is_empty())
+}
+
 /// Every rule a saved project keeps.
 pub fn project_issues(project: &GraphProject) -> Vec<GraphIssue> {
     let mut issues = Vec::new();
@@ -610,46 +651,20 @@ pub fn project_issues(project: &GraphProject) -> Vec<GraphIssue> {
     for id in duplicates(asset_ids.into_iter()) {
         issues.push(GraphIssue::DuplicateAsset { id });
     }
-    for (key, doc) in &project.definitions {
+    for (key, doc, facts) in project.definitions.iter_with_facts() {
+        let defined = |reference: &str| project.definitions.contains_key(reference);
+        if facts.is_some_and(|f| f.valid && f.refs.iter().all(|r| defined(r))) {
+            continue;
+        }
         issues.extend(document_issues(key, doc));
         for node in doc.nodes() {
-            if !is_known_node_type(&node.node_type) {
-                issues.push(GraphIssue::UnknownNodeType {
+            issues.extend(node_issues(key, node));
+            if let Some(reference) = node.definition_ref().filter(|r| !defined(r)) {
+                issues.push(GraphIssue::MissingDefinition {
                     definition: key.clone(),
                     node: node.id.clone(),
-                    node_type: node.node_type.clone(),
+                    reference: reference.to_owned(),
                 });
-            }
-            let valid_names = if node.is(CUSTOM_COMPUTE) {
-                has_valid_compute_names(&node.data)
-            } else {
-                node.data.sockets.as_ref().is_none_or(|sockets| {
-                    // Only a kernel reads buffers.
-                    has_valid_socket_names(sockets)
-                        && !sockets.inputs.iter().any(|s| s.ty.is_buffer())
-                })
-            };
-            if !valid_names {
-                issues.push(GraphIssue::InvalidSocketNames {
-                    definition: key.clone(),
-                    node: node.id.clone(),
-                });
-            }
-            if let Some(reference) = node.definition_ref() {
-                if !project.definitions.contains_key(reference) {
-                    let (definition, node_id, reference) =
-                        (key.clone(), node.id.clone(), reference.to_owned());
-                    issues.push(GraphIssue::MissingDefinition {
-                        definition,
-                        node: node_id,
-                        reference,
-                    });
-                }
-                if reference == ROOT_ID {
-                    issues.push(GraphIssue::RootInstance {
-                        definition: key.clone(),
-                    });
-                }
             }
         }
     }

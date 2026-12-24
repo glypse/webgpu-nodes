@@ -14,7 +14,7 @@ use graph_math::curve::{self, CurvePoint, CurvePointKind, HandleSide, Vec2};
 use graph_math::ramp::{self, RampColorStop, RampModes, RampStop, Vec4};
 use player_core::clock::{Clock, Timing};
 use player_core::player::{Player, error_text};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 use shader_graph::archive;
 use shader_graph::assets::{self, AssetKind, BundleKind, VideoEnd};
@@ -193,10 +193,16 @@ impl Core {
 
     /// Every definition the core holds, the standard library's included. A patch
     /// treats the standard library's definitions as already mirrored, so a mirror
-    /// must start from this rather than from the saved project.
+    /// must start from this rather than from the saved project. A definition that is still
+    /// the library's own is `null`: `libraryDefinitions` has them all.
     #[wasm_bindgen(js_name = definitionsJson)]
     pub fn definitions_json(&self) -> Result<String, JsError> {
-        serde_json::to_string(&self.model.project().definitions).map_err(js_error)
+        let definitions = &self.model.project().definitions;
+        map_json(
+            definitions
+                .iter()
+                .map(|(key, doc)| (key, (!definitions.is_librarys(key)).then_some(doc))),
+        )
     }
 
     /// Whether an Audio In of the project is set to the microphone.
@@ -825,6 +831,23 @@ impl FrameEvaluator {
 #[wasm_bindgen(js_name = nodeRegistry)]
 pub fn node_registry() -> Result<String, JsError> {
     to_text(&static_data::node_registry_json().map_err(js_error)?)
+}
+
+/// The standard library's definitions by reference, as every project holds them until it changes one.
+#[wasm_bindgen(js_name = libraryDefinitions)]
+pub fn library_definitions() -> Result<String, JsError> {
+    map_json(library::shared_definitions())
+}
+
+/// `entries` as a JSON object in their order.
+fn map_json<K: Serialize, V: Serialize>(
+    entries: impl Iterator<Item = (K, V)>,
+) -> Result<String, JsError> {
+    let mut out = Vec::new();
+    serde_json::Serializer::new(&mut out)
+        .collect_map(entries)
+        .map_err(js_error)?;
+    String::from_utf8(out).map_err(js_error)
 }
 
 /// The standard library's current entries, in menu order, each with its

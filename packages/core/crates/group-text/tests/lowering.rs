@@ -370,7 +370,7 @@ fn separate_input_type(source: &str) -> shader_graph::types::WgslType {
     let mut project = shader_graph::graph::GraphProject::default();
     project
         .definitions
-        .insert(shader_graph::graph::ROOT_ID.to_owned(), definition);
+        .insert_shared(shader_graph::graph::ROOT_ID.to_owned(), definition);
     let model = shader_graph::graph::GraphModel::with_ids(
         project,
         shader_graph::graph::IdSource::sequential(),

@@ -22,7 +22,7 @@ fn definition_of(source: &str) -> GraphDocument {
         let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
         panic!("errors:\n{}", lines.join("\n"))
     });
-    built.entries[0].definition.clone()
+    GraphDocument::clone(&built.entries[0].definition)
 }
 
 /// Whether the zone input nodes of `definition` are unrolled, in document order.

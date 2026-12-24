@@ -1,6 +1,8 @@
 //! A group whose nodes are stored in any order prints as text that builds the same
 //! graph, as one edited by hand may be.
 
+use std::sync::Arc;
+
 use std::collections::HashMap;
 
 use group_text::build;
@@ -107,7 +109,7 @@ fn printed(definition: &GraphDocument) -> Result<String, String> {
 
 fn built(source: &str) -> GraphDocument {
     let mut built = build(source).unwrap_or_else(|errors| panic!("{errors:?}\n{source}"));
-    built.entries.pop().expect("a group").definition
+    Arc::unwrap_or_clone(built.entries.pop().expect("a group").definition)
 }
 
 /// `definition` with its stored nodes in the order `seed` gives.

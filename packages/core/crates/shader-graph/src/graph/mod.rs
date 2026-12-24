@@ -49,7 +49,7 @@ pub use model::{
 pub use model_assets::PlaybackChange;
 pub use model_edits::VariableChoice;
 pub use model_zones::ZoneNodes;
-pub(crate) use revisions::DocRecord;
 pub use revisions::DocumentPatch;
+pub(crate) use revisions::{DocRecord, NodeRevisions, first_revisions};
 pub use settings::*;
 pub use validate::*;

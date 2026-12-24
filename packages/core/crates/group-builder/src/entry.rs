@@ -2,6 +2,7 @@
 //! diagnostics an instance of it reports in a project.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use shader_graph::graph::query_results::DiagnosticWire;
 use shader_graph::graph::{
@@ -49,7 +50,7 @@ pub fn entry_of(
         section: menu.section.clone(),
         search_section: menu.search_section.clone(),
         dependencies,
-        definition,
+        definition: definition.into_shared(),
         widget,
     };
     let file = GroupsFile {
@@ -73,16 +74,20 @@ pub fn check_entry_with(
     deps: &[GroupEntry],
 ) -> Result<Vec<DiagnosticWire>, String> {
     let mut project = GraphProject::default();
-    for dep in deps.iter().chain(std::iter::once(entry)) {
+    let mut replaced: Vec<&str> = Vec::new();
+    let mut held = vec![entry];
+    // Only the deps it reaches: the others can't change what it reports.
+    while let Some(group) = held.pop() {
+        if project.definitions.contains_key(&group.id) {
+            continue;
+        }
         project
             .definitions
-            .insert(dep.id.clone(), dep.definition.clone());
+            .insert_shared(group.id.clone(), Arc::clone(&group.definition));
+        replaced.push(group.id.split('@').next().unwrap_or(&group.id));
+        let calls: HashSet<&str> = group.definition.group_refs().collect();
+        held.extend(deps.iter().filter(|dep| calls.contains(dep.id.as_str())));
     }
-    let replaced: Vec<&str> = deps
-        .iter()
-        .chain(std::iter::once(entry))
-        .map(|dep| dep.id.split('@').next().unwrap_or(&dep.id))
-        .collect();
     let mut model = GraphModel::with_ids_replacing(project, IdSource::sequential(), &replaced);
     let Some(instance) = model.add_group_instance(&entry.id, Point::default()) else {
         return Err("the group can't be placed in a project".to_owned());
