@@ -1,0 +1,291 @@
+{
+	"definitions": {
+		"test-blur@f7747d53105ffe07": {
+			"nodes": [
+				{
+					"id": "2d68fbdc-57a7-4b74-9256-9c8dd4a7aa5b",
+					"type": "node-group",
+					"data": {
+						"values": {
+							"8edef849-4136-4f44-87c8-4a7c70078489": 0.1,
+							"e3689d24-1b00-4f06-bd94-e154e005638f": 2
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					},
+					"group": {
+						"definitionRef": "std-gaussian-blur@7aec4f09cf7ca4c6",
+						"locked": true
+					}
+				},
+				{
+					"id": "f64d393a-f2c3-4708-8c1b-ac51d3d0a986",
+					"type": "group-input",
+					"data": {
+						"hideUnlinked": true
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "dc4632c4-cb52-4469-9650-fed8a8a9c326",
+					"type": "group-output",
+					"data": {
+						"hideUnlinked": true
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "d64c6666-4dca-41b2-a798-8e7917ea1773",
+					"source": "f64d393a-f2c3-4708-8c1b-ac51d3d0a986",
+					"target": "2d68fbdc-57a7-4b74-9256-9c8dd4a7aa5b",
+					"sourceHandle": "89aea72c-76ec-4361-bc15-b6beb9045dec",
+					"targetHandle": "6b73bdb3-2ecf-40b3-9ad7-a384a6993f3d"
+				},
+				{
+					"id": "61efbf6a-97a0-47ae-b5a0-085b8bc1cb85",
+					"source": "2d68fbdc-57a7-4b74-9256-9c8dd4a7aa5b",
+					"target": "dc4632c4-cb52-4469-9650-fed8a8a9c326",
+					"sourceHandle": "323bc7ef-8a73-4aa3-a63e-7385fdca7645",
+					"targetHandle": "54e06130-062c-4150-83ee-1ec53ed74c57"
+				}
+			],
+			"label": "Test Blur",
+			"locked": true,
+			"inputs": [
+				{
+					"id": "89aea72c-76ec-4361-bc15-b6beb9045dec",
+					"key": "image",
+					"label": "image",
+					"type": "texture"
+				}
+			],
+			"outputs": [
+				{
+					"id": "54e06130-062c-4150-83ee-1ec53ed74c57",
+					"key": "result",
+					"label": "result"
+				}
+			]
+		},
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "content",
+					"type": "custom-wgsl",
+					"data": {
+						"code": "let alpha = clamp(4.0 * uv.x - 0.5, 0.0, 1.0) * select(1.0, 0.04, uv.y > 0.75);\nlet red = 3.0 * uv.x;\nlet green = 0.5 + 0.5 * sin(18.0 * uv.y);\nlet blue = select(0.1, 2.0, fract(7.0 * (uv.x + uv.y)) < 0.5);\ncolor = vec4f(red, green, blue, alpha);",
+						"sockets": {
+							"inputs": [
+								{
+									"id": "uv",
+									"label": "uv",
+									"type": "vec2f"
+								}
+							],
+							"outputs": [
+								{
+									"id": "color",
+									"label": "color",
+									"type": "vec4f"
+								}
+							]
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "drawn",
+					"type": "render-texture",
+					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba16float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "test",
+					"type": "node-group",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					},
+					"group": {
+						"definitionRef": "test-blur@f7747d53105ffe07",
+						"locked": false
+					}
+				},
+				{
+					"id": "premultiply",
+					"type": "custom-wgsl",
+					"data": {
+						"code": "color = vec4f(source.rgb * source.a, source.a);",
+						"sockets": {
+							"inputs": [
+								{
+									"id": "source",
+									"label": "source",
+									"type": "vec4f"
+								}
+							],
+							"outputs": [
+								{
+									"id": "color",
+									"label": "color",
+									"type": "vec4f"
+								}
+							]
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "uv",
+					"target": "content",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "1",
+					"source": "content",
+					"target": "drawn",
+					"sourceHandle": "color",
+					"targetHandle": "item"
+				},
+				{
+					"id": "2",
+					"source": "drawn",
+					"target": "test",
+					"sourceHandle": "item",
+					"targetHandle": "89aea72c-76ec-4361-bc15-b6beb9045dec"
+				},
+				{
+					"id": "3",
+					"source": "test",
+					"target": "premultiply",
+					"sourceHandle": "54e06130-062c-4150-83ee-1ec53ed74c57",
+					"targetHandle": "source"
+				},
+				{
+					"id": "4",
+					"source": "premultiply",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

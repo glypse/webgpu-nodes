@@ -1,8 +1,32 @@
-case std-gaussian-blur-1d, enums [0], types []
-pass 0 03baf51ad4294445 3787
-case std-gaussian-blur-1d, enums [1], types []
-pass 0 9d411d3bc7c51279 3789
-case std-gaussian-blur-1d, enums [2], types []
-pass 0 4a27627693f8f6b1 3789
-case std-gaussian-blur-1d, enums [3], types []
-pass 0 6e1131ed5958bc08 3953
+case std-gaussian-blur-1d, enums [0, 0, 0], types []
+pass 0 32089eaea580c0c9 3823
+case std-gaussian-blur-1d, enums [0, 1, 0], types []
+pass 0 7e79ede3cc173a5c 5813
+case std-gaussian-blur-1d, enums [0, 0, 1], types []
+pass 0 1b55f8daa5772ea3 3540
+case std-gaussian-blur-1d, enums [0, 1, 1], types []
+pass 0 ac725a44d0d3044a 5530
+case std-gaussian-blur-1d, enums [1, 0, 0], types []
+pass 0 efc18c664b18e07f 3825
+case std-gaussian-blur-1d, enums [1, 1, 0], types []
+pass 0 fec64df4e92631b0 5818
+case std-gaussian-blur-1d, enums [1, 0, 1], types []
+pass 0 d0aa437c62056ed9 3542
+case std-gaussian-blur-1d, enums [1, 1, 1], types []
+pass 0 c07f624b0c3880f6 5535
+case std-gaussian-blur-1d, enums [2, 0, 0], types []
+pass 0 f82829bebe467953 3825
+case std-gaussian-blur-1d, enums [2, 1, 0], types []
+pass 0 d646cc398b944150 5818
+case std-gaussian-blur-1d, enums [2, 0, 1], types []
+pass 0 197e013169bf9425 3542
+case std-gaussian-blur-1d, enums [2, 1, 1], types []
+pass 0 9a4d435b01fac656 5535
+case std-gaussian-blur-1d, enums [3, 0, 0], types []
+pass 0 2a25a08262de3d38 3989
+case std-gaussian-blur-1d, enums [3, 1, 0], types []
+pass 0 365f1821cf7d2808 6150
+case std-gaussian-blur-1d, enums [3, 0, 1], types []
+pass 0 c5ee6e41eb7aff2c 3706
+case std-gaussian-blur-1d, enums [3, 1, 1], types []
+pass 0 faf8686df6937ee2 5867

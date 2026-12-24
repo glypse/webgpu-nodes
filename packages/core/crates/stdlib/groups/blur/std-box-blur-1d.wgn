@@ -5,17 +5,21 @@ group std-box-blur-1d "Box Blur 1D" {
   in direction: vec2f "Direction" = vec2f(0, 0)
   @min(0) in radius: f32 "Radius" = 0
   in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  in premultiplied: bool "Premultiplied" = false
+  in paired: bool "Paired" = false
   frame "Spacing" "One pixel apart, or further once the radius needs more taps than it's given." {
     let max_value = max(radius / 511, 1)
     let spacing = max(radius, 0) / max_value
   }
   let add_value = spacing + 1
   let ceil_value = ceil(spacing)
+  let constant = f32(0)
+  let choice = match edges { clamp | repeat | mirror => step(max_value, 1), transparent => constant }
   frame "Taps" "One sample per tap along the direction, weighted,\nits colour premultiplied by its alpha." {
     let add_value2 = ceil_value * 2 + 1
-    let constant = vec4f(0)
+    let constant2 = vec4f(0)
     repeat add_value2 as i {
-      state sum: vec4f = constant
+      state sum: vec4f = constant2
       state total: f32 = 0
       let sub_value = f32(i) - ceil_value
       let mul_value = sub_value * max_value
@@ -31,12 +35,51 @@ group std-box-blur-1d "Box Blur 1D" {
       total = taps
     }
   }
-  frame "Normalised" "The sum over the weights' sum, its colour divided by its alpha again." {
-    let div_value = sum / total
-    let div_value2 = div_value.x / div_value.w
-    let div_value3 = div_value.y / div_value.w
-    let div_value4 = div_value.z / div_value.w
-    let color_value = vec4f(div_value2, div_value3, div_value4, div_value.w)
+  frame "Taps" "One sample per tap along the direction, weighted, from premultiplied colour.\nWhile taps are a pixel apart, each pair of neighbours takes one sample between them." {
+    let mul_value5 = (ceil_value * 2 + 1) * (1 - choice)
+    let constant3 = vec4f(0)
+    repeat mul_value5 as i2 {
+      @label("sum") state sum2: vec4f = constant3
+      @label("total") state total2: f32 = 0
+      let sub_value2 = f32(i2) - ceil_value
+      let mul_value6 = sub_value2 * max_value
+      let add_value5 = uv() + direction * mul_value6
+      let clamp_value2 = clamp(add_value - abs(sub_value2), 0, 1)
+      let add_value6 = sum2 + sample_texture(texture, add_value5, linear, edges, 0).color * clamp_value2
+      let add_value7 = total2 + clamp_value2
+      sum2 = add_value6
+      total2 = add_value7
+    }
+    let mul_value7 = ceil(ceil_value * 0.5) * choice
+    repeat mul_value7 as i3 {
+      @label("sum") state sum3: vec4f = sum2
+      @label("total") state total3: f32 = total2
+      let add_value8 = f32(i3) * 2 + 1
+      let add_value9 = add_value8 + 1
+      let clamp_value3 = clamp(add_value - abs(add_value8), 0, 1)
+      let clamp_value4 = clamp(add_value - abs(add_value9), 0, 1)
+      let add_value10 = clamp_value3 + clamp_value4
+      let mul_value8 = direction * ((add_value8 * clamp_value3 + add_value9 * clamp_value4) / max(add_value10, 0.000000000000000000000000000001))
+      let add_value11 = uv() + mul_value8
+      let sub_value3 = uv() - mul_value8
+      let add_value12 = sum3 + (sample_texture(texture, add_value11, linear, edges, 0).color + sample_texture(texture, sub_value3, linear, edges, 0).color) * add_value10
+      let add_value13 = total3 + add_value10 * 2
+      sum3 = add_value12
+      total3 = add_value13
+    }
+    let mul_value9 = choice * clamp(add_value - abs(constant), 0, 1)
+    let add_value14 = sum3 + sample_texture(texture, uv(), linear, edges, 0).color * mul_value9
+    let taps2 = total3 + mul_value9
   }
-  out color: vec4f "Color" = color_value
+  let choice2 = match paired { off => sum, on => add_value14 }
+  let choice3 = match paired { off => total, on => taps2 }
+  let div_value = choice2 / choice3
+  frame "Normalised" "The sum over the weights' sum, its colour divided by its alpha again." {
+    let div_value2 = choice2 / choice3
+    let div_value3 = div_value2.x / div_value2.w
+    let div_value4 = div_value2.y / div_value2.w
+    let div_value5 = div_value2.z / div_value2.w
+    let normalised = vec4f(div_value3, div_value4, div_value5, div_value2.w)
+  }
+  out color: vec4f "Color" = match premultiplied { off => normalised, on => div_value }
 }

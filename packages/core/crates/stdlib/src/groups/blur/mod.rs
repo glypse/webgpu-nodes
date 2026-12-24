@@ -85,12 +85,14 @@ fn blur_body(g: &GroupBuilder<'_>, along: &str, around: &str) {
     let step_split = g.op("separate-vector", step);
     let (step_x, step_y) = (step_split.out("x"), step_split.out("y"));
     let edges = inputs.edges;
+    // The horizontal blur's colour is premultiplied, which the vertical blur reads paired.
     let horizontal = g
         .call(along)
         .input("texture", inputs.texture)
         .input("direction", g.vec(WgslType::Vec2f, (step_x, 0.0)))
         .input("radius", pixels_x)
         .input("edges", edges)
+        .input("premultiplied", 1.0)
         .add()
         .out("color");
     // The horizontal blur's colour, linked to a Texture input, is rendered first.
@@ -100,6 +102,7 @@ fn blur_body(g: &GroupBuilder<'_>, along: &str, around: &str) {
         .input("direction", g.vec(WgslType::Vec2f, (0.0, step_y)))
         .input("radius", pixels_y)
         .input("edges", edges)
+        .input("paired", 1.0)
         .add()
         .out("color");
     let exact = g

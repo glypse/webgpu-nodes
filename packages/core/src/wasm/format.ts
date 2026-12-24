@@ -114,6 +114,12 @@ const ImageCheckSchema = v.object({
 	maxMean: v.optional(Finite),
 	/** Of any one pixel. */
 	maxError: v.optional(Finite),
+	/**
+	 * A channel may differ by this fraction of its expected value where that exceeds `maxError`:
+	 * the allowance is the larger of the two. For values too large for half floats to hold within
+	 * an absolute error.
+	 */
+	relativeError: v.optional(v.pipe(Finite, v.minValue(0))),
 });
 
 const CheckSchema = v.variant("kind", [

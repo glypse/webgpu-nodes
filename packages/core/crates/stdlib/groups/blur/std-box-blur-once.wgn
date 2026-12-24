@@ -15,7 +15,7 @@ group std-box-blur-once {
   let pixels_x = pixels.x
   let div_value = 1 / resolution_value
   let vector = vec2f(div_value.x, 0)
-  let box_blur_1d_value = box_blur_1d(box_blur_1d(texture, vector, pixels_x, edges), vec2f(0, div_value.y), pixels.y, edges)
+  let box_blur_1d_value = box_blur_1d(box_blur_1d(texture, vector, pixels_x, edges, 1), vec2f(0, div_value.y), pixels.y, edges, paired = 1)
   let box_blur_2d_value = box_blur_2d(texture, div_value, pixels, edges)
   frame "Along the angle" "A pixel's step along the angle, in degrees from the x axis,\nand the radius that way: per axis radii make an ellipse." {
     let mul_value = angle * 0.017453292519943295

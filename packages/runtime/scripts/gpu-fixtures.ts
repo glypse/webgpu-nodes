@@ -2,7 +2,7 @@
 // Run from packages/runtime: bun --conditions=webgpu-nodes-source scripts/gpu-fixtures.ts [name prefix…]
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { deflateSync } from "node:zlib";
 
@@ -1830,6 +1830,196 @@ function motionTimingFixtures(): Fixture[] {
 	];
 }
 
+// Blur
+
+/** The blur groups by the name a fixture calls them with. */
+const BLUR_GROUPS = { gaussian: "gaussian_blur", box: "box_blur_once" } as const;
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+/** Noise drawn by a Custom WGSL node, which the timed blurs read: the fixtures hold no image. */
+const BLUR_PATTERN = `let n = fract(sin(dot(uv, vec2f(12.9898, 78.233))) * 43758.5453);
+color = vec4f(n, fract(7.0 * n), fract(13.0 * n), 1.0);`;
+
+/** The content the blur pictures blur, drawn by a Custom WGSL node: HDR colour, its alpha clear, then nearly clear, then transparent at the left. */
+const BLUR_CONTENT = `let alpha = clamp(4.0 * uv.x - 0.5, 0.0, 1.0) * select(1.0, 0.04, uv.y > 0.75);
+let red = 3.0 * uv.x;
+let green = 0.5 + 0.5 * sin(18.0 * uv.y);
+let blue = select(0.1, 2.0, fract(7.0 * (uv.x + uv.y)) < 0.5);
+color = vec4f(red, green, blue, alpha);`;
+
+/** HDR colour: ordinary values on the left, 5000 at full alpha on the right. */
+const BLUR_CONTENT_HDR = `let hot = select(0.0, 1.0, uv.x > 0.5);
+color = vec4f(mix(0.25 + 0.5 * uv.y, 5000.0, hot), 0.5, 0.75, 1.0);`;
+
+/**
+ * A blur's graph: the `call` of the blur group on `content` (a Custom WGSL colour of `uv`,
+ * drawn into a render texture the group reads). Premultiplied at the end when asked, so a
+ * picture's colour is checked where its alpha is tiny too.
+ */
+function blurModel(
+	name: string,
+	call: string,
+	content: string,
+	premultiplied: boolean,
+): Fixture["model"] {
+	const source = `group test-blur {\n  in image: texture\n  let made = ${call}\n  out result = made.texture\n}`;
+	const built = buildGroupText(source, []);
+	if (!built.ok) {
+		throw new Error(`${name}: ${built.errors.map((e) => JSON.stringify(e)).join("\n")}`);
+	}
+	const test = built.entries.at(-1);
+	if (!test) throw new Error(`${name} has no group`);
+	const handle = (side: "inputs" | "outputs", key: string) => {
+		const found = test.definition[side].find((h) => h.key === key);
+		if (!found) throw new Error(`${name}: the group has no ${key}`);
+		return found.id;
+	};
+	const last: [string, string, string, string] = premultiplied
+		? ["test", handle("outputs", "result"), "premultiply", "source"]
+		: ["test", handle("outputs", "result"), "out", "color"];
+	const wires: [string, string, string, string][] = [
+		["uv", "uv", "content", "uv"],
+		["content", "color", "drawn", "item"],
+		["drawn", "item", "test", handle("inputs", "image")],
+		last,
+		...(premultiplied
+			? [["premultiply", "color", "out", "color"] as [string, string, string, string]]
+			: []),
+	];
+	return graph(
+		[
+			{ id: "uv", type: "uv" },
+			{
+				id: "content",
+				type: "custom-wgsl",
+				data: {
+					code: content,
+					sockets: {
+						inputs: [{ id: "uv", label: "uv", type: "vec2f" as const }],
+						outputs: [{ id: "color", label: "color", type: "vec4f" as const }],
+					},
+				},
+			},
+			{ id: "drawn", type: "render-texture", data: renderItem("rgba16float") },
+			{ id: "test", type: "node-group", group: test.id },
+			...(premultiplied
+				? [
+						{
+							id: "premultiply",
+							type: "custom-wgsl",
+							data: {
+								code: "color = vec4f(source.rgb * source.a, source.a);",
+								sockets: {
+									inputs: [
+										{ id: "source", label: "source", type: "vec4f" as const },
+									],
+									outputs: [
+										{ id: "color", label: "color", type: "vec4f" as const },
+									],
+								},
+							},
+						},
+					]
+				: []),
+		],
+		wires,
+		[],
+		JSON.parse(
+			JSON.stringify(
+				Object.fromEntries(built.entries.map((entry) => [entry.id, entry.definition])),
+			),
+		) as GraphProject["definitions"],
+	);
+}
+
+/** `natural` drawn at 1080p and timed: a blur's whole call at `radius` of the height, on noise. */
+function blurTimingFixture(kernel: keyof typeof BLUR_GROUPS, radius: number): Fixture {
+	const size = { width: 1920, height: 1080 };
+	const name = `blur-time-1080p-${kernel}-${String(radius)}`;
+	return {
+		name,
+		model: blurModel(
+			name,
+			`${BLUR_GROUPS[kernel]}(image, radius = ${lit(radius)})`,
+			BLUR_PATTERN,
+			false,
+		),
+		expect: {
+			description: `A ${kernel} blur of a 1920 by 1080 pattern of noise, radius ${String(radius)} of its height, measured and not checked.`,
+			size,
+			format: FORMAT,
+			checks: [],
+			timed: true,
+		},
+	};
+}
+
+/**
+ * A blur's picture: its `call` of the blur group on the content, premultiplied, drawn at `size`,
+ * checked against the expected images of each region `regions` gives (premultiplied, as
+ * recorded). Colour above 1 is HDR: a channel may differ by `relativeError` of its value, where
+ * that exceeds the absolute error.
+ */
+function blurPicture(
+	name: string,
+	call: string,
+	size: Size,
+	regions: Rect[],
+	description: string,
+	content = BLUR_CONTENT,
+	relativeError = 1 / 255,
+): Fixture {
+	const checks = regions.map((region, i) => ({
+		kind: "image" as const,
+		file: regions.length === 1 ? "expected.rgba32f" : `expected-${String(i)}.rgba32f`,
+		region,
+		// One 8-bit step of the picture's values, as the browser reads them back.
+		maxError: 1 / 255,
+		relativeError,
+	}));
+	return {
+		name,
+		model: blurModel(name, call, content, true),
+		expect: { description, size, format: FORMAT, checks },
+	};
+}
+
+function blurFixtures(): Fixture[] {
+	const small = { width: 96, height: 64 };
+	const whole = (size: Size): Rect => ({ x: 0, y: 0, ...size });
+	return [
+		blurTimingFixture("gaussian", 0.01),
+		blurTimingFixture("gaussian", 0.1),
+		blurTimingFixture("box", 0.01),
+		blurTimingFixture("box", 0.1),
+		...(["clamp", "repeat", "mirror", "transparent"] as const).map((edges) =>
+			blurPicture(
+				`blur-picture-gaussian-${edges}`,
+				`gaussian_blur(image, radius = 0.1, edges = ${edges})`,
+				small,
+				[whole(small)],
+				`A Gaussian blur of 0.1 of the height, ${edges} at the edges, of colour whose alpha falls from clear at the left to nearly clear at the top.`,
+			),
+		),
+		blurPicture(
+			"blur-picture-box-transparent",
+			"box_blur_once(image, radius = 0.1, edges = transparent)",
+			small,
+			[whole(small)],
+			"A box blur of 0.1 of the height with transparent edges, of the same colour.",
+		),
+		blurPicture(
+			"blur-picture-gaussian-hdr",
+			"gaussian_blur(image, radius = 0.05, edges = clamp)",
+			small,
+			[whole(small)],
+			"A Gaussian blur of 0.05 of the height of colour up to 5000 at full alpha beside ordinary values: within 1/255 of each value, relative above it.",
+			BLUR_CONTENT_HDR,
+		),
+	];
+}
+
 // Datamosh
 
 /** How far the video's content moves each of its frames, in pixels, rows down. */
@@ -2791,6 +2981,15 @@ function writeFile(path: string, data: string | Uint8Array) {
 
 async function write({ name, model, expect, files = new Map() }: Fixture): Promise<void> {
 	const dir = join(FIXTURES, name);
+	// Expected images a fixture doesn't compute itself are kept as they were recorded.
+	const kept = new Map<string, Uint8Array>();
+	if (existsSync(dir)) {
+		for (const file of readdirSync(dir)) {
+			if (/^expected.*\.rgba32f$/.test(file) && !files.has(file)) {
+				kept.set(file, readFileSync(join(dir, file)));
+			}
+		}
+	}
 	rmSync(dir, { recursive: true, force: true });
 	await parseGpuFixture(expect);
 	writeFile(
@@ -2799,6 +2998,7 @@ async function write({ name, model, expect, files = new Map() }: Fixture): Promi
 	);
 	writeFile(join(dir, "expect.json"), `${JSON.stringify(expect, null, "\t")}\n`);
 	for (const [file, bytes] of files) writeFile(join(dir, file), bytes);
+	for (const [file, bytes] of kept) writeFile(join(dir, file), bytes);
 }
 
 // Artist groups
@@ -6288,6 +6488,7 @@ const fixtures: Fixture[] = [
 	...interpolateFixtures(),
 	...datamoshFixtures(),
 	...motionTimingFixtures(),
+	...blurFixtures(),
 	...componentsFixtures(),
 	...patternFixtures(),
 	...blockFixtures(),

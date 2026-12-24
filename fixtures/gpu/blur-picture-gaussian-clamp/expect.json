@@ -1,0 +1,22 @@
+{
+	"description": "A Gaussian blur of 0.1 of the height, clamp at the edges, of colour whose alpha falls from clear at the left to nearly clear at the top.",
+	"size": {
+		"width": 96,
+		"height": 64
+	},
+	"format": "rgba16float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 96,
+				"height": 64
+			},
+			"maxError": 0.00392156862745098,
+			"relativeError": 0.00392156862745098
+		}
+	]
+}

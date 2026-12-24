@@ -113,12 +113,16 @@ fn tap_spacing(g: &GroupBuilder<'_>, radius: Ref, reach: f64) -> Spacing {
     )
 }
 
+/// `texture`'s colour at `at`, as stored.
+fn stored_tap(g: &GroupBuilder<'_>, texture: Ref, at: Ref, edges: Ref) -> Ref {
+    g.op("sample-texture", (texture, at, 0, edges, 0))
+        .out("color")
+}
+
 /// `texture`'s colour at `at`, premultiplied by its alpha: else transparent
 /// pixels would darken their neighbours.
 fn premultiplied_tap(g: &GroupBuilder<'_>, texture: Ref, at: Ref, edges: Ref) -> Ref {
-    let color = g
-        .op("sample-texture", (texture, at, 0, edges, 0))
-        .out("color");
+    let color = stored_tap(g, texture, at, edges);
     let split = g.op("separate-vector", color);
     let alpha = split.out("w");
     g.vec(
@@ -156,8 +160,26 @@ fn normalised(g: &GroupBuilder<'_>, sum: Ref, total: Ref) -> Ref {
     )
 }
 
+/// The colour of a kernel's sum of taps over `total`: straight, or premultiplied
+/// for a pass whose output another pass reads.
+fn output_colour(g: &GroupBuilder<'_>, premultiplied: &EnumRef, sum: Ref, total: Ref) -> Ref {
+    let stored = g.op("div", (sum, total)).first();
+    g.match_on(premultiplied)
+        .case(0, normalised(g, sum, total))
+        .case(1, stored)
+        .add()
+        .first()
+}
+
 /// Taps `-n..=n` along `direction` (one pixel in UV apart, scaled by the
 /// stride), `n` the taps' reach rounded up.
+///
+/// `premultiplied` makes the output premultiplied, which a `paired`
+/// pass reads as it is. A paired pass pairs the taps outwards from the centre, one sample
+/// between each pair, while they are a pixel apart and the edges aren't
+/// transparent: a sample at the border would blend in the clamped edge texel,
+/// so the transparent taps stay single. Without pairing, a pass reads
+/// straight colour and premultiplies each tap.
 fn build_1d(g: &GroupBuilder<'_>, profile: Profile) {
     let texture = g.input("texture", Input::new(WgslType::Texture).label("Texture"));
     let direction = g.input(
@@ -173,15 +195,29 @@ fn build_1d(g: &GroupBuilder<'_>, profile: Profile) {
             .default(0.0)
             .min(0.0),
     );
-    let edges = edges(g).value();
+    let edge_mode = edges(g);
+    let edges = edge_mode.value();
+    let premultiplied = g.enum_input("premultiplied", Input::toggle(false).label("Premultiplied"));
+    let paired = g.enum_input("paired", Input::toggle(false).label("Paired"));
     let spacing = tap_spacing(g, radius, MAX_REACH);
     let weight = Weights::new(g, profile, spacing.taps);
     let reach = g.op("ceil", spacing.taps).first();
-    let taps = g.frame(
+    let zero = g.constant(WgslType::F32, 0.0).first();
+    // 1 while the taps are a pixel apart, 0 otherwise, and always 0 for transparent edges.
+    let apart = g.op("step", (spacing.stride, 1.0)).first();
+    let pairing = g
+        .match_on(&edge_mode)
+        .case(0, apart)
+        .case(1, apart)
+        .case(2, apart)
+        .case(3, zero)
+        .add()
+        .first();
+    let plain_taps = g.frame(
         Frame::new("Taps")
             .note("One sample per tap along the direction, weighted,\nits colour premultiplied by its alpha."),
         || {
-            g.repeat(
+            let taps = g.repeat(
                 g.op("add", (g.op("mul", (reach, 2.0)), 1.0)).first(),
                 vec![
                     RepeatItem::new("sum", WgslType::Vec4f, g.constant(WgslType::Vec4f, 0.0)),
@@ -196,12 +232,101 @@ fn build_1d(g: &GroupBuilder<'_>, profile: Profile) {
                     body.set("sum", g.op("add", (body.state("sum"), tap)));
                     body.set("total", g.op("add", (body.state("total"), w)));
                 },
+            );
+            (taps.get("sum"), taps.get("total"))
+        },
+    );
+    let paired_taps = g.frame(
+        Frame::new("Taps").note(
+            "One sample per tap along the direction, weighted, from premultiplied colour.\nWhile taps are a pixel apart, each pair of neighbours takes one sample between them.",
+        ),
+        || {
+            let single = g.repeat(
+                g.op(
+                    "mul",
+                    (
+                        g.op("add", (g.op("mul", (reach, 2.0)), 1.0)),
+                        g.op("sub", (1.0, pairing)),
+                    ),
+                )
+                .first(),
+                vec![
+                    RepeatItem::new("sum", WgslType::Vec4f, g.constant(WgslType::Vec4f, 0.0)),
+                    RepeatItem::new("total", WgslType::F32, 0.0),
+                ],
+                |body| {
+                    let k = g.op("sub", (g.op("to-float", body.iteration()), reach)).first();
+                    let step = g.op("mul", (k, spacing.stride));
+                    let at = g.op("add", (uv(g), g.op("mul", (direction, step)))).first();
+                    let w = weight.at(g, k);
+                    let tap = g.op("mul", (stored_tap(g, texture, at, edges), w));
+                    body.set("sum", g.op("add", (body.state("sum"), tap)));
+                    body.set("total", g.op("add", (body.state("total"), w)));
+                },
+            );
+            // Taps 2j+1 and 2j+2 on each side of the centre. A pair's weights are its taps' own,
+            // and the taps on the far side are the same weights, so one sample serves both sides.
+            let pairs = g.repeat(
+                g.op("mul", (g.op("ceil", g.op("mul", (reach, 0.5))), pairing)).first(),
+                vec![
+                    RepeatItem::new("sum", WgslType::Vec4f, single.get("sum")),
+                    RepeatItem::new("total", WgslType::F32, single.get("total")),
+                ],
+                |body| {
+                    let j = g.op("to-float", body.iteration()).first();
+                    let near = g.op("add", (g.op("mul", (j, 2.0)), 1.0)).first();
+                    let far = g.op("add", (near, 1.0)).first();
+                    let a = weight.at(g, near);
+                    let b = weight.at(g, far);
+                    let both = g.op("add", (a, b)).first();
+                    // The offset at which a linear sample weights the two taps by a and b.
+                    // A pair of no weight gets offset 0, with nothing to divide by.
+                    let mixed = g.op("add", (g.op("mul", (near, a)), g.op("mul", (far, b))));
+                    let offset = g.op("div", (mixed, g.op("max", (both, 1e-30)))).first();
+                    let step = g.op("mul", (direction, offset));
+                    let forward = g.op("add", (uv(g), step)).first();
+                    let backward = g.op("sub", (uv(g), step)).first();
+                    let pair = g.op(
+                        "add",
+                        (
+                            stored_tap(g, texture, forward, edges),
+                            stored_tap(g, texture, backward, edges),
+                        ),
+                    );
+                    body.set(
+                        "sum",
+                        g.op("add", (body.state("sum"), g.op("mul", (pair, both)))),
+                    );
+                    body.set(
+                        "total",
+                        g.op("add", (body.state("total"), g.op("mul", (both, 2.0)))),
+                    );
+                },
+            );
+            // The centre tap, which pairs leave alone, weighted only while they're in use.
+            let centre_weight = g.op("mul", (pairing, weight.at(g, zero))).first();
+            let centre = g.op("mul", (stored_tap(g, texture, uv(g), edges), centre_weight));
+            (
+                g.op("add", (pairs.get("sum"), centre)).first(),
+                g.op("add", (pairs.get("total"), centre_weight)).first(),
             )
         },
     );
+    let sum = g
+        .match_on(&paired)
+        .case(0, plain_taps.0)
+        .case(1, paired_taps.0)
+        .add()
+        .first();
+    let total = g
+        .match_on(&paired)
+        .case(0, plain_taps.1)
+        .case(1, paired_taps.1)
+        .add()
+        .first();
     g.output(
         "color",
-        normalised(g, taps.get("sum"), taps.get("total")),
+        output_colour(g, &premultiplied, sum, total),
         Output::new(WgslType::Vec4f).label("Color"),
     );
 }
@@ -212,7 +337,14 @@ pub fn all() -> Vec<GroupSpec> {
             GAUSSIAN_BLUR_1D,
             "Gaussian Blur 1D",
             "texture",
-            &["texture", "direction", "radius", "edges"],
+            &[
+                "texture",
+                "direction",
+                "radius",
+                "edges",
+                "premultiplied",
+                "paired",
+            ],
             &["color"],
             |g| build_1d(g, Profile::Gaussian),
         )
@@ -222,7 +354,14 @@ pub fn all() -> Vec<GroupSpec> {
             BOX_BLUR_1D,
             "Box Blur 1D",
             "texture",
-            &["texture", "direction", "radius", "edges"],
+            &[
+                "texture",
+                "direction",
+                "radius",
+                "edges",
+                "premultiplied",
+                "paired",
+            ],
             &["color"],
             |g| build_1d(g, Profile::Box),
         )

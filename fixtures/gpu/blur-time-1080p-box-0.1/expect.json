@@ -1,0 +1,10 @@
+{
+	"description": "A box blur of a 1920 by 1080 pattern of noise, radius 0.1 of its height, measured and not checked.",
+	"size": {
+		"width": 1920,
+		"height": 1080
+	},
+	"format": "rgba16float",
+	"checks": [],
+	"timed": true
+}

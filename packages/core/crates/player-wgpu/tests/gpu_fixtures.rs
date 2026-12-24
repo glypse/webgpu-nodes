@@ -692,6 +692,8 @@ fn check_image(check: &Value, folder: Option<&Path>, pixels: &Pixels) -> CheckRe
         .iter()
         .map(|&b| f64::from(f32::from_le_bytes(b)))
         .collect();
+    let relative = check["relativeError"].as_f64().unwrap_or(0.0);
+    let max_error = check["maxError"].as_f64().unwrap_or(0.0);
     let region = &check["region"];
     let (rx, ry, rw, rh) = if region.is_null() {
         (0, 0, pixels.width, pixels.height)
@@ -721,7 +723,7 @@ fn check_image(check: &Value, folder: Option<&Path>, pixels: &Pixels) -> CheckRe
                 if got.is_nan() {
                     f64::INFINITY
                 } else {
-                    (got - want).abs()
+                    (got - want).abs() - (relative * want.abs() - max_error).max(0.0)
                 }
             })
             .reduce(f64::max);

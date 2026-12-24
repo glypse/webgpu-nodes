@@ -438,7 +438,13 @@ function checkImage(
 				const want = expected[(y * region.width + x) * 4 + channel] ?? NaN;
 				if (Number.isNaN(want)) continue;
 				const diff = Math.abs(component(got, channel) - want);
-				error = Math.max(error ?? 0, Number.isNaN(diff) ? Infinity : diff);
+				const excess =
+					diff -
+					Math.max(
+						0,
+						(check.relativeError ?? 0) * Math.abs(want) - (check.maxError ?? 0),
+					);
+				error = Math.max(error ?? 0, Number.isNaN(diff) ? Infinity : excess);
 			}
 			if (error === undefined) continue;
 			compared++;

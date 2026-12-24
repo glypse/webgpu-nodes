@@ -1,0 +1,30 @@
+# gpu blur-picture-box-transparent: 96x64 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+writeUniforms program=3 offset=48 length=16
+createTexture texture=1 width=96 height=64 format=0 levels=1 copySource=1 storage=0
+createTexture texture=2 width=96 height=64 format=0 levels=1 copySource=0 storage=0
+createTexture texture=3 width=96 height=64 format=0 levels=1 copySource=0 storage=0
+createTexture texture=4 width=96 height=64 format=0 levels=1 copySource=0 storage=0
+draw program=0 width=96 height=64 frame=64 values=0 targetCount=1 textureCount=0 targets=[2] textures=[]
+draw program=1 width=96 height=64 frame=96 values=128 targetCount=1 textureCount=1 targets=[3] textures=[2]
+draw program=2 width=96 height=64 frame=144 values=176 targetCount=1 textureCount=1 targets=[4] textures=[3]
+draw program=3 width=96 height=64 frame=224 values=0 targetCount=1 textureCount=1 targets=[1] textures=[4]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame block: resolution=[96 64]
+  frame values: f_test__2d68fbdc_57a7_4b74_9256_9c8dd4a7aa5b__2fcf4169_0859_461b_82fe_da9f277e07a2__b6645fe6_e02d_450b_a90e_06895100ffb3_result=[15] f_test__2d68fbdc_57a7_4b74_9256_9c8dd4a7aa5b__2fcf4169_0859_461b_82fe_da9f277e07a2__8b839e76_dba3_4c58_9e44_b65c2eac17bf_out=[7] f_test__2d68fbdc_57a7_4b74_9256_9c8dd4a7aa5b__2fcf4169_0859_461b_82fe_da9f277e07a2__0dcfea87_3caf_44fd_91d0_4677fe0ccf72_out=[7.4] f_test__2d68fbdc_57a7_4b74_9256_9c8dd4a7aa5b__2fcf4169_0859_461b_82fe_da9f277e07a2__c379a2da_cc1c_4573_959d_cbe1b789a24d_out=[1]
+  frame block: 
+  frame values: f_test__2d68fbdc_57a7_4b74_9256_9c8dd4a7aa5b__5e033f27_ec67_4a31_aac3_eecdc122378b__c849c101_e43f_448a_9d42_fcefee801379_out=[0] f_test__2d68fbdc_57a7_4b74_9256_9c8dd4a7aa5b__5e033f27_ec67_4a31_aac3_eecdc122378b__da0797f6_5fa3_4302_a74a_dba98a056b4c_result=[0] f_test__2d68fbdc_57a7_4b74_9256_9c8dd4a7aa5b__5e033f27_ec67_4a31_aac3_eecdc122378b__471ca483_7e2c_4989_a3a1_a442c11418f0_result=[15] f_test__2d68fbdc_57a7_4b74_9256_9c8dd4a7aa5b__5e033f27_ec67_4a31_aac3_eecdc122378b__0dcfea87_3caf_44fd_91d0_4677fe0ccf72_out=[7.4] f_test__2d68fbdc_57a7_4b74_9256_9c8dd4a7aa5b__5e033f27_ec67_4a31_aac3_eecdc122378b__8b839e76_dba3_4c58_9e44_b65c2eac17bf_out=[7] f_test__2d68fbdc_57a7_4b74_9256_9c8dd4a7aa5b__5e033f27_ec67_4a31_aac3_eecdc122378b__4fc52f1d_056a_4a97_b98c_fd1337347c51_out=[0 0.015625] f_test__2d68fbdc_57a7_4b74_9256_9c8dd4a7aa5b__5e033f27_ec67_4a31_aac3_eecdc122378b__c379a2da_cc1c_4573_959d_cbe1b789a24d_out=[1]
+  frame block: 
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
