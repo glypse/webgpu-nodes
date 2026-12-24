@@ -23,7 +23,7 @@ pub use kernel::{
 pub use ops::{curve_map, index_switch_case, match_case, ramp_color};
 pub use program::{
     BlockFn, Curve, Env, FIXED_INPUTS, FRAME_SLOT_WIDTH, FrameKind, In, InputSlot, IterationFn,
-    Operand, Pick, PickCase, PickMode, Ramp, RampStop, Ref, Repeat, RepeatItem, Run, Source,
+    Operand, Pick, PickCase, PickMode, Ramp, RampStop, Ref, Repeat, RepeatItem, Reuse, Run, Source,
     StepKind, TextureSizeFn, source_value, write_slot,
 };
 pub use schedule::Schedule;

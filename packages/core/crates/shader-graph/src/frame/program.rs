@@ -563,6 +563,36 @@ pub fn frame_constant_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<
         .collect()
 }
 
+/// How each step's value is kept between runs (see `frame_ir::Reuse`). A frame step that reads
+/// only the canvas, uniforms, literals and stable steps is `Stable`: it's the same for every frame
+/// until one of those changes, so the player keeps it across frames. A repeat is never stable.
+pub fn frame_reuse(program: &FrameProgram, bodies: &LoopBodies) -> Vec<frame_ir::Reuse> {
+    let constant = frame_constant_steps(program, bodies);
+    let mut stable = vec![false; program.steps.len()];
+    for (index, step) in program.steps.iter().enumerate() {
+        if !constant[index] || matches!(step.kind, StepKind::Repeat(_)) {
+            continue;
+        }
+        stable[index] = step_inputs(step).all(|input| match &input.from {
+            InputFrom::Source { source } => {
+                matches!(source, FrameSource::Canvas | FrameSource::Uniform(_))
+            }
+            InputFrom::Ref { reference } => stable.get(reference.step).copied().unwrap_or(false),
+            InputFrom::Literal { .. } => true,
+            InputFrom::Loop { .. } => false,
+        });
+    }
+    stable
+        .iter()
+        .zip(&constant)
+        .map(|(&stable, &constant)| match (stable, constant) {
+            (true, _) => frame_ir::Reuse::Stable,
+            (false, true) => frame_ir::Reuse::Frame,
+            (false, false) => frame_ir::Reuse::Varies,
+        })
+        .collect()
+}
+
 /// Which steps read, through the steps they read, what changes within a
 /// frame: the pass size, a loop's iteration or a texture's size. A repeat
 /// step varies if its body does. Steps read only earlier ones.

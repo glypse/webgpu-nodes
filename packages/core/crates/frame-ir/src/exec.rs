@@ -4,8 +4,8 @@
 use crate::kernel::Kernel;
 use crate::ops::{curve_lanes, index_switch_case, match_case};
 use crate::program::{
-    FirstOrZero, FrameKind, In, Pick, PickMode, Program, Repeat, Run, StepKind, elements_of, read,
-    read_as, widest,
+    FirstOrZero, FrameKind, In, Pick, PickMode, Program, Repeat, Reuse, Run, StepKind, elements_of,
+    read, read_as, widest,
 };
 use crate::schedule::{Entry, Schedule};
 use crate::value::{LANES, Lanes, Scalar, Ty, as_kind};
@@ -68,6 +68,20 @@ impl Program<FrameKind> {
             run.frame_epoch = run.epoch;
             run.epoch += 1;
         }
+        // A stable value holds while the stable sources it reads keep their values: a change to
+        // one of them starts a new stable epoch.
+        let mut changed = false;
+        for &source in &schedule.stable_sources {
+            let at = source as usize;
+            if !run.stable_seen[at].same_bits(&sources[at]) {
+                run.stable_seen[at] = sources[at];
+                changed = true;
+            }
+        }
+        if changed {
+            run.epoch += 1;
+            run.stable_epoch = run.epoch;
+        }
         run.overflow = false;
         self.exec_list(
             run,
@@ -97,6 +111,17 @@ impl Program<FrameKind> {
     }
 }
 
+/// The epoch a step's value is kept under: a stable step's is its stable epoch, a frame step's
+/// the frame's, and a varying step's zero, which keeps nothing.
+#[inline]
+fn stamp_key(run: &Run, reuse: Reuse) -> u64 {
+    match reuse {
+        Reuse::Stable => run.stable_epoch,
+        Reuse::Frame => run.frame_epoch,
+        Reuse::Varies => 0,
+    }
+}
+
 impl<K: StepKind> Program<K> {
     /// Runs a list of a schedule in order, for the `elements` it applies to.
     /// A step that is the same for the whole frame is run only if no earlier
@@ -112,23 +137,21 @@ impl<K: StepKind> Program<K> {
     ) {
         for entry in list {
             match entry {
-                Entry::Step { step, constant } => {
+                Entry::Step { step, reuse } => {
                     let index = *step as usize;
-                    if *constant && run.stamps[index] == run.frame_epoch {
+                    let key = stamp_key(run, *reuse);
+                    if key != 0 && run.stamps[index] == key {
                         continue;
                     }
                     self.exec_step(run, sources, host, index, bodies, elements);
-                    if *constant && elements.is_all() {
-                        run.stamps[index] = run.frame_epoch;
+                    if key != 0 && elements.is_all() {
+                        run.stamps[index] = key;
                     }
                 }
-                Entry::Pick {
-                    step,
-                    constant,
-                    cases,
-                } => {
+                Entry::Pick { step, reuse, cases } => {
                     let index = *step as usize;
-                    if *constant && run.stamps[index] == run.frame_epoch {
+                    let key = stamp_key(run, *reuse);
+                    if key != 0 && run.stamps[index] == key {
                         continue;
                     }
                     let Some(FrameKind::Pick(pick)) = self.steps[index].kind.frame() else {
@@ -169,8 +192,8 @@ impl<K: StepKind> Program<K> {
                         }
                     }
                     self.exec_step(run, sources, host, index, bodies, elements);
-                    if *constant && elements.is_all() {
-                        run.stamps[index] = run.frame_epoch;
+                    if key != 0 && elements.is_all() {
+                        run.stamps[index] = key;
                     }
                 }
             }
@@ -559,7 +582,7 @@ mod tests {
         Step {
             scope,
             deps: Vec::new(),
-            constant: false,
+            reuse: Reuse::Varies,
             kind,
         }
     }

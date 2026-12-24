@@ -44,6 +44,24 @@ pub struct Lanes {
 }
 
 impl Lanes {
+    /// A value no source has: its length is more than a source's can be.
+    pub(crate) fn unseen() -> Self {
+        Self {
+            v: [f64::NAN; LANES],
+            n: usize::MAX,
+        }
+    }
+
+    /// Whether the two values hold the same bits, so a NaN is the same as itself.
+    pub fn same_bits(&self, other: &Self) -> bool {
+        self.n == other.n
+            && self
+                .v
+                .iter()
+                .zip(&other.v)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+    }
+
     /// A value's components; those past the fourth are dropped.
     pub fn of(value: &[f64]) -> Self {
         let mut lanes = Self {

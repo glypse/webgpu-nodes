@@ -5,7 +5,7 @@
 //! only (and by nothing else that runs unconditionally) sits in that case's
 //! list. Stateful steps always run, so they and what they read are never guarded.
 
-use crate::program::{FrameKind, In, Operand, Program, Ref, StepKind};
+use crate::program::{FrameKind, In, Operand, Program, Ref, Reuse, Source, Step, StepKind};
 
 /// One step of a schedule. A pick runs the lists of the cases it selects,
 /// before its own output is written.
@@ -13,13 +13,12 @@ use crate::program::{FrameKind, In, Operand, Program, Ref, StepKind};
 pub(crate) enum Entry {
     Step {
         step: u32,
-        /// Whether the step is the same for the whole frame: then it runs once
-        /// per frame, its value kept for later passes.
-        constant: bool,
+        /// How the step's value is kept, see `Reuse`.
+        reuse: Reuse,
     },
     Pick {
         step: u32,
-        constant: bool,
+        reuse: Reuse,
         /// Each case's entries, by the pick's case index.
         cases: Vec<Vec<Entry>>,
     },
@@ -46,6 +45,9 @@ pub struct Schedule {
     pub(crate) bodies: Vec<Vec<Entry>>,
     /// The sources the scheduled steps read, ascending: the only ones `Program::run` reads.
     pub(crate) sources: Vec<u32>,
+    /// The stable sources (see `Source::is_stable`) the stable steps read, ascending. `Program::run`
+    /// compares their values with the last run's, and forgets the stable values when one changed.
+    pub(crate) stable_sources: Vec<u32>,
 }
 
 impl Schedule {
@@ -158,7 +160,7 @@ impl Program<FrameKind> {
                     continue;
                 }
                 let step = &self.steps[index];
-                let constant = step.constant;
+                let reuse = step.reuse;
                 let entry = if is_pick {
                     let cases = match &step.kind {
                         FrameKind::Pick(p) => vec![Vec::new(); p.cases.len()],
@@ -166,13 +168,13 @@ impl Program<FrameKind> {
                     };
                     Entry::Pick {
                         step: index as u32,
-                        constant,
+                        reuse,
                         cases,
                     }
                 } else {
                     Entry::Step {
                         step: index as u32,
-                        constant,
+                        reuse,
                     }
                 };
                 let scope = step.scope as usize;
@@ -183,32 +185,48 @@ impl Program<FrameKind> {
             sort_entries(list);
         }
         let top = lists.remove(0);
-        // Marked by index, so the sources come out in order without a sort.
-        let mut used: Vec<bool> = Vec::new();
-        for (step, _) in self.steps.iter().zip(&needed).filter(|(_, need)| **need) {
-            step.kind.for_each_input(|input| {
-                if let Operand::Source(source) = input.from {
-                    let at = source as usize;
-                    if used.len() <= at {
-                        used.resize(at + 1, false);
-                    }
-                    used[at] = true;
-                }
-            });
-        }
-        let sources: Vec<u32> = used
-            .iter()
-            .enumerate()
-            .filter(|(_, marked)| **marked)
-            .map(|(source, _)| source as u32)
-            .collect();
+        let needed_steps = || {
+            self.steps
+                .iter()
+                .zip(&needed)
+                .filter(|(_, need)| **need)
+                .map(|(step, _)| step)
+        };
+        let sources = read_sources(&self.sources, needed_steps(), |_| true);
+        let stable_sources = read_sources(
+            &self.sources,
+            needed_steps().filter(|step| step.reuse == Reuse::Stable),
+            Source::is_stable,
+        );
         Schedule {
             refs: refs.to_vec(),
             top,
             bodies: lists,
             sources,
+            stable_sources,
         }
     }
+}
+
+/// The sources `steps` read that `keep` accepts, ascending, each once.
+fn read_sources<'a>(
+    sources: &[Source],
+    steps: impl Iterator<Item = &'a Step<FrameKind>>,
+    keep: impl Fn(&Source) -> bool,
+) -> Vec<u32> {
+    let mut used = vec![false; sources.len()];
+    for step in steps {
+        step.kind.for_each_input(|input| {
+            if let Operand::Source(source) = input.from {
+                used[source as usize] = true;
+            }
+        });
+    }
+    used.iter()
+        .enumerate()
+        .filter(|(source, marked)| **marked && keep(&sources[*source]))
+        .map(|(source, _)| source as u32)
+        .collect()
 }
 
 /// Each step a step reads, as (producer, the case of a pick it's read for).
@@ -296,7 +314,7 @@ mod tests {
         Step {
             scope: 0,
             deps: vec![input],
-            constant: true,
+            reuse: Reuse::Frame,
             kind: FrameKind::Kernel {
                 kernel: Kernel::Unary(op),
                 ins: vec![(
@@ -321,10 +339,10 @@ mod tests {
     /// numbers are the same, so the pick's reference is its step's index.
     fn switch_program() -> (Program<FrameKind>, Ref) {
         let ty = Ty::F32;
-        let read = |reg: u32, source: u32, constant: bool| Step::<FrameKind> {
+        let read = |reg: u32, source: u32, reuse: Reuse| Step::<FrameKind> {
             scope: 0,
             deps: Vec::new(),
-            constant,
+            reuse,
             kind: FrameKind::Read {
                 input: In {
                     from: Operand::Source(source),
@@ -334,11 +352,11 @@ mod tests {
                 out: reg,
             },
         };
-        let mut steps: Vec<Step<FrameKind>> = vec![read(0, 0, false)];
+        let mut steps: Vec<Step<FrameKind>> = vec![read(0, 0, Reuse::Varies)];
         let mut case_outputs = Vec::new();
         for _ in 0..CASES {
             let mut previous = steps.len() as u32;
-            steps.push(read(previous, 1, true));
+            steps.push(read(previous, 1, Reuse::Frame));
             for link in 0..CHAIN {
                 let reg = steps.len() as u32;
                 let op = if link % 2 == 0 {
@@ -372,7 +390,7 @@ mod tests {
         steps.push(Step {
             scope: 0,
             deps,
-            constant: false,
+            reuse: Reuse::Varies,
             kind: FrameKind::Pick(Box::new(Pick {
                 mode: PickMode::Index,
                 selector: Some(In {
@@ -415,7 +433,7 @@ mod tests {
         let pick = |reg: u32, cases: [u32; 2]| Step::<FrameKind> {
             scope: 0,
             deps: vec![cases[0], cases[1]],
-            constant: true,
+            reuse: Reuse::Frame,
             kind: FrameKind::Pick(Box::new(Pick {
                 mode: PickMode::Index,
                 selector: Some(In {
@@ -438,7 +456,7 @@ mod tests {
         let read = |reg: u32| Step::<FrameKind> {
             scope: 0,
             deps: Vec::new(),
-            constant: true,
+            reuse: Reuse::Frame,
             kind: FrameKind::Read {
                 input: In {
                     from: Operand::Source(0),

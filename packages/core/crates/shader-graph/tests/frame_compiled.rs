@@ -22,6 +22,8 @@ use shader_graph::graph::{GraphModel, GraphProject, IdSource};
 use shader_graph::passes::Size;
 use xxhash_rust::xxh3::xxh3_64;
 
+use frame_ir::{Reuse, Schedule};
+
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")
 }
@@ -358,6 +360,159 @@ fn check_binary_form(name: &str, label: &str, compiled: &frame_ir::Program) {
     assert!(
         decoded == *compiled,
         "{name} ({label}): the decoded program differs"
+    );
+}
+
+/// Frames of a scripted run: time moves on, seeks back once, the canvas is resized, a uniform
+/// changes, and the run starts over once. Long enough for each of those to happen several times.
+const SCRIPT_FRAMES: usize = 120;
+
+/// The frame values of the scripted run, as bit patterns, per frame and reference. With `fresh`,
+/// each frame runs in a new `Run`, which computes everything: the reference the stamps are
+/// compared with.
+fn scripted_values(
+    plan: &RenderPlan,
+    compiled: &frame_ir::Program,
+    located: &[frame_ir::Ref],
+    schedule: &Schedule,
+    fresh: bool,
+) -> Vec<Vec<Vec<u64>>> {
+    let mut uniforms = plan.uniforms.clone();
+    let mut run = compiled.run_state();
+    let mut last_key = None;
+    let mut uniform_changes = 0u32;
+    let mut frames = Vec::with_capacity(SCRIPT_FRAMES);
+    for frame in 0..SCRIPT_FRAMES {
+        // A seek jumps back to 0.25 s, and the run starts over at frame 90, as a reset does.
+        let time = if frame < 60 {
+            frame as f64 / 60.0
+        } else {
+            0.25 + (frame - 60) as f64 / 60.0
+        };
+        if frame == 90 {
+            run = compiled.run_state();
+        }
+        if frame > 0 && frame % 10 == 0 {
+            uniform_changes += 1;
+            for (_, value) in &mut uniforms {
+                value.values.iter_mut().for_each(|v| *v += 1.0);
+            }
+        }
+        let canvas = if frame % 25 < 12 {
+            Size::new(640, 360)
+        } else {
+            Size::new(800, 450)
+        };
+        let (pass, iteration) = ENVIRONMENTS[frame % ENVIRONMENTS.len()];
+        let iteration_of = |_: &str| iteration.map(f64::from);
+        let texture_of = |id: &str| {
+            Some((
+                Size::new(17 + id.len() as u32, 9),
+                id.len().is_multiple_of(2).then_some(4),
+            ))
+        };
+        let sources = frame_source_values(
+            compiled,
+            &FrameEnv {
+                time,
+                delta: 1.0 / 60.0,
+                frame: frame as f64,
+                canvas,
+                pass_size: Size::new(pass, pass / 2 + 1),
+                iteration: Some(&iteration_of),
+                texture_size: Some(&texture_of),
+                blocks: None,
+                uniforms: &uniforms,
+            },
+        );
+        // As the player does: values kept for a frame stay while its inputs are the same.
+        let key = (time.to_bits(), canvas, uniform_changes);
+        let mut new_frame = last_key != Some(key);
+        last_key = Some(key);
+        if fresh {
+            run = compiled.run_state();
+            new_frame = true;
+        }
+        let mut got: Vec<Vec<u64>> = vec![Vec::new(); located.len()];
+        assert!(
+            compiled.run(&mut run, &sources, new_frame, schedule, |i, v| {
+                got[i] = v.iter().map(|x| x.to_bits()).collect();
+            })
+        );
+        frames.push(got);
+    }
+    frames
+}
+
+/// The first frame whose values differ between two scripted runs.
+fn first_difference(a: &[Vec<Vec<u64>>], b: &[Vec<Vec<u64>>]) -> Option<usize> {
+    a.iter().zip(b).position(|(x, y)| x != y)
+}
+
+/// Every program of the fixtures, over a scripted run, gives the same frame values bit for bit
+/// whether its stable values are kept between frames or every value is recomputed. Running the
+/// same script with every step wrongly taken as stable gives different values, which shows
+/// the check sees a stale value.
+#[test]
+fn stable_values_match_recomputing_every_value() {
+    let mut checked = 0;
+    let mut demo_caught = false;
+    for (name, text) in projects() {
+        let Ok(project) = GraphProject::from_json(&text) else {
+            continue;
+        };
+        let model = GraphModel::with_ids(project, IdSource::sequential());
+        for (label, scopes) in scope_sets(&model) {
+            let Some(plan) = plan_of(&model, scopes) else {
+                continue;
+            };
+            let compiled =
+                lower_frame(&plan.frame, &loop_bodies(&plan.frame)).expect("the program compiles");
+            let located: Vec<frame_ir::Ref> = refs_of(&plan.frame)
+                .iter()
+                .map(|r| locate_value(&compiled, r).expect("every reference is located"))
+                .collect();
+            let schedule = compiled.schedule(&located);
+            let stable = compiled
+                .steps
+                .iter()
+                .filter(|s| s.reuse == Reuse::Stable)
+                .count();
+            eprintln!(
+                "{name}/{label}: {stable} of {} steps are stable",
+                compiled.steps.len()
+            );
+            assert!(
+                compiled
+                    .steps
+                    .iter()
+                    .all(|s| s.reuse != Reuse::Stable || s.scope == 0),
+                "{name}/{label}: a stable step is inside a loop"
+            );
+
+            let reference = scripted_values(&plan, &compiled, &located, &schedule, true);
+            let stamped = scripted_values(&plan, &compiled, &located, &schedule, false);
+            if let Some(frame) = first_difference(&stamped, &reference) {
+                panic!(
+                    "{name}/{label}: stable values differ from recomputed ones at frame {frame}"
+                );
+            }
+
+            // A wrong classification: every step marked stable, in a copy of the program.
+            let mut wrong = compiled.clone();
+            wrong.steps.iter_mut().for_each(|s| s.reuse = Reuse::Stable);
+            let wrong_schedule = wrong.schedule(&located);
+            let mistaken = scripted_values(&plan, &wrong, &located, &wrong_schedule, false);
+            if name == "demo" && first_difference(&mistaken, &reference).is_some() {
+                demo_caught = true;
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked > 10, "only {checked} programs compiled");
+    assert!(
+        demo_caught,
+        "the demo's values did not differ when every step was taken as stable"
     );
 }
 

@@ -5,7 +5,7 @@
 
 use crate::exec::Elements;
 use crate::program::{
-    FrameKind, In, Pick, Program, Repeat, Run, StepKind, input_len, read, set_len, widest,
+    FrameKind, In, Pick, Program, Repeat, Reuse, Run, StepKind, input_len, read, set_len, widest,
     widest_len,
 };
 use crate::schedule::{Entry, Schedule};
@@ -169,6 +169,7 @@ impl PixelProgram {
                 top,
                 bodies: flat.bodies,
                 sources: Vec::new(),
+                stable_sources: Vec::new(),
             },
             shared,
         }
@@ -234,7 +235,7 @@ impl Flat {
                         .push(PixelKind::Frame(FrameKind::Pick(Box::new(pick))));
                     Entry::Pick {
                         step: self.kinds.len() as u32 - 1,
-                        constant: false,
+                        reuse: Reuse::Varies,
                         cases,
                     }
                 }
@@ -246,7 +247,7 @@ impl Flat {
         self.kinds.push(kind);
         Entry::Step {
             step: self.kinds.len() as u32 - 1,
-            constant: false,
+            reuse: Reuse::Varies,
         }
     }
 }

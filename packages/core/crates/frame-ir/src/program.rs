@@ -36,6 +36,26 @@ pub enum Source {
     Uniform(String),
 }
 
+impl Source {
+    /// Whether the source's value changes only when its input changes (the canvas, a uniform),
+    /// not within a frame or with time. A `Stable` step reads only these, and its
+    /// value is kept until one of them changes. Pass sizes, sizes and loop iterations differ
+    /// within a frame, so they are never stable.
+    pub fn is_stable(&self) -> bool {
+        match self {
+            Self::Canvas | Self::Uniform(_) => true,
+            Self::PassSize
+            | Self::TextureSize(_)
+            | Self::BufferLength(_)
+            | Self::Time
+            | Self::Delta
+            | Self::Frame
+            | Self::Iteration(_)
+            | Self::Block(_) => false,
+        }
+    }
+}
+
 /// The iteration of a loop, by id.
 pub type IterationFn<'a> = &'a dyn Fn(&str) -> Option<f64>;
 
@@ -270,19 +290,34 @@ pub struct Step<K> {
     pub scope: u32,
     /// The steps it reads.
     pub deps: Vec<u32>,
-    /// Whether it's the same for the whole frame.
-    pub constant: bool,
+    /// How its value is kept between runs: see `Reuse`.
+    pub reuse: Reuse,
     pub kind: K,
 }
 
+/// How a step's value is kept between runs of a program. `Stable` implies `Frame`: a stable step
+/// is the same for the whole frame, and its value changes only when a source it reads does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Reuse {
+    /// Run every time it's reached.
+    #[default]
+    Varies,
+    /// The same for the whole frame: run once per frame, its value kept for later passes.
+    Frame,
+    /// Reads only uniforms, constants and the canvas, and frame steps that do: run again only when
+    /// one of those changes (see `Source::is_stable`).
+    Stable,
+}
+
 impl<K> Step<K> {
-    /// A step outside loops that reads no other step and is not constant.
+    /// A step outside loops that reads no other step and varies.
     /// Block programs run every step each block, so their dependencies go unused.
     pub fn of(kind: K) -> Self {
         Self {
             scope: 0,
             deps: Vec::new(),
-            constant: false,
+            reuse: Reuse::Varies,
             kind,
         }
     }
@@ -557,6 +592,11 @@ pub struct Run {
     pub(crate) stamps: Vec<u64>,
     pub(crate) epoch: u64,
     pub(crate) frame_epoch: u64,
+    /// The epoch stable steps' values are kept under, see `Program::run`.
+    pub(crate) stable_epoch: u64,
+    /// The last value of each source, by source index, as `Program::run` last saw it. Starts as
+    /// a value no source has, so the first run sees every stable source change.
+    pub(crate) stable_seen: Vec<Lanes>,
     pub(crate) active: Vec<Option<f64>>,
     pub(crate) scratch: Vec<Lanes>,
     pub(crate) indices: Vec<u32>,
@@ -597,6 +637,8 @@ impl<K: StepKind> Program<K> {
             stamps: vec![0; self.steps.len()],
             epoch: 0,
             frame_epoch: 0,
+            stable_epoch: 1,
+            stable_seen: vec![Lanes::unseen(); self.sources.len()],
             active: vec![None; self.repeats as usize],
             scratch: Vec::new(),
             indices: Vec::new(),

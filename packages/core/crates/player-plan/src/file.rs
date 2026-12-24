@@ -9,7 +9,7 @@
 //! version only adds sections, which older readers skip.
 
 pub const MAGIC: [u8; 4] = *b"WGNX";
-pub const MAJOR: u16 = 2;
+pub const MAJOR: u16 = 3;
 pub const MINOR: u16 = 0;
 
 /// The player's plan and frame program, postcard-encoded as `(Plan, Program)`.

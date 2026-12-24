@@ -7,7 +7,7 @@ use thiserror::Error;
 
 use super::program::{
     FrameEnv, FrameInput, FrameProgram, FrameRef, FrameSource, InputFrom, LoopBodies, NodeStep,
-    StepKind, frame_constant_steps, step_inputs,
+    StepKind, frame_reuse, step_inputs,
 };
 use crate::enums::{
     MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle, case_value,
@@ -412,7 +412,7 @@ pub fn lower_frame(
     program: &FrameProgram,
     bodies: &LoopBodies,
 ) -> Result<Program, FrameProgramError> {
-    let constant = frame_constant_steps(program, bodies);
+    let reuse = frame_reuse(program, bodies);
     let (loops, textures, blocks, uniforms) = input_layout(program);
     let mut repeat_of = FxHashMap::default();
     let mut loop_names = Vec::new();
@@ -532,7 +532,7 @@ pub fn lower_frame(
             kind,
             scope,
             deps,
-            constant: constant.get(index).copied().unwrap_or(false),
+            reuse: reuse.get(index).copied().unwrap_or_default(),
         });
     }
     let mut lowered = Program::new(1, steps, Vec::new());

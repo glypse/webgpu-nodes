@@ -40,10 +40,15 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static GLOBAL: Counting = Counting;
 
+/// A perf project by name, or a GPU fixture by its folder (`gpu/<name>`).
 fn load(name: &str) -> Player {
+    let file = match name.strip_prefix("gpu/") {
+        Some(folder) => format!("fixtures/gpu/{folder}/project.json"),
+        None => format!("fixtures/perf/{name}.json"),
+    };
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../..")
-        .join(format!("fixtures/perf/{name}.json"));
+        .join(file);
     let json = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let project = GraphProject::from_json(&json).expect("the project loads");
     let plan = GraphModel::new(project)
@@ -109,25 +114,36 @@ fn frames_allocate_within_the_bound() {
     }
 }
 
-/// Time per frame of `player.frame` alone, after warm-up. Ignored by default; run with
+/// Time per frame of `player.frame` alone, after warm-up: the median of `RUNS` runs of `TIMED`
+/// frames each, with time advancing by 1/60 s. Ignored by default; run with
 /// `cargo test --release -p shader-graph --test frame_allocations -- --ignored --nocapture`.
 #[test]
 #[ignore]
 fn frame_time() {
-    const TIMED: usize = 300;
-    for name in ["demo", "large"] {
+    const TIMED: usize = 2_000;
+    const RUNS: usize = 5;
+    for name in ["demo", "large", "gpu/datamosh-scaled"] {
         let mut player = load(name);
         let mut clock = clock();
         play(&mut player, &mut clock, WARM_UP);
-        let mut times: Vec<f64> = play(&mut player, &mut clock, TIMED)
-            .into_iter()
-            .map(|(_, seconds)| seconds * 1e6)
+        let mut medians: Vec<f64> = (0..RUNS)
+            .map(|_| {
+                let mut times: Vec<f64> = play(&mut player, &mut clock, TIMED)
+                    .into_iter()
+                    .map(|(_, seconds)| seconds * 1e6)
+                    .collect();
+                times.sort_by(f64::total_cmp);
+                times[times.len() / 2]
+            })
             .collect();
-        times.sort_by(f64::total_cmp);
-        let mean = times.iter().sum::<f64>() / times.len() as f64;
+        medians.sort_by(f64::total_cmp);
         eprintln!(
-            "{name}: mean {mean:.1} us, median {:.1} us per frame over {TIMED} frames",
-            times[times.len() / 2]
+            "{name}: median {:.1} us per frame, runs {:?} us ({RUNS} runs of {TIMED} frames)",
+            medians[RUNS / 2],
+            medians
+                .iter()
+                .map(|m| (m * 10.0).round() / 10.0)
+                .collect::<Vec<_>>()
         );
     }
 }
