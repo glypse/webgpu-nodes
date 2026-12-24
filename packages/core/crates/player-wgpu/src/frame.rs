@@ -15,7 +15,7 @@ use crate::media::media_error;
 use crate::plan::{CompiledPlan, ProgramSlot};
 use crate::renderer::Renderer;
 use crate::shader::Entries;
-use crate::texture::{Buffer, Texture, format_of, level_view};
+use crate::texture::{Buffer, Texture, format_of};
 
 /// One frame to draw.
 pub struct FrameRequest<'a> {
@@ -350,27 +350,34 @@ impl Renderer {
                     let [id] = fixed::<1>(fields)?;
                     let texture = lookup(&empty, textures, borrowed, id)?.clone();
                     let pipeline = self.mips_pipeline(texture.format);
-                    for level in 1..texture.levels {
-                        let source = level_view(&texture.texture, level - 1);
-                        let target = level_view(&texture.texture, level);
-                        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                            label: Some("player mips"),
-                            layout: &pipeline.layout,
-                            entries: &[wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: wgpu::BindingResource::TextureView(&source),
-                            }],
-                        });
+                    let groups = texture.mip_groups.get_or_init(|| {
+                        (1..texture.levels as usize)
+                            .map(|level| {
+                                self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                                    label: Some("player mips"),
+                                    layout: &pipeline.layout,
+                                    entries: &[wgpu::BindGroupEntry {
+                                        binding: 0,
+                                        resource: wgpu::BindingResource::TextureView(
+                                            &texture.level_views[level - 1],
+                                        ),
+                                    }],
+                                })
+                            })
+                            .collect()
+                    });
+                    for level in 1..texture.levels as usize {
+                        let target = &texture.level_views[level];
                         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                             label: Some("player mips"),
-                            color_attachments: &[Some(clear_attachment(&target))],
+                            color_attachments: &[Some(clear_attachment(target))],
                             depth_stencil_attachment: None,
                             timestamp_writes: None,
                             occlusion_query_set: None,
                             multiview_mask: None,
                         });
                         pass.set_pipeline(&pipeline.pipeline);
-                        pass.set_bind_group(0, &group, &[]);
+                        pass.set_bind_group(0, &groups[level - 1], &[]);
                         pass.draw(0..3, 0..1);
                     }
                 }
@@ -395,13 +402,15 @@ impl Renderer {
                         (texture.format, texture.first_level.clone(), Some(target))
                     };
                     let pipeline = self.present_pipeline(format, colour, premultiply);
-                    let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("player present"),
-                        layout: &pipeline.layout,
-                        entries: &[wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: wgpu::BindingResource::TextureView(&source.view),
-                        }],
+                    let group = source.present_group.get_or_init(|| {
+                        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                            label: Some("player present"),
+                            layout: &pipeline.layout,
+                            entries: &[wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: wgpu::BindingResource::TextureView(&source.view),
+                            }],
+                        })
                     });
                     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("player present"),
@@ -412,7 +421,7 @@ impl Renderer {
                         multiview_mask: None,
                     });
                     pass.set_pipeline(&pipeline.pipeline);
-                    pass.set_bind_group(0, &group, &[]);
+                    pass.set_bind_group(0, group, &[]);
                     pass.draw(0..3, 0..1);
                     drop(pass);
                     if let Some(id) = to_texture {

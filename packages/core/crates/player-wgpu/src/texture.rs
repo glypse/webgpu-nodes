@@ -2,6 +2,7 @@
 //! decoding them needs.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use player_plan::Format;
 
@@ -39,6 +40,13 @@ pub struct Texture {
     pub texture: wgpu::Texture,
     pub view: wgpu::TextureView,
     pub first_level: wgpu::TextureView,
+    /// A view of each mip level, the first level's at index 0.
+    pub level_views: Vec<wgpu::TextureView>,
+    /// The bind groups mip generation reads each level from (level `n` reads
+    /// level `n - 1`), made on first use. Shared by the clones of the texture.
+    pub mip_groups: Arc<OnceLock<Vec<wgpu::BindGroup>>>,
+    /// The bind group presenting this texture reads it with, made on first use.
+    pub present_group: Arc<OnceLock<wgpu::BindGroup>>,
     pub width: u32,
     pub height: u32,
     pub format: wgpu::TextureFormat,
@@ -91,12 +99,18 @@ impl Texture {
             texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let first_level = level_view(&texture, 0);
+        let level_views: Vec<wgpu::TextureView> = (0..levels)
+            .map(|level| level_view(&texture, level))
+            .collect();
+        let first_level = level_views[0].clone();
         Self {
             uid: NEXT_UID.fetch_add(1, Ordering::Relaxed),
             texture,
             view,
             first_level,
+            level_views,
+            mip_groups: Arc::new(OnceLock::new()),
+            present_group: Arc::new(OnceLock::new()),
             width,
             height,
             format,
