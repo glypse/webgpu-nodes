@@ -1,13 +1,4 @@
-import type {
-	ColorSpace,
-	ComputeProgram,
-	PassDecl,
-	PlanNode,
-	ResourceDecl,
-	ShaderProgram,
-	TextureFormat,
-	UniformValue,
-} from "$core";
+import type { ColorSpace, TextureFormat, UniformValue } from "$core";
 
 import type {
 	Backend,
@@ -28,6 +19,7 @@ import type {
 	UniformEntry,
 } from "./core";
 import { Executor, type ProgramSlot, recordedFrame } from "./executor";
+import type { ExportedCompute, ExportedNode, ExportedShader } from "./exported";
 import { FORMATS } from "./generated/commands";
 import { MediaLibrary } from "./media";
 
@@ -70,8 +62,9 @@ export type Drawn = { record: number; submitted: boolean };
 
 /** What a plan is compiled from: the render plan's passes, resources and uniforms, and its player core. */
 export type PlanInput = {
-	passes: readonly PlanNode[];
-	resources: readonly ResourceDecl[];
+	passes: readonly ExportedNode[];
+	/** The editor's plans also list resources the renderer makes nothing for, such as media. */
+	resources: readonly { id: string; kind: string; format?: TextureFormat }[];
 	uniforms: Readonly<Record<string, UniformValue>>;
 	player: PlayerCore;
 	/**
@@ -81,8 +74,10 @@ export type PlanInput = {
 	sources?: Readonly<Record<string, string>>;
 };
 
+type ExportedPass = Extract<ExportedNode, { kind: "render" | "compute" }>;
+
 /** The passes in the order they run, which is the order the core numbers them in. */
-function passesInOrder(nodes: readonly PlanNode[]): PassDecl[] {
+function passesInOrder(nodes: readonly ExportedNode[]): ExportedPass[] {
 	return nodes.flatMap((node) => {
 		if (node.kind === "copy") return [];
 		return node.kind === "loop"
@@ -433,15 +428,10 @@ export class Renderer {
 	async compile(plan: PlanInput): Promise<CompiledPlan> {
 		const resources = new Map(plan.resources.map((r) => [r.id, r]));
 		const formatOf = (id: string): TextureFormat => {
-			const resource = resources.get(id);
-			return resource?.kind === "state" ||
-				resource?.kind === "transient" ||
-				resource?.kind === "loop"
-				? resource.format
-				: LINEAR_FORMAT;
+			return resources.get(id)?.format ?? LINEAR_FORMAT;
 		};
 		const shaders = await Promise.all(
-			passesInOrder(plan.passes).map((decl: PassDecl) =>
+			passesInOrder(plan.passes).map((decl) =>
 				decl.kind === "compute"
 					? this.computeShaderOf(decl.program)
 					: this.shaderOf(decl.program, decl.writes.map(formatOf)),
@@ -518,18 +508,18 @@ export class Renderer {
 	}
 
 	/** A compiled shader for `program`, drawing into textures of `formats`. */
-	private shaderOf(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader> {
+	private shaderOf(program: ExportedShader, formats: readonly TextureFormat[]): Promise<Shader> {
 		// The same code may read textures of other formats, bound as other sample types.
 		const sampled = program.textures.map((t) => t.sampleType);
-		const key = `${program.vertexEntry}|${program.fragmentEntry}|${formats.join(",")}|${sampled.join(",")}|${program.code}`;
+		const key = `${program.vertexEntry}|${program.fragmentEntry}|${formats.join(",")}|${sampled.join(",")}|${program.code ?? ""}`;
 		return this.cached(key, () => this.backend.compile(program, formats));
 	}
 
 	/** A compiled compute shader for `program`. */
-	private computeShaderOf(program: ComputeProgram): Promise<ComputeShader> {
+	private computeShaderOf(program: ExportedCompute): Promise<ComputeShader> {
 		const formats = program.storage.map((s) => s.format);
 		const sampled = program.textures.map((t) => t.sampleType);
-		const key = `compute|${program.entry}|${formats.join(",")}|${sampled.join(",")}|${program.code}`;
+		const key = `compute|${program.entry}|${formats.join(",")}|${sampled.join(",")}|${program.code ?? ""}`;
 		return this.cached(key, () => this.backend.compileCompute(program));
 	}
 

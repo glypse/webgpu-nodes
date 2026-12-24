@@ -250,13 +250,23 @@ fn check_project_file(name: &str, model: &GraphModel, renderers: &[Renderer], ex
     let render: serde_json::Value =
         serde_json::from_slice(file.section(RENDER).expect("a render section")).expect("JSON");
     let expected = render_plan_wire_json(&plan.plan);
-    for key in ["resources", "passes"] {
-        assert_eq!(
-            render[key].as_array().map(Vec::len),
-            expected[key].as_array().map(Vec::len),
-            "{name}: {key}"
-        );
-    }
+    // The player keeps the resources it reads a format of, and no other.
+    let kept = expected["resources"].as_array().map(|resources| {
+        resources
+            .iter()
+            .filter(|r| matches!(r["kind"].as_str(), Some("transient" | "state" | "loop")))
+            .count()
+    });
+    assert_eq!(
+        render["resources"].as_array().map(Vec::len),
+        kept,
+        "{name}: resources"
+    );
+    assert_eq!(
+        render["passes"].as_array().map(Vec::len),
+        expected["passes"].as_array().map(Vec::len),
+        "{name}: passes"
+    );
 
     let meta: serde_json::Value =
         serde_json::from_slice(file.section(META).expect("a meta section")).expect("JSON");

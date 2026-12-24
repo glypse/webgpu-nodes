@@ -1,12 +1,6 @@
 /// <reference types="@webgpu/types" />
 
-import type {
-	ComputeProgram,
-	SamplerAddress,
-	SamplerFilter,
-	ShaderProgram,
-	TextureFormat,
-} from "$core";
+import type { SamplerAddress, SamplerFilter, TextureFormat } from "$core";
 
 import {
 	type Backend,
@@ -24,6 +18,7 @@ import {
 	type Texture,
 	type TextureSpec,
 } from "../backend";
+import type { ExportedCompute, ExportedShader } from "../exported";
 import { MediaDecoder } from "./decode";
 import { GpuEncoder } from "./encoder";
 import type { GpuFrameTiming } from "./gpu-timer";
@@ -57,6 +52,14 @@ const MEDIA_FORMAT: TextureFormat = "rgba16float";
 export type GpuTimerFactory = (device: GPUDevice) => FrameTimer | undefined;
 
 /** The `Backend` on WebGPU: one device, its pipelines and its textures. */
+/** A program's WGSL: an export made without WebGPU has none, and its WebGPU backend isn't bundled. */
+function wgslOf(program: { code?: string }): string {
+	if (program.code === undefined) {
+		throw new Error("The program has no WGSL: its export was made without WebGPU.");
+	}
+	return program.code;
+}
+
 export class WebGpuBackend implements Backend {
 	onError: (message: string) => void = () => undefined;
 	/** Times the passes of frames, when a timer was made for the device. */
@@ -166,8 +169,9 @@ export class WebGpuBackend implements Backend {
 	}
 
 	/** Compile `program`; throws a `ProgramError` when it doesn't compile. */
-	async compile(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader> {
-		const module = this.device.createShaderModule({ code: program.code });
+	async compile(program: ExportedShader, formats: readonly TextureFormat[]): Promise<Shader> {
+		const code = wgslOf(program);
+		const module = this.device.createShaderModule({ code });
 		const info = await module.getCompilationInfo();
 		const errors = info.messages.filter((m) => m.type === "error");
 		if (errors.length > 0) {
@@ -176,7 +180,7 @@ export class WebGpuBackend implements Backend {
 					message: m.message,
 					...(m.lineNum > 0 ? { line: m.lineNum, column: m.linePos } : {}),
 				})),
-				program.code,
+				code,
 			);
 		}
 		try {
@@ -193,13 +197,14 @@ export class WebGpuBackend implements Backend {
 			return new GpuShader(program, pipeline, layout);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
-			throw new ProgramError([{ message }], program.code);
+			throw new ProgramError([{ message }], code);
 		}
 	}
 
 	/** Compile a compute `program`; throws a `ProgramError` when it doesn't compile. */
-	async compileCompute(program: ComputeProgram): Promise<ComputeShader> {
-		const module = this.device.createShaderModule({ code: program.code });
+	async compileCompute(program: ExportedCompute): Promise<ComputeShader> {
+		const code = wgslOf(program);
+		const module = this.device.createShaderModule({ code });
 		const info = await module.getCompilationInfo();
 		const errors = info.messages.filter((m) => m.type === "error");
 		if (errors.length > 0) {
@@ -208,7 +213,7 @@ export class WebGpuBackend implements Backend {
 					message: m.message,
 					...(m.lineNum > 0 ? { line: m.lineNum, column: m.linePos } : {}),
 				})),
-				program.code,
+				code,
 			);
 		}
 		try {
@@ -220,13 +225,13 @@ export class WebGpuBackend implements Backend {
 			return new GpuComputeShader(program, pipeline, layout);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
-			throw new ProgramError([{ message }], program.code);
+			throw new ProgramError([{ message }], code);
 		}
 	}
 
 	/** The layout of what `program` reads and writes: its frame and uniform blocks, textures, samplers and storage. */
 	private bindGroupLayout(
-		program: ShaderProgram | ComputeProgram,
+		program: ExportedShader | ExportedCompute,
 		visibility: GPUShaderStageFlags,
 	): GPUBindGroupLayout {
 		const storage = "storage" in program ? program.storage : [];

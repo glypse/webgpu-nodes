@@ -1,5 +1,3 @@
-import type { ComputeProgram, ShaderProgram } from "$core";
-
 import type {
 	ComputeInstance,
 	ComputeShader,
@@ -10,6 +8,7 @@ import type {
 	StorageBuffer,
 	Texture,
 } from "../backend";
+import type { ExportedCompute, ExportedShader } from "../exported";
 import { SlotBuffer } from "./slot-buffer";
 import { nativeOf } from "./texture";
 
@@ -21,7 +20,7 @@ export class GpuShader implements Shader {
 	readonly kind = "render" as const;
 
 	constructor(
-		readonly program: ShaderProgram,
+		readonly program: ExportedShader,
 		readonly pipeline: GPURenderPipeline,
 		readonly layout: GPUBindGroupLayout,
 	) {}
@@ -32,7 +31,7 @@ export class GpuComputeShader implements ComputeShader {
 	readonly kind = "compute" as const;
 
 	constructor(
-		readonly program: ComputeProgram,
+		readonly program: ExportedCompute,
 		readonly pipeline: GPUComputePipeline,
 		readonly layout: GPUBindGroupLayout,
 	) {}
@@ -79,7 +78,7 @@ class GpuBlocks {
 
 	constructor(
 		private device: GPUDevice,
-		private program: ShaderProgram | ComputeProgram,
+		private program: ExportedShader | ExportedCompute,
 		private layout: GPUBindGroupLayout,
 		private empty: GPUTexture,
 		private samplers: readonly GPUSampler[],

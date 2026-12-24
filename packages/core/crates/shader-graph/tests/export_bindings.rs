@@ -6,8 +6,8 @@ use std::path::Path;
 
 use shader_graph::compatibility::{Incompatibility, NodePath, Requirement, Target};
 use shader_graph::export::{
-    Export, ExportAsset, ExportContents, ExportFile, ExportMode, ExportOptions, Framework,
-    FrameworkInfo, InlinePlayer, Language, Renderer,
+    Export, ExportAsset, ExportContents, ExportFile, ExportMeta, ExportMode, ExportOptions,
+    ExportedPlan, Framework, FrameworkInfo, InlinePlayer, Language, Renderer,
 };
 use shader_graph::graph::GroupsExport;
 use shader_graph::graph::query_results::{
@@ -76,5 +76,44 @@ fn export_bindings() {
     InlinePlayer::export_all(&config).expect("InlinePlayer exports");
     Framework::export_all(&config).expect("Framework exports");
     FrameworkInfo::export_all(&config).expect("FrameworkInfo exports");
+    ExportedPlan::export_all(&config).expect("the render section exports");
+    ExportMeta::export_all(&config).expect("the metadata section exports");
     common::format(&out);
+}
+
+/// The export's generated types (the render section and the metadata) are as
+/// the Rust that writes them makes them: a stale checked-in file fails here.
+#[test]
+fn export_types_are_current() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/generated");
+    let dir = std::env::temp_dir().join(format!("wgn-export-types-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a temporary directory");
+    let config = Config::new().with_out_dir(&dir).with_large_int("number");
+    ExportedPlan::export_all(&config).expect("the render section exports");
+    ExportMeta::export_all(&config).expect("the metadata section exports");
+    let names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("the output")
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    // Each checked-in file is copied beside the new one and formatted with it, so
+    // only the declarations are compared.
+    for name in &names {
+        std::fs::copy(repo.join(name), dir.join(format!("checked-{name}")))
+            .unwrap_or_else(|e| panic!("{name} is checked in: {e}"));
+    }
+    common::format(&dir);
+    for name in &names {
+        let generated = std::fs::read_to_string(dir.join(name)).expect("generated");
+        let checked = std::fs::read_to_string(dir.join(format!("checked-{name}"))).expect("copied");
+        assert_eq!(
+            generated, checked,
+            "{name} is stale: run `cargo test -p shader-graph --test export_bindings`"
+        );
+    }
+    std::fs::remove_dir_all(&dir).expect("the temporary directory is removed");
 }

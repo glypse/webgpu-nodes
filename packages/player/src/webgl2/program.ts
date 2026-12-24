@@ -1,10 +1,4 @@
-import type {
-	GlslProgram,
-	SamplerAddress,
-	SamplerFilter,
-	ShaderProgram,
-	TextureFormat,
-} from "$core";
+import type { GlslProgram, SamplerAddress, SamplerFilter, TextureFormat } from "$core";
 
 import {
 	type Draw,
@@ -13,6 +7,7 @@ import {
 	type Shader,
 	type Texture,
 } from "../backend";
+import type { ExportedShader } from "../exported";
 import { alignUp, SlotData } from "../slots";
 import { created, type GlContext } from "./context";
 import { linkProgram } from "./shader";
@@ -31,7 +26,7 @@ export class GlShader implements Shader {
 	readonly kind = "render" as const;
 
 	constructor(
-		readonly program: ShaderProgram,
+		readonly program: ExportedShader,
 		readonly glProgram: WebGLProgram,
 		readonly samplers: readonly SamplerSlot[],
 	) {}
@@ -55,7 +50,7 @@ export class GlDraw implements Draw {
  */
 export function compileShader(
 	ctx: GlContext,
-	program: ShaderProgram,
+	program: ExportedShader,
 	formats: readonly TextureFormat[],
 ): GlShader {
 	const { gl, limits } = ctx;
@@ -66,7 +61,7 @@ export function compileShader(
 					message: `The program draws ${String(formats.length)} targets, and this device has ${String(limits.drawBuffers)} draw buffers.`,
 				},
 			],
-			program.code,
+			program.code ?? "",
 		);
 	}
 	const glsl = glslOf(program);
@@ -77,7 +72,7 @@ export function compileShader(
 					message: `The program reads ${String(glsl.samplers.length)} textures, and this device has ${String(limits.textureUnits)} texture units.`,
 				},
 			],
-			program.code,
+			program.code ?? "",
 		);
 	}
 	if (glsl.blocks.some((block) => block.binding >= limits.uniformBindings)) {
@@ -87,7 +82,7 @@ export function compileShader(
 					message: `A uniform block is bound past this device's ${String(limits.uniformBindings)} bindings.`,
 				},
 			],
-			program.code,
+			program.code ?? "",
 		);
 	}
 	const samplers = glsl.samplers.map((sampler, unit): SamplerSlot => {
@@ -99,7 +94,7 @@ export function compileShader(
 						message: `The sampler ${sampler.name} reads texture ${String(sampler.texture)}, which the program doesn't declare.`,
 					},
 				],
-				program.code,
+				program.code ?? "",
 			);
 		}
 		const state: SamplerState | undefined =
@@ -113,7 +108,7 @@ export function compileShader(
 						message: `The sampler ${sampler.name} uses sampler ${String(sampler.sampler)}, which the program doesn't declare.`,
 					},
 				],
-				program.code,
+				program.code ?? "",
 			);
 		}
 		return { unit, texture, ...state };
@@ -133,15 +128,15 @@ export function compileShader(
 	return new GlShader(program, glProgram, samplers);
 }
 
-function glslOf(program: ShaderProgram): GlslProgram {
+function glslOf(program: ExportedShader): GlslProgram {
 	const glsl = program.glsl;
 	if (glsl === undefined) {
 		throw new ProgramError(
 			[{ message: "The program has no GLSL: its plan wasn't generated for WebGL 2." }],
-			program.code,
+			program.code ?? "",
 		);
 	}
-	if ("error" in glsl) throw new ProgramError([{ message: glsl.error }], program.code);
+	if ("error" in glsl) throw new ProgramError([{ message: glsl.error }], program.code ?? "");
 	return glsl;
 }
 

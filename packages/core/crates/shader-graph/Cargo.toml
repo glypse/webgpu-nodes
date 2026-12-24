@@ -71,6 +71,8 @@ default = ["native"]
 native = ["dep:image"]
 
 [dev-dependencies]
+# Parses the GLSL a WebGL 2 export ships, to check its minified text (`project_minify`).
+naga = { version = "31", features = ["glsl-in"] }
 player-core = { path = "../player-core", features = ["compute"] }
 # Checks the scenario commands and query answers against their generated schemas.
 jsonschema = "0.67"

@@ -1,7 +1,7 @@
 //! Texture formats and sizes: what a pass draws into and what shaders read.
 
 use player_plan::round_up_size;
-use serde::{Deserialize, Deserializer, de::Error as _};
+use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 
 use crate::frame::FrameRef;
 use crate::types::ScalarKind;
@@ -35,6 +35,12 @@ pub enum TextureFormat {
     Rg32Sint,
     #[ts(rename = "r32sint")]
     R32Sint,
+}
+
+impl Serialize for TextureFormat {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.id())
+    }
 }
 
 impl<'de> Deserialize<'de> for TextureFormat {

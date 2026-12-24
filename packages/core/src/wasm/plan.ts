@@ -130,9 +130,9 @@ export type GlslProgram = {
 	vertexSource: string;
 	fragmentSource: string;
 	/** The GLSL interface block of each uniform block, by its WGSL binding. */
-	blocks: readonly { binding: number; name: string }[];
+	blocks: { binding: number; name: string }[];
 	/** A combined sampler of the fragment: its uniform, and the WGSL bindings of its texture and sampler. */
-	samplers: readonly { name: string; texture: number; sampler: number | null }[];
+	samplers: { name: string; texture: number; sampler: number | null }[];
 };
 
 /** Why a program has no GLSL: the translation's error, for this program alone. */
@@ -143,16 +143,16 @@ type ProgramBindings = {
 	frame: UniformBlock;
 	uniforms: UniformBlock;
 	frameValues: FrameValuesBlock;
-	textures: readonly {
+	textures: {
 		binding: number;
 		source: TextureSource;
 		sampleType: TextureSampleType;
 		/** The frame field holding the texture's mip level count, when the shader reads it. */
 		levels?: string;
 	}[];
-	samplers: readonly { binding: number; filter: SamplerFilter; address: SamplerAddress }[];
+	samplers: { binding: number; filter: SamplerFilter; address: SamplerAddress }[];
 	/** The storage buffers it binds, absent when it has none. */
-	buffers?: readonly ProgramBuffer[];
+	buffers?: ProgramBuffer[];
 };
 
 /** A buffer a program binds: the resource, its element, and whether the program writes it. */
@@ -172,7 +172,7 @@ export type ComputeProgram = ProgramBindings & {
 	code: string;
 	entry: string;
 	workgroupSize: [number, number];
-	storage: readonly { binding: number; format: TextureFormat; scattered?: boolean }[];
+	storage: { binding: number; format: TextureFormat; scattered?: boolean }[];
 	workgroupMemory: number;
 	/** What the dispatch covers, a written resource's size or a size of its own, and the texels each workgroup covers. */
 	domain: ({ resource: string } | { size: TextureSize }) & {

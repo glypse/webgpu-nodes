@@ -10,6 +10,8 @@ mod framework;
 mod preact;
 mod print;
 mod project;
+
+pub use project::{ExportMeta, ExportedPlan};
 mod react;
 mod solid;
 mod svelte;

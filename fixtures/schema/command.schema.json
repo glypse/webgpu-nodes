@@ -665,7 +665,8 @@
 								{
 									"type": "null"
 								}
-							]
+							],
+							"default": null
 						}
 					},
 					"additionalProperties": false,
@@ -1954,7 +1955,8 @@
 								{
 									"type": "null"
 								}
-							]
+							],
+							"default": null
 						}
 					},
 					"additionalProperties": false,
@@ -4144,7 +4146,8 @@
 															{
 																"type": "null"
 															}
-														]
+														],
+														"default": null
 													}
 												},
 												"additionalProperties": false,
@@ -6548,7 +6551,8 @@
 															{
 																"type": "null"
 															}
-														]
+														],
+														"default": null
 													}
 												},
 												"additionalProperties": false,

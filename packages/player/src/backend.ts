@@ -1,4 +1,6 @@
-import type { ColorSpace, ComputeProgram, ShaderProgram, TextureFormat } from "$core";
+import type { ColorSpace, TextureFormat } from "$core";
+
+import type { ExportedCompute, ExportedShader } from "./exported";
 
 /**
  * What the renderer asks of a graphics API. The shared runtime (plan walk,
@@ -50,13 +52,13 @@ export type Dispatch = {
 /** A render program compiled by a backend, from which its instances are made. */
 export type Shader = {
 	readonly kind: "render";
-	readonly program: ShaderProgram;
+	readonly program: ExportedShader;
 };
 
 /** A compute program compiled by a backend, from which its instances are made. */
 export type ComputeShader = {
 	readonly kind: "compute";
-	readonly program: ComputeProgram;
+	readonly program: ExportedCompute;
 };
 
 /**
@@ -184,9 +186,9 @@ export type Backend = {
 	/** A storage buffer of `size` bytes, on a backend with compute. */
 	createBuffer?(size: number): StorageBuffer;
 	/** Compile `program`, drawing into textures of `formats`; throws a `ProgramError`. */
-	compile(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader>;
+	compile(program: ExportedShader, formats: readonly TextureFormat[]): Promise<Shader>;
 	/** Compile a compute `program`; throws a `ProgramError`. Backends without compute throw. */
-	compileCompute(program: ComputeProgram): Promise<ComputeShader>;
+	compileCompute(program: ExportedCompute): Promise<ComputeShader>;
 	instantiate(shader: Shader | ComputeShader): ProgramInstance | ComputeInstance;
 	createSurface(canvas: HTMLCanvasElement): Surface;
 	createEncoder(timing?: FrameTiming): Encoder;

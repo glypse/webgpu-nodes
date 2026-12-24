@@ -1,4 +1,4 @@
-import type { ShaderProgram, TextureFormat } from "$core";
+import type { TextureFormat } from "$core";
 
 import {
 	type Backend,
@@ -14,6 +14,7 @@ import {
 	type Texture,
 	type TextureSpec,
 } from "../backend";
+import type { ExportedShader } from "../exported";
 import { created, type GlContext, takeGlErrors } from "./context";
 import { GlEncoder } from "./encoder";
 import { GL_FORMATS } from "./formats";
@@ -169,7 +170,7 @@ export class WebGl2Backend implements Backend {
 		);
 	}
 
-	compile(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader> {
+	compile(program: ExportedShader, formats: readonly TextureFormat[]): Promise<Shader> {
 		return new Promise((resolve) => {
 			resolve(compileShader(this.ctx, program, formats));
 		});
