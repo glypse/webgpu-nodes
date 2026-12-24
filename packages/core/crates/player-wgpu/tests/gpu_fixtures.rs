@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use player_core::player::{ColourSpace, FrameInputs, Player, Present, PresentTo};
@@ -52,6 +53,55 @@ impl Gate {
         }
         key.finish()
     }
+}
+
+/// The threads that share a suite's projects, each drawing with a renderer of its own. Four
+/// ran out of GPU memory on the 8 GB test card: one fixture alone peaks at 4.2 GB.
+const WORKERS: usize = 3;
+
+/// Runs `work` on every item over `WORKERS` threads, each with a renderer of its own, and
+/// returns the results in the items' order. A failed renderer fails the whole run.
+fn spread<T: Sync, R: Send>(
+    items: &[T],
+    work: impl Fn(&mut Renderer, &T) -> R + Sync,
+) -> Result<Vec<R>, Error> {
+    let next = AtomicUsize::new(0);
+    let workers = WORKERS.min(items.len()).max(1);
+    let (next, work) = (&next, &work);
+    let runs: Vec<Result<Vec<(usize, R)>, Error>> = thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(move || {
+                    let mut renderer = Renderer::headless()?;
+                    let mut out = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(i) else { break };
+                        out.push((i, work(&mut renderer, item)));
+                    }
+                    Ok(out)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
+    let mut slots: Vec<Option<R>> = items.iter().map(|_| None).collect();
+    for run in runs {
+        for (i, result) in run? {
+            slots[i] = Some(result);
+        }
+    }
+    Ok(slots
+        .into_iter()
+        .map(|slot| slot.expect("every item was run"))
+        .collect())
 }
 
 #[derive(Clone, Copy)]
@@ -106,24 +156,23 @@ fn fixture_dirs() -> Vec<PathBuf> {
 
 #[test]
 fn gpu_fixtures() {
-    let mut renderer = match Renderer::headless() {
-        Ok(renderer) => renderer,
-        Err(error) => {
-            println!("SKIP every GPU fixture: {error}");
-            return;
-        }
-    };
+    if let Err(error) = Renderer::headless() {
+        println!("SKIP every GPU fixture: {error}");
+        return;
+    }
     let (mut passed, mut failed, mut skipped, mut reused) = (0, 0, 0, 0);
     let mut failures = Vec::new();
     let dirs = fixture_dirs();
     let gate = Gate::open();
-    for dir in &dirs {
+    let outcomes = spread(&dirs, |renderer, dir| run_fixture(renderer, dir, &gate))
+        .expect("a renderer starts, as it did for the check");
+    for (dir, outcome) in dirs.iter().zip(outcomes) {
         let name = dir
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        match run_fixture(&mut renderer, dir, &gate) {
+        match outcome {
             Ok(Outcome::Passed(summary)) => {
                 passed += 1;
                 println!("PASS {name}: {summary}");
@@ -915,13 +964,10 @@ fn run_mode(mode: &str, options: &ShaderOptions, files: &[PathBuf], gate: &Gate)
 /// draws them all: the target and what's presented must agree bit for bit.
 #[test]
 fn leaving_passes_out_keeps_the_pixels() {
-    let mut renderer = match Renderer::headless() {
-        Ok(renderer) => renderer,
-        Err(error) => {
-            println!("SKIP: {error}");
-            return;
-        }
-    };
+    if let Err(error) = Renderer::headless() {
+        println!("SKIP: {error}");
+        return;
+    }
     let mut projects: Vec<(String, PathBuf, (u32, u32))> = fixture_dirs()
         .into_iter()
         .filter_map(|dir| {
@@ -946,17 +992,20 @@ fn leaving_passes_out_keeps_the_pixels() {
         projects.push((name.to_owned(), path, (64, 64)));
     }
     let gate = Gate::open();
+    let outcomes = spread(&projects, |renderer, (_, path, size)| {
+        compare_through_changes(renderer, path, *size, &gate)
+    })
+    .expect("a renderer starts, as it did for the check");
     let failures: Vec<String> = projects
         .iter()
-        .filter_map(|(name, path, size)| {
-            match compare_through_changes(&mut renderer, path, *size, &gate) {
-                Ok(Outcome::Reused) => {
-                    println!("REUSED leaving {name}");
-                    None
-                }
-                Ok(Outcome::Passed(_) | Outcome::Skipped(_)) => None,
-                Err(e) => Some(format!("{name}: {e}")),
+        .zip(outcomes)
+        .filter_map(|((name, _, _), outcome)| match outcome {
+            Ok(Outcome::Reused) => {
+                println!("REUSED leaving {name}");
+                None
             }
+            Ok(Outcome::Passed(_) | Outcome::Skipped(_)) => None,
+            Err(e) => Some(format!("{name}: {e}")),
         })
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
