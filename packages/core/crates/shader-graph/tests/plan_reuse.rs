@@ -14,6 +14,7 @@ use shader_graph::codegen::{
     render_plan_wire_json, render_plan_wire_text,
 };
 use shader_graph::frame::FrameProgram;
+use shader_graph::graph::queries::Query;
 use shader_graph::graph::{Connection, GraphModel, GraphProject, IdSource, Point, ROOT_ID};
 use shader_graph::types::InputValue;
 
@@ -50,6 +51,8 @@ impl Canonical<'_> {
             // through a uniform's edit keeps the value it was made with here.
             if let Some(data) = value.get_mut("data").and_then(Value::as_object_mut) {
                 data.remove("values");
+                // A plan is kept through a node's label (it isn't in the shader's hash).
+                data.remove("label");
             }
             self.refs(&mut value);
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -122,8 +125,26 @@ fn comparable(plan: &shader_graph::codegen::RenderPlan) -> Value {
     value
 }
 
+/// The frame value analysis the editor asks after an edit, which takes what the last plan found,
+/// is what a model with no plan made before it answers.
+fn same_analysis(model: &GraphModel, what: &str) {
+    let query: Query = serde_json::from_value(serde_json::json!({
+        "kind": "frameValueAnalysis",
+        "args": { "path": [] }
+    }))
+    .expect("a query");
+    let fresh = GraphModel::with_ids(model.project().clone(), IdSource::sequential());
+    assert_eq!(
+        model.query_text(&query).expect("answers"),
+        fresh.query_text(&query).expect("answers"),
+        "{what}: the frame value analysis after a plan differs from a fresh one"
+    );
+}
+
 /// Compares the two plans; `false` when the graph has none.
 fn check(model: &GraphModel, what: &str) -> bool {
+    // The analysis is asked before the plan is made, as the editor does.
+    same_analysis(model, what);
     let options = ShaderOptions {
         no_folding: false,
         no_hoisting: false,
@@ -350,6 +371,284 @@ fn random_session(path: &str, edits: usize) {
     assert!(links > edits / 8, "{path}: only {links} links were made");
 }
 
+/// Edits of every kind the editor makes, mostly one after another without an undo: links made
+/// and removed, nodes deleted, added, duplicated and pasted, undo and redo, values, types, zone
+/// items and zones, grouping, and the edits of a group the root shows. After each, the plan and
+/// the frame value analysis are compared with fresh ones.
+fn wide_session(path: &str, edits: usize, seed: u64) {
+    use shader_graph::graph::GroupSide;
+    use shader_graph::types::WgslType;
+    use shader_graph::zones::ZoneKind;
+    let mut model = fixture(path);
+    let mut random = Random(seed);
+    let documents: Vec<Vec<String>> = model
+        .project()
+        .definitions
+        .keys()
+        .filter(|k| !shader_graph::library::is_library_ref(k))
+        .filter_map(|k| model.path_to_definition(k))
+        .collect();
+    let types = [
+        WgslType::F32,
+        WgslType::Vec2f,
+        WgslType::Vec3f,
+        WgslType::Vec4f,
+    ];
+    for edit in 0..edits {
+        let at = if random.below(3) == 0 && !documents.is_empty() {
+            documents[random.below(documents.len())].clone()
+        } else {
+            Vec::new()
+        };
+        model.jump_to_path(at.clone());
+        let ids: Vec<String> = model
+            .active_document()
+            .nodes()
+            .iter()
+            .map(|n| n.id.clone())
+            .collect();
+        let some_id = |random: &mut Random| ids.get(random.below(ids.len())).cloned();
+        let zones: Vec<(String, String, String)> = model
+            .zone_analysis(model.active_document())
+            .zones
+            .values()
+            .map(|z| (z.id.clone(), z.input_id.clone(), z.output_id.clone()))
+            .collect();
+        let definition = model.active_definition_ref();
+        let kind = random.below(22);
+        let what = match kind {
+            0..=3 => {
+                if let Some(link) = random_link(&model, &mut random) {
+                    model.connect(link);
+                }
+                "connect"
+            }
+            4 | 5 => {
+                let edges = model.active_document().edges();
+                if !edges.is_empty() {
+                    let id = edges[random.below(edges.len())].id.clone();
+                    model.delete_nodes(&[], &[id]);
+                }
+                "disconnect"
+            }
+            6 | 7 => {
+                if let Some(id) = some_id(&mut random) {
+                    model.delete_nodes(&[id], &[]);
+                }
+                "delete"
+            }
+            8 => {
+                let kind = ["add", "mul", "declare", "sin"][random.below(4)];
+                model.add_node(kind, Point { x: 0.0, y: 0.0 });
+                "add"
+            }
+            9 => {
+                if let Some(id) = some_id(&mut random) {
+                    model.duplicate_nodes(&[id]);
+                }
+                "duplicate"
+            }
+            10 => {
+                if let Some(id) = some_id(&mut random)
+                    && let Some(clipboard) = model.copy_nodes(&[id])
+                {
+                    model.paste_nodes(&clipboard, Some(Point { x: 40.0, y: 40.0 }));
+                }
+                "paste"
+            }
+            11 => {
+                for _ in 0..=random.below(3) {
+                    model.undo();
+                }
+                "undo"
+            }
+            12 => {
+                for _ in 0..=random.below(3) {
+                    model.redo();
+                }
+                "redo"
+            }
+            13 => {
+                if let Some(node) = declare(&model, &definition) {
+                    let value = random.below(100) as f64 / 100.0;
+                    model.set_input_value(&node, "x", Some(InputValue::from(value)));
+                }
+                "value"
+            }
+            14 => {
+                if let Some(id) = some_id(&mut random) {
+                    model.set_node_type(&id, Some(types[random.below(types.len())]));
+                }
+                "type"
+            }
+            15 => {
+                if let Some(id) = some_id(&mut random) {
+                    model.set_node_label(&id, Some(format!("label {edit}")));
+                }
+                "setting"
+            }
+            16 => {
+                if let Some((zone, ..)) = zones.get(random.below(zones.len().max(1))) {
+                    model.add_zone_item(zone, types[random.below(types.len())].into(), None);
+                }
+                "zone item added"
+            }
+            17 => {
+                if let Some((zone, ..)) = zones.get(random.below(zones.len().max(1))) {
+                    let items = model.zone_items_of(zone);
+                    if !items.is_empty() {
+                        model.remove_zone_item(zone, &items[random.below(items.len())].id);
+                    }
+                }
+                "zone item removed"
+            }
+            18 => {
+                let kind =
+                    [ZoneKind::Repeat, ZoneKind::Simulation, ZoneKind::Passes][random.below(3)];
+                model.create_zone(kind, Point { x: 0.0, y: 0.0 });
+                "zone created"
+            }
+            19 => {
+                if let Some((_, input, output)) = zones.get(random.below(zones.len().max(1))) {
+                    model.delete_nodes(&[input.clone(), output.clone()], &[]);
+                }
+                "zone deleted"
+            }
+            20 => {
+                if random.below(2) == 0 {
+                    let picked: Vec<String> = (0..2 + random.below(2))
+                        .filter_map(|_| some_id(&mut random))
+                        .collect();
+                    model.set_selected_node_ids(picked.clone());
+                    model.group_selection(&picked);
+                    "group"
+                } else {
+                    let groups: Vec<String> = model
+                        .active_document()
+                        .nodes()
+                        .iter()
+                        .filter(|n| n.definition_ref().is_some())
+                        .map(|n| n.id.clone())
+                        .collect();
+                    if !groups.is_empty() {
+                        let id = groups[random.below(groups.len())].clone();
+                        model.ungroup_selection(&[id]);
+                    }
+                    "ungroup"
+                }
+            }
+            _ => {
+                // The interface of the open document, a group the root may show.
+                let side = if random.below(2) == 0 {
+                    GroupSide::Input
+                } else {
+                    GroupSide::Output
+                };
+                let handles: Vec<String> = match side {
+                    GroupSide::Input => model.active_document().inputs.iter(),
+                    GroupSide::Output => model.active_document().outputs.iter(),
+                }
+                .map(|h| h.id.clone())
+                .collect();
+                match random.below(4) {
+                    0 => {
+                        model.add_handle(
+                            &definition,
+                            side,
+                            types[random.below(types.len())].into(),
+                            None,
+                            None,
+                        );
+                    }
+                    1 if !handles.is_empty() => {
+                        model.remove_handle(
+                            &definition,
+                            side,
+                            &handles[random.below(handles.len())],
+                        );
+                    }
+                    2 if !handles.is_empty() => {
+                        model.set_handle_type(
+                            &definition,
+                            side,
+                            &handles[random.below(handles.len())],
+                            types[random.below(types.len())].into(),
+                        );
+                    }
+                    _ if !handles.is_empty() && side == GroupSide::Input => {
+                        let value = random.below(100) as f64 / 100.0;
+                        model.set_handle_default(
+                            &definition,
+                            &handles[random.below(handles.len())],
+                            Some(InputValue::from(value)),
+                        );
+                    }
+                    _ => {}
+                }
+                "interface"
+            }
+        };
+        if !check(
+            &model,
+            &format!("{path}, seed {seed}, edit {edit} ({what} in {at:?})"),
+        ) {
+            model.undo();
+        }
+    }
+}
+
+#[test]
+fn every_kind_of_edit_leaves_plans_and_analyses_as_fresh_ones() {
+    for seed in [1, 2, 3] {
+        wide_session("perf/demo.json", 80, seed);
+    }
+    fn session(path: &str) {
+        wide_session(path, 14, 7);
+    }
+    on_feature_projects(session);
+}
+
+/// The interface of the root edited under nodes that read it: the nodes aren't changed, what
+/// they read is.
+#[test]
+fn edits_to_the_root_interface_leave_plans_as_fresh_ones() {
+    use shader_graph::graph::GroupSide;
+    use shader_graph::types::WgslType;
+    let mut model = GraphModel::default();
+    let tint = model
+        .add_handle(
+            ROOT_ID,
+            GroupSide::Input,
+            WgslType::Vec3f.into(),
+            None,
+            None,
+        )
+        .expect("added");
+    let input = model
+        .root()
+        .nodes()
+        .iter()
+        .find(|n| n.is(shader_graph::graph::GROUP_INPUT))
+        .expect("the root's input")
+        .id
+        .clone();
+    let sin = model.add_node("sin", Point::default()).expect("added");
+    let out = model
+        .add_node("frag-output", Point::default())
+        .expect("added");
+    assert!(model.connect(Connection::new(&input, &tint.id, &sin, "e")));
+    assert!(model.connect(Connection::new(&sin, "result", &out, "color")));
+    assert!(check(&model, "first"));
+    for ty in [WgslType::Vec2f, WgslType::F32, WgslType::Vec4f] {
+        model.set_handle_type(ROOT_ID, GroupSide::Input, &tint.id, ty.into());
+        check(&model, &format!("retyped {ty:?}"));
+    }
+    model.set_handle_default(ROOT_ID, &tint.id, Some(InputValue::from(0.25)));
+    check(&model, "default");
+    model.remove_handle(ROOT_ID, GroupSide::Input, &tint.id);
+    check(&model, "removed");
+}
+
 #[test]
 fn random_edits_of_the_demo_reusing_plans_match_fresh_ones() {
     random_session("perf/demo.json", 100);
@@ -430,6 +729,51 @@ fn links_made_one_after_another_keep_the_program_near_a_fresh_one() {
     let kept = model.cache_sizes().plan_steps;
     assert!(kept <= 4 * largest, "the kept plans hold {kept} steps");
     check(&model, "after the links");
+}
+
+/// A plan made after a node is deleted compiles the frame values the deletion reached, not the
+/// whole program again.
+#[test]
+fn deleting_nodes_one_after_another_grows_the_program_by_what_they_reached() {
+    let mut model = fixture("perf/large.json");
+    let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
+        glsl: false,
+        uniform_scopes: editable_scopes(model.project()),
+        interface_only: false,
+    };
+    let steps = |model: &GraphModel| {
+        model
+            .render_plan(&options)
+            .expect("the plan generates")
+            .plan
+            .frame
+            .steps
+            .len()
+    };
+    let mut before = steps(&model);
+    let math: Vec<String> = model
+        .root()
+        .nodes()
+        .iter()
+        .filter(|n| ["add", "mul", "sin"].contains(&n.node_type.as_str()))
+        .map(|n| n.id.clone())
+        .collect();
+    let mut deleted = 0;
+    for id in math.iter().step_by(math.len() / 40 + 1) {
+        assert!(model.delete_nodes(std::slice::from_ref(id), &[]));
+        let now = steps(&model);
+        // A plan that starts over is shorter, and so isn't the growth looked for.
+        assert!(
+            now <= before + before / 10,
+            "{id} deleted: the program went from {before} to {now} steps"
+        );
+        before = now;
+        deleted += 1;
+    }
+    assert!(deleted >= 20, "only {deleted} nodes were deleted");
+    check(&model, "after the deletions");
 }
 
 fn session(path: &str) {
@@ -536,8 +880,8 @@ fn the_large_scene_reusing_plans_match_fresh_ones() {
     session("perf/large.json");
 }
 
-#[test]
-fn feature_projects_reusing_plans_match_fresh_ones() {
+/// Runs `session` on every feature project, on every core.
+fn on_feature_projects(session: fn(&str)) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../fixtures/gpu");
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .expect("the fixtures are there")
@@ -570,4 +914,63 @@ fn feature_projects_reusing_plans_match_fresh_ones() {
             }
         }
     });
+}
+
+#[test]
+fn feature_projects_reusing_plans_match_fresh_ones() {
+    on_feature_projects(session);
+}
+
+/// Nodes of the root deleted in turn and brought back (a project of many nodes, every few):
+/// a deleted node leaves its zone's boundaries, its neighbours' links and the passes that read
+/// it, which the plan after it must not keep.
+fn deleting_each_node(path: &str) {
+    let mut model = fixture(path);
+    if !check(&model, "first plan") {
+        return;
+    }
+    let zones = model.zone_analysis(model.root());
+    let ids: Vec<String> = model.root().nodes().iter().map(|n| n.id.clone()).collect();
+    let every = ids.len() / 5 + 1;
+    // The nodes that bound a zone, and a few of the others.
+    let chosen: Vec<String> = ids
+        .into_iter()
+        .enumerate()
+        .filter(|(at, id)| at % every == 0 || zones.zone_of_boundary.contains_key(id))
+        .map(|(_, id)| id)
+        .collect();
+    for id in chosen {
+        if !model.delete_nodes(std::slice::from_ref(&id), &[]) {
+            continue;
+        }
+        let what = format!("{path}, {id} deleted");
+        let planned = check(&model, &what);
+        model.undo();
+        if planned {
+            check(&model, &format!("{what}, then undone"));
+        }
+    }
+}
+
+/// The same, without the undo, so that each plan follows another edit's.
+fn deleting_nodes_one_after_another(path: &str) {
+    let mut model = fixture(path);
+    if !check(&model, "first plan") {
+        return;
+    }
+    let ids: Vec<String> = model.root().nodes().iter().map(|n| n.id.clone()).collect();
+    for id in ids.iter().step_by(ids.len() / 8 + 1) {
+        if model.delete_nodes(std::slice::from_ref(id), &[]) {
+            check(&model, &format!("{path}, {id} deleted"));
+        }
+    }
+}
+
+#[test]
+fn deleting_a_node_leaves_a_plan_reusing_the_earlier_one_as_a_fresh_one() {
+    for path in ["perf/demo.json", "perf/large.json"] {
+        deleting_each_node(path);
+        deleting_nodes_one_after_another(path);
+    }
+    on_feature_projects(deleting_each_node);
 }

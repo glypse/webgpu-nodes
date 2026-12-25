@@ -781,10 +781,21 @@ impl GraphModel {
 
     /// Which outputs of the document at `path` carry a frame value, and which links do.
     fn frame_value_analysis(&self, path: &[String]) -> FrameValueAnalysisWire {
-        let analysis = FrameValueAnalysis::of(CodegenGraph {
-            project: &self.project,
-            resolver: &self.resolver,
-        });
+        // What the last plan found of the nodes no edit since reached is not found again.
+        let last = self
+            .plans
+            .0
+            .borrow()
+            .first()
+            .map(|entry| entry.plan.clone());
+        let analysis = FrameValueAnalysis::after(
+            CodegenGraph {
+                project: &self.project,
+                resolver: &self.resolver,
+            },
+            last.as_deref()
+                .map(|cached| (&cached.reuse.frame, &cached.plan.frame)),
+        );
         let doc = self.document_at(path);
         let mut outputs = ById::new();
         for node in doc.nodes() {

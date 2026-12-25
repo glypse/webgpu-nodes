@@ -34,6 +34,8 @@ type FxIndexMap<K, V> = IndexMap<K, V, FxBuildHasher>;
 pub(crate) struct DocSnap {
     born: u64,
     revision: u64,
+    /// The revision the document's metadata (its handles and types) last changed at.
+    meta: u64,
     /// Node positions by id.
     index: FxHashMap<String, u32>,
     /// Each link's target, by link id.
@@ -42,10 +44,16 @@ pub(crate) struct DocSnap {
 }
 
 impl DocSnap {
-    fn of(doc: &GraphDocument, (born, revision): (u64, u64), zones: Rc<ZoneAnalysis>) -> Self {
+    fn of(
+        doc: &GraphDocument,
+        (born, revision): (u64, u64),
+        meta: u64,
+        zones: Rc<ZoneAnalysis>,
+    ) -> Self {
         Self {
             born,
             revision,
+            meta,
             index: doc
                 .nodes()
                 .iter()
@@ -142,7 +150,12 @@ impl FrameReuse {
                     .filter(|d| (d.born, d.revision) == stamp && Rc::ptr_eq(&d.zones, &zones));
                 let snap = match kept {
                     Some(snap) => snap.clone(),
-                    None => Rc::new(DocSnap::of(instance.doc, stamp, zones)),
+                    None => Rc::new(DocSnap::of(
+                        instance.doc,
+                        stamp,
+                        project.meta_revision(key).1,
+                        zones,
+                    )),
                 };
                 docs.insert(key.to_owned(), snap);
             }
@@ -176,6 +189,11 @@ impl FrameReuse {
             deps: Vec::new(),
             fresh_len: previous.map_or(program.steps.len(), |p| p.fresh_len),
         }
+    }
+
+    /// Whether the plan was made with the assets `project` has now.
+    pub(super) fn holds_assets_of(&self, project: &GraphProject) -> bool {
+        self.assets == project.assets
     }
 
     /// Whether a plan for `project` made with these options can reuse anything
@@ -268,12 +286,33 @@ pub(super) fn value_reusable(value: &CompiledFrameValue, reusable: &[bool]) -> b
     }
 }
 
+/// Whether the zones of `doc` are those the snapshot saw, for the nodes and links both have.
+/// Nodes and links added or removed since are dirty on their own account, and with them what they
+/// feed. A zone's boundary appearing or going moves the nodes inside it to another zone, or
+/// leaves its partner unpaired.
+fn zones_alike(snap: &DocSnap, zones: &ZoneAnalysis, doc: &GraphDocument) -> bool {
+    let old = &*snap.zones;
+    let alike_nodes = doc.nodes().iter().all(|node| {
+        let id = node.id.as_str();
+        !snap.index.contains_key(id)
+            || (zones.node_zone.get(id) == old.node_zone.get(id)
+                && zones.zone_of_boundary.get(id) == old.zone_of_boundary.get(id)
+                && zones.unpaired.contains(id) == old.unpaired.contains(id))
+    });
+    alike_nodes
+        && doc.edges().iter().all(|edge| {
+            !snap.targets.contains_key(&edge.id)
+                || zones.invalid_edges.contains(&edge.id) == old.invalid_edges.contains(&edge.id)
+        })
+}
+
 /// Which nodes of a document an edit since the last plan reached.
 enum Dirty {
     All,
     None,
-    /// By node index, and the ids of those that are.
-    Nodes(Vec<bool>, Vec<String>),
+    /// By node index, the ids of those that are, and whether a node was added: a shader that
+    /// read none of the nodes may have found one there, an output say.
+    Nodes(Vec<bool>, Vec<String>, bool),
 }
 
 impl Dirty {
@@ -281,7 +320,7 @@ impl Dirty {
         match self {
             Self::All => true,
             Self::None => false,
-            Self::Nodes(nodes, _) => nodes.get(node).copied().unwrap_or(true),
+            Self::Nodes(nodes, ..) => nodes.get(node).copied().unwrap_or(true),
         }
     }
 }
@@ -294,6 +333,9 @@ struct Matched {
     /// Whether the document is as it was, its nodes in the same places.
     same_order: bool,
 }
+
+/// Steps reading the runtime's values, by the source, the type read and the type converted to.
+type RuntimeReads = FxHashMap<(FrameSource, WgslType, Option<WgslType>), usize>;
 
 /// A plan reusing an earlier one's frame values: what it found out about
 /// what changed, as it's asked.
@@ -311,6 +353,9 @@ pub struct Reusing<'g> {
     pub(crate) imported: RefCell<Vec<bool>>,
     /// The earlier plan's uniforms this one registered, by place.
     pub(crate) uniforms_imported: RefCell<Vec<bool>>,
+    /// The earlier plan's steps reading one of the runtime's values, by what they read, found
+    /// when first asked.
+    runtime_reads: RefCell<Option<RuntimeReads>>,
 }
 
 impl<'g> Reusing<'g> {
@@ -324,7 +369,46 @@ impl<'g> Reusing<'g> {
             changed: RefCell::default(),
             imported: RefCell::new(vec![false; program.steps.len()]),
             uniforms_imported: RefCell::new(vec![false; previous.uniform_inputs.len()]),
+            runtime_reads: RefCell::default(),
         }
+    }
+
+    /// The earlier plan's step reading `source` as `ty` (converted to `to`), if another plan can
+    /// read it: reading the same value again would number a step the earlier plan's passes and
+    /// textures don't hold, and so remake them.
+    pub(super) fn runtime_read(
+        &self,
+        source: &FrameSource,
+        ty: WgslType,
+        to: Option<WgslType>,
+    ) -> Option<usize> {
+        if matches!(source, FrameSource::Iteration(_) | FrameSource::PassSize) {
+            return None;
+        }
+        let mut found = self.runtime_reads.borrow_mut();
+        let reads = found.get_or_insert_with(|| {
+            let mut reads = FxHashMap::default();
+            for (at, step) in self.program.steps.iter().enumerate() {
+                if !self.previous.reusable.get(at).copied().unwrap_or(false) {
+                    continue;
+                }
+                if let StepKind::Read {
+                    input:
+                        FrameInput {
+                            ty,
+                            from: InputFrom::Source { source },
+                        },
+                    ty: to,
+                } = &step.kind
+                    && step.loop_id.is_none()
+                    && !matches!(source, FrameSource::Iteration(_) | FrameSource::PassSize)
+                {
+                    reads.entry((source.clone(), *ty, *to)).or_insert(at);
+                }
+            }
+            reads
+        });
+        reads.get(&(source.clone(), ty, to)).copied()
     }
 
     /// What the earlier plan found the steps this plan starts with depend on.
@@ -441,7 +525,7 @@ impl<'g> Reusing<'g> {
         match &*matched.dirty {
             Dirty::None => true,
             Dirty::All => false,
-            Dirty::Nodes(_, ids) => !ids.iter().any(|id| nodes.contains(id)),
+            Dirty::Nodes(_, ids, added) => !added && !ids.iter().any(|id| nodes.contains(id)),
         }
     }
 
@@ -556,16 +640,11 @@ impl<'g> Reusing<'g> {
         else {
             return Dirty::All;
         };
-        if born != snap.born {
+        if born != snap.born || project.meta_revision(key).1 != snap.meta {
             return Dirty::All;
         }
         let zones = sources.zones_of(doc);
-        if !Rc::ptr_eq(&zones, &snap.zones)
-            && (zones.node_zone != snap.zones.node_zone
-                || zones.invalid_edges != snap.zones.invalid_edges
-                || zones.zone_of_boundary != snap.zones.zone_of_boundary
-                || zones.unpaired != snap.zones.unpaired)
-        {
+        if !Rc::ptr_eq(&zones, &snap.zones) && !zones_alike(snap, &zones, doc) {
             return Dirty::All;
         }
         let nodes = doc.nodes();
@@ -621,16 +700,24 @@ impl<'g> Reusing<'g> {
                 }
             }
         }
-        if dirty.contains(&true) {
-            let ids = nodes
-                .iter()
-                .zip(&dirty)
-                .filter(|(_, d)| **d)
-                .map(|(n, _)| n.id.clone())
-                .collect();
-            Dirty::Nodes(dirty, ids)
-        } else {
+        let ids: Vec<String> = nodes
+            .iter()
+            .zip(&dirty)
+            .filter(|(_, d)| **d)
+            .map(|(n, _)| n.id.clone())
+            // A shader that read a node since removed was made from it.
+            .chain(
+                snap.index
+                    .keys()
+                    .filter(|id| doc.node_index(id).is_none())
+                    .cloned(),
+            )
+            .collect();
+        let added = nodes.iter().any(|n| !snap.index.contains_key(&n.id));
+        if ids.is_empty() {
             Dirty::None
+        } else {
+            Dirty::Nodes(dirty, ids, added)
         }
     }
 

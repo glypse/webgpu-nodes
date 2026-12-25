@@ -309,6 +309,88 @@ function measureSession(project: GraphProject) {
 	return marks;
 }
 
+/** The medians and quartiles of each timed step, from each edit's laps. */
+function summarise(totals: number[], steps: Map<string, number[]>) {
+	return {
+		total: stats(totals),
+		steps: Object.fromEntries(
+			[...steps].map(([name, samples]) => [
+				name,
+				[...stats(samples), `${String(samples.length)}/${String(totals.length)}`],
+			]),
+		),
+	};
+}
+
+/**
+ * What a person does: 30 new links one after another, none undone; then 30 new nodes, each
+ * linked in and out. Each edit is timed with the editor's recompute, step by step.
+ */
+function measureSequences(project: GraphProject) {
+	const model = new GraphModel(project);
+	const laps = new Map<string, number>();
+	const editor = new Editor(model, laps);
+	editor.recompute();
+	const root = model.root;
+	const candidates = findConnections(model, root, heights(root), 60);
+	const timed = (totals: number[], steps: Map<string, number[]>, edit: () => void) => {
+		laps.clear();
+		const start = performance.now();
+		edit();
+		editor.recompute();
+		totals.push(performance.now() - start);
+		for (const [name, ms] of laps) steps.set(name, [...(steps.get(name) ?? []), ms]);
+	};
+	const timedApply = (command: Parameters<GraphModel["apply"]>[0]) => {
+		const start = performance.now();
+		const result = model.apply(command);
+		laps.set("apply", (laps.get("apply") ?? 0) + performance.now() - start);
+		return result;
+	};
+
+	const linkTotals: number[] = [];
+	const linkSteps = new Map<string, number[]>();
+	for (const connection of candidates) {
+		if (linkTotals.length === 30) break;
+		if (!model.isValidConnection(connection)) continue;
+		timed(linkTotals, linkSteps, () => timedApply({ kind: "connect", args: { connection } }));
+	}
+
+	const sources = root.nodes.filter((n) => n.type === "declare");
+	const part = () => ({ totals: [] as number[], steps: new Map<string, number[]>() });
+	const added = part();
+	const linkedIn = part();
+	const linkedOut = part();
+	for (let i = 0; i < 30; i++) {
+		const source = sources[i % sources.length];
+		const target = candidates[i % candidates.length]?.target;
+		if (!source || !target) break;
+		let node = "";
+		timed(added.totals, added.steps, () => {
+			node = timedApply({
+				kind: "addNode",
+				args: { nodeType: "sin", position: { x: 0, y: 0 } },
+			}) as string;
+		});
+		const into = { source: source.id, sourceHandle: "value", target: node, targetHandle: "e" };
+		timed(linkedIn.totals, linkedIn.steps, () =>
+			timedApply({ kind: "connect", args: { connection: into } }),
+		);
+		const out = { source: node, sourceHandle: "result", target, targetHandle: "operands" };
+		if (model.isValidConnection(out))
+			timed(linkedOut.totals, linkedOut.steps, () =>
+				timedApply({ kind: "connect", args: { connection: out } }),
+			);
+	}
+	model.dispose();
+	return {
+		links: summarise(linkTotals, linkSteps),
+		nodeAdded: summarise(added.totals, added.steps),
+		nodeLinkedIn: summarise(linkedIn.totals, linkedIn.steps),
+		nodeLinkedOut: summarise(linkedOut.totals, linkedOut.steps),
+	};
+}
+
 function measure(project: GraphProject) {
 	const load = time(() => {
 		new GraphModel(project).dispose();
@@ -403,6 +485,7 @@ function measure(project: GraphProject) {
 		connectNew,
 		move,
 		session: measureSession(project),
+		sequences: measureSequences(project),
 		...measureNodeEdits(project),
 	};
 }

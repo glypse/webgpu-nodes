@@ -1339,18 +1339,27 @@ export class GraphModel {
 	 * `freeFrameProgram` and `free()` once they're no longer read.
 	 */
 	renderPlan(options: ShaderOptions = {}): RenderPlan {
-		return this.renderPlanText(options).plan;
+		return this.renderPlanOf(options, false).plan;
 	}
 
 	/** `renderPlan`, with the JSON the core writes for the plan and its frame program. */
 	renderPlanText(options: ShaderOptions = {}): { plan: RenderPlan; text: RenderPlanText } {
+		const { plan, text } = this.renderPlanOf(options, true);
+		return { plan, text: { plan: text.plan, frame: text.frame ?? "" } };
+	}
+
+	/** The frame program's JSON is 7 MB on a large project: written only when `withFrameJson`. */
+	private renderPlanOf(
+		options: ShaderOptions,
+		withFrameJson: boolean,
+	): { plan: RenderPlan; text: { plan: string; frame?: string } } {
 		const parts = this.handle.renderPlanParts(JSON.stringify(options));
 		try {
 			const json = parts.takeJson();
 			const plan = JSON.parse(json) as Omit<RenderPlan, "frame" | "player">;
 			return {
 				plan: { ...plan, frame: parts.frame(), player: parts.player() },
-				text: { plan: json, frame: parts.frameJson() },
+				text: { plan: json, frame: withFrameJson ? parts.frameJson() : undefined },
 			};
 		} finally {
 			parts.free();

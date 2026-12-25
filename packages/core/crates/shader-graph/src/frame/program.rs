@@ -1012,6 +1012,10 @@ impl<'g> FrameCompiler<'g> {
     fn import_uniform(&self, reusing: &Reusing<'g>, name: &str) {
         let previous = reusing.previous;
         let Some((at, _, input)) = previous.uniform_inputs.get_full(name) else {
+            debug_assert!(
+                false,
+                "the earlier plan reads a uniform it doesn't hold: {name}"
+            );
             return;
         };
         if std::mem::replace(&mut reusing.uniforms_imported.borrow_mut()[at], true) {
@@ -1270,6 +1274,32 @@ impl<'g> FrameCompiler<'g> {
                 .and_then(|s| s.loop_id.clone()),
             _ => None,
         };
+        // The earlier plan's step reading the same value of the runtime keeps its number.
+        if let (Some(reusing), InputFrom::Source { source }) = (&self.reusing, &input.from)
+            && let Some(step) = reusing.runtime_read(source, input.ty, ty)
+        {
+            self.import(
+                reusing,
+                &CompiledFrameValue {
+                    input: FrameInput {
+                        ty: input.ty,
+                        from: InputFrom::Ref {
+                            reference: FrameRef {
+                                step,
+                                output: "value".to_owned(),
+                                component: None,
+                            },
+                        },
+                    },
+                    dynamic: true,
+                },
+            );
+            return FrameRef {
+                step,
+                output: "value".to_owned(),
+                component: None,
+            };
+        }
         self.push(
             FrameStep {
                 loop_id,

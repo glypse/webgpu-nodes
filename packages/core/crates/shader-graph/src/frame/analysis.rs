@@ -3,7 +3,8 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::iter;
 use std::rc::Rc;
 
-use super::reuse::Reusing;
+use super::program::FrameProgram;
+use super::reuse::{FrameReuse, Reusing};
 
 use super::upstream::visit_upstream;
 use crate::codegen::CodegenGraph;
@@ -329,6 +330,18 @@ impl<'g> FrameValueAnalysis<'g> {
     /// An analysis with texture sources of its own.
     pub fn of(graph: CodegenGraph<'g>) -> Self {
         Self::new(graph, TextureSources::new(graph))
+    }
+
+    /// `of`, taking what the analysis of an earlier plan (its `FrameReuse` and program) found
+    /// where nothing it depends on changed since.
+    pub fn after(
+        graph: CodegenGraph<'g>,
+        previous: Option<(&'g FrameReuse, &'g FrameProgram)>,
+    ) -> Self {
+        let reusing = previous
+            .filter(|(reuse, _)| reuse.holds_assets_of(graph.project))
+            .map(|(reuse, program)| Rc::new(Reusing::new(reuse, program)));
+        Self::reusing(graph, TextureSources::new(graph), reusing)
     }
 
     /// Whether an output of a node of the document computed at `path` is a frame value.
