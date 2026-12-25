@@ -116,6 +116,12 @@ export type Command =
 	| { op: "writeArray"; texture: number; width: number; offset: number; length: number }
 	| { op: "requestMedia"; texture: number; asset: number; flags: number; time: number };
 
+function wordList(words: Uint32Array, from: number, count: number): number[] {
+	const list: number[] = [];
+	for (let at = from; at < from + count; at++) list.push(word(words, at));
+	return list;
+}
+
 function word(words: Uint32Array, at: number): number {
 	const value = words[at];
 	if (value === undefined) throw new RangeError(`Command word ${String(at)} is past the end`);
@@ -184,10 +190,8 @@ export function decodeCommands(
 				const values = word(words, at + 6);
 				const targetCount = word(words, at + 7);
 				const textureCount = word(words, at + 8);
-				const targets = Array.from(words.subarray(at + 9, at + 9 + targetCount));
-				const textures = Array.from(
-					words.subarray(at + 9 + targetCount, at + 9 + targetCount + textureCount),
-				);
+				const targets = wordList(words, at + 9, targetCount);
+				const textures = wordList(words, at + 9 + targetCount, textureCount);
 				commands.push({
 					op: "draw",
 					program,
@@ -212,7 +216,7 @@ export function decodeCommands(
 				const frame = word(words, at + 8);
 				const values = word(words, at + 9);
 				const textureCount = word(words, at + 10);
-				const textures = Array.from(words.subarray(at + 11, at + 11 + textureCount));
+				const textures = wordList(words, at + 11, textureCount);
 				commands.push({
 					op: "drawSurface",
 					surface,
@@ -236,10 +240,8 @@ export function decodeCommands(
 				const values = word(words, at + 6);
 				const storageCount = word(words, at + 7);
 				const textureCount = word(words, at + 8);
-				const storage = Array.from(words.subarray(at + 9, at + 9 + storageCount));
-				const textures = Array.from(
-					words.subarray(at + 9 + storageCount, at + 9 + storageCount + textureCount),
-				);
+				const storage = wordList(words, at + 9, storageCount);
+				const textures = wordList(words, at + 9 + storageCount, textureCount);
 				commands.push({
 					op: "dispatch",
 					program,
@@ -268,7 +270,7 @@ export function decodeCommands(
 			}
 			case OP.bindBuffers: {
 				const count = word(words, at + 2);
-				const buffers = Array.from(words.subarray(at + 3, at + 3 + count));
+				const buffers = wordList(words, at + 3, count);
 				commands.push({ op: "bindBuffers", count, buffers });
 				break;
 			}

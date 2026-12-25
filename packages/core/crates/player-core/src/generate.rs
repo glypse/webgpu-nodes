@@ -82,7 +82,7 @@ pub fn typescript_reader() -> String {
                 Field::List { name, count } => {
                     let _ = writeln!(
                         out,
-                        "\t\t\t\tconst {name} = Array.from(words.subarray({offset}, {offset} + {count}));"
+                        "\t\t\t\tconst {name} = wordList(words, {offset}, {count});"
                     );
                     lists.push(count);
                     names.push(name.to_owned());
@@ -102,7 +102,7 @@ pub fn typescript_reader() -> String {
     out
 }
 
-const WORD_READERS: &str = "function word(words: Uint32Array, at: number): number {\n\tconst value = words[at];\n\tif (value === undefined) throw new RangeError(`Command word ${String(at)} is past the end`);\n\treturn value;\n}\n\nfunction float(floats: Float32Array, at: number): number {\n\tconst value = floats[at];\n\tif (value === undefined) throw new RangeError(`Command word ${String(at)} is past the end`);\n\treturn value;\n}\n\n";
+const WORD_READERS: &str = "function wordList(words: Uint32Array, from: number, count: number): number[] {\n\tconst list: number[] = [];\n\tfor (let at = from; at < from + count; at++) list.push(word(words, at));\n\treturn list;\n}\n\nfunction word(words: Uint32Array, at: number): number {\n\tconst value = words[at];\n\tif (value === undefined) throw new RangeError(`Command word ${String(at)} is past the end`);\n\treturn value;\n}\n\nfunction float(floats: Float32Array, at: number): number {\n\tconst value = floats[at];\n\tif (value === undefined) throw new RangeError(`Command word ${String(at)} is past the end`);\n\treturn value;\n}\n\n";
 
 fn push_list<'a>(out: &mut String, name: &str, items: impl Iterator<Item = &'a str>) {
     let _ = writeln!(out, "export const {name} = [");

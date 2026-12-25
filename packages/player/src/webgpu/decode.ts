@@ -80,6 +80,8 @@ export class MediaDecoder {
 	private copyDecoder: Decoder;
 	private frameDecoder: Decoder;
 	private frameSampler: GPUSampler;
+	/** The staging texture video frames are copied into, kept while its size holds. */
+	private videoStaging: GPUTexture | undefined;
 
 	constructor(private device: GPUDevice) {
 		const visibility = GPUShaderStage.FRAGMENT;
@@ -109,7 +111,7 @@ export class MediaDecoder {
 	uploadFrame(frame: VideoFrame, quarterTurns: number, target?: GpuTexture): GpuTexture {
 		const { displayWidth: width, displayHeight: height } = frame;
 		if (frame.format === null || frame.format.includes("A"))
-			return this.upload(frame, width, height, quarterTurns, target);
+			return this.upload(frame, width, height, quarterTurns, target, true);
 		const output = this.output(width, height, quarterTurns, target);
 		this.decode(this.frameDecoder, quarterTurns, output, [
 			{ binding: 0, resource: this.device.importExternalTexture({ source: frame }) },
@@ -133,15 +135,11 @@ export class MediaDecoder {
 		height: number,
 		quarterTurns: number,
 		target?: GpuTexture,
+		keepStaging = false,
 	): GpuTexture {
-		const staging = this.device.createTexture({
-			size: { width, height },
-			format: MEDIA_FORMAT,
-			usage:
-				GPUTextureUsage.TEXTURE_BINDING |
-				GPUTextureUsage.COPY_DST |
-				GPUTextureUsage.RENDER_ATTACHMENT,
-		});
+		const staging = keepStaging
+			? this.keptStaging(width, height)
+			: this.stagingTexture(width, height);
 		this.device.queue.copyExternalImageToTexture(
 			{ source },
 			{ texture: staging, colorSpace: "srgb", premultipliedAlpha: false },
@@ -151,8 +149,35 @@ export class MediaDecoder {
 		this.decode(this.copyDecoder, quarterTurns, output, [
 			{ binding: 0, resource: staging.createView() },
 		]);
-		staging.destroy();
+		if (!keepStaging) staging.destroy();
 		return output;
+	}
+
+	/** A texture of `width` by `height` to copy a source into, to be destroyed after decoding. */
+	private stagingTexture(width: number, height: number): GPUTexture {
+		return this.device.createTexture({
+			size: { width, height },
+			format: MEDIA_FORMAT,
+			usage:
+				GPUTextureUsage.TEXTURE_BINDING |
+				GPUTextureUsage.COPY_DST |
+				GPUTextureUsage.RENDER_ATTACHMENT,
+		});
+	}
+
+	/** The video staging texture, made again only when the size changes. */
+	private keptStaging(width: number, height: number): GPUTexture {
+		if (this.videoStaging?.width !== width || this.videoStaging.height !== height) {
+			this.videoStaging?.destroy();
+			this.videoStaging = this.stagingTexture(width, height);
+		}
+		return this.videoStaging;
+	}
+
+	/** Frees the staging texture kept for video. */
+	destroy() {
+		this.videoStaging?.destroy();
+		this.videoStaging = undefined;
 	}
 
 	/** The texture of an image turned `quarterTurns`: `target` when it's the right size. */

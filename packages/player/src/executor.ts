@@ -40,6 +40,9 @@ export type ProgramSlot = {
 	readonly ready?: () => Promise<void>;
 };
 
+/** The buffers a draw binds when none were bound: shared, never written. */
+const NO_BUFFERS: readonly StorageBuffer[] = [];
+
 /** A command that draws: into textures, or straight into a surface. */
 function isDraw(command: Command): boolean {
 	return command.op === "draw" || command.op === "drawSurface";
@@ -84,8 +87,8 @@ export class Executor {
 	private made: (StorageBuffer | Texture | undefined)[];
 	/** Textures of media, which the library owns: the executor only reads them. */
 	private borrowed: (Texture | undefined)[] = [];
-	/** The buffers of the next draw or dispatch. */
-	private bound: StorageBuffer[] = [];
+	/** The buffers of the next draw or dispatch, which that draw takes. */
+	private bound: readonly StorageBuffer[] = NO_BUFFERS;
 	private lastTarget: number | undefined;
 	/** The direct variants the frame's surface draws use, by `directKey`, loaded before it. */
 	private directs = new Map<string, DirectShader>();
@@ -103,6 +106,20 @@ export class Executor {
 	) {
 		this.made = [];
 		this.floor = Math.max(0, ...programs.map((p) => Math.max(p.frameSize, p.valuesSize)));
+	}
+
+	/** The textures of `ids`, in order, as a new array. */
+	private textures(ids: readonly number[]): Texture[] {
+		const textures: Texture[] = [];
+		for (const id of ids) textures.push(this.texture(id));
+		return textures;
+	}
+
+	/** The buffers the next draw or dispatch binds, which it takes: the bound ones are cleared. */
+	private takeBound(): readonly StorageBuffer[] {
+		const bound = this.bound;
+		this.bound = NO_BUFFERS;
+		return bound;
 	}
 
 	/** The texture of `id`: a texture the commands made, or the transparent one. */
@@ -147,10 +164,19 @@ export class Executor {
 		const length = Math.max(wordsOf(memory.data.length), wordsOf(this.floor));
 		const data = new Uint8Array(length);
 		data.set(memory.data);
-		const draws = commands.flatMap((c, i) => (isDraw(c) ? [i] : []));
-		const first = draws[0];
-		const last = draws.at(-1);
-		const reads = commands.some((c) => isDraw(c) || c.op === "dispatch");
+		// The first and last draws, and whether any command reads, found without making lists.
+		let first = -1;
+		let last = -1;
+		let reads = false;
+		let index = 0;
+		for (const command of commands) {
+			if (isDraw(command)) {
+				if (first < 0) first = index;
+				last = index;
+				reads = true;
+			} else if (command.op === "dispatch") reads = true;
+			index++;
+		}
 		// Variants still compiling let the core's memory be recorded over, so the copy above is what they read.
 		const waits: Promise<unknown>[] = [];
 		for (const command of commands) {
@@ -164,7 +190,8 @@ export class Executor {
 		}
 		if (waits.length > 0) await Promise.all(waits);
 		const blocks = this.blocks.reserve(length);
-		for (const [index, command] of commands.entries()) {
+		index = 0;
+		for (const command of commands) {
 			if (command.op === "requestMedia") {
 				const view = this.viewOf(command);
 				if (command.flags & MEDIA_FLAG.wait) await this.media.ready(view);
@@ -174,6 +201,7 @@ export class Executor {
 			} else {
 				throw new Error("A frame that draws was run without an encoder.");
 			}
+			index++;
 		}
 		// The encoder releases the blocks it uploads once it's submitted.
 		if (encoder && reads) encoder.upload(blocks, data);
@@ -264,12 +292,12 @@ export class Executor {
 				if (slot.instance.kind !== "render")
 					throw new Error(`Program ${String(command.program)} is a compute program.`);
 				const draw = slot.instance.record(
-					command.targets.map((id) => this.texture(id)),
-					command.textures.map((id) => this.texture(id)),
+					this.textures(command.targets),
+					this.textures(command.textures),
 					blocks,
 					command.frame,
 					command.values,
-					this.bound.splice(0),
+					this.takeBound(),
 				);
 				encoder.draw(draw, first, last);
 				return;
@@ -284,11 +312,11 @@ export class Executor {
 				if (!direct) throw new Error("A direct variant was drawn before it was loaded.");
 				const draw = slot.instance.recordDirect(
 					direct,
-					command.textures.map((id) => this.texture(id)),
+					this.textures(command.textures),
 					blocks,
 					command.frame,
 					command.values,
-					this.bound.splice(0),
+					this.takeBound(),
 				);
 				encoder.drawSurface(draw, this.surface(command.surface), first, last);
 				return;
@@ -298,13 +326,13 @@ export class Executor {
 				if (slot.instance.kind !== "compute")
 					throw new Error(`Program ${String(command.program)} is a render program.`);
 				const dispatch = slot.instance.record(
-					command.storage.map((id) => this.texture(id)),
-					command.textures.map((id) => this.texture(id)),
+					this.textures(command.storage),
+					this.textures(command.textures),
 					[command.groupsX, command.groupsY],
 					blocks,
 					command.frame,
 					command.values,
-					this.bound.splice(0),
+					this.takeBound(),
 				);
 				encoder.dispatch(dispatch);
 				return;

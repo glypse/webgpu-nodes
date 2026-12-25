@@ -51,6 +51,10 @@ const LOSS_WINDOW_MS = 60_000;
 const MAX_LOSSES = 3;
 /** How long the first recovery waits; each loss in a window doubles it. */
 const RECOVERY_DELAY_MS = 1000;
+/** While playing, the GPU time of one frame in this many is measured: the shown mean needs few. */
+const GPU_TIMED_EVERY_FRAMES = 8;
+/** And a frame is measured at least this often, so a slow playback still shows a value each second. */
+const GPU_TIMED_EVERY_MS = 500;
 
 /** The backends a renderer can draw with. */
 export type RendererKind = "webgpu" | "webgl2";
@@ -188,6 +192,9 @@ export class Preview {
 	private mediaFiles: MediaFiles = () => undefined;
 	private destroyed = false;
 	private measuringRefreshRate = false;
+	/** Playing frames since the GPU time of one was measured, and when that was. */
+	private framesSinceTimed = 0;
+	private lastTimedAt = 0;
 	/** Whether a pause came while measuring the refresh rate, which then measures again. */
 	private remeasureRefreshRate = false;
 	/** Times playback started, telling whether it did during a measure. */
@@ -662,7 +669,7 @@ export class Preview {
 		if (!program) return undefined;
 		this.live.analysis?.snapshot();
 		program.setBlockSource(this.live.analysis ?? this.audio);
-		const timing = this.player.playing ? this.renderer?.timer?.begin() : undefined;
+		const timing = this.timesGpu() ? this.renderer?.timer?.begin() : undefined;
 		// The frame is in flight once every target has submitted it, so the player
 		// waits on the GPU for it rather than on work still being recorded.
 		const rendering = Promise.all(
@@ -680,6 +687,25 @@ export class Preview {
 		return rendering.then(async (submitted) => {
 			if (submitted.includes(true)) await this.renderer?.backend.done();
 		});
+	}
+
+	/**
+	 * Whether this playing frame's GPU time is measured: every few frames, and
+	 * at least twice a second, since the meter shows a mean over each second.
+	 * Paused frames are never measured.
+	 */
+	private timesGpu(): boolean {
+		if (!this.player.playing) return false;
+		const now = performance.now();
+		this.framesSinceTimed += 1;
+		if (
+			this.framesSinceTimed < GPU_TIMED_EVERY_FRAMES &&
+			now - this.lastTimedAt < GPU_TIMED_EVERY_MS
+		)
+			return false;
+		this.framesSinceTimed = 0;
+		this.lastTimedAt = now;
+		return true;
 	}
 
 	/**

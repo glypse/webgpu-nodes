@@ -92,6 +92,8 @@ export class MediaUploader {
 	private readonly framebuffer: WebGLFramebuffer;
 	private readonly sourceUniform: WebGLUniformLocation | null;
 	private readonly turnsUniform: WebGLUniformLocation | null;
+	/** The staging texture video frames are uploaded into, kept while its size holds. */
+	private videoStaging: { texture: WebGLTexture; width: number; height: number } | undefined;
 
 	constructor(private readonly gl: WebGL2RenderingContext) {
 		// The output is a float render target, which needs this extension.
@@ -115,7 +117,14 @@ export class MediaUploader {
 	 * `target` when it's the right size.
 	 */
 	videoFrame(frame: VideoFrame, quarterTurns: number, target?: Uploaded): Uploaded {
-		return this.decode(frame, frame.displayWidth, frame.displayHeight, quarterTurns, target);
+		return this.decode(
+			frame,
+			frame.displayWidth,
+			frame.displayHeight,
+			quarterTurns,
+			target,
+			true,
+		);
 	}
 
 	private decode(
@@ -124,17 +133,19 @@ export class MediaUploader {
 		height: number,
 		quarterTurns: number,
 		target?: Uploaded,
+		keepStaging = false,
 	): Uploaded {
 		const gl = this.gl;
 		const turned = turns(quarterTurns);
 		const size = turnedSize(width, height, turned);
 
-		const staging = gl.createTexture();
-		gl.bindTexture(gl.TEXTURE_2D, staging);
-		gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+		const staging = keepStaging
+			? this.keptStaging(width, height)
+			: this.stagingTexture(width, height);
 		gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 		gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+		gl.bindTexture(gl.TEXTURE_2D, staging);
 		gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
 
 		let output: Uploaded;
@@ -165,11 +176,31 @@ export class MediaUploader {
 		gl.uniform1i(this.turnsUniform, turned);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		gl.deleteTexture(staging);
+		if (!keepStaging) gl.deleteTexture(staging);
 		return output;
 	}
 
+	/** A texture of `width` by `height` for a source to be uploaded into, to be deleted after decoding. */
+	private stagingTexture(width: number, height: number): WebGLTexture {
+		const gl = this.gl;
+		const texture = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, texture);
+		gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+		return texture;
+	}
+
+	/** The video staging texture, made again only when the size changes. */
+	private keptStaging(width: number, height: number): WebGLTexture {
+		if (this.videoStaging?.width !== width || this.videoStaging.height !== height) {
+			if (this.videoStaging) this.gl.deleteTexture(this.videoStaging.texture);
+			this.videoStaging = { texture: this.stagingTexture(width, height), width, height };
+		}
+		return this.videoStaging.texture;
+	}
+
 	destroy(): void {
+		if (this.videoStaging) this.gl.deleteTexture(this.videoStaging.texture);
+		this.videoStaging = undefined;
 		this.gl.deleteProgram(this.program);
 		this.gl.deleteVertexArray(this.vertexArray);
 		this.gl.deleteFramebuffer(this.framebuffer);

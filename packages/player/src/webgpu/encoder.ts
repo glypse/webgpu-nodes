@@ -28,9 +28,17 @@ function firstLevel(texture: GPUTexture): GPUTextureView {
 	return view;
 }
 
+/** The attachments of each texture, cleared: made once, since a pass copies its descriptors. */
+const clearedAttachments = new WeakMap<Texture, GPURenderPassColorAttachment>();
+
 /** An attachment of `texture`, starting transparent black. */
 function cleared(texture: Texture): GPURenderPassColorAttachment {
-	return { view: firstLevel(nativeOf(texture)), loadOp: "clear", storeOp: "store" };
+	let attachment = clearedAttachments.get(texture);
+	if (!attachment) {
+		attachment = { view: firstLevel(nativeOf(texture)), loadOp: "clear", storeOp: "store" };
+		clearedAttachments.set(texture, attachment);
+	}
+	return attachment;
 }
 
 /** What encoding needs from the backend's pipelines. */

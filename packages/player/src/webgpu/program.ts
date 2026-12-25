@@ -96,13 +96,35 @@ const idOf = (object: object): number => {
 	return id;
 };
 
+/** Folds one object's id into a bind group's hash, without a string or an array. */
+const mix = (hash: number, object: object): number => (Math.imul(hash, 31) + idOf(object)) | 0;
+
+/** Whether two lists hold the same objects, in order. */
+function sameObjects<T>(a: readonly T[], b: readonly T[]): boolean {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+	return true;
+}
+
+/** A bind group, and the objects it was made of, so a draw that reads the same ones reuses it. */
+type CachedBindGroup = {
+	readonly blocks: GpuBlockBuffer;
+	readonly storage: readonly Texture[];
+	readonly textures: readonly Texture[];
+	readonly buffers: readonly StorageBuffer[];
+	readonly group: GPUBindGroup;
+};
+
 /**
  * What a program's instances share: its uniform buffer and the bind groups
  * reading the blocks, which are in the encode's block buffer.
  */
 class GpuBlocks {
 	readonly uniformBuffer: GPUBuffer;
-	private bindGroups = new Map<string, GPUBindGroup>();
+	/** Keyed by a hash of the objects, each entry checked against them. Most recently used last. */
+	private bindGroups = new Map<number, CachedBindGroup>();
+	/** The dynamic offsets of the draw being recorded: each draw is encoded before the next is recorded. */
+	private offsetsOut: number[] = [0, 0];
 
 	constructor(
 		private device: GPUDevice,
@@ -121,28 +143,46 @@ class GpuBlocks {
 		this.device.queue.writeBuffer(this.uniformBuffer, 0, data);
 	}
 
-	/** Dynamic offsets for a draw's blocks, in the order of the bindings that have one. */
+	/**
+	 * Dynamic offsets for a draw's blocks, in the order of the bindings that have one. The
+	 * array is shared by the draws of this program: a draw is encoded before the next is recorded,
+	 * and the encoder copies the offsets when it sets them.
+	 */
 	offsets(frame: number, values: number): number[] {
-		return this.program.frame.binding < this.program.frameValues.binding
-			? [frame, values]
-			: [values, frame];
+		const out = this.offsetsOut;
+		if (this.program.frame.binding < this.program.frameValues.binding) {
+			out[0] = frame;
+			out[1] = values;
+		} else {
+			out[0] = values;
+			out[1] = frame;
+		}
+		return out;
 	}
 
 	/** The bind group reading `textures` and writing `storage`, with the blocks in `blocks`. */
 	bindGroupOf(
 		blocks: GpuBlockBuffer,
-		storage: readonly GPUTexture[],
-		textures: readonly GPUTexture[],
+		storage: readonly Texture[],
+		textures: readonly Texture[],
 		buffers: readonly StorageBuffer[] = [],
 	): GPUBindGroup {
 		const { program } = this;
-		const key = [blocks, ...storage, ...textures, ...buffers].map(idOf).join(",");
+		let key = idOf(blocks);
+		for (const target of storage) key = mix(key, target);
+		for (const texture of textures) key = mix(key, texture);
+		for (const buffer of buffers) key = mix(key, buffer);
 		const known = this.bindGroups.get(key);
-		if (known) {
+		if (
+			known?.blocks === blocks &&
+			sameObjects(known.storage, storage) &&
+			sameObjects(known.textures, textures) &&
+			sameObjects(known.buffers, buffers)
+		) {
 			// Most recently used last, so eviction drops the least recently used.
 			this.bindGroups.delete(key);
 			this.bindGroups.set(key, known);
-			return known;
+			return known.group;
 		}
 		const written = "storage" in program ? program.storage : [];
 		const bindGroup = this.device.createBindGroup({
@@ -160,10 +200,13 @@ class GpuBlocks {
 					binding: program.frameValues.binding,
 					resource: { buffer: blocks.native, size: program.frameValues.size },
 				},
-				...program.textures.map((t, i) => ({
-					binding: t.binding,
-					resource: (textures[i] ?? this.empty).createView(),
-				})),
+				...program.textures.map((t, i) => {
+					const texture = textures[i];
+					return {
+						binding: t.binding,
+						resource: (texture ? nativeOf(texture) : this.empty).createView(),
+					};
+				}),
 				...program.samplers.map((s, i) => ({
 					binding: s.binding,
 					// eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- one per program sampler
@@ -174,7 +217,10 @@ class GpuBlocks {
 					if (!target) throw new Error("A compute program's storage texture isn't made.");
 					return {
 						binding: s.binding,
-						resource: target.createView({ baseMipLevel: 0, mipLevelCount: 1 }),
+						resource: nativeOf(target).createView({
+							baseMipLevel: 0,
+							mipLevelCount: 1,
+						}),
 					};
 				}),
 				...(program.buffers ?? []).map((b, i) => {
@@ -184,7 +230,13 @@ class GpuBlocks {
 				}),
 			],
 		});
-		this.bindGroups.set(key, bindGroup);
+		this.bindGroups.set(key, {
+			blocks,
+			storage: storage.slice(),
+			textures: textures.slice(),
+			buffers: buffers.slice(),
+			group: bindGroup,
+		});
 		for (const old of this.bindGroups.keys()) {
 			if (this.bindGroups.size <= BIND_GROUP_CACHE_SIZE) break;
 			this.bindGroups.delete(old);
@@ -234,7 +286,7 @@ export class GpuInstance implements ProgramInstance {
 		buffers?: readonly StorageBuffer[],
 	): GpuDraw {
 		const gpu = gpuBlocksOf(blocks);
-		const bindGroup = this.blocks.bindGroupOf(gpu, [], textures.map(nativeOf), buffers);
+		const bindGroup = this.blocks.bindGroupOf(gpu, [], textures, buffers);
 		return new GpuDraw(
 			targets,
 			this.shader.pipeline,
@@ -253,12 +305,7 @@ export class GpuInstance implements ProgramInstance {
 	): GpuDraw {
 		if (!(direct instanceof GpuDirectShader))
 			throw new Error("The direct shader isn't a WebGPU shader.");
-		const bindGroup = this.blocks.bindGroupOf(
-			gpuBlocksOf(blocks),
-			[],
-			textures.map(nativeOf),
-			buffers,
-		);
+		const bindGroup = this.blocks.bindGroupOf(gpuBlocksOf(blocks), [], textures, buffers);
 		return new GpuDraw([], direct.pipeline, bindGroup, this.blocks.offsets(frame, values));
 	}
 
@@ -294,12 +341,7 @@ export class GpuComputeInstance implements ComputeInstance {
 		values: number,
 		buffers?: readonly StorageBuffer[],
 	): GpuDispatch {
-		const bindGroup = this.blocks.bindGroupOf(
-			gpuBlocksOf(blocks),
-			storage.map(nativeOf),
-			textures.map(nativeOf),
-			buffers,
-		);
+		const bindGroup = this.blocks.bindGroupOf(gpuBlocksOf(blocks), storage, textures, buffers);
 		return new GpuDispatch(
 			groups,
 			this.shader.pipeline,

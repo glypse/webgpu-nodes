@@ -482,6 +482,7 @@ export class WebGpuBackend implements Backend {
 
 	destroy() {
 		this.emptyTexture.destroy();
+		this.decoder.destroy();
 		this.device.destroy();
 	}
 }

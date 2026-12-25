@@ -352,22 +352,27 @@ export class CompiledPlan {
 		const source = this.blockSource;
 		if (!source) return;
 		const { core } = this;
-		core.setBlocks(
-			Float64Array.from(core.blockNodes, (node) =>
-				source.hold(node, frame.time, frame.delta),
-			),
-		);
-		const parts = core.arrays.map(
-			({ node, handle, length }) =>
-				source.arrayAt(node, handle, frame.time) ?? new Float32Array(length),
-		);
-		const values = new Float32Array(parts.reduce((total, part) => total + part.length, 0));
-		let at = 0;
-		for (const part of parts) {
-			values.set(part, at);
-			at += part.length;
+		// A plan with no block nodes or arrays has nothing to send, so the core isn't called.
+		if (core.blockNodes.length > 0) {
+			core.setBlocks(
+				Float64Array.from(core.blockNodes, (node) =>
+					source.hold(node, frame.time, frame.delta),
+				),
+			);
 		}
-		core.setArrays(values);
+		if (core.arrays.length > 0) {
+			const parts = core.arrays.map(
+				({ node, handle, length }) =>
+					source.arrayAt(node, handle, frame.time) ?? new Float32Array(length),
+			);
+			const values = new Float32Array(parts.reduce((total, part) => total + part.length, 0));
+			let at = 0;
+			for (const part of parts) {
+				values.set(part, at);
+				at += part.length;
+			}
+			core.setArrays(values);
+		}
 	}
 
 	/** The texture the last frame was drawn into. */
