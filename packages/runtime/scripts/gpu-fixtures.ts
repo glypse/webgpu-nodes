@@ -6598,6 +6598,152 @@ function bokehFixtures(): Fixture[] {
 	];
 }
 
+/** How many times a noise fixture draws its pass in a frame: one pass is below what a frame's timing resolves. */
+const NOISE_PASSES = 4;
+
+/**
+ * A noise or Voronoi group drawn at 1080p and timed: `body` is group text that reads the
+ * coordinates `p2` and `p3` (about 20 cells to the canvas height; `time()` is the third axis)
+ * and sets `value`. The noise stays per pixel in the shader because the coordinates come from
+ * the uv. A frame draws the pass `NOISE_PASSES` times, each reading the one before, so that
+ * none is left out and the whole is long enough to time.
+ */
+function noiseTimingFixture(name: string, body: string, description: string): Fixture {
+	const size = { width: 1920, height: 1080 };
+	const source = `group test-noise {\n  in image: texture\n  let uv_scaled = uv() * vec2f(35.5556, 20.0)\n  let p2 = uv_scaled\n  let p3 = vec3f(uv_scaled.x, uv_scaled.y, time().seconds)\n  let before = sample_texture(image, uv()).color.x\n${body}\n  let mixed = value + before * 0.5\n  out result: vec4f = vec4f(mixed, mixed, mixed, 1.0)\n}`;
+	const built = buildGroupText(source, []);
+	if (!built.ok) {
+		throw new Error(`${name}: ${built.errors.map((e) => JSON.stringify(e)).join("\n")}`);
+	}
+	const test = built.entries.at(-1);
+	if (!test) throw new Error(`${name} has no group`);
+	const handle = (side: "inputs" | "outputs", key: string) => {
+		const found = test.definition[side].find((h) => h.key === key);
+		if (!found) throw new Error(`${name}: the group has no ${key}`);
+		return found.id;
+	};
+	const passes = Array.from({ length: NOISE_PASSES }, (_, i) => i + 1);
+	const render = { type: "render-texture" as const, data: renderItem("rgba8unorm") };
+	return {
+		name: `noise-time-1080p-${name}`,
+		model: graph(
+			[
+				{
+					id: "content",
+					type: "custom-wgsl",
+					data: {
+						code: "color = vec4f(uv.x, uv.y, 0.0, 1.0);",
+						sockets: {
+							inputs: [{ id: "uv", label: "uv", type: "vec2f" as const }],
+							outputs: [{ id: "color", label: "color", type: "vec4f" as const }],
+						},
+					},
+				},
+				{ id: "uv", type: "uv" },
+				{ id: "drawn0", ...render },
+				...passes.flatMap((k) => [
+					{ id: `test${String(k)}`, type: "node-group" as const, group: test.id },
+					{ id: `drawn${String(k)}`, ...render },
+				]),
+			],
+			[
+				["uv", "uv", "content", "uv"],
+				["content", "color", "drawn0", "item"],
+				...passes.flatMap((k): TestLink[] => [
+					[
+						`drawn${String(k - 1)}`,
+						"item",
+						`test${String(k)}`,
+						handle("inputs", "image"),
+					],
+					[`test${String(k)}`, handle("outputs", "result"), `drawn${String(k)}`, "item"],
+				]),
+				[`drawn${String(NOISE_PASSES)}`, "item", "out", "color"],
+			],
+			[],
+			JSON.parse(
+				JSON.stringify(
+					Object.fromEntries(built.entries.map((entry) => [entry.id, entry.definition])),
+				),
+			) as GraphProject["definitions"],
+		),
+		expect: {
+			description: `${description}, drawn ${String(NOISE_PASSES)} times a frame at 1920 by 1080, measured and not checked.`,
+			size,
+			format: FORMAT,
+			checks: [],
+			timed: true,
+		},
+	};
+}
+
+/** Voronoi's lattice for `p`, the group text the Voronoi Texture group starts with. */
+const VORONOI_LATTICE = (p: string) =>
+	`  let corner = floor(${p})\n  let local_position = ${p} - corner\n`;
+
+function noiseTimingFixtures(): Fixture[] {
+	const voronoi = (dims: "2" | "3", reads: string) =>
+		`  let v = voronoi_texture(p${dims})\n  let value = ${reads}\n`;
+	const allOutputs = "v.distance + v.color.x + v.smooth_distance + v.edge";
+	const fixtures: Fixture[] = [];
+	for (const dims of ["2", "3"] as const) {
+		const d = `${dims}D`;
+		const lower = d.toLowerCase();
+		fixtures.push(
+			noiseTimingFixture(
+				`noise-${lower}`,
+				`  let n = fractal_noise(p${dims})\n  let value = n.fac\n`,
+				`Noise Texture in ${d}`,
+			),
+			noiseTimingFixture(
+				`simplex-${lower}`,
+				`  let value = opensimplex_noise(p${dims})\n`,
+				`OpenSimplex Noise in ${d}`,
+			),
+			noiseTimingFixture(
+				`fractal-voronoi-${lower}`,
+				`  let v = fractal_voronoi(p${dims})\n  let value = v.distance + v.color.x\n`,
+				`Fractal Voronoi in ${d}`,
+			),
+			noiseTimingFixture(
+				`voronoi-${lower}`,
+				voronoi(dims, allOutputs),
+				`Voronoi Texture in ${d}, reading its distance, color, smooth distance and edge`,
+			),
+			noiseTimingFixture(
+				`voronoi-nearest-${lower}`,
+				voronoi(dims, "v.distance + v.color.x"),
+				`Voronoi Texture's nearest distance and color in ${d}`,
+			),
+			noiseTimingFixture(
+				`voronoi-smooth-${lower}`,
+				voronoi(dims, "v.smooth_distance"),
+				`Voronoi Texture's smooth distance in ${d}`,
+			),
+			noiseTimingFixture(
+				`voronoi-edge-${lower}`,
+				voronoi(dims, "v.edge"),
+				`Voronoi Texture's distance to the edge in ${d}`,
+			),
+			noiseTimingFixture(
+				`voronoi-bisector-${lower}`,
+				`${VORONOI_LATTICE(`p${dims}`)}  let nearest = voronoi_nearest(corner, local_position, 1.0, 0, euclidean, 0.5)\n  let value = voronoi_bisector(nearest.f1_point - local_position, nearest.f2_point - local_position, euclidean, 0.5)\n`,
+				`The bisector distance between Voronoi's two nearest points in ${d}`,
+			),
+		);
+	}
+	fixtures.push(
+		// What the passes cost without noise: one texture read and write each.
+		noiseTimingFixture("control", "  let value = fract(p2.x)\n", "A pass of no noise"),
+		noiseTimingFixture(
+			"noise-2d-detail-4",
+			`  let n = fractal_noise(p2, detail = 4.0)\n  let value = n.fac\n`,
+			"Noise Texture in 2D at Detail 4",
+		),
+	);
+	return fixtures;
+}
+
 const fixtures: Fixture[] = [
 	...loopFixtures(),
 	...mipFixtures(),
@@ -6641,6 +6787,7 @@ const fixtures: Fixture[] = [
 	...datamoshFixtures(),
 	...motionTimingFixtures(),
 	...blurFixtures(),
+	...noiseTimingFixtures(),
 	...componentsFixtures(),
 	...patternFixtures(),
 	...blockFixtures(),

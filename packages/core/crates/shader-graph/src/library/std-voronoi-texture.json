@@ -7,15 +7,15 @@
 	"searchSection": "Helpers",
 	"dependencies": [
 		"std-noise-coordinates@092a48d1fb8fda6c",
-		"std-voronoi-nearest@f778e13c65ef6d4b",
+		"std-voronoi-nearest@292a9e72e1e0d0bf",
 		"std-hash@43861cb2d4f31e2f",
 		"std-pad-vector@7d0aea9e7b9388ea",
 		"std-component-sum@b81e0a3d416fd428",
-		"std-voronoi-smooth@cfc3330b5af0c820",
-		"std-voronoi-edges@535b349c8f256831",
-		"std-voronoi-radius@4a77f3075558521d"
+		"std-voronoi-smooth@7e3ed42f407fa700",
+		"std-voronoi-edges@734433d8312f3c7a",
+		"std-voronoi-radius@36c15217088c9033"
 	],
-	"version": "7d1048da83856247",
+	"version": "075be6af73d403b2",
 	"definition": {
 		"nodes": [
 			{
@@ -248,7 +248,7 @@
 					"y": 1614
 				},
 				"group": {
-					"definitionRef": "std-voronoi-nearest@f778e13c65ef6d4b",
+					"definitionRef": "std-voronoi-nearest@292a9e72e1e0d0bf",
 					"locked": true
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
@@ -668,7 +668,7 @@
 					"y": 414
 				},
 				"group": {
-					"definitionRef": "std-voronoi-smooth@cfc3330b5af0c820",
+					"definitionRef": "std-voronoi-smooth@7e3ed42f407fa700",
 					"locked": true
 				},
 				"frame": "19e41e74-664b-4c13-a392-8b8a2b6e425f"
@@ -809,7 +809,7 @@
 					"y": 1124
 				},
 				"group": {
-					"definitionRef": "std-voronoi-edges@535b349c8f256831",
+					"definitionRef": "std-voronoi-edges@734433d8312f3c7a",
 					"locked": true
 				},
 				"frame": "3a76b8f6-4409-42f2-a0ee-2053eb280318"
@@ -859,7 +859,7 @@
 					"y": 2246
 				},
 				"group": {
-					"definitionRef": "std-voronoi-radius@4a77f3075558521d",
+					"definitionRef": "std-voronoi-radius@36c15217088c9033",
 					"locked": true
 				},
 				"frame": "cf63bb48-15cf-4e3b-8fe4-ee3e70a3adae"

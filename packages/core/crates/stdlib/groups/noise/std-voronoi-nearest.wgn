@@ -8,8 +8,12 @@ group std-voronoi-nearest "Voronoi Nearest Points" {
   in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
   @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
   frame "Closest two points" "Every point of the 3×3(×3×3) cells around: the closest is F1,\nthe one after it F2." {
-    let neighborhood = lattice_neighbor(cell = cell, radius = 1)
-    repeat neighborhood.count as i {
+    let three = i32(3)
+    let nine = i32(9)
+    let twenty_seven = i32(27)
+    let eighty_one = i32(81)
+    let count = match width(cell) { 1 => three, 2 => nine, 3 => twenty_seven, 4 => eighty_one }
+    @unroll repeat count as i {
       @label("F1 Distance") state f1_distance: f32 = 10000000000
       @label("F2 Distance") state f2_distance: f32 = 10000000000
       @label("F1 Point") state f1_point: T = 0

@@ -5,7 +5,6 @@ group std-voronoi-bisector "Voronoi Bisector Distance" {
   in b: T "B"
   in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
   @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
-  let components = component_count(a)
   let distance_a = voronoi_distance(a, metric = metric, exponent = exponent, b = 0)
   let distance_b = voronoi_distance(b, metric = metric, exponent = exponent, b = 0)
   frame "Sides" "A and B relative to the position: which of them it's closer to,\npadded with zeros for the axis-by-axis metrics." {
@@ -25,7 +24,7 @@ group std-voronoi-bisector "Voronoi Bisector Distance" {
     let patterns = match width(a) { 1 => two, 2 => four, 3 => eight, 4 => sixteen }
     let far_reach = dot(abs(far), 1)
     let gap = far - near
-    repeat patterns as i {
+    @unroll repeat patterns as i {
       @label("Distance") state nearest: f32 = 10000000000
       let bits = vec4i(1, 2, 4, 8)
       let sign_bits = i / bits
@@ -39,10 +38,12 @@ group std-voronoi-bisector "Voronoi Bisector Distance" {
     }
   }
   frame "Chebyshev" "For each axis and direction the far point isn't behind on, how far\nto half-way along it, the other axes keeping up: the least is the distance." {
-    let count_int = i32(components)
-    let per_axis = i32(2)
-    let steps = count_int * per_axis
-    repeat steps as i2 {
+    let two_steps = i32(2)
+    let four_steps = i32(4)
+    let six_steps = i32(6)
+    let eight_steps = i32(8)
+    let steps = match width(a) { 1 => two_steps, 2 => four_steps, 3 => six_steps, 4 => eight_steps }
+    @unroll repeat steps as i2 {
       @label("Distance") state nearest2: f32 = 10000000000
       let halves = i32(2)
       let axis = i2 / halves

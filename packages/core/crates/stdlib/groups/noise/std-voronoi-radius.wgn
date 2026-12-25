@@ -9,8 +9,12 @@ group std-voronoi-radius {
   in f1_point: T "F1 Point"
   in f1_offset: T "F1 Offset"
   frame "Closest point to F1" "The points of the cells around F1's, its own aside, in the metric." {
-    let neighborhood = lattice_neighbor(cell = cell, radius = 1)
-    repeat neighborhood.count as i {
+    let three = i32(3)
+    let nine = i32(9)
+    let twenty_seven = i32(27)
+    let eighty_one = i32(81)
+    let count = match width(cell) { 1 => three, 2 => nine, 3 => twenty_seven, 4 => eighty_one }
+    @unroll repeat count as i {
       @label("Distance") state nearest: f32 = 10000000000
       let neighbor = lattice_neighbor(i, cell)
       let within = length(neighbor.offset) < 0.5
