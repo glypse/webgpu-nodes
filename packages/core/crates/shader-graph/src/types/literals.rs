@@ -28,6 +28,8 @@ pub struct Slot<'a> {
     pub forced: Option<WgslType>,
     /// Takes links only, so every literal is a node.
     pub variadic: bool,
+    /// Holds no value of its own (it falls back where unlinked), so every literal is a node.
+    pub links_only: bool,
     pub feed: FeedType,
 }
 
@@ -225,6 +227,19 @@ fn settle_family(
     }
     if let Some((i, carry)) = carried {
         settled[i].carry = Some(carry);
+    }
+    for &i in &literals {
+        let FeedType::Literal { stated, width } = slots[i].feed else {
+            continue;
+        };
+        if slots[i].links_only && settled[i].carry.is_none() {
+            settled[i].carry = Some(ty.unwrap_or_else(|| {
+                make_type(
+                    stated.map_or(ScalarKind::F32, WgslType::kind),
+                    width.max(stated.map_or(1, WgslType::components)),
+                )
+            }));
+        }
     }
     Ok(())
 }

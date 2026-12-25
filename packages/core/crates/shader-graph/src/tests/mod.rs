@@ -38,6 +38,7 @@ mod socket_labels;
 mod textures;
 mod type_resolver;
 mod type_variables;
+mod typed_fallback;
 mod types;
 mod unroll;
 mod validate;

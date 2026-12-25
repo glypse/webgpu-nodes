@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 use crate::enums::{
     CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
 };
-use crate::graph::group_literals::{Carried, carried, constant_value, standalone};
+use crate::graph::group_literals::{Carried, carried, constant_value, lone_constant, standalone};
 use crate::graph::group_order::{Kind, Order};
 use crate::graph::{ColorWidgetMode, GroupWidget};
 use crate::graph::{
@@ -26,7 +26,7 @@ use crate::library;
 use crate::nodes::{
     CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX,
     RENDER_LIKE, RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, compute_items, registered,
-    registered_nodes,
+    registered_nodes, resolve_descriptor,
 };
 use crate::passes::item_size_handles;
 use crate::types::{
@@ -720,6 +720,18 @@ fn default_label(name: &str) -> String {
         .join(" ")
 }
 
+/// Whether the text writes a node where it is read, as a constant argument, and not as a
+/// statement of its own: a Declare with no name, label or settings and a single reader.
+pub fn is_written_inline(doc: &GraphDocument, node_id: &str) -> bool {
+    let Ok(order) = Order::with_nodes(doc, doc.nodes()) else {
+        return false;
+    };
+    order
+        .index
+        .get(node_id)
+        .is_some_and(|&i| lone_constant(&order, i).is_some())
+}
+
 impl<'a, 'c> Printer<'a, 'c> {
     fn new(
         context: &'c mut Context<'a>,
@@ -912,9 +924,34 @@ impl<'a, 'c> Printer<'a, 'c> {
             .input_type(handle)
     }
 
+    /// Whether the input is one that falls back where nothing is linked.
+    fn falls_back(&self, node: usize, handle: &str) -> bool {
+        let data = &self.order.nodes[node];
+        if data.is(GROUP_OUTPUT) || data.is(GROUP_INPUT) || data.is(REROUTE) {
+            return false;
+        }
+        let (project, _) = self.resolving.get_or_init(|| {
+            (
+                standalone(self.doc, self.context.lookup),
+                TypeResolver::new(),
+            )
+        });
+        project.resolve_node(&data.id).is_some_and(|node| {
+            resolve_descriptor(node, project)
+                .inputs
+                .iter()
+                .any(|i| i.id == handle && i.fallback)
+        })
+    }
+
     /// Whether a stored literal is written: in a document, one at its node type's default is left out.
     fn is_changed(&self, node: usize, handle: &str, value: &InputValue) -> bool {
         let node_data = &self.order.nodes[node];
+        // An input that falls back holds no value: one found stored there is never read, so
+        // it is never written.
+        if self.falls_back(node, handle) {
+            return false;
+        }
         if self.document.is_none()
             || is_zone_input(&node_data.node_type)
             || node_data.node_type == "declare"

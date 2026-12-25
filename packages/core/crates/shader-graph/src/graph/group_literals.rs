@@ -9,13 +9,13 @@ use crate::graph::{
     DefinitionMap, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphProject, ROOT_ID,
 };
 use crate::library;
-use crate::nodes::resolve_descriptor;
+use crate::nodes::{fallback_handle_ids, resolve_descriptor};
 use crate::types::{
     FeedType, HandleType, InputValue, SOCKET_TYPES, ScalarKind, Slot, TypeBindings, TypeResolver,
     WgslType, declared_types, input_family_key, literal_feed, make_type, settle, states_a_type,
     stored_components,
 };
-use crate::zones::{is_zone_input, paired_output_id, zone_items};
+use crate::zones::{COMPUTE_OUTPUT, is_zone_input, paired_output_id, zone_items};
 
 #[derive(Default)]
 pub(crate) struct Carried {
@@ -85,6 +85,15 @@ pub(crate) fn standalone<'d>(
     GraphProject::from_definitions(definitions)
 }
 
+/// The type of a constant that has one reader, which the text can write where it is read.
+pub(crate) fn lone_constant(order: &Order<'_>, i: usize) -> Option<WgslType> {
+    let (ty, _) = constant_value(order, i)?;
+    let id = order.nodes[i].id.as_str();
+    let mut consumers = order.doc.edges().iter().filter(|e| e.source == id);
+    consumers.next()?;
+    consumers.next().is_none().then_some(ty)
+}
+
 pub(crate) fn carried<'d>(
     order: &Order<'_>,
     lookup: &dyn Fn(&str) -> Option<&'d GraphDocument>,
@@ -92,13 +101,7 @@ pub(crate) fn carried<'d>(
     let mut found = Carried::default();
     let doc = order.doc;
     let constants: HashMap<&str, (usize, WgslType)> = (0..order.nodes.len())
-        .filter_map(|i| {
-            let (ty, _) = constant_value(order, i)?;
-            let id = order.nodes[i].id.as_str();
-            let mut consumers = doc.edges().iter().filter(|e| e.source == id);
-            consumers.next()?;
-            consumers.next().is_none().then_some((id, (i, ty)))
-        })
+        .filter_map(|i| Some((order.nodes[i].id.as_str(), (i, lone_constant(order, i)?))))
         .collect();
     if constants.is_empty() {
         return found;
@@ -125,6 +128,9 @@ pub(crate) fn carried<'d>(
             continue;
         }
         let output = consumer.is(GROUP_OUTPUT);
+        // A compute zone's output is made when the zone opens, so the position it is written
+        // at is made after it.
+        let late = output || consumer.is(COMPUTE_OUTPUT);
         // Made just before the node that reads them, in its frame. A Group Output
         // is made once, so a later output's constants follow it.
         let adjacent = here.iter().all(|id| {
@@ -134,7 +140,7 @@ pub(crate) fn carried<'d>(
             };
             let (i, _) = constants[id];
             order.nodes[i].frame == consumer.frame
-                && ((output && made > read)
+                && ((late && made > read)
                     || (made < read
                         && doc.nodes()[made + 1..read]
                             .iter()
@@ -154,6 +160,8 @@ pub(crate) fn carried<'d>(
             types: Vec<WgslType>,
             forced: Option<WgslType>,
             variadic: bool,
+            /// Falls back where unlinked, so it holds no value: a constant is a node.
+            links_only: bool,
         }
         let inputs: Vec<Input> = if output {
             doc.outputs
@@ -167,10 +175,12 @@ pub(crate) fn carried<'d>(
                         types,
                         forced: None,
                         variadic: false,
+                        links_only: false,
                     })
                 })
                 .collect()
         } else if let Some(definition) = consumer.definition_ref().and_then(lookup) {
+            let falling_back = fallback_handle_ids(definition, &project, &mut Vec::new());
             definition
                 .inputs
                 .iter()
@@ -182,6 +192,7 @@ pub(crate) fn carried<'d>(
                         types,
                         forced: None,
                         variadic: false,
+                        links_only: falling_back.contains(&h.id),
                     })
                 })
                 .collect()
@@ -199,6 +210,7 @@ pub(crate) fn carried<'d>(
                         types,
                         forced: None,
                         variadic: false,
+                        links_only: false,
                     })
                 })
                 .collect()
@@ -221,6 +233,7 @@ pub(crate) fn carried<'d>(
                     types: SOCKET_TYPES.to_vec(),
                     forced: consumer.data.types.get(CASES_FAMILY).copied(),
                     variadic: false,
+                    links_only: false,
                 })
                 .collect()
         } else {
@@ -236,6 +249,7 @@ pub(crate) fn carried<'d>(
                         family,
                         types: i.types.clone(),
                         variadic: i.variadic,
+                        links_only: i.fallback,
                     }
                 })
                 .collect()
@@ -268,6 +282,7 @@ pub(crate) fn carried<'d>(
                     types: &input.types,
                     forced: input.forced,
                     variadic: input.variadic,
+                    links_only: input.links_only,
                     feed,
                 };
                 let mut fed = false;

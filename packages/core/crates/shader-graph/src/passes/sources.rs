@@ -24,6 +24,7 @@ use crate::enums::{
     EdgeList, EnumDocument, MATCH, case_handle, fallback_of, group_constants, varying_key,
 };
 use crate::frame::{FrameResult, FrameValueAnalysis};
+use crate::given::{Place, is_given};
 use crate::graph::{
     GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, MAX_GROUP_INSTANCES,
     NODE_GROUP, REROUTE,
@@ -1705,8 +1706,7 @@ impl<'g> TextureSources<'g> {
     }
 
     /// Whether a compute zone's texture item is written at a position of its own: its
-    /// position input has a link or a stored value. A group input left unlinked by the
-    /// caller gives none.
+    /// position input is given a value (see `given`).
     pub fn is_scattered(&self, state: &SimulationState, item: &str) -> bool {
         let reference = &state.reference;
         let Some(instance) = self.instance(&reference.path) else {
@@ -1715,46 +1715,20 @@ impl<'g> TextureSources<'g> {
         let Some(output) = instance.zones.zones.get(&reference.zone) else {
             return false;
         };
-        let mut handle = texture_position_handle(item);
-        let mut node = output.output_id.clone();
-        if instance
-            .doc
-            .node(&node)
-            .is_some_and(|n| n.data.values.contains_key(&handle))
-        {
-            return true;
+        self.is_given(&instance, &output.output_id, &texture_position_handle(item))
+    }
+
+    /// `instance` as a place `given` asks about.
+    pub fn place<'a>(&'a self, instance: &Rc<Instance<'g>>) -> InstancePlace<'a, 'g> {
+        InstancePlace {
+            sources: self,
+            instance: instance.clone(),
         }
-        let mut path = reference.path.as_slice();
-        loop {
-            let Some(mut edge) = self.feed(path, &node, &handle) else {
-                return false;
-            };
-            let Some(instance) = self.instance(path) else {
-                return false;
-            };
-            while instance
-                .doc
-                .node(&edge.source)
-                .is_some_and(|n| n.is(REROUTE))
-            {
-                let Some(before) = self.feed(path, &edge.source, "in") else {
-                    return false;
-                };
-                edge = before;
-            }
-            let from_outside = instance
-                .doc
-                .node(&edge.source)
-                .is_some_and(|n| n.is(GROUP_INPUT));
-            match path.split_last() {
-                Some((group, outer)) if from_outside => {
-                    handle = edge.source_handle.clone();
-                    node = group.clone();
-                    path = outer;
-                }
-                _ => return true,
-            }
-        }
+    }
+
+    /// Whether `input` of the node `node` of `instance` is given a value, as `given` has it.
+    pub fn is_given(&self, instance: &Rc<Instance<'g>>, node: &str, input: &str) -> bool {
+        is_given(self.place(instance), node, input)
     }
 
     /// The dispatch of a compute zone or a Custom Compute node, from the settings of the zone's
@@ -2490,6 +2464,59 @@ pub fn state_source(
         format: item.format,
         size: item.size.clone(),
         simulation: simulation.clone(),
+    }
+}
+
+/// An instance of `TextureSources`, followed out through the group nodes it is computed for.
+#[derive(Clone)]
+pub struct InstancePlace<'a, 'g> {
+    sources: &'a TextureSources<'g>,
+    instance: Rc<Instance<'g>>,
+}
+
+impl<'g> Place for InstancePlace<'_, 'g> {
+    fn node(&self, id: &str) -> Option<&GraphNode> {
+        self.instance.doc.node(id)
+    }
+
+    fn link_into<'a>(&'a self, node: &'a str, input: &str) -> Option<&'a GraphEdge> {
+        let index = self.instance.doc.node_index(node)?;
+        self.instance
+            .feeds_at(index)
+            .map(|(edge, _)| edge)
+            .find(|e| e.target_handle == input)
+    }
+
+    fn falls_back(&self, node: &str, input: &str) -> bool {
+        self.instance.doc.node(node).is_some_and(|n| {
+            self.instance
+                .descriptor(n)
+                .input(input)
+                .is_some_and(|i| i.fallback)
+        })
+    }
+
+    fn linked_inputs(&self, node: &str) -> Vec<String> {
+        let Some(index) = self.instance.doc.node_index(node) else {
+            return Vec::new();
+        };
+        self.instance
+            .feeds_at(index)
+            .map(|(edge, _)| edge.target_handle.clone())
+            .collect()
+    }
+
+    fn outward(&self) -> Option<(Self, String)> {
+        let (parent, group) = self.instance.parent?;
+        let outer = self.sources.get(parent);
+        let id = outer.doc.nodes().get(group as usize)?.id.clone();
+        Some((
+            Self {
+                sources: self.sources,
+                instance: outer,
+            },
+            id,
+        ))
     }
 }
 

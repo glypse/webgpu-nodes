@@ -1,0 +1,14 @@
+# gpu typed-fallback-aspect-uv: 9x9 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+createTexture texture=1 width=9 height=9 format=0 levels=1 copySource=1 storage=0
+draw program=0 width=9 height=9 frame=16 values=48 targetCount=1 textureCount=0 targets=[1] textures=[]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame values: f_falling__6097156a_fa2d_42e9_94eb_b9be44bf22bf_result=[1 1] f_given__747c729b_a25b_414e_9a2a_c42674e3261e_result=[0.5 0.5]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2

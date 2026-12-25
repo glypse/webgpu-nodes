@@ -20,6 +20,7 @@ use crate::codegen::{
     CodegenGraph, UniformInput, UniformValue, ident_suffix, param_value, uniform_name,
     uniform_value,
 };
+use crate::given::given_inputs;
 use crate::graph::{GROUP_INPUT, GraphNode, NODE_GROUP, REROUTE, ROOT_ID};
 use crate::nodes::block::BLOCK_TO_FRAME;
 use crate::nodes::cpu::{Kernel, convert, stored_value};
@@ -1742,10 +1743,7 @@ impl<'g> FrameCompiler<'g> {
             resolved_inputs: shape.resolved_inputs.clone(),
             inputs,
             operands,
-            present: instance
-                .feeds_at(index)
-                .map(|(e, _)| e.target_handle.clone())
-                .collect(),
+            present: given_inputs(&self.sources.place(instance), node),
         };
         let dynamic = step
             .inputs

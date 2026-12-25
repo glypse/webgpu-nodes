@@ -28,7 +28,10 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle};
 use std::cell::RefCell;
 
-use crate::graph::{GROUP_INPUT, GraphDocument, GraphModel, GraphNode, GraphProject, NODE_GROUP};
+use crate::given::{Place, given_inputs, is_given};
+use crate::graph::{
+    GROUP_INPUT, GraphDocument, GraphEdge, GraphModel, GraphNode, GraphProject, NODE_GROUP,
+};
 use crate::nodes::cpu::{Kernel, KernelIo, LANES, Lanes, stored_value};
 use crate::nodes::resolve_descriptor;
 use crate::nodes::{
@@ -36,7 +39,7 @@ use crate::nodes::{
     INDEX_SWITCH, INDEX_SWITCH_INDEX, INVOCATION, INVOCATION_LOCAL, INVOCATION_LOCAL_INDEX,
     INVOCATION_WORKGROUP, INVOCATION_WORKGROUP_SIZE, LOAD_TEXEL, READ_BUFFER, READ_INDEX,
     SAMPLE_TEXTURE, SAMPLE_TEXTURE_LEVEL, SAMPLE_TEXTURE_UV, SHARE_VALUE, SHARED_HANDLE,
-    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, WORKGROUP_READ, WORKGROUP_SHARE, case_values, has_stored_uv,
+    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, WORKGROUP_READ, WORKGROUP_SHARE, case_values,
     index_switch_case, match_case,
 };
 use crate::passes::{BufferSource, TextureResolution, TextureSource, loop_id};
@@ -187,6 +190,56 @@ pub(super) fn compile(ev: &Evaluator<'_>, target: &Target) -> Result<Program, Ev
         .then(|| raw_output_type(&instance, node, &target.handle).map(WgslType::value_type))
         .flatten();
     Ok(c.finish(result, result_type))
+}
+
+/// An instance, followed out through the group nodes it is computed for.
+#[derive(Clone)]
+struct InstPlace<'a, 'm> {
+    insts: &'a [Rc<Inst<'m>>],
+    instance: Rc<Inst<'m>>,
+}
+
+impl Place for InstPlace<'_, '_> {
+    fn node(&self, id: &str) -> Option<&GraphNode> {
+        self.instance.doc.node(id)
+    }
+
+    fn link_into<'a>(&'a self, node: &'a str, input: &str) -> Option<&'a GraphEdge> {
+        self.instance
+            .doc
+            .edges_into(node)
+            .find(|e| e.target_handle == input)
+    }
+
+    fn falls_back(&self, node: &str, input: &str) -> bool {
+        self.instance.doc.node(node).is_some_and(|n| {
+            self.instance
+                .descriptor(n)
+                .input(input)
+                .is_some_and(|i| i.fallback)
+        })
+    }
+
+    fn linked_inputs(&self, node: &str) -> Vec<String> {
+        self.instance
+            .doc
+            .edges_into(node)
+            .map(|e| e.target_handle.clone())
+            .collect()
+    }
+
+    fn outward(&self) -> Option<(Self, String)> {
+        let (parent, group) = self.instance.parent?;
+        let outer = self.insts[parent as usize].clone();
+        let id = outer.doc.nodes().get(group as usize)?.id.clone();
+        Some((
+            Self {
+                insts: self.insts,
+                instance: outer,
+            },
+            id,
+        ))
+    }
 }
 
 /// A document as computed for one group node (the root for the empty path):
@@ -789,10 +842,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 return self.need_in(block, instance.id, node, &case_handle(width as i64));
             }
             FALLBACK => {
-                let present = instance
-                    .doc
-                    .edges_into(id)
-                    .any(|e| e.target_handle == FALLBACK_VALUE);
+                let present = self.is_given(instance, id, FALLBACK_VALUE);
                 let chosen = if present {
                     FALLBACK_VALUE
                 } else {
@@ -817,6 +867,19 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 }
             }
         })
+    }
+
+    /// `instance` as a place `given` asks about.
+    fn place_of(&self, instance: &Rc<Inst<'m>>) -> InstPlace<'_, 'm> {
+        InstPlace {
+            insts: &self.insts,
+            instance: instance.clone(),
+        }
+    }
+
+    /// Whether an input is given a value, as `given` has it.
+    fn is_given(&self, instance: &Rc<Inst<'m>>, node: &str, input: &str) -> bool {
+        is_given(self.place_of(instance), node, input)
     }
 
     fn group_input(&mut self, block: u32, instance: &Rc<Inst<'m>>, handle: &str) -> Need<Val> {
@@ -1046,11 +1109,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
         handle: &str,
     ) -> Need<Val> {
         let sample = &instance.doc.nodes()[node];
-        let given_uv = has_stored_uv(sample)
-            || instance
-                .doc
-                .edges_into(&sample.id)
-                .any(|e| e.target_handle == SAMPLE_TEXTURE_UV);
+        let given_uv = self.is_given(instance, &sample.id, SAMPLE_TEXTURE_UV);
         let uv = if given_uv {
             self.need_in(block, instance.id, node, "uv")?
         } else {
@@ -1450,11 +1509,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 .collect(),
             inputs: Vec::new(),
             operands: Vec::new(),
-            present: instance
-                .doc
-                .edges_into(&graph_node.id)
-                .map(|e| e.target_handle.clone())
-                .collect(),
+            present: given_inputs(&self.place_of(instance), graph_node),
             outs: Vec::new(),
         };
         let mut tried = try_cpu(&step, &inputs, &operands);

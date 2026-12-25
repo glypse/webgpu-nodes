@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use shader_graph::enums::{
@@ -15,7 +15,8 @@ use shader_graph::library;
 use shader_graph::nodes::{
     CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX,
     RENDER_LIKE, RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, build_index_switch_descriptor,
-    build_match_descriptor, build_render_texture_descriptor, has_valid_compute_names, registered,
+    build_match_descriptor, build_render_texture_descriptor, fallback_handle_ids,
+    has_valid_compute_names, registered,
 };
 use shader_graph::passes::{ItemSizeMode, TextureFormat, item_size_handles, size_inputs};
 use shader_graph::types::{
@@ -159,6 +160,9 @@ struct State {
     /// The model type queries ask, with how many of `known` it holds: its root is
     /// replaced by the group so far on each query.
     types: Option<(GraphModel, usize)>,
+    /// The inputs that fall back of each group a call named, by reference (which holds its
+    /// version, so an answer stays right).
+    fallbacks: HashMap<String, BTreeSet<String>>,
 }
 
 impl State {
@@ -383,6 +387,43 @@ impl State {
             handle: self.intern(&output),
         }
     }
+}
+
+/// The inputs of `definition` that fall back where unlinked, found from the definitions it
+/// nests alone, not from a model of the group being built.
+fn fallbacks_of(
+    known: &[(String, Arc<GraphDocument>)],
+    definition: &GraphDocument,
+) -> BTreeSet<String> {
+    let mut project = GraphProject::default();
+    let mut pending: Vec<&str> = definition
+        .nodes()
+        .iter()
+        .filter_map(|n| n.definition_ref())
+        .collect();
+    while let Some(reference) = pending.pop() {
+        if project.definitions.contains_key(reference) {
+            continue;
+        }
+        if let Some((_, nested)) = known.iter().find(|(id, _)| id == reference) {
+            pending.extend(nested.nodes().iter().filter_map(|n| n.definition_ref()));
+            project
+                .definitions
+                .insert_shared(reference.to_owned(), Arc::clone(nested));
+        } else if let Some(entry) = library::entry_for_ref(reference) {
+            pending.extend(
+                entry
+                    .definition
+                    .nodes()
+                    .iter()
+                    .filter_map(|n| n.definition_ref()),
+            );
+            project
+                .definitions
+                .insert(reference.to_owned(), entry.definition.clone());
+        }
+    }
+    fallback_handle_ids(definition, &project, &mut Vec::new())
 }
 
 /// A node of the group being described.
@@ -1048,21 +1089,8 @@ impl<'r> GroupBuilder<'r> {
             .push((id.to_owned(), definition));
     }
 
-    /// The type of a socket as the core infers it for the group built so far.
-    /// `None` for a group input typed by a type variable, which no socket
-    /// resolves until its variable is bound.
-    pub fn type_of(&self, socket: Ref) -> Option<WgslType> {
-        let mut state = self.state.borrow_mut();
-        if socket.node == Ref::GROUP_INPUT_NODE {
-            let id = state.handle(socket)?;
-            let input = state.inputs.iter().find(|h| h.id == id)?;
-            return match &input.ty {
-                HandleType::Fixed(ty) => Some(*ty),
-                _ => None,
-            };
-        }
-        let node = state.nodes.get(socket.node as usize)?.node.id.clone();
-        let handle = state.handle(socket)?.to_owned();
+    /// Brings the model the type queries ask up to the group built so far.
+    fn refresh_model(&self, state: &mut State) {
         let mut document = GraphDocument::from_parts(
             state.nodes.iter().map(|rec| rec.node.clone()).collect(),
             state.edges.clone(),
@@ -1095,6 +1123,24 @@ impl<'r> GroupBuilder<'r> {
         } else if let Some((model, _)) = state.types.as_mut() {
             model.replace_root_for_types(document);
         }
+    }
+
+    /// The type of a socket as the core infers it for the group built so far.
+    /// `None` for a group input typed by a type variable, which no socket
+    /// resolves until its variable is bound.
+    pub fn type_of(&self, socket: Ref) -> Option<WgslType> {
+        let mut state = self.state.borrow_mut();
+        if socket.node == Ref::GROUP_INPUT_NODE {
+            let id = state.handle(socket)?;
+            let input = state.inputs.iter().find(|h| h.id == id)?;
+            return match &input.ty {
+                HandleType::Fixed(ty) => Some(*ty),
+                _ => None,
+            };
+        }
+        let node = state.nodes.get(socket.node as usize)?.node.id.clone();
+        let handle = state.handle(socket)?.to_owned();
+        self.refresh_model(&mut state);
         let (model, _) = state.types.as_ref()?;
         Some(model.resolve_output_handle_type(&node, &handle))
     }
@@ -1957,9 +2003,24 @@ impl<'r> GroupBuilder<'r> {
         {
             Some(item) => {
                 let handle = texture_position_handle(&item.id);
-                self.state
-                    .borrow_mut()
-                    .feed(&self.id, open.output, &handle, position.into());
+                // It falls back where unlinked and holds no value: a literal is a node.
+                let position = match position.into() {
+                    Operand::Value(value) => (value, None),
+                    Operand::Stated(value, stated) => (value, stated),
+                    linked => {
+                        self.state
+                            .borrow_mut()
+                            .feed(&self.id, open.output, &handle, linked);
+                        return;
+                    }
+                };
+                if let Err(error) = check_fits(&position.0, position.1, true, WgslType::Vec2i) {
+                    self.err(error);
+                    return;
+                }
+                let mut state = self.state.borrow_mut();
+                let constant = state.constant(&self.id, WgslType::Vec2i, position.0);
+                state.feed(&self.id, open.output, &handle, Operand::Ref(constant));
             }
             None => self.invalid(format!("no texture item \"{label}\" in the compute zone")),
         }
@@ -2224,9 +2285,11 @@ impl<'r> GroupBuilder<'r> {
             .iter()
             .zip(&families)
             .filter(|((name, op), _)| {
-                let variadic = inputs.iter().any(|i| i.variadic && i.id == *name);
+                let links_only = inputs
+                    .iter()
+                    .any(|i| (i.variadic || i.fallback) && i.id == *name);
                 matches!(op, Operand::Stated(..))
-                    || matches!(op, Operand::Value(v) if variadic || !fits_anything(v))
+                    || matches!(op, Operand::Value(v) if links_only || !fits_anything(v))
             })
             .map(|(_, family)| family.as_str())
             .collect();
@@ -2243,6 +2306,7 @@ impl<'r> GroupBuilder<'r> {
                     types: input.map_or(&[][..], |i| &i.types),
                     forced: forced.get(family).copied(),
                     variadic: input.is_some_and(|i| i.variadic),
+                    links_only: input.is_some_and(|i| i.fallback),
                     feed: match op {
                         Operand::Ref(r) => FeedType::Linked(
                             asked
@@ -2303,8 +2367,10 @@ impl<'r> GroupBuilder<'r> {
         declared: &[(String, Declared)],
         feeds: Vec<(String, Operand)>,
     ) -> Result<Vec<(String, Operand)>, ErrorKind> {
-        if feeds.iter().all(|(_, op)| {
-            matches!(op, Operand::Ref(_)) || matches!(op, Operand::Value(v) if fits_anything(v))
+        let links_only = |name: &str| declared.iter().any(|(n, d)| n == name && d.fallback);
+        if feeds.iter().all(|(name, op)| {
+            matches!(op, Operand::Ref(_))
+                || matches!(op, Operand::Value(v) if fits_anything(v) && !links_only(name))
         }) {
             return Ok(feeds);
         }
@@ -2317,6 +2383,7 @@ impl<'r> GroupBuilder<'r> {
                     types: found.map_or(&[][..], |d| &d.types),
                     forced: None,
                     variadic: false,
+                    links_only: found.is_some_and(|d| d.fallback),
                     feed: match op {
                         Operand::Ref(r) => FeedType::Linked(self.type_of(*r)),
                         Operand::Value(value) => literal_feed(value, None),
@@ -2449,20 +2516,34 @@ impl<'r> GroupBuilder<'r> {
 
     /// What a called group's inputs are declared as, by key.
     fn declared_inputs(&self, resolved: &ResolvedGroup) -> Vec<(String, Declared)> {
-        let state = self.state.borrow();
+        let mut state = self.state.borrow_mut();
+        let held: Arc<GraphDocument>;
         let known = state.known.iter().find(|(id, _)| *id == resolved.reference);
-        let Some(definition) = known
-            .map(|(_, definition)| &**definition)
-            .or_else(|| library::entry_for_ref(&resolved.reference).map(|e| &e.definition))
-        else {
+        let definition: &GraphDocument = if let Some((_, known)) = known {
+            held = Arc::clone(known);
+            &held
+        } else if let Some(entry) = library::entry_for_ref(&resolved.reference) {
+            &entry.definition
+        } else {
             return Vec::new();
+        };
+        let falling_back = match state.fallbacks.get(&resolved.reference) {
+            Some(found) => found.clone(),
+            None => {
+                let found = fallbacks_of(&state.known, definition);
+                state
+                    .fallbacks
+                    .insert(resolved.reference.clone(), found.clone());
+                found
+            }
         };
         resolved
             .inputs
             .iter()
             .filter_map(|(key, handle)| {
                 let input = definition.inputs.iter().find(|h| h.id == *handle)?;
-                let declared = Declared::of(key, &input.ty, &definition.type_variables)?;
+                let mut declared = Declared::of(key, &input.ty, &definition.type_variables)?;
+                declared.fallback = falling_back.contains(handle);
                 Some((key.clone(), declared))
             })
             .collect()
@@ -2716,12 +2797,18 @@ fn branch_keys(nodes: &[GraphNode], edges: &[GraphEdge]) -> Vec<String> {
 struct Declared {
     family: String,
     types: Vec<WgslType>,
+    /// Falls back where unlinked, so it holds no value: a literal is a node.
+    fallback: bool,
 }
 
 impl Declared {
     fn of(key: &str, ty: &HandleType, variables: &[TypeVariable]) -> Option<Self> {
         let (family, types) = declared_types(key, ty, variables)?;
-        Some(Self { family, types })
+        Some(Self {
+            family,
+            types,
+            fallback: false,
+        })
     }
 }
 

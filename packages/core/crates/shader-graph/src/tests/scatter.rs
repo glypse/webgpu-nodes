@@ -177,13 +177,109 @@ fn only_a_linked_position_changes_the_program_and_clears_the_texture() {
 }
 
 #[test]
-fn a_stored_position_scatters_too() {
+fn a_declared_position_scatters_too() {
+    let mut zone = Zone::new();
+    let handle = texture_position_handle(&zone.item);
+    let position = zone.g.add("declare");
+    zone.g
+        .force_type(&position, WgslType::Vec2i)
+        .set(&position, "x", -1.0)
+        .set(&position, "y", 0.0);
+    zone.g.link((&position, "value"), (&zone.output, &handle));
+    let (_, scattered, _) = dispatch(&zone.g.program().plan);
+    assert_eq!(scattered, [true]);
+}
+
+#[test]
+fn a_position_stored_on_the_output_is_not_read() {
     let mut zone = Zone::new();
     let handle = texture_position_handle(&zone.item);
     zone.g
         .set(&zone.output, &handle, InputValue::vector(&[-1.0, 0.0]));
     let (_, scattered, _) = dispatch(&zone.g.program().plan);
-    assert_eq!(scattered, [true]);
+    assert_eq!(scattered, [false]);
+}
+
+#[test]
+fn a_position_given_to_a_group_the_zone_is_in_scatters_by_a_link() {
+    given_to_a_group(false);
+}
+
+#[test]
+fn a_position_given_through_a_reroute_scatters_the_same_way() {
+    given_to_a_group(true);
+}
+
+fn given_to_a_group(reroute: bool) {
+    let mut zone = Zone::new();
+    let position = zone.g.add("declare");
+    zone.g
+        .force_type(&position, WgslType::Vec2i)
+        .set(&position, "x", 1.0)
+        .set(&position, "y", 0.0);
+    zone.g.link(
+        (&position, "value"),
+        (&zone.output, &texture_position_handle(&zone.item)),
+    );
+    let inner: Vec<String> = zone
+        .g
+        .model
+        .root()
+        .nodes()
+        .iter()
+        .filter(|n| n.id != position && !n.is("frag-output") && !n.is("load-texel"))
+        .map(|n| n.id.clone())
+        .collect();
+    let group = zone.g.model.group_selection(&inner).expect("grouped");
+    let link = zone
+        .g
+        .model
+        .root()
+        .edges()
+        .iter()
+        .find(|e| e.source == position)
+        .map(|e| (e.id.clone(), e.target_handle.clone()))
+        .expect("linked into the group");
+    let scattered = |zone: &Zone| dispatch(&zone.g.program().plan).1;
+    if reroute {
+        zone.g
+            .model
+            .delete_nodes(&[], std::slice::from_ref(&link.0));
+        let rr = zone.g.add("reroute");
+        zone.g.link((&position, "value"), (&rr, "in"));
+        zone.g.link((&rr, "out"), (&group, &link.1));
+        assert_eq!(scattered(&zone), [true], "a link through a reroute");
+        let from_position = zone
+            .g
+            .model
+            .root()
+            .edges()
+            .iter()
+            .find(|e| e.source == position)
+            .map(|e| e.id.clone())
+            .expect("the link into the reroute");
+        zone.g.model.delete_nodes(&[], &[from_position]);
+        assert_eq!(scattered(&zone), [false], "a reroute nothing feeds");
+        let into_group = zone
+            .g
+            .model
+            .root()
+            .edges()
+            .iter()
+            .find(|e| e.source == rr)
+            .map(|e| e.id.clone())
+            .expect("the link out of the reroute");
+        zone.g.model.delete_nodes(&[], &[into_group]);
+    } else {
+        assert_eq!(scattered(&zone), [true], "a link");
+        zone.g.model.delete_nodes(&[], &[link.0]);
+    }
+    assert_eq!(scattered(&zone), [false], "nothing");
+    zone.g.model.update_node_data(&group, |data| {
+        data.values
+            .insert(link.1.clone(), InputValue::vector(&[1.0, 0.0]));
+    });
+    assert_eq!(scattered(&zone), [false], "a stored value");
 }
 
 #[test]

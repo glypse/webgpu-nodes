@@ -348,41 +348,6 @@ fn a_plain_number_leaves_the_revision_and_a_setting_moves_it() {
 }
 
 #[test]
-fn a_value_stored_or_removed_moves_the_revision() {
-    let mut model = GraphModel::with_ids(GraphProject::default(), IdSource::sequential());
-    let command = serde_json::from_value::<Command>(
-        json!({ "kind": "addNode", "args": { "nodeType": "sample-texture", "position": { "x": 0, "y": 0 } } }),
-    )
-    .expect("the command parses");
-    model.apply(&command).expect("a sample is added");
-    let sample = model
-        .root()
-        .nodes()
-        .iter()
-        .find(|n| n.node_type == "sample-texture")
-        .map(|n| n.id.clone())
-        .expect("the sample is there");
-    let edits = [
-        (json!([0.5, 0.5]), true),
-        (json!([0.25, 0.5]), false),
-        (Value::Null, true),
-    ];
-    for (value, moves) in edits {
-        let before = model.project().analysis_revision();
-        let command = serde_json::from_value::<Command>(
-            json!({ "kind": "setInputValue", "args": { "nodeId": sample, "input": "uv", "value": value } }),
-        )
-        .expect("the command parses");
-        model.apply(&command).expect("the value is set");
-        assert_eq!(
-            model.project().analysis_revision() != before,
-            moves,
-            "a UV of {value}"
-        );
-    }
-}
-
-#[test]
 fn a_model_holding_only_what_it_reaches_gains_the_library_groups_an_edit_reaches() {
     let mut model = GraphModel::with_ids_replacing_reached(
         GraphProject::default(),

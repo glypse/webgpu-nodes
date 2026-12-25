@@ -387,6 +387,24 @@ impl Lowerer<'_> {
         let Some(mut operand) = operand else {
             return;
         };
+        // An input that falls back holds no value of its own: a literal is a Declare linked to it.
+        if input.fallback
+            && let Operand::Value(literal) | Operand::Stated(literal, _) = operand
+        {
+            let stated = match operand {
+                Operand::Stated(_, stated) => stated,
+                _ => None,
+            };
+            let made = ty.or(current).or(stated).unwrap_or(WgslType::F32);
+            if let Some(stated) = stated
+                && let Err(message) = stored_as(literal, stated, made)
+            {
+                self.error(value.pos, Code::Type, message);
+                return;
+            }
+            let node = self.record(value.pos, |g| g.constant(made, literal).first());
+            operand = Operand::Ref(node);
+        }
         if let Operand::Stated(literal, Some(stated)) = operand {
             if let Some(ty) = ty {
                 if let Err(message) = stored_as(literal, stated, ty) {

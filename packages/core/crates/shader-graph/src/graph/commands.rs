@@ -1159,6 +1159,25 @@ impl GraphModel {
         }
     }
 
+    /// An input that falls back holds no value of its own: a link gives it one.
+    fn refuse_value_on_fallback(&self, node_id: &str, input: &str) -> Result<(), CommandError> {
+        let Some(node) = self.node(node_id) else {
+            return Ok(());
+        };
+        let descriptor = self.resolve_descriptor(node);
+        match descriptor
+            .inputs
+            .iter()
+            .find(|i| i.id == input && i.fallback)
+        {
+            Some(found) => Err(CommandError::Refused(format!(
+                "\"{}\" falls back where nothing is linked and holds no value of its own: link a node such as a Declare to it",
+                found.label
+            ))),
+            None => Ok(()),
+        }
+    }
+
     pub(super) fn dispatch(&mut self, command: &Command) -> Result<Value, CommandError> {
         Ok(match command {
             // `apply` runs a batch itself, so it never reaches here.
@@ -1241,6 +1260,14 @@ impl GraphModel {
                 patch,
                 options,
             } => {
+                if let Some(values) = &patch.values {
+                    let stored = self.node(node_id).map(|n| &n.data.values);
+                    for (input, value) in values {
+                        if stored.is_none_or(|stored| stored.get(input) != Some(value)) {
+                            self.refuse_value_on_fallback(node_id, input)?;
+                        }
+                    }
+                }
                 let retype = options.as_ref().is_none_or(|o| o.retype);
                 self.update_node_data_with(node_id, |data| patch.apply_to(data), retype);
                 nothing()
@@ -1250,6 +1277,9 @@ impl GraphModel {
                 input,
                 value,
             } => {
+                if value.is_some() {
+                    self.refuse_value_on_fallback(node_id, input)?;
+                }
                 self.set_input_value(node_id, input, *value);
                 nothing()
             }

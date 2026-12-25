@@ -23,12 +23,12 @@
 		"std-bokeh-shape@c70aeba6662adef2",
 		"std-bokeh-layers@f356d7687ffcd941",
 		"std-bokeh-tiles@531ed3fc68b7a7b8",
-		"std-bokeh-gather@47cf767d85f48de7",
+		"std-bokeh-gather@820e1847b2219e6f",
 		"std-bokeh-fill@cc83ce1528638aac",
 		"std-bokeh-compose@241d5f2924521426",
-		"std-bokeh-brute@d78fbacf193a424e"
+		"std-bokeh-brute@7d6ae0bf5e9389e0"
 	],
-	"version": "6c6e3d242566ce3d",
+	"version": "f57635c144d53567",
 	"definition": {
 		"nodes": [
 			{
@@ -1967,7 +1967,7 @@
 					"y": 4570
 				},
 				"group": {
-					"definitionRef": "std-bokeh-gather@47cf767d85f48de7",
+					"definitionRef": "std-bokeh-gather@820e1847b2219e6f",
 					"locked": true
 				},
 				"frame": "c3c49451-06b4-4f6a-af80-e8d6cd804e97"
@@ -2009,7 +2009,7 @@
 					"y": 6118
 				},
 				"group": {
-					"definitionRef": "std-bokeh-brute@d78fbacf193a424e",
+					"definitionRef": "std-bokeh-brute@7d6ae0bf5e9389e0",
 					"locked": true
 				}
 			},

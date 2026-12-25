@@ -1412,9 +1412,17 @@ impl GraphModel {
         self.batched(|model| {
             for id in node_ids {
                 let Some(node) = model.node(id) else { continue };
-                let defaults = model.resolve_descriptor(node).default_data.clone();
+                let descriptor = model.resolve_descriptor(node);
+                let defaults = descriptor.default_data.clone();
                 model.update_node_data(id, |data| {
                     data.values = defaults.values.clone();
+                    // An input that falls back holds no value of its own.
+                    data.values.retain(|handle, _| {
+                        !descriptor
+                            .inputs
+                            .iter()
+                            .any(|i| i.id == *handle && i.fallback)
+                    });
                     data.settings = defaults.settings.clone();
                     data.types = defaults.types.clone();
                     data.curve = defaults.curve.clone();

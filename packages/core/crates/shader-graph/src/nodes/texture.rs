@@ -15,10 +15,6 @@ pub const LOAD_TEXEL: &str = "load-texel";
 /// Sample Texture's input taking the coordinates to sample at.
 pub const SAMPLE_TEXTURE_UV: &str = "uv";
 
-/// Whether a node is a sample with a UV of its own stored, so it doesn't take the pixel's.
-pub fn has_stored_uv(node: &crate::graph::GraphNode) -> bool {
-    node.is(SAMPLE_TEXTURE) && node.data.values.contains_key(SAMPLE_TEXTURE_UV)
-}
 /// Sample Texture's input taking the mip level to read.
 pub const SAMPLE_TEXTURE_LEVEL: &str = "level";
 /// Texture Size's input taking the mip level it gives the size of.

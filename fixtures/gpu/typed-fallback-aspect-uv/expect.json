@@ -1,0 +1,56 @@
+{
+	"description": "Aspect UV with nothing given falls back to the pixel's UV; given a Declare's value, it uses that: their difference is black at the centre alone.",
+	"size": {
+		"width": 9,
+		"height": 9
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 4,
+					"y": 4,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [-0.4444444444444444, 0.4444444444444444, 0, 1]
+				},
+				{
+					"x": 8,
+					"y": 8,
+					"rgba": [0.4444444444444444, -0.4444444444444444, 0, 1]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [0, 0.4444444444444444, 0, 1]
+				},
+				{
+					"x": 0,
+					"y": 4,
+					"rgba": [-0.4444444444444444, 0, 0, 1]
+				},
+				{
+					"x": 5,
+					"y": 4,
+					"rgba": [0.1111111111111111, 0, 0, 1]
+				}
+			]
+		}
+	]
+}

@@ -44,7 +44,7 @@ generateMips texture=10
 generateMips texture=11
 generateMips texture=12
 generateMips texture=13
-draw program=9 width=32 height=24 frame=528 values=0 targetCount=2 textureCount=9 targets=[14 15] textures=[4 7 5 3 9 11 10 13 12]
+draw program=9 width=32 height=24 frame=528 values=0 targetCount=2 textureCount=9 targets=[14 15] textures=[4 5 7 3 9 11 10 13 12]
 draw program=10 width=32 height=24 frame=576 values=0 targetCount=1 textureCount=2 targets=[16] textures=[14 15]
 draw program=11 width=64 height=48 frame=624 values=672 targetCount=1 textureCount=5 targets=[1] textures=[2 5 3 15 16]
   uniforms: unused=[0 0 0 0]
@@ -68,7 +68,7 @@ draw program=11 width=64 height=48 frame=624 values=672 targetCount=1 textureCou
   frame block: runtime_texture_0_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
-  frame block: runtime_texture_0_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1] runtime_texture_4_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_3_levels=[1] runtime_texture_4_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
   frame block: runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1] runtime_texture_4_levels=[1]
   frame values: f_test__25aab47d_7192_4f48_ac7b_7bc0200bc454__058f75b9_eaa5_468a_b1d4_7cae1264c60c_result=[0] f_test__25aab47d_7192_4f48_ac7b_7bc0200bc454__337c54a4_b890_4a76_bfef_4f07417ad67d_out=[7.2000003] f_test__25aab47d_7192_4f48_ac7b_7bc0200bc454__6b5c0771_c41b_4d9f_9ef0_520846bcdd44__8b822edd_3fc3_470f_90a0_6a72c611c45c_result=[31 23] f_test__25aab47d_7192_4f48_ac7b_7bc0200bc454__6b5c0771_c41b_4d9f_9ef0_520846bcdd44__34efcc11_087a_4af9_9142_862efb299d11_out=[32 24] f_test__25aab47d_7192_4f48_ac7b_7bc0200bc454__6b5c0771_c41b_4d9f_9ef0_520846bcdd44__c5df55ef_e38c_4859_bd69_33f2fe417911_out=[7.2000003]

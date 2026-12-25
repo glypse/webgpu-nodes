@@ -9,12 +9,12 @@ use super::reuse::{FrameReuse, Reusing};
 use super::upstream::visit_upstream;
 use crate::codegen::CodegenGraph;
 use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH};
-use crate::graph::{FrameKey, GROUP_INPUT, GraphEdge, GraphNode, NODE_GROUP, REROUTE};
+use crate::graph::{FrameKey, GROUP_INPUT, GraphEdge, GraphNode, NODE_GROUP};
 use crate::nodes::block::BLOCK_TO_FRAME;
 use crate::nodes::{
     BUFFER_LENGTH, COMPONENT_COUNT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, INVOCATION,
     SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, WORKGROUP_READ,
-    WORKGROUP_SHARE, frame_key, has_stored_uv, is_video_metadata, unpicked_nodes,
+    WORKGROUP_SHARE, frame_key, is_video_metadata, unpicked_nodes,
 };
 use crate::passes::{Instance, TextureSources};
 use crate::types::{WgslType, is_connection_compatible};
@@ -534,43 +534,9 @@ impl<'g> FrameValueAnalysis<'g> {
         }
     }
 
-    /// Whether an input is given a value: a link from a group input unlinked
-    /// where the group is used gives none, through any reroutes.
+    /// Whether an input is given a value, as `given` has it.
     fn is_present(&self, instance: &Rc<Instance<'g>>, node_id: &str, input_id: &str) -> bool {
-        let mut instance = instance.clone();
-        let mut node = instance.doc.node_index(node_id);
-        let mut input = input_id.to_owned();
-        loop {
-            let Some(mut at) = node else {
-                return false;
-            };
-            let is_reroute = |index: usize| instance.doc.nodes()[index].is(REROUTE);
-            let linked_from = |index: usize, handle: &str| {
-                instance
-                    .feeds_at(index)
-                    .find(|(e, _)| e.target_handle == handle)
-                    .map(|(e, source)| (source, e.source_handle.clone()))
-            };
-            let mut edge = linked_from(at, &input);
-            while let Some((Some(source), _)) =
-                edge.as_ref().filter(|(s, _)| s.is_some_and(is_reroute))
-            {
-                at = *source;
-                edge = linked_from(at, "in");
-            }
-            let Some((source, source_handle)) = edge else {
-                return false;
-            };
-            if !source.is_some_and(|s| instance.doc.nodes()[s].is(GROUP_INPUT)) {
-                return true;
-            }
-            let Some((parent, parent_node)) = instance.parent else {
-                return false;
-            };
-            instance = self.sources.get(parent);
-            node = Some(parent_node as usize);
-            input = source_handle;
-        }
+        self.sources.is_given(instance, node_id, input_id)
     }
 
     fn output(&self, path: &[String], node_id: &str, handle: &str) -> FrameResult {
@@ -778,9 +744,7 @@ impl<'g> FrameValueAnalysis<'g> {
         if self.any_pass {
             let varies = match ty {
                 "uv" | INVOCATION | WORKGROUP_SHARE | WORKGROUP_READ => true,
-                SAMPLE_TEXTURE => {
-                    !has_stored_uv(node) && !self.is_present(instance, &node.id, SAMPLE_TEXTURE_UV)
-                }
+                SAMPLE_TEXTURE => !self.is_present(instance, &node.id, SAMPLE_TEXTURE_UV),
                 _ => false,
             };
             if varies {

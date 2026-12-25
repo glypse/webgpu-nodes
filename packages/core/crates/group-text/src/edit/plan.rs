@@ -395,21 +395,44 @@ pub(super) fn plan(
             };
             let sig = signature(&want.node, &resolved);
             let exact = format!("{sig}#{}", values_of(&want.node));
-            let slot: Vec<String> = readers[i]
+            // What already feeds the input a node is written for: a matched reader's, or that
+            // of an existing node a `name.socket = …` sets.
+            let set_readers = graph.sets.iter().filter_map(|set| match &set.value {
+                SetValue::Link(Link::Node { node, handle }) if *node == want.id => {
+                    Some((set.target.clone(), set.socket.clone(), handle.clone()))
+                }
+                _ => None,
+            });
+            let fed_by = |(reader_id, input, handle): (String, String, String)| {
+                let edges = existing_inputs.get(&reader_id)?.get(&input)?;
+                Some(
+                    edges
+                        .iter()
+                        .filter(|(_, _, sh)| *sh == handle)
+                        .map(|(_, source, _)| source.clone())
+                        .collect::<Vec<_>>(),
+                )
+            };
+            let mut slot: Vec<String> = readers[i]
                 .iter()
                 .filter_map(|(r, input, handle)| {
-                    let reader_id = matched.get(&wants[*r].id)?;
-                    let edges = existing_inputs.get(reader_id)?.get(input)?;
-                    Some(
-                        edges
-                            .iter()
-                            .filter(|(_, _, sh)| sh == handle)
-                            .map(|(_, source, _)| source.clone())
-                            .collect::<Vec<_>>(),
-                    )
+                    Some((
+                        matched.get(&wants[*r].id)?.clone(),
+                        input.clone(),
+                        handle.clone(),
+                    ))
                 })
+                .filter_map(fed_by)
                 .flatten()
                 .collect();
+            // What an existing node's input is set to is matched by a node the text writes
+            // inline there, not by one a person made and named.
+            slot.extend(
+                set_readers
+                    .filter_map(fed_by)
+                    .flatten()
+                    .filter(|id| shader_graph::graph::group_text::is_written_inline(doc, id)),
+            );
             let is_leaf = want.inputs.is_empty();
             let found = slot
                 .iter()
@@ -978,6 +1001,21 @@ pub(super) fn plan(
                     "target": target_endpoint.json(),
                     "targetHandle": set.socket,
                 }}}));
+                // A constant the text writes inline, which only fed this input and isn't the one now
+                // feeding it, is left behind by the replaced link: it goes with it. A Declare
+                // a person named, labelled or shared stays.
+                let fed_by: Vec<&str> = existing_inputs
+                    .get(&set.target)
+                    .and_then(|m| m.get(&set.socket))
+                    .map(|v| v.iter().map(|(_, source, _)| source.as_str()).collect())
+                    .unwrap_or_default();
+                for old in fed_by {
+                    let constant = shader_graph::graph::group_text::is_written_inline(doc, old);
+                    let kept = matched.values().any(|id| id == old);
+                    if constant && !kept && !replaced.iter().any(|id| id == old) {
+                        commands.push(json!({ "kind": "deleteNodes", "args": { "nodeIds": [old], "edgeIds": [] } }));
+                    }
+                }
             }
             SetValue::Literal(value) => {
                 let edges: Vec<String> = existing_inputs

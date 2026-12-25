@@ -44,8 +44,8 @@ use crate::nodes::block::{BLOCK_TO_FRAME, is_block_tier_node};
 use crate::nodes::{
     BUFFER_LENGTH, CUSTOM_COMPUTE, CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, READ_BUFFER,
     RENDER_TEXTURE, SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, TEXTURE_SIZE, compute_input_sockets,
-    compute_items, has_stored_uv, index_switch_case, index_switch_cases, kernel_output_variable,
-    match_case, resolve_descriptor, texture_coordinates,
+    compute_items, index_switch_case, index_switch_cases, kernel_output_variable, match_case,
+    resolve_descriptor, texture_coordinates,
 };
 use crate::passes::texel_type;
 use crate::passes::{
@@ -2544,8 +2544,7 @@ impl<'a> BodyEmitter<'a> {
         }
         for item in items.iter().filter(|i| i.scattered) {
             let position = texture_position_handle(&item.item);
-            let given = self.is_present(&output.id, &position)
-                || output.data.values.contains_key(&position);
+            let given = self.is_present(&output.id, &position);
             fields.push(if given {
                 self.input_expr(state, output, &position, WgslType::Vec2i, None)
             } else {
@@ -2922,7 +2921,7 @@ fn input_present<'a>(
         }
     }
     let Some(edge) = edge else {
-        return input == SAMPLE_TEXTURE_UV && doc.node(node).is_some_and(has_stored_uv);
+        return false;
     };
     !(doc.node(&edge.source).is_some_and(|n| n.is(GROUP_INPUT))
         && absent_inputs.contains(&edge.source_handle))

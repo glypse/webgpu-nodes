@@ -1144,6 +1144,15 @@ impl Scene {
         found.unwrap_or_else(|| self.add("frag-output"))
     }
 
+    /// A Declare of a vec2f holding `x` and `y`.
+    fn declared_vec2(&mut self, x: f64, y: f64) -> String {
+        let declared = self.add("declare");
+        self.set_type(&declared, shader_graph::types::WgslType::Vec2f);
+        self.model.set_input_value(&declared, "x", Some(x.into()));
+        self.model.set_input_value(&declared, "y", Some(y.into()));
+        declared
+    }
+
     fn set_type(&mut self, node: &str, ty: shader_graph::types::WgslType) {
         self.model.set_node_type(node, Some(ty));
     }
@@ -1305,6 +1314,64 @@ fn frame_value_lost() {
     s.check("per pixel");
 }
 
+/// An Aspect UV drawn, then given a value for the input it falls back on by a Declare, then
+/// left without again.
+fn fallback_value_given() {
+    use shader_graph::library::entries;
+    let mut s = Scene::new();
+    let aspect = entries()
+        .iter()
+        .find(|e| e.id == "std-aspect-uv")
+        .expect("in the library");
+    let input = aspect
+        .definition
+        .inputs
+        .iter()
+        .find(|h| h.label == "Coordinates")
+        .map(|h| h.id.clone())
+        .expect("its coordinates");
+    let output = aspect
+        .definition
+        .outputs
+        .first()
+        .map(|h| h.id.clone())
+        .expect("its output");
+    let group = s
+        .model
+        .add_group_instance(&aspect.reference, Point { x: 0.0, y: 0.0 })
+        .expect("added");
+    let out = s.output();
+    s.link((&group, &output), (&out, "color"));
+    s.check("falling back");
+    let declared = s.declared_vec2(0.25, 0.75);
+    s.link((&declared, "value"), (&group, &input));
+    s.check("given a value");
+    assert!(s.model.delete_nodes(&[declared], &[]));
+    s.check("without again");
+}
+
+/// A Sample Texture sampling at the pixel's uv, then at a Declare's, then at the pixel's again.
+fn sample_uv_given() {
+    use shader_graph::passes::TextureFormat;
+    let mut s = Scene::new();
+    let uv = s.add("uv");
+    let texture = s.add("render-texture");
+    let item = s.model.render_items_of(&texture)[0].id.clone();
+    s.model
+        .set_render_item_format(&texture, &item, TextureFormat::Rgba32Float);
+    s.link((&uv, "uv"), (&texture, &item));
+    let sample = s.add("sample-texture");
+    s.link((&texture, &item), (&sample, "texture"));
+    let out = s.output();
+    s.link((&sample, "color"), (&out, "color"));
+    s.check("falling back");
+    let declared = s.declared_vec2(0.25, 0.75);
+    s.link((&declared, "value"), (&sample, "uv"));
+    s.check("given a value");
+    assert!(s.model.delete_nodes(&[declared], &[]));
+    s.check("without again");
+}
+
 /// One thing a pass is made from, an edit to it, and the checks a reused pass passes for it.
 ///
 /// Where several checks are listed, each of them alone sees the edit and they are all needed to
@@ -1357,6 +1424,14 @@ fn aimed() -> Vec<Aimed> {
             run: frame_value_lost,
         },
     ]
+}
+
+/// A link given to an input that falls back, and taken away again, is an edit like any other:
+/// the plans reusing earlier ones are the fresh ones.
+#[test]
+fn a_link_given_to_an_input_that_falls_back_leaves_plans_as_fresh_ones() {
+    fallback_value_given();
+    sample_uv_given();
 }
 
 /// Runs `run` with `checks` off, and whether a plan then differed from a fresh one.
