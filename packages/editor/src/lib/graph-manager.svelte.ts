@@ -68,8 +68,8 @@ export class GraphManager extends GraphModel {
 		return version;
 	}
 
-	protected override createDocument(): HydratedGraphDocument {
-		return new ReactiveGraphDocument();
+	protected override createDocument(content?: HydratedGraphDocument): HydratedGraphDocument {
+		return new ReactiveGraphDocument(content);
 	}
 
 	protected override createHistoryCounts(): HistoryCounts {
@@ -133,7 +133,7 @@ export class GraphManager extends GraphModel {
 	 * are edits; each node's size is the editor's own, kept on the node.
 	 */
 	syncNodes(definitionRef: string, nodes: readonly GraphNode[]) {
-		const current = this.project.definitions.get(definitionRef);
+		const current = this.definition(definitionRef);
 		if (!current) return;
 		const moved: Record<string, Point> = {};
 		const selected: string[] = [];
@@ -156,7 +156,7 @@ export class GraphManager extends GraphModel {
 
 	/** Takes what SvelteFlow changed in a document's edges: only their selection, which is the editor's. */
 	syncEdges(definitionRef: string, edges: readonly GraphEdge[]) {
-		const current = this.project.definitions.get(definitionRef);
+		const current = this.definition(definitionRef);
 		if (!current) return;
 		const selected = new SvelteSet(edges.filter((e) => e.selected).map((e) => e.id));
 		if (current.edges.every((e) => (e.selected ?? false) === selected.has(e.id))) return;
@@ -172,7 +172,7 @@ export class GraphManager extends GraphModel {
 
 	/** Each node's size as SvelteFlow measured it, when that changed. */
 	private mirrorSizes(definitionRef: string, nodes: readonly GraphNode[]) {
-		const current = this.project.definitions.get(definitionRef);
+		const current = this.definition(definitionRef);
 		if (!current) return;
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this call, never read reactively
 		const sized = new Map(nodes.map((n) => [n.id, n]));
@@ -237,6 +237,7 @@ export class GraphManager extends GraphModel {
 
 	private measuredSizes(): Record<string, { width: number; height: number }> {
 		const sizes: Record<string, { width: number; height: number }> = {};
+		// Only the documents read so far can have been drawn, so only they can have sizes.
 		for (const doc of this.project.definitions.values()) {
 			for (const node of doc.nodes) {
 				const { width, height } = node.measured ?? {};

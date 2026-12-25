@@ -14,6 +14,8 @@
 	// Every edit, the user's or the agent's own, is reported to the bridge, which
 	// sends `changed` only for what the agent hasn't seen.
 	$effect(() => {
+		// The documents read so far are tracked by their fields, which moves include. A document copied in
+		// later is not in the map yet: the content revision moves with its edits, but not with a node's move.
 		const tracked: unknown[] = [...graph.project.definitions.values()].map((doc) => [
 			doc.nodes,
 			doc.edges,
@@ -24,7 +26,7 @@
 			doc.outputs,
 			doc.defaults,
 		]);
-		tracked.push(graph.settings, graph.assets);
+		tracked.push(graph.contentRevision, graph.settings, graph.assets);
 		untrack(() => {
 			bridge.edited();
 		});

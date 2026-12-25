@@ -57,7 +57,7 @@
 		locked,
 	}: { definitionRef: string; groupId?: string; locked: boolean } = $props();
 
-	const definition = $derived(graph.project.definitions.get(definitionRef));
+	const definition = $derived(graph.definition(definitionRef));
 	const isRoot = $derived(definitionRef === ROOT_ID);
 	const inputHandles = $derived(definition?.inputs ?? []);
 	const outputHandles = $derived(definition?.outputs ?? []);

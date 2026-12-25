@@ -126,7 +126,7 @@ export function observe(model: GraphModel, expect: Expectation, run: Run): Obser
 	if (expect.groups) {
 		observed.groups = {};
 		for (const [ref, wanted] of Object.entries(expect.groups)) {
-			const def = model.project.definitions.get(ref);
+			const def = model.definition(ref);
 			const actual = def
 				? (JSON.parse(
 						JSON.stringify({

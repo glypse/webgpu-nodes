@@ -34,22 +34,42 @@ import {
  * the arrays) still reruns when it changes.
  */
 export class ReactiveGraphDocument implements HydratedGraphDocument {
-	nodes = $state.raw<GraphNode[]>([]);
-	edges = $state.raw<GraphEdge[]>([]);
+	nodes: GraphNode[];
+	edges: GraphEdge[];
 
-	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain Map, rebuilt on mutation
-	nodesById = $state.raw(new Map<string, GraphNode>());
-	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain Map, rebuilt on mutation
-	edgesBySource = $state.raw(new Map<string, GraphEdge[]>());
-	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain Map, rebuilt on mutation
-	edgesByTarget = $state.raw(new Map<string, GraphEdge[]>());
+	nodesById: Map<string, GraphNode>;
+	edgesBySource: Map<string, GraphEdge[]>;
+	edgesByTarget: Map<string, GraphEdge[]>;
 
-	label = $state<string | undefined>(undefined);
-	locked = $state<boolean>(false);
-	viewport = $state<Viewport | undefined>(undefined);
-	typeVariables = $state.raw<TypeVariable[]>([]);
-	inputs = $state.raw<GroupHandleDef[]>([]);
-	outputs = $state.raw<GroupHandleDef[]>([]);
-	defaults = $state.raw<Record<string, InputValue>>({});
+	label: string | undefined;
+	locked: boolean;
+	viewport: Viewport | undefined;
+	typeVariables: TypeVariable[];
+	inputs: GroupHandleDef[];
+	outputs: GroupHandleDef[];
+	defaults: Record<string, InputValue>;
 	source = $state<string | undefined>(undefined);
+
+	/**
+	 * `content`'s fields become the initial state. They are set here rather than
+	 * after construction, so a document can be copied in while a derived reads it.
+	 */
+	constructor(content?: HydratedGraphDocument) {
+		this.nodes = $state.raw<GraphNode[]>(content?.nodes ?? []);
+		this.edges = $state.raw<GraphEdge[]>(content?.edges ?? []);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain Map, rebuilt on mutation
+		this.nodesById = $state.raw(content?.nodesById ?? new Map<string, GraphNode>());
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain Map, rebuilt on mutation
+		this.edgesBySource = $state.raw(content?.edgesBySource ?? new Map<string, GraphEdge[]>());
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain Map, rebuilt on mutation
+		this.edgesByTarget = $state.raw(content?.edgesByTarget ?? new Map<string, GraphEdge[]>());
+
+		this.label = $state<string | undefined>(content?.label);
+		this.locked = $state<boolean>(content?.locked ?? false);
+		this.viewport = $state<Viewport | undefined>(content?.viewport);
+		this.typeVariables = $state.raw<TypeVariable[]>(content?.typeVariables ?? []);
+		this.inputs = $state.raw<GroupHandleDef[]>(content?.inputs ?? []);
+		this.outputs = $state.raw<GroupHandleDef[]>(content?.outputs ?? []);
+		this.defaults = $state.raw<Record<string, InputValue>>(content?.defaults ?? {});
+	}
 }

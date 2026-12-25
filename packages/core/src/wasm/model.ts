@@ -312,6 +312,11 @@ export class GraphModel {
 	/** Bumped by a patch that changed anything but nodes' positions. */
 	private readonly content = this.createVersion();
 	private readonly memos = new Map<string, Memo>();
+	/**
+	 * The standard library documents the project holds that no one has read yet: they stay out of
+	 * `project.definitions` until `definition` copies one in.
+	 */
+	private dormant = new Set<string>();
 
 	/** `sequentialIds` gives ids `id1`, `id2`, ... (tests and scenarios); otherwise random UUIDs. */
 	constructor(
@@ -344,8 +349,9 @@ export class GraphModel {
 		};
 	}
 
-	protected createDocument(): HydratedGraphDocument {
-		return createPlainDocument();
+	/** A document holding `content`'s fields. Its arrays and maps are shared, so a front end must replace them, never change them. */
+	protected createDocument(content?: HydratedGraphDocument): HydratedGraphDocument {
+		return createPlainDocument(content);
 	}
 
 	protected createHistoryCounts(): HistoryCounts {
@@ -359,9 +365,7 @@ export class GraphModel {
 		const definitions = new Map<string, HydratedGraphDocument>();
 		const own = JSON.parse(this.handle.definitionsJson()) as Record<string, GraphDocument>;
 		for (const [key, doc] of Object.entries(own)) definitions.set(key, this.hydrate(doc));
-		for (const key of JSON.parse(this.handle.libraryKeys()) as string[]) {
-			definitions.set(key, this.libraryDocument(key));
-		}
+		this.dormant = new Set(JSON.parse(this.handle.libraryKeys()) as string[]);
 		this.state.project = { definitions };
 		if (saved.settings) this.state.settings = saved.settings;
 		if (saved.layout) this.state.screen = saved.layout;
@@ -371,9 +375,17 @@ export class GraphModel {
 		this.counts.redo = 0;
 	}
 
-	/** The library's own document of `key`: its lists and lookups are shared by every model. */
-	private libraryDocument(key: string): HydratedGraphDocument {
-		return Object.assign(this.createDocument(), sharedLibraryDocument(key));
+	/**
+	 * The project's document under `key`, or undefined. A standard library document is copied in
+	 * on its first read, so the documents nobody reads cost nothing to start a model with.
+	 */
+	definition(key: string): HydratedGraphDocument | undefined {
+		const doc = this.state.project.definitions.get(key);
+		if (doc || !this.dormant.has(key)) return doc;
+		const copy = this.createDocument(sharedLibraryDocument(key));
+		this.dormant.delete(key);
+		this.state.project.definitions.set(key, copy);
+		return copy;
 	}
 
 	private hydrate(doc: GraphDocument, target: HydratedGraphDocument = this.createDocument()) {
@@ -385,25 +397,30 @@ export class GraphModel {
 	 * mutated, so a front end's reactive storage sees each change.
 	 */
 	private applyPatch(change: ModelChange) {
-		const { definitions } = this.state.project;
 		const gone = new Set<string>(change.removed);
 		if (
 			change.removed.length > 0 ||
 			Object.keys(change.added).length > 0 ||
 			change.addedLibrary.length > 0
 		) {
-			const next = new Map(definitions);
+			const next = new Map(this.state.project.definitions);
 			for (const key of change.removed) {
 				next.delete(key);
+				this.dormant.delete(key);
 			}
 			for (const [key, doc] of Object.entries(change.added)) {
+				this.dormant.delete(key);
 				next.set(key, this.hydrate(doc, this.createDocument()));
 			}
-			for (const key of change.addedLibrary) next.set(key, this.libraryDocument(key));
+			for (const key of change.addedLibrary) {
+				next.delete(key);
+				this.dormant.add(key);
+			}
 			this.state.project = { definitions: next };
 		}
 		for (const [key, part] of Object.entries(change.documents)) {
-			const doc = this.state.project.definitions.get(key);
+			// A library document the project changes is copied in first, from the library's own text.
+			const doc = this.definition(key);
 			if (!doc) throw new Error(`a patch changed "${key}", which the mirror doesn't hold`);
 			mergeDocument(doc, part);
 			if (part.meta) Object.assign(doc, metaFromWire(part.meta));
@@ -725,13 +742,13 @@ export class GraphModel {
 
 	/** The document at a path of group nodes; the root when the path doesn't lead to one. */
 	documentAt(path: readonly string[]): HydratedGraphDocument {
-		return this.state.project.definitions.get(this.definitionRefAt(path)) ?? this.root;
+		return this.definition(this.definitionRefAt(path)) ?? this.root;
 	}
 
 	definitionRefAt(path: readonly string[]): string {
 		let ref = ROOT_ID;
 		for (const id of path) {
-			const node = this.state.project.definitions.get(ref)?.nodesById.get(id);
+			const node = this.definition(ref)?.nodesById.get(id);
 			if (node?.type !== "node-group" || !node.group) return ROOT_ID;
 			ref = node.group.definitionRef;
 		}
@@ -786,6 +803,11 @@ export class GraphModel {
 		if (active.nodesById.has(nodeId)) return active;
 		for (const doc of this.state.project.definitions.values()) {
 			if (doc.nodesById.has(nodeId)) return doc;
+		}
+		// The library documents nobody has read yet are searched last, copying each in.
+		for (const key of [...this.dormant]) {
+			const doc = this.definition(key);
+			if (doc?.nodesById.has(nodeId)) return doc;
 		}
 		return undefined;
 	}
@@ -1316,7 +1338,7 @@ export class GraphModel {
 
 	/** A group's label, by its reference. */
 	definitionLabel(reference: string): string | undefined {
-		return this.state.project.definitions.get(reference)?.label;
+		return this.definition(reference)?.label;
 	}
 
 	/** A group printed as group text, memoised on the content revision. */
@@ -1448,21 +1470,21 @@ function readJson(text: string): LoadResult<GraphProject> {
 	}
 }
 
-/** A plain, non-reactive document. */
-function createPlainDocument(): HydratedGraphDocument {
+/** A plain, non-reactive document holding `content`'s fields, or an empty one. */
+function createPlainDocument(content?: HydratedGraphDocument): HydratedGraphDocument {
 	return {
-		nodes: [],
-		edges: [],
-		nodesById: new Map(),
-		edgesBySource: new Map(),
-		edgesByTarget: new Map(),
-		label: undefined,
-		locked: false,
-		viewport: undefined,
-		typeVariables: [],
-		inputs: [],
-		outputs: [],
-		defaults: {},
+		nodes: content?.nodes ?? [],
+		edges: content?.edges ?? [],
+		nodesById: content?.nodesById ?? new Map<string, GraphNode>(),
+		edgesBySource: content?.edgesBySource ?? new Map<string, GraphEdge[]>(),
+		edgesByTarget: content?.edgesByTarget ?? new Map<string, GraphEdge[]>(),
+		label: content?.label,
+		locked: content?.locked ?? false,
+		viewport: content?.viewport,
+		typeVariables: content?.typeVariables ?? [],
+		inputs: content?.inputs ?? [],
+		outputs: content?.outputs ?? [],
+		defaults: content?.defaults ?? {},
 	};
 }
 

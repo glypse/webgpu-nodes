@@ -13,6 +13,8 @@ import { executable } from "$core/host";
 
 import {
 	countNodes,
+	drag,
+	evaluateJson,
 	openEditor,
 	type Preview,
 	startPreview,
@@ -29,6 +31,7 @@ const TARGET = process.env.CARGO_TARGET_DIR ?? join(CORE, "target");
 const SERVER = join(TARGET, "debug", executable("webgpu-nodes-mcp"));
 
 const SIN = ".svelte-flow__node-sin";
+const ADD_SEARCH = 'input[placeholder="Search nodes…"]';
 const DIALOG = '[role="dialog"]';
 const PROTOCOL = "2025-11-25";
 
@@ -257,6 +260,48 @@ describe("the live bridge", () => {
 			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(before)}`,
 			"undo to remove the node",
 		);
+
+		// Moving a node is an edit the agent hears of too: its next call says the project changed. The
+		// user adds a node where the pane shows it, then drags it. The undo's `changed` waits out the
+		// bridge's quiet time first, so it isn't taken for the move.
+		const pane = await evaluateJson<{ left: number; top: number; width: number }>(
+			view,
+			`JSON.stringify(document.querySelector(".svelte-flow__pane").getBoundingClientRect())`,
+		);
+		const shown = await countNodes(view, SIN);
+		await view.click(pane.left + pane.width * 0.5, pane.top + 160);
+		await new Promise((done) => setTimeout(done, 300));
+		await view.press("A", { modifiers: ["Shift"] });
+		await waitFor(
+			view,
+			`document.querySelector(${JSON.stringify(ADD_SEARCH)}) !== null`,
+			"the add menu",
+		);
+		await view.click(ADD_SEARCH);
+		await view.type("sin");
+		await view.press("Enter");
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(shown + 1)}`,
+			"the user's node",
+		);
+		await new Promise((done) => setTimeout(done, 1000));
+		await mcp.call("live_status");
+		const from = await evaluateJson<{ x: number; y: number }>(
+			view,
+			`JSON.stringify((() => { const r = document.querySelector(${JSON.stringify(SIN)}).getBoundingClientRect(); return { x: r.left + 3, y: r.top + r.height / 2 }; })())`,
+		);
+		const placeOf = (page: Bun.WebView) =>
+			page.evaluate(`document.querySelector(${JSON.stringify(SIN)}).style.transform`);
+		const placed = await placeOf(view);
+		await drag(view, from, { x: from.x + 120, y: from.y + 60 });
+		expect(await placeOf(view)).not.toBe(placed);
+		let notice = "";
+		for (let i = 0; i < 50 && !notice.includes("changed in the editor"); i++) {
+			await new Promise((done) => setTimeout(done, 100));
+			notice = await mcp.call("live_status");
+		}
+		expect(notice).toContain("changed in the editor");
 
 		// The indicator shows the agent is connected; its Disconnect ends the connection.
 		await view.press("Escape");

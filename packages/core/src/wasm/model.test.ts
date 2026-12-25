@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { GraphModel } from "./model";
+import { defaultScene } from "./static";
 
 const AT = { x: 0, y: 0 };
 
@@ -38,5 +39,64 @@ describe("the mirror", () => {
 			args: { nodeId: id, key: "source", value: "microphone" },
 		});
 		expect(model.usesMicrophone()).toBe(true);
+	});
+});
+
+describe("standard-library documents", () => {
+	const ASPECT_UV = "std-aspect-uv";
+
+	function addAspectUv(model: GraphModel): string {
+		return model.apply({
+			kind: "addMenuEntry",
+			args: { entry: { key: `group:${ASPECT_UV}` }, position: AT },
+		}) as string;
+	}
+
+	function refOf(model: GraphModel): string {
+		const entry = model.library.find((e) => e.id === ASPECT_UV);
+		if (!entry) throw new Error(`no library entry "${ASPECT_UV}"`);
+		return entry.ref;
+	}
+
+	test("a new model holds no library document until one is read", () => {
+		const model = new GraphModel(structuredClone(defaultScene));
+		const held = model.project.definitions.size;
+		expect(held).toBe(Object.keys(defaultScene.definitions).length);
+
+		const doc = model.definition(refOf(model));
+
+		expect(doc?.label).toBe("Aspect UV");
+		expect(model.project.definitions.size).toBe(held + 1);
+	});
+
+	test("an edit to a copy stays in the model that made it, and undo restores it", () => {
+		const model = new GraphModel();
+		const other = new GraphModel();
+		const id = addAspectUv(model);
+		model.apply({ kind: "deepClone", args: { nodeId: id } });
+		model.enterGroup(id);
+		const before = model.activeDocument.nodes.length;
+
+		add(model, "sin");
+		expect(model.activeDocument.nodes.length).toBe(before + 1);
+		model.undo();
+		expect(model.activeDocument.nodes.length).toBe(before);
+
+		const otherId = addAspectUv(other);
+		other.enterGroup(otherId);
+		expect(other.activeDocument.nodes.length).toBe(before);
+		expect(other.activeDefinitionRef).toBe(refOf(other));
+	});
+
+	test("replacing the project starts its library documents unread again", () => {
+		const model = new GraphModel();
+		addAspectUv(model);
+		const saved = model.getProjectJson();
+		const reloaded = new GraphModel();
+
+		expect(reloaded.replaceProject(saved).ok).toBe(true);
+
+		expect(reloaded.project.definitions.has(refOf(reloaded))).toBe(false);
+		expect(reloaded.definition(refOf(reloaded))?.label).toBe("Aspect UV");
 	});
 });
