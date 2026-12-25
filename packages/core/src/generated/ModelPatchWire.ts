@@ -22,4 +22,5 @@ export type ModelPatchWire = {
 	history?: HistoryWire;
 	structure?: number;
 	content?: number;
+	analysis?: number;
 };

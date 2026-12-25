@@ -219,6 +219,8 @@ type ModelChange = {
 	structure?: number;
 	/** The core's content revision, present when it moved on. */
 	content?: number;
+	/** The core's analysis revision, present when it moved on. */
+	analysis?: number;
 };
 
 /** A node's types at a path: its resolved sockets, and the type of each handle. */
@@ -329,6 +331,12 @@ export class GraphModel {
 	private readonly structure = this.createVersion();
 	/** Bumped by a patch that changed anything but nodes' positions. */
 	private readonly content = this.createVersion();
+	/**
+	 * Bumped by a patch that changed what the pass, frame value and hidden input analyses
+	 * answer: the structure's changes, and a value one of them reads (a group's enum, a Color
+	 * Ramp's space, an Index Switch's index, a size), not a plain number, vector or colour.
+	 */
+	private readonly analysis = this.createVersion();
 	private readonly memos = new Map<string, Memo>();
 	/**
 	 * The standard library documents the project holds that no one has read yet: they stay out of
@@ -458,6 +466,7 @@ export class GraphModel {
 		}
 		if (change.structure !== undefined) this.structure.value++;
 		if (change.content !== undefined) this.content.value++;
+		if (change.analysis !== undefined) this.analysis.value++;
 	}
 
 	/** The document in view keeps the selection as its nodes' flags. */
@@ -600,6 +609,7 @@ export class GraphModel {
 		this.memos.clear();
 		this.structure.value++;
 		this.content.value++;
+		this.analysis.value++;
 		return ok(json.value);
 	}
 
@@ -734,6 +744,11 @@ export class GraphModel {
 	/** The content revision: it moves on with any change to what the project holds. */
 	get contentRevision(): number {
 		return this.content.value;
+	}
+
+	/** The analysis revision: what `passAnalysis`, `frameValueAnalysis` and `hiddenInputs` answer holds while it does. */
+	get analysisRevision(): number {
+		return this.analysis.value;
 	}
 
 	/** Checks a saved project's text as the core loads it; nothing is changed. */
@@ -1014,7 +1029,7 @@ export class GraphModel {
 		const hidden = this.memo(
 			`hidden:${keyOf(path)}`,
 			() => this.read<Partial<Record<string, string[]>>>("hiddenInputs", { path }),
-			this.content.value,
+			this.analysis.value,
 		);
 		return new Set(hidden[nodeId]);
 	}
@@ -1262,7 +1277,7 @@ export class GraphModel {
 		return this.memo(
 			`passLinks:${keyOf(path)}`,
 			() => this.read<Record<string, TextureLink | null>>("passLinks", { path }),
-			this.content.value,
+			this.analysis.value,
 		);
 	}
 
@@ -1271,7 +1286,7 @@ export class GraphModel {
 		return this.memo(
 			"passRenders",
 			() => this.read<Record<string, SocketRef>>("passRenders"),
-			this.content.value,
+			this.analysis.value,
 		);
 	}
 
@@ -1287,7 +1302,7 @@ export class GraphModel {
 		return this.memo(
 			`frameValues:${keyOf(path)}`,
 			() => this.read<FrameValueWire>("frameValueAnalysis", { path }),
-			this.content.value,
+			this.analysis.value,
 		);
 	}
 

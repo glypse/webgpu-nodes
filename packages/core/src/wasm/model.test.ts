@@ -42,6 +42,24 @@ describe("the mirror", () => {
 	});
 });
 
+describe("the analysis revision", () => {
+	test("stays through a plain number and moves with a setting", () => {
+		const model = new GraphModel();
+		const id = add(model, "audio-in");
+		const declare = add(model, "declare");
+		const before = model.analysisRevision;
+		const content = model.contentRevision;
+		model.apply({ kind: "setInputValue", args: { nodeId: declare, input: "x", value: 0.75 } });
+		expect(model.contentRevision).toBeGreaterThan(content);
+		expect(model.analysisRevision).toBe(before);
+		model.apply({
+			kind: "setSetting",
+			args: { nodeId: id, key: "source", value: "microphone" },
+		});
+		expect(model.analysisRevision).toBeGreaterThan(before);
+	});
+});
+
 describe("standard-library documents", () => {
 	const ASPECT_UV = "std-aspect-uv";
 

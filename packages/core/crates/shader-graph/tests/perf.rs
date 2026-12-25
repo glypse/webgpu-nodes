@@ -888,3 +888,222 @@ fn large_project_cpu_reference_pixels() {
         samples[0]
     );
 }
+
+/// The median and the quartiles of `samples`, in milliseconds.
+fn quartiles(name: &str, mut samples: Vec<f64>) {
+    samples.sort_by(f64::total_cmp);
+    let at = |q: usize| samples[(samples.len() * q / 100).min(samples.len() - 1)];
+    println!(
+        "| {name:<64} | {:>9.3} | {:>9.3} | {:>9.3} |",
+        at(50),
+        at(25),
+        at(75)
+    );
+}
+
+/// What a value edit, a new link and a layout cost, split into the steps the editor takes, as
+/// median, first and third quartile over 30 runs. The queries are those the editor asks the core
+/// after a content change.
+#[test]
+#[ignore = "timing, run in release with --nocapture"]
+fn edit_step_timings() {
+    let json_command =
+        |value: Value| -> Command { serde_json::from_value(value).expect("a command") };
+    println!(
+        "| {:<64} | {:>9} | {:>9} | {:>9} |",
+        "Step (ms)", "median", "q1", "q3"
+    );
+    for name in ["demo", "large"] {
+        let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
+        let mut model = GraphModel::with_ids(project, IdSource::sequential());
+        let options = ShaderOptions {
+            interface_only: false,
+            no_folding: false,
+            no_hoisting: false,
+            glsl: false,
+            uniform_scopes: editable_scopes(model.project()),
+        };
+        model.render_plan(&options).expect("the plan generates");
+        let declare = model
+            .root()
+            .nodes()
+            .iter()
+            .find(|n| n.node_type == "declare")
+            .expect("a declare")
+            .id
+            .clone();
+        let analyses = [
+            ("passLinks", json!({ "path": [] })),
+            ("frameValueAnalysis", json!({ "path": [] })),
+            ("hiddenInputs", json!({ "path": [] })),
+        ];
+        let mut steps: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        for i in 0..RUNS + WARM_UP {
+            let on = i >= WARM_UP;
+            let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+            let command = json_command(json!({
+                "kind": "setInputValue",
+                "args": { "nodeId": declare, "input": "x", "value": 0.5 + 0.25 * sign }
+            }));
+            let base = lap!(steps, on, "tick: patch_base", model.patch_base());
+            let applied = lap!(steps, on, "tick: apply (command, snapshot, patch)", {
+                model.apply(&command).expect("applies")
+            });
+            lap!(
+                steps,
+                on,
+                "tick: patch_from, again",
+                model.patch_from(&base)
+            );
+            lap!(
+                steps,
+                on,
+                "tick: patch to JSON text",
+                applied.to_json_text().expect("serialises")
+            );
+            for (kind, args) in &analyses {
+                lap!(steps, on, format!("tick: query {kind}"), {
+                    model
+                        .query_text(&parse_query(kind, args.clone()))
+                        .expect("answers")
+                });
+            }
+        }
+        for (step, samples) in steps {
+            quartiles(&format!("{name}: {step}"), samples);
+        }
+
+        // A new link each run, then undone.
+        let links = links_to_make(&model);
+        let mut steps: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        for i in 0..RUNS + WARM_UP {
+            let on = i >= WARM_UP;
+            let link = &links[i % links.len()];
+            let command = json_command(json!({
+                "kind": "connect",
+                "args": { "connection": {
+                    "source": link.source, "sourceHandle": link.source_handle,
+                    "target": link.target, "targetHandle": link.target_handle
+                } }
+            }));
+            let applied = lap!(
+                steps,
+                on,
+                "link: apply",
+                model.apply(&command).expect("applies")
+            );
+            lap!(
+                steps,
+                on,
+                "link: patch to JSON text",
+                applied.to_json_text().expect("serialises")
+            );
+            for (kind, args) in &analyses {
+                lap!(steps, on, format!("link: query {kind}"), {
+                    model
+                        .query_text(&parse_query(kind, args.clone()))
+                        .expect("answers")
+                });
+            }
+            lap!(
+                steps,
+                on,
+                "link: render_plan",
+                model.render_plan(&options).expect("the plan generates")
+            );
+            model.undo();
+            model.render_plan(&options).expect("the plan generates");
+        }
+        for (step, samples) in steps {
+            quartiles(&format!("{name}: {step}"), samples);
+        }
+
+        // Asking for a layout: the ELK graphs of the root, before the engine runs.
+        let layout = json_command(json!({ "kind": "layoutDocument", "args": {} }));
+        let mut steps: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        for i in 0..RUNS + WARM_UP {
+            let on = i >= WARM_UP;
+            lap!(steps, on, "layout: model clone", model.clone());
+            lap!(
+                steps,
+                on,
+                "layout: layout_graphs (Ask)",
+                model.layout_graphs(&layout).expect("asks")
+            );
+        }
+        for (step, samples) in steps {
+            quartiles(&format!("{name}: {step}"), samples);
+        }
+    }
+}
+
+/// Asks one query over and over, for a profiler to sample.
+#[test]
+#[ignore = "profiling loop, run in release"]
+fn profile_query() {
+    let name = std::env::var("PROFILE_FIXTURE").unwrap_or_else(|_| "demo".to_owned());
+    let kind = std::env::var("PROFILE_QUERY").unwrap_or_else(|_| "frameValueAnalysis".to_owned());
+    let runs: usize = std::env::var("PROFILE_RUNS")
+        .ok()
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(300);
+    let project = GraphProject::from_json(&fixture(&name)).expect("the fixture loads");
+    let model = GraphModel::with_ids(project, IdSource::sequential());
+    let query = parse_query(&kind, json!({ "path": [] }));
+    for _ in 0..runs {
+        std::hint::black_box(model.query_text(&query).expect("answers"));
+    }
+}
+
+/// Value edits through `apply`, over and over, for a profiler to sample.
+#[test]
+#[ignore = "profiling loop, run in release"]
+fn profile_ticks() {
+    let name = std::env::var("PROFILE_FIXTURE").unwrap_or_else(|_| "large".to_owned());
+    let runs: usize = std::env::var("PROFILE_RUNS")
+        .ok()
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(5000);
+    let project = GraphProject::from_json(&fixture(&name)).expect("the fixture loads");
+    let mut model = GraphModel::with_ids(project, IdSource::sequential());
+    let declare = model
+        .root()
+        .nodes()
+        .iter()
+        .find(|n| n.node_type == "declare")
+        .expect("a declare")
+        .id
+        .clone();
+    for i in 0..runs {
+        let command: Command = serde_json::from_value(json!({
+            "kind": "setInputValue",
+            "args": { "nodeId": declare, "input": "x", "value": 0.25 + (i % 2) as f64 * 0.5 }
+        }))
+        .expect("a command");
+        std::hint::black_box(
+            model
+                .apply(&command)
+                .expect("applies")
+                .to_json_text()
+                .expect("json"),
+        );
+    }
+}
+
+/// A layout asked for over and over, for a profiler to sample.
+#[test]
+#[ignore = "profiling loop, run in release"]
+fn profile_layout() {
+    let name = std::env::var("PROFILE_FIXTURE").unwrap_or_else(|_| "large".to_owned());
+    let runs: usize = std::env::var("PROFILE_RUNS")
+        .ok()
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(100);
+    let project = GraphProject::from_json(&fixture(&name)).expect("the fixture loads");
+    let model = GraphModel::with_ids(project, IdSource::sequential());
+    let layout: Command =
+        serde_json::from_value(json!({ "kind": "layoutDocument", "args": {} })).expect("a command");
+    for _ in 0..runs {
+        std::hint::black_box(model.layout_graphs(&layout).expect("asks"));
+    }
+}

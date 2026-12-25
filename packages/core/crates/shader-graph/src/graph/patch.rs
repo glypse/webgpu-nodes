@@ -49,6 +49,7 @@ pub struct PatchBase {
     meta: BTreeMap<String, ((u64, u64), Option<Viewport>)>,
     structure: u64,
     content: u64,
+    analysis: u64,
     settings: ProjectSettings,
     assets: Vec<Asset>,
     screen: Option<Value>,
@@ -82,6 +83,8 @@ pub struct ModelPatch {
     pub structure: Option<u64>,
     /// `GraphProject::content_revision`, when it moved on.
     pub content: Option<u64>,
+    /// `GraphProject::analysis_revision`, when it moved on.
+    pub analysis: Option<u64>,
 }
 
 /// A command's answer with what it changed: the `{ result, patch }` that
@@ -181,6 +184,9 @@ pub struct ModelPatchWire {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub content: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub analysis: Option<u64>,
 }
 
 impl From<&ModelPatch> for ModelPatchWire {
@@ -218,6 +224,7 @@ impl From<&ModelPatch> for ModelPatchWire {
             }),
             structure: patch.structure,
             content: patch.content,
+            analysis: patch.analysis,
         }
     }
 }
@@ -240,6 +247,7 @@ impl GraphModel {
                 .collect(),
             structure: self.project.structure_revision(),
             content: self.project.content_revision(),
+            analysis: self.project.analysis_revision(),
             settings: self.project.settings,
             assets: self.project.assets.clone(),
             screen: self.project.layout.clone(),
@@ -309,6 +317,9 @@ impl GraphModel {
         }
         if self.project.content_revision() != base.content {
             patch.content = Some(self.project.content_revision());
+        }
+        if self.project.analysis_revision() != base.analysis {
+            patch.analysis = Some(self.project.analysis_revision());
         }
         patch
     }

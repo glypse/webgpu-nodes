@@ -1,7 +1,9 @@
 //! How the texture keeping a zone item, or a Render Texture's, is sized.
 
 use super::textures::{SizeBase, TextureSize};
-use crate::zones::{buffer_length_handle, is_buffer_item};
+use crate::zones::{
+    DOMAIN_SIZE_HANDLE, buffer_length_handle, is_buffer_item, texture_position_handle,
+};
 use serde::Deserialize;
 
 use crate::types::{InputValue, NodeData, NodeInputDef, WgslType, ZoneItem};
@@ -91,6 +93,31 @@ pub fn size_inputs(
         }
         None => Vec::new(),
     }
+}
+
+/// Whether `input` is one whose stored number the texture sources read: a size, a length, a
+/// domain's size, or the position a texel is written at (which they read only for its presence).
+pub fn is_size_input(input: &str) -> bool {
+    let node = node_size_handles();
+    let items = item_size_handles("");
+    let prefixes = [
+        items.scale,
+        items.pixels,
+        items.like,
+        buffer_length_handle(""),
+        texture_position_handle(""),
+    ];
+    [
+        node.scale,
+        node.pixels,
+        node.like,
+        DOMAIN_SIZE_HANDLE.to_owned(),
+    ]
+    .iter()
+    .any(|handle| handle == input)
+        || prefixes
+            .iter()
+            .any(|prefix| input.starts_with(prefix.as_str()))
 }
 
 /// The ids of every size input the zone items have, whatever their mode.

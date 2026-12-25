@@ -9,6 +9,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::document::ROOT_ID;
 use super::{GraphDocument, GraphEdge, GraphNode, GraphProject};
+use crate::nodes::color_ramp::{COLOR_RAMP, RAMP_SPACE};
+use crate::nodes::dynamic::INDEX_SWITCH_INDEX;
+use crate::passes::is_size_input;
 
 /// What changed in one document since a revision.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -43,6 +46,9 @@ pub(crate) struct ChangeTracker {
     pub(crate) structure: u64,
     /// Moves on with every change but to nodes' positions.
     pub(crate) content: u64,
+    /// Moves on with every change that can change what the pass, frame value and hidden input
+    /// analyses answer: the structure's, and a stored value one of them reads.
+    pub(crate) analysis: u64,
 }
 
 impl ChangeTracker {
@@ -118,6 +124,11 @@ impl GraphProject {
         } = self;
         let mut structure = tracker.pending.clear;
         let mut content = false;
+        // The nodes and inputs whose stored value changed, by the key of their document.
+        let mut edited: Vec<(String, BTreeSet<(String, String)>)> = Vec::new();
+        // Whether an input is given a value at all decides what it reads: a Sample Texture
+        // without a stored UV samples at the pixel's.
+        let mut presence = false;
         // A group's handles and descriptor depend on its definition and those it nests, never on the root.
         let mut definition_change = false;
 
@@ -161,6 +172,10 @@ impl GraphProject {
             }
             structure |= is_new || changes.all || changes.structure;
             content |= changes.content;
+            presence |= changes.presence;
+            if !changes.inputs.is_empty() {
+                edited.push((key.clone(), changes.inputs.clone()));
+            }
             definition_change |= key != ROOT_ID;
             let Some(record) = tracker.docs.get_mut(key) else {
                 continue;
@@ -216,6 +231,7 @@ impl GraphProject {
         if structure {
             tracker.structure += 1;
             tracker.content += 1;
+            tracker.analysis += 1;
         } else if content {
             tracker.content += 1;
         }
@@ -228,6 +244,46 @@ impl GraphProject {
             handles.group_descriptors.get_mut().clear();
             handles.pickers.get_mut().clear();
         }
+        if !structure
+            && (presence
+                || edited
+                    .iter()
+                    .any(|(key, inputs)| self.analyses_read(key, inputs)))
+        {
+            self.tracker.analysis += 1;
+        }
+    }
+
+    /// Whether an answer of the pass, frame value and hidden input analyses can depend on a
+    /// stored value of `inputs`, nodes' inputs in the document `key`. What decides is where
+    /// the analyses read stored values: the values of a group's enum and compiled inputs,
+    /// the Color Ramp's space, an Index Switch's index, and the sizes of textures and buffers.
+    fn analyses_read(&self, key: &str, inputs: &BTreeSet<(String, String)>) -> bool {
+        let Some(doc) = self.definitions.get(key) else {
+            return true;
+        };
+        inputs.iter().any(|(node, input)| {
+            let Some(node) = doc.node(node) else {
+                return true;
+            };
+            let handle_decides = node
+                .definition_ref()
+                .and_then(|reference| self.document(reference))
+                .is_some_and(|definition| {
+                    definition.inputs.iter().any(|handle| {
+                        handle.id == *input
+                            && (handle.variants.is_some()
+                                || handle.variants_by.is_some()
+                                || handle.compiled == Some(true))
+                    })
+                });
+            if handle_decides {
+                return true;
+            }
+            (node.is(COLOR_RAMP) && input == RAMP_SPACE)
+                || input == INDEX_SWITCH_INDEX
+                || is_size_input(input)
+        })
     }
 
     /// Takes the type invalidations pending since the last call.
@@ -244,6 +300,12 @@ impl GraphProject {
     /// Moves on with every change but to nodes' positions.
     pub fn content_revision(&self) -> u64 {
         self.tracker.content
+    }
+
+    /// Moves on with every change that can change what the pass, frame value and hidden
+    /// input analyses answer: the structure's, and a stored value one of them reads.
+    pub fn analysis_revision(&self) -> u64 {
+        self.tracker.analysis
     }
 
     /// The revision a document's metadata, but its camera, last changed at,

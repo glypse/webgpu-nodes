@@ -40,8 +40,9 @@ use crate::types::{
     is_connection_compatible,
 };
 use crate::zones::{
-    COMPUTE_OUTPUT, NEW_ITEM_HANDLE, ZoneAnalysis, analyze_zones_checked, inferred_item_family,
-    is_zone_input, is_zone_node_type, is_zone_output, would_create_cycle, zone_options,
+    COMPUTE_OUTPUT, NEW_ITEM_HANDLE, ZoneAnalysis, analyze_zones_checked, cached_zone_analysis,
+    inferred_item_family, is_zone_input, is_zone_node_type, is_zone_output, would_create_cycle,
+    zone_options,
 };
 
 /// What the editor offers for a node's type picker.
@@ -494,7 +495,9 @@ impl GraphModel {
     /// plain value edit, which doesn't change them.
     fn changed_with(&mut self, retype: bool) {
         let replaced: Vec<&str> = self.replaced.iter().map(String::as_str).collect();
-        register_library(&mut self.project, &replaced, self.whole_library);
+        if self.project.library_may_change() {
+            register_library(&mut self.project, &replaced, self.whole_library);
+        }
         self.project.reindex();
         self.settle_types(retype);
         let valid = self.valid_path(&self.path);
@@ -1132,19 +1135,18 @@ impl GraphModel {
             .collect()
     }
 
-    /// Zone membership / invalid links of a document, derived from its links.
-    pub fn zone_analysis(&self, doc: &GraphDocument) -> ZoneAnalysis {
-        analyze_zones_checked(
+    /// Zone membership / invalid links of a document, derived from its links. It is found again
+    /// only when what it reads changes, and codegen and the texture analysis share it.
+    pub fn zone_analysis(&self, doc: &GraphDocument) -> Rc<ZoneAnalysis> {
+        cached_zone_analysis(
             &self.resolver,
             &self.project,
             doc,
-            doc.nodes(),
-            doc.edges(),
             &zone_options(&self.project),
         )
     }
 
-    pub fn active_zones(&self) -> ZoneAnalysis {
+    pub fn active_zones(&self) -> Rc<ZoneAnalysis> {
         self.zone_analysis(self.active_document())
     }
 
@@ -1848,7 +1850,7 @@ impl GraphModel {
             .cloned()
             .collect();
         edges.push(candidate);
-        let before = self.zone_analysis(doc).invalid_edges;
+        let before = self.zone_analysis(doc).invalid_edges.clone();
         let after = analyze_zones_checked(
             &self.resolver,
             &self.project,
@@ -2149,8 +2151,12 @@ impl GraphModel {
         let Some(doc) = self.project.document(definition_ref) else {
             return FxHashSet::default();
         };
-        let skipped: FxHashSet<String> =
-            self.zone_analysis(doc).invalid_edges.into_iter().collect();
+        let skipped: FxHashSet<String> = self
+            .zone_analysis(doc)
+            .invalid_edges
+            .iter()
+            .cloned()
+            .collect();
         let among = |id: &str| only.is_none_or(|o| o.contains(id));
         let RerouteBranches {
             reroutes,

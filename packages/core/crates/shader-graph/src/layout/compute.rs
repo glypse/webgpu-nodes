@@ -91,13 +91,16 @@ pub fn compute_layout(
         }
         elk_nodes.insert(
             node.id.as_str(),
-            json!({
-                "id": node.id,
-                "width": geometry.width,
-                "height": geometry.height,
-                "ports": ports.into_values(),
-                "layoutOptions": { "elk.portConstraints": "FIXED_POS" },
-            }),
+            object([
+                ("id", Value::from(node.id.clone())),
+                ("width", Value::from(geometry.width)),
+                ("height", Value::from(geometry.height)),
+                ("ports", Value::Array(ports.into_values())),
+                (
+                    "layoutOptions",
+                    json!({ "elk.portConstraints": "FIXED_POS" }),
+                ),
+            ]),
         );
     }
 
@@ -150,12 +153,12 @@ pub fn compute_layout(
         }
     }
 
-    let root = json!({
-        "id": "root",
-        "layoutOptions": root_options(spacing),
-        "children": root_children,
-        "edges": elk_edges,
-    });
+    let root = object([
+        ("id", Value::from("root")),
+        ("layoutOptions", root_options(spacing)),
+        ("children", Value::Array(root_children)),
+        ("edges", Value::Array(elk_edges)),
+    ]);
     let sizes: Vec<f64> = nodes
         .iter()
         .flat_map(|n| {
@@ -249,6 +252,17 @@ pub fn finish_layout(
         *p = Point::new(p.x + dx, p.y + dy);
     }
     positions
+}
+
+/// A JSON object of `entries`, moved in: `json!` would copy a value it is given through
+/// serialisation, which copies every port and node of the graph again.
+fn object<const N: usize>(entries: [(&str, Value); N]) -> Value {
+    Value::Object(
+        entries
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value))
+            .collect(),
+    )
 }
 
 /// A port's id and its JSON; a port id given twice is kept once.
@@ -397,7 +411,11 @@ impl Builder<'_> {
                         continue;
                     };
                     let inner = self.build(Some(index));
-                    out.push(json!({ "id": block.key, "layoutOptions": block.options, "children": inner }));
+                    out.push(object([
+                        ("id", Value::from(block.key.clone())),
+                        ("layoutOptions", block.options.clone()),
+                        ("children", Value::Array(inner)),
+                    ]));
                 }
                 Child::Node(id) => {
                     if let Some(node) = self.elk_nodes.remove(id) {

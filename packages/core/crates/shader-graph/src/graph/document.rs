@@ -585,6 +585,10 @@ pub(crate) struct ChangeSet {
     pub(crate) structure: bool,
     /// Something besides nodes' positions changed.
     pub(crate) content: bool,
+    /// The nodes and inputs whose stored value changed, by id.
+    pub(crate) inputs: BTreeSet<(String, String)>,
+    /// An input got a stored value where it had none, or lost the one it had.
+    pub(crate) presence: bool,
 }
 
 impl ChangeSet {
@@ -633,6 +637,13 @@ fn record_node_change(changes: &mut ChangeSet, mut before: GraphNode, after: &mu
         changes.structural();
     } else if values_before != after.data.values || curve_before != after.data.curve {
         changes.content = true;
+    }
+    for input in values_before.keys().chain(after.data.values.keys()) {
+        if values_before.get(input) != after.data.values.get(input) {
+            changes.inputs.insert((after.id.clone(), input.clone()));
+            changes.presence |=
+                values_before.contains_key(input) != after.data.values.contains_key(input);
+        }
     }
 }
 
@@ -1145,6 +1156,12 @@ impl GraphDocument {
         Arc::new(self)
     }
 
+    /// Whether what changed since the last sync can change which documents its group nodes
+    /// refer to: anything but nodes' positions, input values and curves.
+    pub(crate) fn changed_structure(&self) -> bool {
+        self.changes.all || self.changes.structure
+    }
+
     pub(crate) fn has_changes(&self) -> bool {
         !self.changes.is_empty()
     }
@@ -1335,6 +1352,17 @@ impl GraphProject {
     /// with the documents' recorded changes. Called by the model after every edit.
     pub fn reindex(&mut self) {
         self.sync();
+    }
+
+    /// Whether the edits since the last sync can change which library documents the project
+    /// must hold: a document came or went, or one changed beyond nodes' positions, input
+    /// values and curves. Nothing else changes which documents its group nodes refer to.
+    pub(crate) fn library_may_change(&self) -> bool {
+        self.definitions.len() != self.tracker.docs.len()
+            || self
+                .definitions
+                .values()
+                .any(GraphDocument::changed_structure)
     }
 
     pub fn set_settings(&mut self, settings: ProjectSettings) {

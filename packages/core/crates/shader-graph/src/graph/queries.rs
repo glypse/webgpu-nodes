@@ -509,7 +509,7 @@ impl GraphModel {
             }
             Query::ZoneAnalysis(args) => {
                 let doc = self.analysed_document(optional_document(args))?;
-                ser(&ZoneAnalysisWire::from(&self.zone_analysis(doc)))?
+                ser(&ZoneAnalysisWire::from(&*self.zone_analysis(doc)))?
             }
             Query::FrameAnalysis(args) => {
                 let doc = self.analysed_document(optional_document(args))?;

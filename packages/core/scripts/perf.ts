@@ -16,13 +16,14 @@ type Connection = { source: string; sourceHandle: string; target: string; target
 const RUNS = 30;
 const WARMUP = 3;
 
-function stats(samples: number[]): [number, number] {
+/** The median, with the first and third quartiles: `[median, q1, q3]`. */
+function stats(samples: number[]): [number, number, number] {
 	const sorted = samples.toSorted((a, b) => a - b);
 	const at = (q: number) => Number((sorted[Math.floor(sorted.length * q)] ?? 0).toFixed(2));
-	return [at(0.5), at(0.95)];
+	return [at(0.5), at(0.25), at(0.75)];
 }
 
-function time(run: () => void, reset?: () => void): [number, number] {
+function time(run: () => void, reset?: () => void): [number, number, number] {
 	const samples: number[] = [];
 	for (let i = 0; i < RUNS + WARMUP; i++) {
 		const start = performance.now();
@@ -41,7 +42,7 @@ function time(run: () => void, reset?: () => void): [number, number] {
  */
 class Editor {
 	private hash = "";
-	private content = -1;
+	private analysis = -1;
 	private shown: { plan: RenderPlan; hash: string } | undefined;
 
 	constructor(
@@ -57,7 +58,7 @@ class Editor {
 		return result;
 	}
 
-	/** What every node and link of the graph area reads again after a change of content. */
+	/** What every node and link of the graph area reads again after the analyses' revision moves. */
 	private analyses() {
 		const { model } = this;
 		const doc = model.activeDocument;
@@ -86,8 +87,8 @@ class Editor {
 	recompute() {
 		const { model } = this;
 		const doc = model.activeDocument;
-		if (model.contentRevision !== this.content) {
-			this.content = model.contentRevision;
+		if (model.analysisRevision !== this.analysis) {
+			this.analysis = model.analysisRevision;
 			this.analyses();
 		}
 		this.lap("zoneAnalysis", () => model.zoneAnalysis(doc));
@@ -328,10 +329,12 @@ function measure(project: GraphProject) {
 	const profiled = new Editor(model, steps);
 	const slide = () => {
 		tick++;
+		const start = performance.now();
 		model.apply({
 			kind: "setInputValue",
 			args: { nodeId: deepest.id, input: "x", value: tick % 2 ? 0.75 : 0.25 },
 		});
+		steps.set("apply", (steps.get("apply") ?? 0) + performance.now() - start);
 	};
 	const valueEdit = time(() => {
 		slide();
@@ -363,15 +366,21 @@ function measure(project: GraphProject) {
 
 	// A link not made in the runs just before, so no kept plan answers it.
 	let next = 0;
-	const connectNew = time(
+	const connectLaps = new Map<string, number>();
+	const connectEditor = new Editor(model, connectLaps);
+	connectEditor.recompute();
+	const connectNew = timeNodeEdit(
+		connectLaps,
 		() => {
 			const link = others[next++ % others.length] ?? connection;
+			const start = performance.now();
 			model.apply({ kind: "connect", args: { connection: link } });
-			editor.recompute();
+			connectLaps.set("apply", performance.now() - start);
+			connectEditor.recompute();
 		},
 		() => {
 			model.apply({ kind: "undo" });
-			editor.recompute();
+			connectEditor.recompute();
 		},
 	);
 
