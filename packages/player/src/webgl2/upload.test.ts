@@ -62,6 +62,8 @@ function recordingGl() {
 	const deleted: object[] = [];
 	const made: object[] = [];
 	let subImages = 0;
+	const storage: unknown[] = [];
+	let draws = 0;
 	const gl = new Proxy(
 		{},
 		{
@@ -77,8 +79,14 @@ function recordingGl() {
 				}
 				if (name === "bindTexture")
 					return (_target: string, texture: object) => (bound.texture = texture);
+				if (name === "drawArrays") {
+					return () => {
+						draws++;
+					};
+				}
 				if (name === "texStorage2D") {
 					return (_target: string, _levels: number, format: string) => {
+						storage.push(format);
 						if (format === "RGBA8" && bound.texture) staging.add(bound.texture);
 					};
 				}
@@ -109,6 +117,9 @@ function recordingGl() {
 	) as unknown as WebGL2RenderingContext;
 	return {
 		gl,
+		/** The internal formats of every texture storage made, and the draws so far. */
+		storage: () => storage,
+		draws: () => draws,
 		/** Calls to texSubImage2D so far. */
 		subImages: () => subImages,
 		/** Staging textures made and not yet deleted. */
@@ -149,7 +160,7 @@ describe("MediaUploader staging", () => {
 		const { gl, liveStaging, stagingMade, stagingDeleted } = recordingGl();
 		const uploader = new MediaUploader(gl);
 		uploader.videoFrame(frameOf(64, 32), 0);
-		uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap);
+		uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap, false);
 		expect(stagingMade()).toBe(2);
 		expect(stagingDeleted()).toBe(1);
 		expect(liveStaging()).toBe(1);
@@ -168,9 +179,28 @@ describe("MediaUploader staging", () => {
 	it("fills an image's staging texture by texSubImage2D into immutable storage", () => {
 		const { gl, subImages, stagingMade } = recordingGl();
 		const uploader = new MediaUploader(gl);
-		uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap);
+		uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap, false);
 		expect(subImages()).toBe(1);
 		expect(stagingMade()).toBe(1);
+	});
+
+	it("keeps a plain image as sRGB bytes in one texture, with no decoding pass", () => {
+		const { gl, storage, draws, subImages } = recordingGl();
+		const uploader = new MediaUploader(gl);
+		const uploaded = uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap, true);
+		expect(storage()).toEqual([0x8c43]);
+		expect(subImages()).toBe(1);
+		expect(draws()).toBe(0);
+		expect(uploaded.bytes).toBe(true);
+	});
+
+	it("decodes any other image into half floats", () => {
+		const { gl, storage, draws } = recordingGl();
+		const uploader = new MediaUploader(gl);
+		const uploaded = uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap, false);
+		expect(storage()).toEqual(["RGBA8", "RGBA16F"]);
+		expect(draws()).toBe(1);
+		expect(uploaded.bytes).toBeUndefined();
 	});
 
 	it("frees the kept staging texture on destroy", () => {

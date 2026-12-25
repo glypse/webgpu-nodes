@@ -1,6 +1,7 @@
 import type { ColorSpace } from "$core";
 
 import { SRGB_TO_DISPLAY_P3 } from "../generated/colour";
+import type { GpuTexture } from "./texture";
 
 /** `m` as a WGSL `mat3x3f`, whose constructor takes columns. */
 function wgslMat3(m: typeof SRGB_TO_DISPLAY_P3): string {
@@ -107,17 +108,17 @@ export class Presenter {
 	/** Encode a pass drawing `source` into `target`, both the same size. */
 	encode(
 		encoder: GPUCommandEncoder,
-		source: GPUTexture,
+		source: GpuTexture,
 		target: GPUTextureView,
 		options: PresentSpec,
 	) {
-		let bindGroup = this.bindGroups.get(source);
+		let bindGroup = this.bindGroups.get(source.native);
 		if (!bindGroup) {
 			bindGroup = this.device.createBindGroup({
 				layout: this.layout,
-				entries: [{ binding: 0, resource: source.createView() }],
+				entries: [{ binding: 0, resource: source.sampled() }],
 			});
-			this.bindGroups.set(source, bindGroup);
+			this.bindGroups.set(source.native, bindGroup);
 		}
 		const pass = encoder.beginRenderPass({
 			colorAttachments: [{ view: target, loadOp: "clear", storeOp: "store" }],

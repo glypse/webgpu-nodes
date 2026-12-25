@@ -14,7 +14,7 @@
 				"width": 48,
 				"height": 40
 			},
-			"maxError": 0.002
+			"maxError": 0.005
 		}
 	]
 }

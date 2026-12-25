@@ -119,6 +119,49 @@ impl Texture {
     }
 }
 
+impl Texture {
+    /// An `Rgba8Unorm` texture of an 8-bit sRGB image, whose view reads it as
+    /// `Rgba8UnormSrgb`: the GPU decodes to linear as it samples, before it filters.
+    /// It's only sampled, so it has no levels but the first to draw into.
+    pub fn srgb_bytes(device: &wgpu::Device, width: u32, height: u32) -> Self {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("player image"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
+            texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(wgpu::TextureFormat::Rgba8UnormSrgb),
+            ..Default::default()
+        });
+        let first_level = level_view(&texture, 0);
+        Self {
+            uid: NEXT_UID.fetch_add(1, Ordering::Relaxed),
+            texture,
+            view,
+            level_views: vec![first_level.clone()],
+            first_level,
+            mip_groups: Arc::new(OnceLock::new()),
+            present_group: Arc::new(OnceLock::new()),
+            width,
+            height,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            levels: 1,
+        }
+    }
+}
+
 /// A view of one mip level.
 pub fn level_view(texture: &wgpu::Texture, level: u32) -> wgpu::TextureView {
     texture.create_view(&wgpu::TextureViewDescriptor {

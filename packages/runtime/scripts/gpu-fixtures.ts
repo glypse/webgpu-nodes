@@ -6566,7 +6566,8 @@ const BOKEH_LIMITS = {
 	point: { maxMean: 1e-5, maxError: 1e-3 },
 	rim: { maxMean: 1e-5, maxError: 1e-3 },
 	oval: { maxMean: 5e-6, maxError: 5e-4 },
-	radiusZero: { maxError: 0.002 },
+	// The random pixels read the image through the GPU's own sRGB decode, good to about 0.5% of a value.
+	radiusZero: { maxError: 0.005 },
 	constant: { maxError: 1e-3 },
 	alphaRed: { maxError: 0 },
 	alphaMean: { maxError: 5e-4 },

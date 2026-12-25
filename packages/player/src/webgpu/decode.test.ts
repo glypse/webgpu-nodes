@@ -25,10 +25,12 @@ afterAll(() => {
 type FakeTexture = {
 	width: number;
 	height: number;
+	format: string;
+	viewFormats: string[];
 	usage: number;
 	destroyed: boolean;
 	destroy(): void;
-	createView(): object;
+	createView(options?: { format?: string }): object;
 };
 
 /** A device that records the textures it makes and destroys. */
@@ -51,10 +53,22 @@ function recordingDevice() {
 			}),
 			finish: object,
 		}),
-		createTexture({ size, usage }: { size: { width: number; height: number }; usage: number }) {
+		createTexture({
+			size,
+			usage,
+			format,
+			viewFormats = [],
+		}: {
+			size: { width: number; height: number };
+			usage: number;
+			format: string;
+			viewFormats?: string[];
+		}) {
 			const texture: FakeTexture = {
 				width: size.width,
 				height: size.height,
+				format,
+				viewFormats,
 				usage,
 				destroyed: false,
 				destroy() {
@@ -71,6 +85,7 @@ function recordingDevice() {
 	const staging = () => made.filter((t) => t.usage & TEXTURE_USAGE.COPY_DST);
 	return {
 		device: device as unknown as GPUDevice,
+		made: () => made,
 		stagingMade: () => staging().length,
 		stagingDestroyed: () => staging().filter((t) => t.destroyed).length,
 		stagingLive: () => staging().filter((t) => !t.destroyed).length,
@@ -108,10 +123,36 @@ describe("MediaDecoder staging", () => {
 		const { device, stagingMade, stagingDestroyed, stagingLive } = recordingDevice();
 		const decoder = new MediaDecoder(device);
 		decoder.uploadFrame(alphaFrame(64, 32), 0);
-		decoder.uploadImage({ width: 64, height: 32 } as unknown as ImageBitmap);
+		decoder.uploadImage({ width: 64, height: 32 } as unknown as ImageBitmap, false);
 		expect(stagingMade()).toBe(2);
 		expect(stagingDestroyed()).toBe(1);
 		expect(stagingLive()).toBe(1);
+	});
+
+	it("keeps a plain image as bytes in one texture that is sampled through an sRGB view", () => {
+		const { device, made } = recordingDevice();
+		const decoder = new MediaDecoder(device);
+		const image = decoder.uploadImage(
+			{ width: 64, height: 32 } as unknown as ImageBitmap,
+			true,
+		);
+		expect(made().map((t) => [t.format, t.viewFormats])).toEqual([
+			["rgba8unorm", ["rgba8unorm-srgb"]],
+		]);
+		expect(image.format).toBe("rgba8unorm");
+		expect(image.info.viewFormat).toBe("rgba8unorm-srgb");
+	});
+
+	it("decodes any other image into half floats through a staging texture", () => {
+		const { device, made } = recordingDevice();
+		const decoder = new MediaDecoder(device);
+		const image = decoder.uploadImage(
+			{ width: 64, height: 32 } as unknown as ImageBitmap,
+			false,
+		);
+		expect(made().map((t) => t.format)).toEqual(["rgba16float", "rgba16float"]);
+		expect(image.format).toBe("rgba16float");
+		expect(image.info.viewFormat).toBeUndefined();
 	});
 
 	it("frees the kept staging texture on destroy", () => {

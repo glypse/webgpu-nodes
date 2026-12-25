@@ -12,7 +12,7 @@ import type {
 } from "../backend";
 import type { ExportedCompute, ExportedShader } from "../exported";
 import { GpuBlockBuffer } from "./blocks";
-import { nativeOf } from "./texture";
+import { gpuTextureOf, nativeOf } from "./texture";
 
 /** Bind groups kept for each program: one per set of textures it has read. */
 const BIND_GROUP_CACHE_SIZE = 32;
@@ -204,7 +204,9 @@ class GpuBlocks {
 					const texture = textures[i];
 					return {
 						binding: t.binding,
-						resource: (texture ? nativeOf(texture) : this.empty).createView(),
+						resource: texture
+							? gpuTextureOf(texture).sampled()
+							: this.empty.createView(),
 					};
 				}),
 				...program.samplers.map((s, i) => ({

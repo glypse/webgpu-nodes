@@ -400,8 +400,11 @@ export class WebGpuBackend implements Backend {
 
 	async readFloats(texture: Texture): Promise<Float32Array> {
 		const { width, height, format } = texture;
-		const texelBytes = format === "rgba32float" ? 16 : 8;
-		if (format !== "rgba32float" && format !== "rgba16float") {
+		// An 8-bit image's bytes, which its sRGB view reads as linear.
+		const decoded =
+			format === "rgba8unorm" && asGpuTexture(texture).info.viewFormat !== undefined;
+		const texelBytes = format === "rgba32float" ? 16 : decoded ? 4 : 8;
+		if (!decoded && format !== "rgba32float" && format !== "rgba16float") {
 			throw new Error(`readFloats needs a float texture, not ${format}.`);
 		}
 		// Rows of a texture-to-buffer copy are padded to 256 bytes.
@@ -421,7 +424,15 @@ export class WebGpuBackend implements Backend {
 			await buffer.mapAsync(GPUMapMode.READ);
 			const data = new Float32Array(width * height * 4);
 			const rowLength = width * 4;
-			if (format === "rgba32float") {
+			if (decoded) {
+				const bytes = new Uint8Array(buffer.getMappedRange());
+				for (let y = 0; y < height; y++) {
+					for (let i = 0; i < rowLength; i++) {
+						const value = (bytes[y * bytesPerRow + i] ?? 0) / 255;
+						data[y * rowLength + i] = i % 4 === 3 ? value : srgbToLinear(value);
+					}
+				}
+			} else if (format === "rgba32float") {
 				const floats = new Float32Array(buffer.getMappedRange());
 				for (let y = 0; y < height; y++) {
 					data.set(
@@ -460,10 +471,10 @@ export class WebGpuBackend implements Backend {
 	}
 
 	/** Upload an image, throwing if the GPU refuses it. */
-	async uploadImage(bitmap: ImageBitmap): Promise<Texture> {
+	async uploadImage(bitmap: ImageBitmap, plain: boolean): Promise<Texture> {
 		this.device.pushErrorScope("out-of-memory");
 		this.device.pushErrorScope("validation");
-		const texture = this.decoder.uploadImage(bitmap);
+		const texture = this.decoder.uploadImage(bitmap, plain);
 		const refused = (await this.device.popErrorScope()) ?? (await this.device.popErrorScope());
 		if (refused) {
 			texture.destroy();
@@ -490,6 +501,11 @@ export class WebGpuBackend implements Backend {
 function asGpuTexture(texture: Texture): GpuTexture {
 	if (!(texture instanceof GpuTexture)) throw new Error("The texture isn't a WebGPU texture.");
 	return texture;
+}
+
+/** The linear value of an sRGB-encoded one. */
+function srgbToLinear(value: number): number {
+	return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
 /** The value of an IEEE 754 half float, given its bits. */

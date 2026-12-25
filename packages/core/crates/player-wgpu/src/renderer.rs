@@ -7,6 +7,7 @@ use graph_math::color::{SRGB_TO_DISPLAY_P3, wgsl_mat3};
 use player_core::player::ColourSpace;
 
 use crate::error::Error;
+use crate::media::Texels;
 use crate::shader::{Address, Entries, Filter, PassShader, SampleType};
 use crate::texture::{Texture, f16_to_f32, format_of};
 
@@ -194,21 +195,33 @@ impl Renderer {
         }
     }
 
-    /// A linear texture of a decoded image.
+    /// A texture of a decoded image that programs read as linear: bytes through an
+    /// sRGB view for an 8-bit image, half floats for a deeper one.
     pub(crate) fn upload_image(&self, image: &crate::media::Image) -> Texture {
-        let texture = Texture::new(
-            &self.device,
-            image.width,
-            image.height,
-            wgpu::TextureFormat::Rgba16Float,
-            1,
-        );
+        let (texture, bytes, bytes_per_texel) = match &image.texels {
+            Texels::Srgb8(bytes) => (
+                Texture::srgb_bytes(&self.device, image.width, image.height),
+                bytes,
+                4,
+            ),
+            Texels::Linear16F(bytes) => (
+                Texture::new(
+                    &self.device,
+                    image.width,
+                    image.height,
+                    wgpu::TextureFormat::Rgba16Float,
+                    1,
+                ),
+                bytes,
+                8,
+            ),
+        };
         self.queue.write_texture(
             texture.texture.as_image_copy(),
-            &image.rgba16f,
+            bytes,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(image.width * 8),
+                bytes_per_row: Some(image.width * bytes_per_texel),
                 rows_per_image: Some(image.height),
             },
             wgpu::Extent3d {

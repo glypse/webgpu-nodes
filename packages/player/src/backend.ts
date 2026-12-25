@@ -287,8 +287,13 @@ export type Backend = {
 	 * reads its error flag, which stalls the pipeline, so the editor doesn't use it.
 	 */
 	checked<T>(work: () => Promise<T>): Promise<T>;
-	/** A linear texture of an image, decoded from sRGB. Throws when the GPU refuses it. */
-	uploadImage(bitmap: ImageBitmap): Promise<Texture>;
+	/**
+	 * A texture of an image that draws read as linear. With `plain` (8 bits a channel, sRGB: see
+	 * `isPlainSrgb8`) it keeps the bytes, four a texel, and the GPU decodes them as it samples;
+	 * otherwise it's decoded into half floats, which keep a wider gamut and more bits.
+	 * Throws when the GPU refuses it.
+	 */
+	uploadImage(bitmap: ImageBitmap, plain: boolean): Promise<Texture>;
 	/**
 	 * A linear texture of a video frame turned `quarterTurns` clockwise, reusing
 	 * `target` when it's the right size.

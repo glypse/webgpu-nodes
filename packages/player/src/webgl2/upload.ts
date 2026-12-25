@@ -1,6 +1,10 @@
 import { linkProgram } from "./shader";
 
-export type Uploaded = { texture: WebGLTexture; width: number; height: number };
+/** An uploaded texture, and whether it holds sRGB-encoded bytes (`SRGB8_ALPHA8`, decoded as it's sampled) rather than linear half floats. */
+export type Uploaded = { texture: WebGLTexture; width: number; height: number; bytes?: boolean };
+
+/** `SRGB8_ALPHA8`, which the GPU decodes to linear as it samples, before it filters. */
+const SRGB8_ALPHA8 = 0x8c43;
 
 /** Quarter turns folded into 0 to 3. */
 function turns(quarterTurns: number): number {
@@ -110,10 +114,14 @@ export class MediaUploader {
 		this.framebuffer = gl.createFramebuffer();
 	}
 
-	/** A linear texture of an image, sRGB-encoded and straight-alpha as it is. */
-	image(bitmap: ImageBitmap): Uploaded {
+	/**
+	 * A texture of an image, sRGB-encoded and straight-alpha as it is. A `plain` image (8 bits a
+	 * channel in sRGB) goes into an `SRGB8_ALPHA8` texture as bytes, which sampling reads as linear.
+	 * Any other is decoded into half floats.
+	 */
+	image(bitmap: ImageBitmap, plain: boolean): Uploaded {
 		const { width, height } = bitmap;
-		const staging = this.stagingTexture(width, height);
+		const staging = this.stagingTexture(width, height, plain ? SRGB8_ALPHA8 : this.gl.RGBA8);
 		this.unpackAsIs();
 		this.gl.texSubImage2D(
 			this.gl.TEXTURE_2D,
@@ -124,6 +132,7 @@ export class MediaUploader {
 			this.gl.UNSIGNED_BYTE,
 			bitmap,
 		);
+		if (plain) return { texture: staging, width, height, bytes: true };
 		const output = this.decode(staging, width, height, 0);
 		this.gl.deleteTexture(staging);
 		return output;
@@ -210,12 +219,12 @@ export class MediaUploader {
 		return output;
 	}
 
-	/** An immutable texture of `width` by `height` for an image to be uploaded into, to be deleted after decoding. */
-	private stagingTexture(width: number, height: number): WebGLTexture {
+	/** An immutable texture of `width` by `height` for an image to be uploaded into: deleted after decoding, or kept when it holds the image as it is. */
+	private stagingTexture(width: number, height: number, internalFormat: number): WebGLTexture {
 		const gl = this.gl;
 		const texture = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, texture);
-		gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+		gl.texStorage2D(gl.TEXTURE_2D, 1, internalFormat, width, height);
 		return texture;
 	}
 

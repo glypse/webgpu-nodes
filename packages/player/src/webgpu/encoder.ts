@@ -14,7 +14,7 @@ import type { MipGenerator } from "./mips";
 import type { Presenter } from "./present";
 import { GpuDispatch, GpuDraw } from "./program";
 import { GpuSurface } from "./surface";
-import { GpuTexture, nativeOf } from "./texture";
+import { GpuTexture, gpuTextureOf, nativeOf } from "./texture";
 
 /** The first level of a texture, which a pass draws into: one level at a time, the rest are made after the pass. */
 const firstLevelViews = new WeakMap<GPUTexture, GPUTextureView>();
@@ -176,7 +176,7 @@ export class GpuEncoder implements Encoder {
 	present(source: Texture, target: Texture | Surface, options: PresentOptions) {
 		const { colorSpace, premultiply } = options;
 		if (target instanceof GpuSurface) {
-			this.tools.presenter.encode(this.native, nativeOf(source), target.currentView(), {
+			this.tools.presenter.encode(this.native, gpuTextureOf(source), target.currentView(), {
 				format: target.format,
 				colorSpace,
 				premultiply,
@@ -184,7 +184,7 @@ export class GpuEncoder implements Encoder {
 			return;
 		}
 		if (!(target instanceof GpuTexture)) throw new Error("The target isn't a WebGPU target.");
-		this.tools.presenter.encode(this.native, nativeOf(source), target.native.createView(), {
+		this.tools.presenter.encode(this.native, gpuTextureOf(source), target.native.createView(), {
 			format: target.native.format,
 			colorSpace,
 			premultiply,

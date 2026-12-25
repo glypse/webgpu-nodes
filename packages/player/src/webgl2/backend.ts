@@ -326,9 +326,9 @@ export class WebGl2Backend implements Backend {
 		return result;
 	}
 
-	uploadImage(bitmap: ImageBitmap): Promise<Texture> {
+	uploadImage(bitmap: ImageBitmap, plain: boolean): Promise<Texture> {
 		return new Promise((resolve) => {
-			resolve(this.wrapUpload(this.mediaUploader().image(bitmap)));
+			resolve(this.wrapUpload(this.mediaUploader().image(bitmap, plain)));
 		});
 	}
 
@@ -363,8 +363,9 @@ export class WebGl2Backend implements Backend {
 		return this.mediaTool;
 	}
 
-	private wrapUpload({ texture, width, height }: Uploaded): GlTexture {
-		return this.wrap(texture, { width, height, format: MEDIA_FORMAT, mipLevelCount: 1 });
+	private wrapUpload({ texture, width, height, bytes }: Uploaded): GlTexture {
+		const format = bytes ? "rgba8unorm" : MEDIA_FORMAT;
+		return this.wrap(texture, { width, height, format, mipLevelCount: 1 });
 	}
 
 	private wrap(native: WebGLTexture, info: GlTextureInfo): GlTexture {

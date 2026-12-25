@@ -3,6 +3,10 @@ import { GpuTexture } from "./texture";
 /** The format media is decoded into: what programs draw, linear and straight-alpha. */
 const MEDIA_FORMAT: GPUTextureFormat = "rgba16float";
 
+/** The format an 8-bit image is kept in, and the view of it that decodes sRGB as programs sample. */
+const BYTES_FORMAT = "rgba8unorm";
+const DECODED_VIEW_FORMAT: GPUTextureFormat = "rgba8unorm-srgb";
+
 /** Turns sRGB-encoded values linear, sign preserving so extended-range ones stay outside [0, 1]. */
 const DECODE_COMMON_WGSL = `
 fn linear(c: vec3f) -> vec3f {
@@ -124,9 +128,38 @@ export class MediaDecoder {
 		return output;
 	}
 
-	/** A linear texture of an image, sRGB-encoded and straight-alpha as it is. */
-	uploadImage(bitmap: ImageBitmap): GpuTexture {
-		return this.upload(bitmap, bitmap.width, bitmap.height, 0);
+	/**
+	 * A texture of an image, sRGB-encoded and straight-alpha as it is. A `plain` image (8 bits a channel
+	 * in sRGB) is copied as bytes into an `rgba8unorm` texture that programs read through an
+	 * `rgba8unorm-srgb` view, which the GPU decodes before it filters. Any other is decoded into
+	 * half floats, which keep the bits and the gamut beyond sRGB a copy to them preserves.
+	 */
+	uploadImage(bitmap: ImageBitmap, plain: boolean): GpuTexture {
+		if (!plain) return this.upload(bitmap, bitmap.width, bitmap.height, 0);
+		const { width, height } = bitmap;
+		const texture = this.device.createTexture({
+			size: { width, height },
+			format: BYTES_FORMAT,
+			// The copy of an external image needs COPY_DST and RENDER_ATTACHMENT; COPY_SRC lets it be read back.
+			usage:
+				GPUTextureUsage.TEXTURE_BINDING |
+				GPUTextureUsage.COPY_DST |
+				GPUTextureUsage.COPY_SRC |
+				GPUTextureUsage.RENDER_ATTACHMENT,
+			viewFormats: [DECODED_VIEW_FORMAT],
+		});
+		this.device.queue.copyExternalImageToTexture(
+			{ source: bitmap },
+			{ texture, colorSpace: "srgb", premultipliedAlpha: false },
+			{ width, height },
+		);
+		return new GpuTexture(texture, {
+			width,
+			height,
+			format: BYTES_FORMAT,
+			mipLevelCount: 1,
+			viewFormat: DECODED_VIEW_FORMAT,
+		});
 	}
 
 	/**

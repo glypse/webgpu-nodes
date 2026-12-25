@@ -2,6 +2,7 @@ import type * as MB from "mediabunny";
 
 import type { Backend, Texture } from "./backend";
 import type { MediaInfo, MediaSample } from "./core";
+import { isPlainSrgb8 } from "./image-format";
 import type * as Video from "./video";
 
 /**
@@ -173,12 +174,15 @@ export class MediaLibrary {
 		known?.texture?.destroy();
 		const image: Image = { file };
 		this.images.set(asset, image);
-		return createImageBitmap(file, { premultiplyAlpha: "none", imageOrientation: "from-image" })
-			.then(async (bitmap) => {
+		return Promise.all([
+			createImageBitmap(file, { premultiplyAlpha: "none", imageOrientation: "from-image" }),
+			isPlainSrgb8(file).catch(() => false),
+		])
+			.then(async ([bitmap, plain]) => {
 				try {
 					if (this.images.get(asset) !== image) return;
 					this.checkSize(bitmap.width, bitmap.height);
-					image.texture = await this.backend.uploadImage(bitmap);
+					image.texture = await this.backend.uploadImage(bitmap, plain);
 					this.changed(asset);
 					const { width, height } = bitmap;
 					this.report(asset, file, { width, height, duration: 0 });
