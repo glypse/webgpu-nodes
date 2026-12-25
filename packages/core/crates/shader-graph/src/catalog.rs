@@ -1,6 +1,8 @@
 //! The add menu's catalog: every entry a graph can add, grouped by heading,
 //! and the search over them.
 
+use crate::enums::{EnumDocument, MATCH, MATCH_SELECTOR};
+use crate::nodes::compute::{INVOCATION, WORKGROUP_READ, WORKGROUP_SHARE};
 use crate::ufuzzy::{INF, UFuzzy};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -13,7 +15,9 @@ use crate::types::{
     EnumVariant, InputValue, NodeCategory, NodeData, NodeDescriptor, ResolvedNodeTypes,
     TypeBindings, WgslType, enum_value, is_connection_compatible,
 };
-use crate::zones::{NEW_ITEM_HANDLE, ZoneKind, paired_output_id};
+use crate::zones::{
+    NEW_ITEM_HANDLE, ZoneKind, ZoneOptions, is_root, is_zone_input, paired_output_id, zone_options,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum EntryKind {
@@ -130,6 +134,53 @@ pub fn with_options(entry: &AddMenuEntry, options: &[EntryOption]) -> AddMenuEnt
         choices: Vec::new(),
         ..entry.clone()
     }
+}
+
+/// The entry a menu key names: an entry's own key, or that key with options
+/// picked after it, their labels `~`-separated (`node:declare~vec3f`). An
+/// option is one of the entry's choices, or a type of its type family.
+pub fn entry_named(model: &GraphModel, key: &str) -> Result<AddMenuEntry, String> {
+    let entries = add_menu_entries(model);
+    if let Some(entry) = entries.iter().find(|e| e.key == key) {
+        return Ok(entry.clone());
+    }
+    // The longest entry key the name starts with. A key can hold `~` when an imported
+    // group's reference does: those references aren't checked, so the split can't be at the first `~`.
+    let (base, rest) = entries
+        .iter()
+        .filter_map(|e| {
+            let rest = key.strip_prefix(e.key.as_str())?.strip_prefix('~')?;
+            Some((e, rest))
+        })
+        .max_by_key(|(e, _)| e.key.len())
+        .ok_or_else(|| format!("names no menu entry \"{key}\""))?;
+    let options = rest
+        .split('~')
+        .map(|label| {
+            option_named(base, label)
+                .ok_or_else(|| format!("\"{label}\" is not an option of \"{}\"", base.label))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(with_options(base, &options))
+}
+
+/// The option of `entry` labelled `label`, from its choices or its type family.
+fn option_named(entry: &AddMenuEntry, label: &str) -> Option<EntryOption> {
+    if let Some(option) = entry.choices.iter().flatten().find(|o| o.label == label) {
+        return Some(option.clone());
+    }
+    let EntryKind::Node { node_type } = &entry.kind else {
+        return None;
+    };
+    let family = registered(node_type)?.type_family.clone()?;
+    let ty = family.types.iter().find(|t| t.id() == label)?;
+    let mut data = NodeData::default();
+    data.types.insert(family.key.clone(), *ty);
+    Some(EntryOption {
+        label: label.to_owned(),
+        data,
+        is_default: false,
+    })
 }
 
 /// Choices with more than one option, their labels qualified where two
@@ -648,6 +699,124 @@ pub fn entry_handle_for(
     found
 }
 
+/// The zones a link dragged from `pending` joins a new node into, read once per offer.
+struct Joining {
+    /// The kinds of the zones around the dragged node, innermost first.
+    kinds: Vec<ZoneKind>,
+    /// Whether the dragged node's document is the project's root.
+    root: bool,
+    /// The groups holding what each zone rule is about.
+    options: ZoneOptions,
+}
+
+impl Joining {
+    fn of(model: &GraphModel, pending: &Pending) -> Self {
+        let doc = model.active_document();
+        let zones = model.zone_analysis(doc);
+        // A boundary's links reach into its zone, or out of it when it's the output.
+        let start = match zones.zone_of_boundary.get(&pending.node) {
+            Some(zone) if is_zone_input(node_type_of(doc, &pending.node)) => Some(zone.clone()),
+            Some(zone) => zones.zones.get(zone).and_then(|z| z.parent.clone()),
+            None => zones.node_zone.get(&pending.node).cloned().flatten(),
+        };
+        let mut kinds = Vec::new();
+        let mut current = start;
+        while let Some(zone) = current.and_then(|id| zones.zones.get(&id)) {
+            kinds.push(zone.kind);
+            current = zone.parent.clone();
+        }
+        Self {
+            kinds,
+            root: is_root(&model.project, doc),
+            options: zone_options(&model.project),
+        }
+    }
+
+    fn in_compute(&self) -> bool {
+        self.kinds.contains(&ZoneKind::Compute)
+    }
+
+    /// Inside a repeat or compute zone, where a pass or a compute zone can't go.
+    fn in_pass_or_compute(&self) -> bool {
+        self.kinds
+            .iter()
+            .any(|k| matches!(k, ZoneKind::Repeat | ZoneKind::Compute))
+    }
+}
+
+fn node_type_of<'a>(doc: &'a crate::graph::GraphDocument, node: &str) -> &'a str {
+    doc.node(node).map_or("", |n| n.node_type.as_str())
+}
+
+/// Whether the zone rules let a new node of `entry` join the link dragged from `pending`, as
+/// `analyze_zones` checks it. The new node sits in the dragged node's zones. A compute-only
+/// node needs a compute zone around it at the root, and a node taking the dragged value is
+/// refused by the zones it would be nested in (`joining`'s kinds), by what it holds.
+fn zones_allow(
+    model: &GraphModel,
+    joining: &Joining,
+    entry: &AddMenuEntry,
+    pending: &Pending,
+    handle: &str,
+) -> bool {
+    let downstream = pending.from_output;
+    let options = &joining.options;
+    match &entry.kind {
+        EntryKind::Zone(kind) => match kind {
+            ZoneKind::Simulation => !(downstream && !joining.kinds.is_empty()),
+            ZoneKind::Passes | ZoneKind::Compute => !(downstream && joining.in_pass_or_compute()),
+            ZoneKind::Repeat => true,
+        },
+        EntryKind::Node { node_type } => {
+            let compute_only =
+                [INVOCATION, WORKGROUP_SHARE, WORKGROUP_READ].contains(&node_type.as_str());
+            if compute_only && joining.root && !joining.in_compute() {
+                return false;
+            }
+            if node_type == MATCH && handle == MATCH_SELECTOR {
+                // A Match's cases come from an enum: only an enum output can pick one.
+                return !downstream
+                    || EnumDocument::of(model.active_document())
+                        .enum_of_output(&pending.node, &pending.handle)
+                        .is_some();
+            }
+            true
+        }
+        EntryKind::Group { definition_ref } => {
+            let d = definition_ref.as_str();
+            if joining.root
+                && !joining.in_compute()
+                && (options.invoking.contains(d)
+                    || options.sharing.contains(d)
+                    || options.reading.contains(d))
+            {
+                return false;
+            }
+            !(downstream
+                && ((options.simulating.contains(d) && !joining.kinds.is_empty())
+                    || ((options.looping.contains(d) || options.computing.contains(d))
+                        && joining.in_pass_or_compute())))
+        }
+        EntryKind::Link { .. } => true,
+    }
+}
+
+/// Whether a link dragged from `pending` takes `entry` as a new node, the answer `connectable_entries`
+/// and the search give. It is decided by the graph's rules, not by adding the node.
+pub fn accepts_link<'a>(
+    model: &'a GraphModel,
+    pending: &'a Pending,
+) -> impl Fn(&AddMenuEntry) -> bool + 'a {
+    let joining = (!model.is_locked()).then(|| Joining::of(model, pending));
+    move |entry| {
+        let Some(joining) = &joining else {
+            return false;
+        };
+        entry_handle_for(model, entry, pending)
+            .is_some_and(|handle| zones_allow(model, joining, entry, pending, &handle))
+    }
+}
+
 /// The entries a link dragged from `pending` can be dropped into. A node
 /// whose type is picked comes as one entry per type that fits the link
 /// exactly, e.g. "Declare vec3f" to feed a vec3f input.
@@ -656,19 +825,27 @@ pub fn connectable_entries(
     entries: &[AddMenuEntry],
     pending: &Pending,
 ) -> Vec<AddMenuEntry> {
+    let accepts = accepts_link(model, pending);
     let mut out = Vec::new();
     for entry in entries {
-        let typed = typed_entries(model, entry, pending);
+        let typed: Vec<AddMenuEntry> = typed_entries(model, entry, pending)
+            .into_iter()
+            .filter(|variant| accepts(variant))
+            .collect();
         if !typed.is_empty() {
             out.extend(typed);
-        } else if entry_handle_for(model, entry, pending).is_some() {
+        } else if accepts(entry) {
             out.push(entry.clone());
         }
     }
     out
 }
 
-fn typed_entries(model: &GraphModel, entry: &AddMenuEntry, pending: &Pending) -> Vec<AddMenuEntry> {
+pub(crate) fn typed_entries(
+    model: &GraphModel,
+    entry: &AddMenuEntry,
+    pending: &Pending,
+) -> Vec<AddMenuEntry> {
     let EntryKind::Node { node_type } = &entry.kind else {
         return Vec::new();
     };
@@ -982,32 +1159,29 @@ pub fn search_entries(
         .iter()
         .flat_map(|e| candidates_of(e, &named))
         .collect();
+    // `accepts` is asked only about the candidates that match, once per entry.
     let mut cache: FxHashMap<String, bool> = FxHashMap::default();
-    let acceptable: Vec<bool> = candidates
-        .iter()
-        .map(|c| {
-            if c.options.is_empty() {
-                return true;
-            }
-            *cache
-                .entry(c.entry.key.clone())
-                .or_insert_with(|| accepts(&c.entry))
-        })
-        .collect();
-
     let mut hits = Vec::new();
     for fuzzy in [INSERTIONS, TYPOS] {
-        let mut found: Vec<(usize, Vec<usize>, u8)> = rank(&fuzzy, &candidates, query)
-            .into_iter()
-            .filter(|(ci, ranges, _)| {
-                acceptable[*ci]
-                    && candidates[*ci].options.iter().all(|o| {
-                        ranges
-                            .chunks(2)
-                            .any(|pair| pair[0] >= o.in_name && pair[0] < o.in_name + o.length)
-                    })
-            })
-            .collect();
+        let mut found: Vec<(usize, Vec<usize>, u8)> = Vec::new();
+        for (ci, ranges, tier) in rank(&fuzzy, &candidates, query) {
+            let candidate = &candidates[ci];
+            let named_in_place = candidate.options.iter().all(|o| {
+                ranges
+                    .chunks(2)
+                    .any(|pair| pair[0] >= o.in_name && pair[0] < o.in_name + o.length)
+            });
+            if !named_in_place {
+                continue;
+            }
+            let acceptable = candidate.options.is_empty()
+                || *cache
+                    .entry(candidate.entry.key.clone())
+                    .or_insert_with(|| accepts(&candidate.entry));
+            if acceptable {
+                found.push((ci, ranges, tier));
+            }
+        }
         found.sort_by_key(|h| h.2);
         hits.extend(found);
     }

@@ -10088,22 +10088,11 @@
 			}
 		},
 		"MenuEntryChoice": {
-			"description": "The menu entry `addMenuEntry` names by its key, with the node data it's given\nin place of the entry's own.",
+			"description": "The menu entry a command names by its key: an entry's own key, or that key\nwith options picked after it (`node:declare~vec3f`).",
 			"type": "object",
 			"properties": {
 				"key": {
 					"type": "string"
-				},
-				"data": {
-					"anyOf": [
-						{
-							"$ref": "#/$defs/NodeData"
-						},
-						{
-							"type": "null"
-						}
-					],
-					"default": null
 				}
 			},
 			"additionalProperties": false,
@@ -11230,7 +11219,7 @@
 			}
 		},
 		"BatchOp.MenuEntryChoice": {
-			"description": "The menu entry `addMenuEntry` names by its key, with the node data it's given\nin place of the entry's own.",
+			"description": "The menu entry a command names by its key: an entry's own key, or that key\nwith options picked after it (`node:declare~vec3f`).",
 			"type": "object",
 			"properties": {
 				"key": {
@@ -11249,17 +11238,6 @@
 							"additionalProperties": false
 						}
 					]
-				},
-				"data": {
-					"anyOf": [
-						{
-							"$ref": "#/$defs/BatchOp.NodeData"
-						},
-						{
-							"type": "null"
-						}
-					],
-					"default": null
 				}
 			},
 			"additionalProperties": false,

@@ -61,10 +61,12 @@ struct Attached {
     pending: HashMap<u64, oneshot::Sender<Result<Value, String>>>,
 }
 
-/// Where the bridge listens.
+/// Where the bridge listens: not yet (it binds on first use), never (port 0), on a port, or
+/// not, with the reason, which the next call tries again.
 #[derive(Default)]
 enum Listen {
     #[default]
+    NotStarted,
     Disabled,
     Listening(u16),
     Failed(String),
@@ -88,12 +90,17 @@ struct State {
 
 /// The bridge's shared state. Tool handlers and connection tasks both use it.
 pub struct Live {
+    /// The port to listen on, 0 for none, and the origins allowed to connect.
+    port: u16,
+    origins: Arc<[String]>,
     state: Mutex<State>,
     /// Counts attachments, so a waiting tool wakes when a page attaches.
     attaches: watch::Sender<u64>,
     /// Held by the connection whose wrong code is being answered, so the attempts behind it
     /// are checked only once its delay has passed.
     pairing: tokio::sync::Mutex<()>,
+    /// Held while the listener is bound, so two calls at once bind once.
+    binding: tokio::sync::Mutex<()>,
 }
 
 /// The symbols a pairing code is written in: no look-alikes (0, 1, I, O). A power of two, so
@@ -111,14 +118,24 @@ pub fn new_code() -> String {
 }
 
 impl Live {
-    pub fn new() -> Self {
+    /// A bridge that will listen on `port` (0 for none) for pages from `origins`. Nothing is
+    /// bound until `ensure_listening`.
+    pub fn new(port: u16, origins: Vec<String>) -> Self {
         Self {
+            port,
+            origins: origins.into(),
             state: Mutex::new(State {
                 code: new_code(),
+                listen: if port == 0 {
+                    Listen::Disabled
+                } else {
+                    Listen::NotStarted
+                },
                 ..State::default()
             }),
             attaches: watch::channel(0).0,
             pairing: tokio::sync::Mutex::new(()),
+            binding: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -126,15 +143,20 @@ impl Live {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Binds the listener and serves pages in the background. Port 0 disables
-    /// the bridge; a port that can't be bound is reported by `status`.
-    pub async fn start(self: &Arc<Self>, port: u16, origins: Vec<String>) {
-        if port == 0 {
+    /// Binds the listener and serves pages in the background, unless it is already
+    /// listening. Called by the tools that show the bridge, so the port is only taken
+    /// by a server that is used. A bind that fails is tried again by the next call.
+    pub async fn ensure_listening(self: &Arc<Self>) {
+        if self.port == 0 {
             return;
         }
-        match TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await {
+        let _binding = self.binding.lock().await;
+        if matches!(self.lock().listen, Listen::Listening(_)) {
+            return;
+        }
+        match TcpListener::bind((Ipv4Addr::LOCALHOST, self.port)).await {
             Ok(listener) => {
-                let bound = listener.local_addr().map_or(port, |addr| addr.port());
+                let bound = listener.local_addr().map_or(self.port, |addr| addr.port());
                 let code = {
                     let mut state = self.lock();
                     state.listen = Listen::Listening(bound);
@@ -144,7 +166,7 @@ impl Live {
                     "webgpu-nodes-mcp: live bridge on 127.0.0.1:{bound}; pairing code {code}"
                 );
                 let live = Arc::clone(self);
-                let origins: Arc<[String]> = origins.into();
+                let origins = Arc::clone(&self.origins);
                 tokio::spawn(async move {
                     loop {
                         match listener.accept().await {
@@ -161,8 +183,10 @@ impl Live {
                 });
             }
             Err(error) => {
-                let message = format!("can't listen on 127.0.0.1:{port}: {error}");
-                eprintln!("webgpu-nodes-mcp: live bridge disabled: {message}");
+                let message = format!(
+                    "can't listen on 127.0.0.1:{}: {error}. Another webgpu-nodes-mcp may hold the port: close the other session that uses the bridge, or start this server with another --live-port and give the editor that port in its Port field.",
+                    self.port
+                );
                 self.lock().listen = Listen::Failed(message);
             }
         }
@@ -181,6 +205,10 @@ impl Live {
         let state = self.lock();
         let mut lines = Vec::new();
         lines.push(match &state.listen {
+            Listen::NotStarted => format!(
+                "bridge: not listening yet on 127.0.0.1:{}; it starts when live_status or live_attach_wait is called",
+                self.port
+            ),
             Listen::Disabled => "bridge: disabled (--live-port 0)".to_owned(),
             Listen::Listening(port) => format!("bridge: listening on 127.0.0.1:{port}"),
             Listen::Failed(message) => format!("bridge: not listening: {message}"),
@@ -610,7 +638,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_right_code_is_admitted_while_wrong_guesses_hold_the_queue() {
-        let live = super::Live::new();
+        let live = super::Live::new(super::DEFAULT_PORT, Vec::new());
         let code = live.lock().code.clone();
         let _queued_guess = live.pairing.lock().await;
         let hello = format!(

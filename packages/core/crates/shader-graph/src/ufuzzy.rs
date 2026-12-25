@@ -650,10 +650,9 @@ impl UFuzzy {
         order
     }
 
-    /// Items matching `needle`, ranked. Terms may be out of order, up to
-    /// `out_of_order` of them (`0` for none). `None` when nothing can be
-    /// ranked: no terms, too many terms out of order, or more matches than
-    /// `info_thresh`.
+    /// Items matching `needle`, ranked. Terms may be out of order when there are
+    /// at most `out_of_order` of them (`0` for none). `None` when nothing can be
+    /// ranked: no terms, or more matches than `info_thresh`.
     pub fn search(
         &self,
         haystack: &[&str],
@@ -692,7 +691,8 @@ impl UFuzzy {
         let mut needles: Vec<String> = vec![needle.clone()];
         let mut matches: Vec<Vec<usize>>;
         let all: Vec<usize> = (0..haystack.len()).collect();
-        if out_of_order > 0 && terms.len() > 1 {
+        // More terms than `out_of_order` are matched in the order typed, not out of it.
+        if out_of_order > 0 && terms.len() > 1 && terms.len() <= out_of_order {
             let mut longest_first = terms.clone();
             longest_first.sort_by_key(|term| std::cmp::Reverse(term.len()));
             let mut pre = all.clone();
@@ -701,9 +701,6 @@ impl UFuzzy {
                     return None;
                 }
                 pre = self.filter(haystack, term, Some(&pre)).unwrap_or_default();
-            }
-            if terms.len() > out_of_order {
-                return None;
             }
             needles = permute(&terms).iter().map(|p| p.join(" ")).collect();
             matches = Vec::with_capacity(needles.len());

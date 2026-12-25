@@ -6499,28 +6499,6 @@
 					"deletable": false
 				},
 				{
-					"key": "node:invocation",
-					"label": "Invocation",
-					"aliases": [],
-					"heading": "Zones",
-					"kind": "node",
-					"type": "invocation",
-					"choices": [],
-					"disabled": false,
-					"deletable": false
-				},
-				{
-					"key": "node:workgroup-read",
-					"label": "Workgroup Read",
-					"aliases": [],
-					"heading": "Zones",
-					"kind": "node",
-					"type": "workgroup-read",
-					"choices": [],
-					"disabled": false,
-					"deletable": false
-				},
-				{
 					"key": "group:std-in-display-gamut",
 					"label": "In Display Gamut",
 					"aliases": [
@@ -8755,110 +8733,6 @@
 					"kind": "group",
 					"definitionRef": "std-optical-flow@367379d1d27298c6",
 					"choices": [],
-					"disabled": false,
-					"deletable": false
-				},
-				{
-					"key": "group:std-workgroup-reduce",
-					"label": "Workgroup Reduce",
-					"aliases": [
-						"Parallel Reduction",
-						"Workgroup Sum",
-						"Argmin",
-						"Argmax",
-						"All Reduce"
-					],
-					"heading": "Texture",
-					"section": ["Compute"],
-					"kind": "group",
-					"definitionRef": "std-workgroup-reduce@075170a7833cb91e",
-					"choices": [
-						[
-							{
-								"label": "f32",
-								"data": {
-									"types": {
-										"8de8a2ee-40fd-4b85-8eb9-be8896bf1e09": "f32"
-									}
-								},
-								"isDefault": false
-							},
-							{
-								"label": "vec2f",
-								"data": {
-									"types": {
-										"8de8a2ee-40fd-4b85-8eb9-be8896bf1e09": "vec2f"
-									}
-								},
-								"isDefault": false
-							},
-							{
-								"label": "vec3f",
-								"data": {
-									"types": {
-										"8de8a2ee-40fd-4b85-8eb9-be8896bf1e09": "vec3f"
-									}
-								},
-								"isDefault": false
-							},
-							{
-								"label": "vec4f",
-								"data": {
-									"types": {
-										"8de8a2ee-40fd-4b85-8eb9-be8896bf1e09": "vec4f"
-									}
-								},
-								"isDefault": false
-							}
-						],
-						[
-							{
-								"label": "Sum",
-								"data": {
-									"values": {
-										"2aca1ff6-069f-49ac-be49-9eba59c3cee9": 0.0
-									}
-								},
-								"isDefault": true
-							},
-							{
-								"label": "Minimum",
-								"data": {
-									"values": {
-										"2aca1ff6-069f-49ac-be49-9eba59c3cee9": 1.0
-									}
-								},
-								"isDefault": false
-							},
-							{
-								"label": "Maximum",
-								"data": {
-									"values": {
-										"2aca1ff6-069f-49ac-be49-9eba59c3cee9": 2.0
-									}
-								},
-								"isDefault": false
-							},
-							{
-								"label": "Argmin",
-								"data": {
-									"values": {
-										"2aca1ff6-069f-49ac-be49-9eba59c3cee9": 3.0
-									}
-								},
-								"isDefault": false
-							},
-							{
-								"label": "Argmax",
-								"data": {
-									"values": {
-										"2aca1ff6-069f-49ac-be49-9eba59c3cee9": 4.0
-									}
-								},
-								"isDefault": false
-							}
-						]
-					],
 					"disabled": false,
 					"deletable": false
 				},

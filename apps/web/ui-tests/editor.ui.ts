@@ -28,12 +28,16 @@ import {
 setDefaultTimeout(60_000);
 
 const ADD_SEARCH = 'input[placeholder="Search nodes…"]';
+/** The add menu's search when a link is dropped: its placeholder names the type the link needs. */
+const LINK_SEARCH = 'input[placeholder^="Nodes producing a "]';
 const BREADCRUMB_ROOT = 'nav[aria-label="breadcrumb"] li:first-child button';
 const BREADCRUMB_ITEMS = 'nav[aria-label="breadcrumb"] li';
 const EXIT_GROUP = 'button[title="Exit group (Esc)"]';
 const GROUP = ".svelte-flow__node-node-group";
 const ENTER_GROUP = `${GROUP} button[title='Enter node group']`;
 const SIN = ".svelte-flow__node-sin";
+const CLIP = ".svelte-flow__node-display-gamut-clip";
+const DECLARE = ".svelte-flow__node-declare";
 const EDGE = ".svelte-flow__edge";
 const NODE = ".svelte-flow__node";
 
@@ -318,6 +322,88 @@ describe("editor bridge flows", () => {
 			view,
 			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
 			"the node undone",
+		);
+	});
+
+	test("a link dropped on empty canvas from a vec3f input adds the picked Declare, linked, and one undo removes both", async () => {
+		await startTest();
+		let clips = 0;
+		try {
+			clips = await addNode("Clip to Display", CLIP);
+			const clip = await view.evaluate(
+				`[...document.querySelectorAll(${JSON.stringify(CLIP)})].at(-1)?.dataset.id ?? null`,
+			);
+			expect(clip).not.toBeNull();
+			const declaresBefore = await evaluateJson<string[]>(
+				view,
+				`JSON.stringify([...document.querySelectorAll(${JSON.stringify(DECLARE)})].map((n) => n.dataset.id))`,
+			);
+			const edges = await countNodes(view, EDGE);
+
+			// The clip's only input is vec3f, so a link dragged from it is fed by a vec3f node.
+			const from = await centerOf(
+				view,
+				`.svelte-flow__node[data-id="${String(clip)}"] .svelte-flow__handle.target`,
+			);
+			const to = await evaluateJson<{ x: number; y: number }>(
+				view,
+				`JSON.stringify((() => {
+					const pane = document.querySelector(".svelte-flow__pane").getBoundingClientRect();
+					for (let y = pane.top + 40; y < pane.bottom - 40; y += 40)
+						for (let x = pane.left + 40; x < pane.right - 40; x += 40) {
+							const hit = document.elementFromPoint(x, y);
+							if (hit?.closest(".svelte-flow") && !hit.closest(".svelte-flow__node, .svelte-flow__edge, .svelte-flow__panel, .svelte-flow__controls, .svelte-flow__minimap"))
+								return { x, y };
+						}
+					throw new Error("no empty point on the canvas");
+				})())`,
+			);
+			await drag(view, from, to);
+			// The menu for a link names what the link needs: "Nodes producing a vec3f…".
+			await waitFor(
+				view,
+				`!!document.querySelector(${JSON.stringify(LINK_SEARCH)})`,
+				"the add menu for the link",
+			);
+
+			await view.click(LINK_SEARCH);
+			await view.type("Declare vec3f");
+			await view.press("Enter");
+			await waitFor(
+				view,
+				`document.querySelectorAll(${JSON.stringify(EDGE)}).length === ${String(edges + 1)}`,
+				"the new link",
+			);
+			const added = await evaluateJson<string[]>(
+				view,
+				`JSON.stringify([...document.querySelectorAll(${JSON.stringify(DECLARE)})].map((n) => n.dataset.id).filter((id) => !${JSON.stringify(declaresBefore)}.includes(id)))`,
+			);
+			expect(added.length).toBe(1);
+			const labels = await evaluateJson<string[]>(
+				view,
+				`JSON.stringify([...document.querySelectorAll(${JSON.stringify(EDGE)})].map((e) => e.getAttribute("aria-label") ?? ""))`,
+			);
+			expect(labels).toContain(`Edge from ${String(added[0])} to ${String(clip)}`);
+			await expectNoErrors();
+
+			await undo();
+			await waitFor(
+				view,
+				`document.querySelectorAll(${JSON.stringify(DECLARE)}).length === ${String(declaresBefore.length)} && document.querySelectorAll(${JSON.stringify(EDGE)}).length === ${String(edges)}`,
+				"the Declare and its link undone together",
+			);
+		} finally {
+			// Whatever step failed, the page is left as the tests before this one found it.
+			await view.press("Escape");
+			for (let undone = 0; undone < 2; undone++) {
+				if ((await countNodes(view, CLIP)) === clips) break;
+				await undo();
+			}
+		}
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(CLIP)}).length === ${String(clips)}`,
+			"the clip node undone",
 		);
 	});
 

@@ -21,7 +21,8 @@ struct Options {
 }
 
 const USAGE: &str = "usage: webgpu-nodes-mcp [--live-port <port>] [--allow-origin <origin>]...
-  --live-port     localhost port for the open editor (default 47821; 0 turns the bridge off)
+  --live-port     localhost port for the open editor (default 47821; 0 turns the bridge off).
+                  It opens when live_status or live_attach_wait is first called.
   --allow-origin  an extra origin allowed to connect, e.g. https://example.com (repeatable)";
 
 fn parse_args(args: impl Iterator<Item = String>) -> Result<Options, String> {
@@ -68,8 +69,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(2);
         }
     };
-    let live = Arc::new(live::Live::new());
-    live.start(options.live_port, options.origins).await;
+    let live = Arc::new(live::Live::new(options.live_port, options.origins));
     let service = server::Server::new(live)
         .serve(rmcp::transport::stdio())
         .await?;

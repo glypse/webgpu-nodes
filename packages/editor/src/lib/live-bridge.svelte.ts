@@ -103,7 +103,7 @@ export class LiveBridge {
 			this.receive(socket, text, url);
 		};
 		socket.onclose = () => {
-			this.lost(socket);
+			this.lost(socket, port);
 		};
 	}
 
@@ -268,11 +268,14 @@ export class LiveBridge {
 		return this.render(time, { width, height });
 	}
 
-	private lost(socket: AgentSocket): void {
+	/** The connection closed. Before it was attached, nothing on the port answered the hello. */
+	private lost(socket: AgentSocket, port: number): void {
 		if (socket !== this.socket) return;
 		const wasAttached = this.attached;
 		this.forget(socket);
-		if (wasAttached) this.problem = "The agent disconnected.";
+		this.problem = wasAttached
+			? "The agent disconnected."
+			: `Nothing answered on 127.0.0.1:${String(port)}. Ask the agent to call live_status, then connect again.`;
 	}
 
 	/** Closes `socket` on our side, ending the connection with an optional message. */

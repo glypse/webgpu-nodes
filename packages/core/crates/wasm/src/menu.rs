@@ -6,8 +6,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use serde_json::{Map, json};
 use shader_graph::catalog::{
-    AddMenuEntry, Pending, SearchResult, add_menu_entries_with, connectable_entries,
-    entry_handle_for, search_entries,
+    AddMenuEntry, Pending, SearchResult, accepts_link, add_menu_entries_with, connectable_entries,
+    search_entries,
 };
 use shader_graph::graph::queries::entry_json;
 use wasm_bindgen::prelude::*;
@@ -82,9 +82,8 @@ impl Core {
             None => search_entries(entries, query, &|_| true),
             Some(pending) => {
                 let connectable = connectable_entries(&self.model, entries, &pending);
-                search_entries(&connectable, query, &|entry| {
-                    entry_handle_for(&self.model, entry, &pending).is_some()
-                })
+                let accepts = accepts_link(&self.model, &pending);
+                search_entries(&connectable, query, &|entry| accepts(entry))
             }
         };
         let json = results

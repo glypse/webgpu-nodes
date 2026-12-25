@@ -680,7 +680,10 @@ pub fn cached_zone_analysis(
     doc: &GraphDocument,
     options: &ZoneOptions,
 ) -> std::rc::Rc<ZoneAnalysis> {
-    let fingerprint = zone_fingerprint(doc, options);
+    // The analysis depends on whether `doc` is the root, which the address and the
+    // content don't tell: a freed document's address can come back for another.
+    let root = is_root(project, doc);
+    let fingerprint = zone_fingerprint(doc, options, root);
     let key = std::ptr::from_ref(doc) as usize;
     let cache = &project.handles.zones;
     if let Some((known, analysis)) = cache.borrow().get(&key)
@@ -711,12 +714,13 @@ pub fn cached_zone_analysis(
     analysis
 }
 
-fn zone_fingerprint(doc: &GraphDocument, options: &ZoneOptions) -> u128 {
+fn zone_fingerprint(doc: &GraphDocument, options: &ZoneOptions, root: bool) -> u128 {
     let mut hasher = xxhash_rust::xxh3::Xxh3::new();
     let mut text = |s: &str| {
         hasher.update(&(s.len() as u64).to_le_bytes());
         hasher.update(s.as_bytes());
     };
+    text(if root { "|root" } else { "|definition" });
     for set in [
         &options.simulating,
         &options.looping,
@@ -2081,5 +2085,31 @@ mod tests {
         let mut input = node("p_in", PASS_REPEAT_INPUT);
         input.data.max_iterations = Some(1_000_000_000);
         assert_eq!(zone_max_iterations(&input), MAX_PASS_ITERATIONS);
+    }
+
+    #[test]
+    fn a_document_made_the_root_is_analysed_as_one_though_it_was_a_definition() {
+        // Root-ness is the project's, not the document's, and the cache is keyed by address:
+        // the same document must not keep its definition's analysis once it is the root.
+        let mut project = GraphProject::default();
+        let doc = Arc::new(GraphDocument::from_parts(
+            vec![node("inv", INVOCATION), node("sink", "read-buffer")],
+            vec![edge("inv", "local_index", "sink", "buffer")],
+        ));
+        let resolver = TypeResolver::new();
+        let options = ZoneOptions::default();
+        project
+            .definitions
+            .insert_shared("definition".to_owned(), doc.clone());
+        let as_definition = cached_zone_analysis(&resolver, &project, &doc, &options);
+        assert!(as_definition.invalid_edges.is_empty());
+        // Re-keying the same document as the root keeps its address: an existing key
+        // would copy it instead.
+        project.definitions.shift_remove(crate::graph::ROOT_ID);
+        project
+            .definitions
+            .insert_shared(crate::graph::ROOT_ID.to_owned(), doc.clone());
+        let as_root = cached_zone_analysis(&resolver, &project, &doc, &options);
+        assert_eq!(as_root.invalid_edges.len(), 1);
     }
 }

@@ -500,6 +500,7 @@ impl Server {
     )]
     async fn live_status(&self) -> Result<String, String> {
         let notice = self.begin().await;
+        self.live.ensure_listening().await;
         noticed(notice, Ok(self.live.status()))
     }
 
@@ -513,6 +514,7 @@ impl Server {
         Parameters(args): Parameters<LiveWaitArgs>,
     ) -> Result<String, String> {
         let notice = self.begin().await;
+        self.live.ensure_listening().await;
         let result = if !self.live.is_listening() {
             Err(self.live.status())
         } else {

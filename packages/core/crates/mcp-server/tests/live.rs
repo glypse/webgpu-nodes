@@ -389,3 +389,77 @@ async fn disconnect_falls_back_to_headless_with_a_notice() {
     );
     client.cancel().await.expect("stops");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_idle_server_never_takes_the_port_and_the_used_one_listens() {
+    let port = free_port();
+    let idle = connect(port).await;
+    // The idle server has started and holds nothing: the port is still free.
+    drop(StdListener::bind(("127.0.0.1", port)).expect("the idle server holds no port"));
+
+    let used = connect(port).await;
+    let status = text_of(&call(&used, "live_status", json!({})).await);
+    assert!(
+        status.contains(&format!("listening on 127.0.0.1:{port}")),
+        "{status}"
+    );
+    let page = spawn_page(port, ALLOWED_ORIGIN, &pairing_code(&status));
+    let attached = call(&used, "live_attach_wait", json!({ "timeout_s": 10 })).await;
+    assert!(!is_error(&attached), "{}", text_of(&attached));
+    page.control.send(()).expect("the page is running");
+    finished(page).await.expect("the page closes cleanly");
+
+    // Asked now, the idle server finds the port taken, and says who may hold it.
+    let blocked = text_of(&call(&idle, "live_status", json!({})).await);
+    assert!(blocked.contains("may hold the port"), "{blocked}");
+    assert!(blocked.contains("--live-port"), "{blocked}");
+    idle.cancel().await.expect("stops");
+    used.cancel().await.expect("stops");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_bind_is_tried_again_on_the_next_call() {
+    let port = free_port();
+    let holder = StdListener::bind(("127.0.0.1", port)).expect("the port is free");
+    let client = connect(port).await;
+    let blocked = text_of(&call(&client, "live_status", json!({})).await);
+    assert!(blocked.contains("not listening"), "{blocked}");
+    assert!(blocked.contains("may hold the port"), "{blocked}");
+
+    drop(holder);
+    let listening = text_of(&call(&client, "live_status", json!({})).await);
+    assert!(
+        listening.contains(&format!("listening on 127.0.0.1:{port}")),
+        "{listening}"
+    );
+    client.cancel().await.expect("stops");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn port_zero_never_binds() {
+    let client = connect(0).await;
+    let status = text_of(&call(&client, "live_status", json!({})).await);
+    assert!(status.contains("disabled"), "{status}");
+    let wait = call(&client, "live_attach_wait", json!({ "timeout_s": 1 })).await;
+    assert!(is_error(&wait), "{}", text_of(&wait));
+    assert!(text_of(&wait).contains("disabled"), "{}", text_of(&wait));
+    client.cancel().await.expect("stops");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_calls_at_once_bind_once() {
+    let port = free_port();
+    let client = connect(port).await;
+    let (first, second) = tokio::join!(
+        call(&client, "live_status", json!({})),
+        call(&client, "live_status", json!({})),
+    );
+    for result in [first, second] {
+        let status = text_of(&result);
+        assert!(
+            status.contains(&format!("listening on 127.0.0.1:{port}")),
+            "{status}"
+        );
+    }
+    client.cancel().await.expect("stops");
+}

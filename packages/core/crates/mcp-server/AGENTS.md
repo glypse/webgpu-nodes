@@ -11,7 +11,7 @@
 - `src/render.rs`: one frame through the core's render plan, `player-core` and `player-wgpu`, as a PNG.
 - `src/component.rs`: `export_component`. The core makes every file (`export_project`); this writes them with the assets' bytes and a `manifest.json`. Inline mode is refused: the inline player bundle is only built by the editor (`player:build-inline`), so it's not available here.
 - `src/groups.rs`: `groups_list`, `groups_export` and `groups_import`, over the core's `export_group`, `read_groups`, `pack_bundle` and the `importGroups` command (applied as a batch, so it's one undo step).
-- `src/live.rs`: the live bridge. A WebSocket on 127.0.0.1 (`--live-port`, default 47821, 0 is off), origin allow-list (`--allow-origin`), the pairing code, the one attached page, and request/answer matching. The wire format is `LIVE.md`; `Live` is shared by the tools and the connection tasks.
+- `src/live.rs`: the live bridge. A WebSocket on 127.0.0.1 (`--live-port`, default 47821, 0 is off) that binds on the first `live_status` or `live_attach_wait`, origin allow-list (`--allow-origin`), the pairing code, the one attached page, and request/answer matching. The wire format is `LIVE.md`; `Live` is shared by the tools and the connection tasks.
 - `src/live_ops.rs`: the tools' answers while a page is attached. Each asks the page for what it needs and formats it as the headless session does. Catalog, graph and info reads build a throwaway model from the page's project JSON on the project thread.
 - `tests/stdio.rs`: drives the built binary over stdio with rmcp's client (live bridge off). `tests/live.rs`: the bridge over a real socket, with a mock page on its own thread running a real `GraphModel`. `tests/fixtures/solid.json`: a two-node project (a colour into the output).
 
@@ -30,4 +30,4 @@
 
 ## Tests
 
-`cargo nextest run -p mcp-server` builds the binary and runs `tests/stdio.rs`, including the component export (its `project.bin` is loaded with `player-wgpu`) and the groups round trip export → new project → import → `catalog_search`. The render check prints SKIP and passes when wgpu finds no adapter. `tests/live.rs` covers the live bridge: a wrong code, a wrong origin, a second page, `graph_apply` going to the page, and falling back to headless on disconnect.
+`cargo nextest run -p mcp-server` builds the binary and runs `tests/stdio.rs`, including the component export (its `project.bin` is loaded with `player-wgpu`) and the groups round trip export → new project → import → `catalog_search`. The render check prints SKIP and passes when wgpu finds no adapter. `tests/live.rs` covers the live bridge: a wrong code, a wrong origin, a second page, `graph_apply` going to the page, falling back to headless on disconnect, the lazy bind (an idle server takes no port, a failed bind is retried, port 0 never binds).

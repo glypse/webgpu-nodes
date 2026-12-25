@@ -16,6 +16,7 @@
 		type EdgeTypes,
 		type Node,
 		type OnConnectEnd,
+		Panel,
 		SvelteFlow,
 		useSvelteFlow,
 	} from "@xyflow/svelte";
@@ -149,6 +150,9 @@
 		});
 	}
 
+	/** Why the add menu's last pick was refused: the same message a refused setting shows. */
+	let addRefusal = $state<string | undefined>(undefined);
+
 	const addMenuPlaceholder = $derived.by(() => {
 		const pending = addMenuAt.pending;
 		if (!pending) return "Search nodes…";
@@ -163,6 +167,7 @@
 	/** Open the add menu at a point. */
 	function openAddMenu(x: number, y: number, pending: PendingConnection | null = null) {
 		if (isLocked) return;
+		addRefusal = undefined;
 		nextPending = pending;
 		if (addMenuTrigger) openContextMenuAt(addMenuTrigger, x, y);
 	}
@@ -282,13 +287,13 @@
 
 	function pickAddEntry(entry: AddMenuEntry) {
 		const position = screenToFlowPosition({ x: addMenuAt.x, y: addMenuAt.y });
-		const choice = { key: entry.key, data: entry.data };
-		if (addMenuAt.pending)
-			graph.apply({
-				kind: "addMenuEntryConnected",
-				args: { entry: choice, position, pending: addMenuAt.pending },
-			});
-		else graph.apply({ kind: "addMenuEntry", args: { entry: choice, position } });
+		const choice = { key: entry.key };
+		addRefusal = addMenuAt.pending
+			? graph.tryApply({
+					kind: "addMenuEntryConnected",
+					args: { entry: choice, position, pending: addMenuAt.pending },
+				})
+			: graph.tryApply({ kind: "addMenuEntry", args: { entry: choice, position } });
 	}
 
 	function handleConnect(connection: Connection) {
@@ -541,6 +546,11 @@
 			<ZoneBubbles />
 			<LinkStroke />
 			<Controls showLock={false} showZoom={false} />
+			{#if addRefusal}
+				<Panel position="bottom-center">
+					<span class="text-destructive text-xs" role="alert">{addRefusal}</span>
+				</Panel>
+			{/if}
 			<Background class="bg-background" />
 		</SvelteFlow>
 	</GraphMenu>

@@ -323,4 +323,36 @@ describe("the live bridge", () => {
 		const errors = await takeConsoleErrors(view);
 		expect(errors).toEqual([]);
 	});
+
+	test("a connection to a port nothing answers says so, and the dialog stays usable", async () => {
+		// A page of its own, so the attached page of the test above is not disturbed.
+		const page = await openEditor(preview?.origin ?? "");
+		try {
+			const port = await freePort();
+			await fileMenu(page, "Connect an agent");
+			await waitFor(
+				page,
+				`document.querySelector(${JSON.stringify(DIALOG)}) !== null`,
+				"the connect dialog",
+			);
+			await typeInto(page, `${DIALOG} input[type="number"]`, String(port));
+			await typeInto(page, `${DIALOG} input:not([type="number"])`, "AAAAAAAA");
+			await page.evaluate(
+				`document.querySelector(${JSON.stringify(`${DIALOG} button[type="submit"]`)}).click()`,
+			);
+			const message = `Nothing answered on 127.0.0.1:${String(port)}. Ask the agent to call live_status, then connect again.`;
+			await waitFor(
+				page,
+				`document.querySelector(${JSON.stringify(DIALOG)}).textContent.includes(${JSON.stringify(message)})`,
+				"the dialog to say nothing answered",
+			);
+			expect(
+				await page.evaluate(
+					`document.querySelector(${JSON.stringify(`${DIALOG} button[type="submit"]`)}) !== null`,
+				),
+			).toBe(true);
+		} finally {
+			page.close();
+		}
+	});
 });

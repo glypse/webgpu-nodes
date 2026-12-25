@@ -155,15 +155,12 @@ pub struct TypeVariablePatch {
     pub types: Option<Vec<WgslType>>,
 }
 
-/// The menu entry `addMenuEntry` names by its key, with the node data it's given
-/// in place of the entry's own.
+/// The menu entry a command names by its key: an entry's own key, or that key
+/// with options picked after it (`node:declare~vec3f`).
 #[derive(Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MenuEntryChoice {
     pub key: String,
-    #[serde(default)]
-    #[ts(optional = nullable)]
-    pub data: Option<NodeData>,
 }
 
 /// One cut `rerouteEdges` makes: an edge and the point it's rerouted through.
@@ -1045,16 +1042,8 @@ fn not_a_node_type(model: &GraphModel, node_type: &str) -> CommandError {
     ))
 }
 
-/// The menu entry a command names, with the node data it's given over the entry's.
 fn menu_entry(model: &GraphModel, choice: &MenuEntryChoice) -> Result<AddMenuEntry, CommandError> {
-    let mut entry = crate::catalog::add_menu_entries(model)
-        .into_iter()
-        .find(|e| e.key == choice.key)
-        .ok_or_else(|| CommandError::Invalid(format!("names no menu entry \"{}\"", choice.key)))?;
-    if choice.data.is_some() {
-        entry.data = choice.data.clone();
-    }
-    Ok(entry)
+    crate::catalog::entry_named(model, &choice.key).map_err(CommandError::Invalid)
 }
 
 /// The layout a command asks for, over the defaults.

@@ -5,9 +5,10 @@ The open editor connects out to `webgpu-nodes-mcp`, so the agent's edits land in
 ## Connecting
 
 - URL: `ws://127.0.0.1:<port>`. The default port is 47821 (`--live-port`; 0 turns the bridge off).
+- The server listens only once a tool that shows the bridge runs (`live_status` or `live_attach_wait`), so a server that is never asked holds no port. A port another server holds is tried again at the next such call.
 - The handshake's `Origin` must be allowed. Defaults: `https://glypse.github.io` (the deployed editor), `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, `http://127.0.0.1:4173`. `--allow-origin <origin>` adds more (repeatable). Any other origin gets HTTP 403.
 - The server accepts one page at a time.
-- The server prints the pairing code to stderr at start, and `live_status` shows it. The user types it into the editor.
+- The pairing code is shown by `live_status` (and printed to stderr when the server starts listening). The user types it into the editor.
 - Five wrong codes in a row replace the code; the new one is shown by `live_status`.
 
 ## Pairing

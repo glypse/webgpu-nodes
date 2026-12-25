@@ -1,3 +1,4 @@
+mod add_menu;
 mod areas;
 mod arrays;
 mod assets;

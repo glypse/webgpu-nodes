@@ -87,9 +87,9 @@
 			</div>
 
 			<p class="text-muted-foreground text-xs">
-				The agent's live_status tool shows the code; the server prints it when it starts.
-				Chrome may ask whether this page can reach devices on your local network (Local
-				Network Access). Allow it, or the connection is refused.
+				The agent's live_status tool shows the port and the code. Chrome may ask whether
+				this page can reach devices on your local network (Local Network Access). Allow it,
+				or the connection is refused.
 			</p>
 
 			<div class="flex flex-col gap-1 text-sm" role="status">
