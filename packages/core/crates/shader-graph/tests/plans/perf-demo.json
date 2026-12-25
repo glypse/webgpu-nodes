@@ -5334,7 +5334,6 @@
 				"kind": "node",
 				"type": "declare",
 				"data": {
-					"label": "View (0 to 9)",
 					"values": {
 						"w": 0.0,
 						"x": 0.0,
@@ -5688,7 +5687,6 @@
 				"kind": "node",
 				"type": "declare",
 				"data": {
-					"label": "Speed",
 					"values": {
 						"w": 1.0,
 						"x": 1.0,
@@ -6907,9 +6905,7 @@
 			{
 				"kind": "node",
 				"type": "mul",
-				"data": {
-					"label": "Level"
-				},
+				"data": {},
 				"inputTypes": {
 					"operands": "f32"
 				},
@@ -10092,7 +10088,6 @@
 				"kind": "node",
 				"type": "to-int",
 				"data": {
-					"label": "Passes",
 					"values": {
 						"e": 0.0
 					},
@@ -10871,7 +10866,6 @@
 				"kind": "node",
 				"type": "to-int",
 				"data": {
-					"label": "Steps",
 					"values": {
 						"e": 0.0
 					},

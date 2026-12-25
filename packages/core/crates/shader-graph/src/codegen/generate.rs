@@ -161,23 +161,20 @@ fn workgroup_stride(ty: WgslType) -> u32 {
     }
 }
 
-/// What generating a shader read of the graph: the nodes of each instance it
-/// emitted code from (all those reaching what it computes there), and the
-/// textures and kept zone states it looked up.
+/// What generating a shader read of the graph: the root's nodes it emitted
+/// code from, what it asked of the frame compiler, and the textures, buffers and
+/// kept zone states it looked up.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PassReads {
-    pub bodies: Vec<BodyRead>,
+    /// What it asked the frame compiler, with the answers (see `FrameRead`).
+    pub frame: Vec<Rc<super::reads::FrameRead>>,
+    /// The root's nodes it was generated from, found when it is complete.
+    pub root: Option<super::reads::RootRead>,
     pub textures: Vec<TextureRead>,
     pub buffers: Vec<BufferRead>,
     /// The textures read for groups' fingerprints, which plans keep per instance.
     pub fingerprints: Vec<Rc<[TextureRead]>>,
     pub states: Vec<KeptStateRead>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct BodyRead {
-    pub path: Vec<String>,
-    pub nodes: FxHashSet<String>,
 }
 
 /// A Texture socket's source: an input's (`input`) or an output's.
@@ -611,6 +608,10 @@ struct ShaderState<'s, 'g> {
     uniforms: FxIndexMap<String, UniformValue>,
     error: Option<CodegenError>,
     reads: RefCell<PassReads>,
+    /// What it asked the frame compiler, as asked (see `FrameLogItem`).
+    frame_log: RefCell<Vec<super::reads::FrameLogItem>>,
+    /// The kind of node the root's reachable ones are found from, and their ids.
+    root_read: Option<(String, Vec<String>, FxHashSet<String>)>,
     custom_nodes: Vec<NodePath>,
     dev_nodes: Vec<NodePath>,
     unroll_refused: Vec<UnrollRefusal>,
@@ -675,6 +676,29 @@ impl ShaderState<'_, '_> {
 
     fn fail(&mut self, error: CodegenError) {
         self.error.get_or_insert(error);
+    }
+
+    /// Records what the frame compiler answered, for a later plan to ask again.
+    fn note_frame(&self, read: super::reads::FrameRead) {
+        self.frame_log
+            .borrow_mut()
+            .push(super::reads::FrameLogItem::One(Rc::new(read)));
+    }
+
+    /// What `f` asked the frame compiler, from the first question on.
+    fn frame_reads_since(&self, from: usize) -> Rc<[super::reads::FrameLogItem]> {
+        self.frame_log.borrow()[from..].into()
+    }
+
+    fn frame_reads_now(&self) -> usize {
+        self.frame_log.borrow().len()
+    }
+
+    /// Records the questions a memoised answer was found by asking.
+    fn note_frame_all(&self, reads: &Rc<[super::reads::FrameLogItem]>) {
+        self.frame_log
+            .borrow_mut()
+            .push(super::reads::FrameLogItem::Many(reads.clone()));
     }
 
     /// The module-scope buffer the socket `input` of `node` reads, declared on
@@ -2988,10 +3012,16 @@ fn hoist_frame_values<'g>(
         if instance.descriptor(node).cpu.is_none() && !node.is(BLOCK_TO_FRAME) {
             continue;
         }
-        if handles
+        let all_frame = handles
             .iter()
-            .all(|h| frame.analysis.is_frame_value_in(instance, &node.id, h))
-        {
+            .all(|h| frame.analysis.is_frame_value_in(instance, &node.id, h));
+        state.note_frame(super::reads::FrameRead::AllFrame {
+            path: instance.shared_path.clone(),
+            node: node.id.clone(),
+            handles: handles.iter().map(|h| (*h).to_owned()).collect(),
+            answer: all_frame,
+        });
+        if all_frame {
             on_cpu.push(node);
         }
     }
@@ -3010,7 +3040,14 @@ fn hoist_frame_values<'g>(
         let mut values = BTreeMap::new();
         let mut uses = Vec::new();
         for handle in handles {
-            let Some(reference) = frame.hoist_in(instance, &node.id, handle) else {
+            let hoisted = frame.hoist_in(instance, &node.id, handle);
+            state.note_frame(super::reads::FrameRead::Hoist {
+                path: instance.shared_path.clone(),
+                node: node.id.clone(),
+                handle: (*handle).to_owned(),
+                answer: hoisted.clone(),
+            });
+            let Some(reference) = hoisted else {
                 break;
             };
             let Some(output) = types.resolved_outputs.iter().find(|o| o.id == *handle) else {
@@ -3060,8 +3097,9 @@ fn base_edges<'g>(
     state: &ShaderState<'_, 'g>,
     instance: &Rc<Instance<'g>>,
     constants: &BTreeMap<String, i64>,
-) -> Vec<&'g GraphEdge> {
+) -> (Vec<&'g GraphEdge>, Refusals) {
     let doc = instance.doc;
+    let refusals: RefCell<Vec<(String, Rc<super::reads::FrameRead>)>> = RefCell::default();
     let into_texture = |e: &GraphEdge| {
         doc.node(&e.target).is_some_and(|n| {
             instance
@@ -3079,7 +3117,22 @@ fn base_edges<'g>(
                 .node(&e.target)
                 .is_some_and(|n| n.is(NODE_GROUP) || n.is(CUSTOM_COMPUTE))
                 || enters_compute_zone(&instance.zones, e);
-            !into_texture(e) && !(refusable && state.frame.analysis.is_refused_in(instance, e))
+            if into_texture(e) {
+                return false;
+            }
+            if !refusable {
+                return true;
+            }
+            let refused = state.frame.analysis.is_refused_in(instance, e);
+            refusals.borrow_mut().push((
+                e.target.clone(),
+                Rc::new(super::reads::FrameRead::Refused {
+                    path: instance.shared_path.clone(),
+                    edge: e.id.clone(),
+                    answer: refused,
+                }),
+            ));
+            !refused
         })
         .collect();
     let input_type = |node: &str, input: &str| {
@@ -3092,8 +3145,13 @@ fn base_edges<'g>(
         inputs: &doc.inputs,
         input_type: Some(&input_type),
     };
-    enum_doc.live_edges(valid.iter().copied(), constants)
+    let edges = enum_doc.live_edges(valid.iter().copied(), constants);
+    (edges, refusals.into_inner().into())
 }
+
+/// The links of an instance asked whether the frame compiler refuses them, by target, each
+/// with the question and its answer.
+type Refusals = Rc<[(String, Rc<super::reads::FrameRead>)]>;
 
 /// What computing the `seed_type` nodes of a document and the probe's takes.
 struct ScopeNeeds<'a> {
@@ -3245,13 +3303,18 @@ fn scope_needs<'a, 'g: 'a>(
             if path.is_empty() && *node == e.target && items.iter().any(|i| i.item == e.target_handle))
     };
     let known = state.memo.base_edges.entry(instance.id).or_default();
-    let base = match known.iter().find(|(with, _)| with == constants) {
-        Some((_, found)) => found.clone(),
+    let memoised = known
+        .iter()
+        .find(|(with, ..)| with == constants)
+        .map(|(_, found, refusals)| (found.clone(), refusals.clone()));
+    let (base, refusals) = match memoised {
+        Some(found) => found,
         None => {
-            let found: Rc<[&'g GraphEdge]> = base_edges(state, instance, constants).into();
+            let (found, refusals) = base_edges(state, instance, constants);
+            let found: Rc<[&'g GraphEdge]> = found.into();
             let known = state.memo.base_edges.entry(instance.id).or_default();
-            known.push((constants.clone(), found.clone()));
-            found
+            known.push((constants.clone(), found.clone(), refusals.clone()));
+            (found, refusals)
         }
     };
     let used: Vec<&'a GraphEdge> = base
@@ -3306,6 +3369,22 @@ fn scope_needs<'a, 'g: 'a>(
         &computes,
         &mut live_inputs,
     );
+    // A link into a node nothing reads, or into a zone's boundary, was refused or not
+    // whatever the shader holds; the groups it is called through keep every answer.
+    if !refusals.is_empty() {
+        let reached: FxHashSet<&str> = needed.reachable_order.iter().copied().collect();
+        for (target, read) in refusals.iter() {
+            if !scope.path.is_empty()
+                || zones.zone_of_boundary.contains_key(target)
+                || reached.contains(target.as_str())
+            {
+                state
+                    .frame_log
+                    .borrow_mut()
+                    .push(super::reads::FrameLogItem::One(read.clone()));
+            }
+        }
+    }
     let hoisted = hoist_frame_values(
         state,
         scope,
@@ -3434,9 +3513,11 @@ impl<'a, 'g: 'a> DocumentLinks<'_, 'a, 'g> {
             read: read.iter().map(|h| (*h).to_owned()).collect(),
             probe: probe.as_ref().map_or_else(String::new, Probe::key),
         };
-        if let Some(live) = state.memo.live_inputs.get(&key) {
-            return Some(live.clone());
+        if let Some((live, asked)) = state.memo.live_inputs.get(&key).cloned() {
+            state.note_frame_all(&asked);
+            return Some(live);
         }
+        let asked_from = state.frame_reads_now();
         let scope = BodyScope {
             path: &path,
             absent_inputs: &absent,
@@ -3459,7 +3540,8 @@ impl<'a, 'g: 'a> DocumentLinks<'_, 'a, 'g> {
                 .map(str::to_owned)
                 .collect(),
         );
-        state.memo.live_inputs.insert(key, live.clone());
+        let asked = state.frame_reads_since(asked_from);
+        state.memo.live_inputs.insert(key, (live.clone(), asked));
         Some(live)
     }
 }
@@ -3522,7 +3604,9 @@ fn emit_document_body<'a, 'g: 'a>(
         used,
         hoisted,
     } = scope_needs(state, doc, &instance, seed_type, scope, seed_handles, probe);
-    {
+    if path.is_empty() {
+        // The nodes the code is made from: those reaching what it computes, the boundaries of
+        // the zones that keep textures, and the reroutes a left-out link may end at.
         let mut nodes: FxHashSet<String> = needed
             .reachable_order
             .iter()
@@ -3542,10 +3626,12 @@ fn emit_document_body<'a, 'g: 'a>(
                 .filter(|e| doc.node(&e.target).is_some_and(|n| n.is(REROUTE)));
             nodes.extend(reroutes.map(|e| e.target.clone()));
         }
-        state.reads.borrow_mut().bodies.push(BodyRead {
-            path: path.to_vec(),
-            nodes,
-        });
+        let hoisted_ids: FxHashSet<String> = hoisted.values.keys().cloned().collect();
+        state.root_read = Some((
+            seed_type.to_owned(),
+            nodes.into_iter().collect(),
+            hoisted_ids,
+        ));
     }
     if let Some(zone) = computed_simulation {
         state.simulation = Some(
@@ -3826,7 +3912,10 @@ struct LiveInputsCall {
     probe: String,
 }
 
-type ConstantEdges<'g> = (BTreeMap<String, i64>, Rc<[&'g GraphEdge]>);
+/// The inputs a group call reads, with the questions of the frame compiler finding them asked.
+type LiveInputsFound = (Rc<FxHashSet<String>>, Rc<[super::reads::FrameLogItem]>);
+
+type ConstantEdges<'g> = (BTreeMap<String, i64>, Rc<[&'g GraphEdge]>, Refusals);
 
 /// What a plan's shaders decide alike, kept from one to the next: the frame
 /// values of its group instances (whether a definition holds a frame source,
@@ -3835,16 +3924,18 @@ type ConstantEdges<'g> = (BTreeMap<String, i64>, Rc<[&'g GraphEdge]>);
 #[derive(Default)]
 pub struct PlanMemo<'g> {
     sources: FxHashMap<String, bool>,
-    instances: FxHashMap<String, bool>,
+    instances: FxHashMap<String, (bool, Rc<[super::reads::FrameLogItem]>)>,
     /// Whether each instance hoists, by `Instance::id`.
-    hoists: FxHashMap<u32, bool>,
+    hoists: FxHashMap<u32, (bool, Rc<[super::reads::FrameLogItem]>)>,
     /// See `base_edges`, by `Instance::id`, then for each set of constants.
     base_edges: FxHashMap<u32, Vec<ConstantEdges<'g>>>,
     /// See `DocumentLinks::live_inputs`.
-    live_inputs: FxHashMap<LiveInputsCall, Rc<FxHashSet<String>>>,
+    live_inputs: FxHashMap<LiveInputsCall, LiveInputsFound>,
     reads_textures: FxHashMap<String, bool>,
     /// See `texture_fingerprint`, by `Instance::id`.
     fingerprints: FxHashMap<u32, Fingerprint>,
+    /// What each definition and the ones it nests are at.
+    pub(super) defs: super::reads::DefStamps,
 }
 
 /// Node types whose outputs vary with the frame whatever their inputs.
@@ -3925,13 +4016,16 @@ fn instance_hoists<'g>(
     definition_ref: &str,
     instance: &Rc<Instance<'g>>,
 ) -> bool {
-    if let Some(&known) = state.memo.hoists.get(&instance.id) {
+    if let Some((known, asked)) = state.memo.hoists.get(&instance.id).cloned() {
+        state.note_frame_all(&asked);
         return known;
     }
     // Read as not hoisting while decided, so a cycle through nested instances ends.
-    state.memo.hoists.insert(instance.id, false);
+    state.memo.hoists.insert(instance.id, (false, Rc::from([])));
+    let from = state.frame_reads_now();
     let found = hoists_in_decided(state, definition_ref, instance);
-    state.memo.hoists.insert(instance.id, found);
+    let asked = state.frame_reads_since(from);
+    state.memo.hoists.insert(instance.id, (found, asked));
     found
 }
 
@@ -3953,7 +4047,16 @@ fn hoists_in_decided<'g>(
         (Some(caller), Some((_, node))) => definition
             .inputs
             .iter()
-            .filter(|h| frame.input_may_vary_in(caller, node as usize, &h.id))
+            .filter(|h| {
+                let answer = frame.input_may_vary_in(caller, node as usize, &h.id);
+                state.note_frame(super::reads::FrameRead::MayVary {
+                    path: caller.shared_path.clone(),
+                    node: caller.doc.nodes()[node as usize].id.clone(),
+                    input: h.id.clone(),
+                    answer,
+                });
+                answer
+            })
             .map(|h| h.id.clone())
             .collect(),
         _ => Vec::new(),
@@ -3965,11 +4068,14 @@ fn hoists_in_decided<'g>(
         "{definition_ref}|{varying:?}|{:?}|{:?}",
         instance.constants, instance.bindings
     );
-    if let Some(&known) = state.memo.instances.get(&key) {
+    if let Some((known, asked)) = state.memo.instances.get(&key).cloned() {
+        state.note_frame_all(&asked);
         return known;
     }
+    let from = state.frame_reads_now();
     let found = hoists_own(state, definition, instance);
-    state.memo.instances.insert(key, found);
+    let asked = state.frame_reads_since(from);
+    state.memo.instances.insert(key, (found, asked));
     found
 }
 
@@ -4013,11 +4119,30 @@ fn hoists_own<'g>(
             }
         }
         handles.into_iter().any(|handle| {
-            reads_per_pixel(definition, instance, edges, handle)
-                && frame.analysis.is_frame_value_in(instance, &node.id, handle)
-                && frame
-                    .compile_in(instance, &node.id, handle)
-                    .is_some_and(|value| value.dynamic)
+            if !reads_per_pixel(definition, instance, edges, handle) {
+                return false;
+            }
+            let path = instance.shared_path.clone();
+            let is_frame = frame.analysis.is_frame_value_in(instance, &node.id, handle);
+            state.note_frame(super::reads::FrameRead::IsFrame {
+                path: path.clone(),
+                node: node.id.clone(),
+                handle: handle.to_owned(),
+                answer: is_frame,
+            });
+            if !is_frame {
+                return false;
+            }
+            let dynamic = frame
+                .compile_in(instance, &node.id, handle)
+                .map(|value| value.dynamic);
+            state.note_frame(super::reads::FrameRead::Dynamic {
+                path,
+                node: node.id.clone(),
+                handle: handle.to_owned(),
+                answer: dynamic,
+            });
+            dynamic == Some(true)
         })
     })
 }
@@ -4404,6 +4529,8 @@ pub fn generate_shader_with<'g>(
         uniforms: FxIndexMap::default(),
         error: None,
         reads: RefCell::default(),
+        frame_log: RefCell::default(),
+        root_read: None,
         custom_nodes: Vec::new(),
         dev_nodes: Vec::new(),
         unroll_refused: Vec::new(),
@@ -4605,6 +4732,27 @@ pub fn generate_shader_with<'g>(
     // Names carry no newline, so the line offsets above hold after the replacement.
     let names = resolve_group_names(&state.group_names);
     let fragment = replace_group_names(&lines.join("\n"), &names);
+    let mut reads = std::mem::take(&mut *state.reads.borrow_mut());
+    reads.frame = super::reads::flatten_log(&state.frame_log.borrow());
+    if let Some((seed_type, ids, hoisted)) = state.root_read.take()
+        && let Some(instance) = sources.instance(&[])
+    {
+        let removed = super::reads::Removed::new(
+            state
+                .uniform_inputs
+                .values()
+                .map(|u| (u.node.as_str(), u.input.as_str())),
+        );
+        let env = super::reads::StampEnv {
+            project: graph.project,
+            defs: &state.memo.defs,
+            frame: state.frame,
+            removed: &removed,
+        };
+        reads.root = Some(super::reads::RootRead::of(
+            &env, &instance, &seed_type, &ids, &hoisted,
+        ));
+    }
     Ok(ShaderSource {
         fragment,
         uniforms: state.uniforms.into_iter().collect(),
@@ -4617,7 +4765,7 @@ pub fn generate_shader_with<'g>(
         frame_values: state.frame_values.into_values().collect(),
         copies_texture,
         uniform_inputs: state.uniform_inputs.into_iter().collect(),
-        reads: state.reads.into_inner(),
+        reads,
         custom_nodes: state.custom_nodes,
         dev_nodes: state.dev_nodes,
         unroll_refused: state.unroll_refused,

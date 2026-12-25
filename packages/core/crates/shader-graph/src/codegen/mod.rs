@@ -11,6 +11,7 @@ mod literals;
 mod plan;
 mod player;
 mod program;
+mod reads;
 mod target;
 mod texture_read;
 mod wire;
@@ -24,6 +25,7 @@ pub use literals::*;
 pub use plan::*;
 pub use player::{PlayerPlanError, to_player_plan, to_player_plan_lowered};
 pub use program::*;
+pub use reads::*;
 pub use target::{
     ComputeBuffer, LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage,
     SimulationTarget,

@@ -445,6 +445,8 @@ pub struct Instance<'g> {
     /// Its index in the `TextureSources` that made it, so caches can key on it.
     pub id: u32,
     pub path: Vec<String>,
+    /// `path`, shared by what records the instance it read.
+    pub shared_path: Rc<[String]>,
     pub doc: &'g GraphDocument,
     pub bindings: TypeBindings,
     pub zones: Rc<ZoneAnalysis>,
@@ -930,6 +932,7 @@ impl<'g> TextureSources<'g> {
         Instance {
             id: u32::MAX,
             path: path.to_vec(),
+            shared_path: path.into(),
             doc,
             bindings,
             zones: info.zones.clone(),

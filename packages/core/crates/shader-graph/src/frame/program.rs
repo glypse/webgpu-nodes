@@ -118,7 +118,7 @@ impl<'de> Deserialize<'de> for FrameSource {
 }
 
 /// An output of a step of a frame program, or one component of it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FrameRef {
     pub step: usize,
     pub output: String,
@@ -259,9 +259,6 @@ fn serialize_inputs<S: Serializer>(
 pub struct NodeStep {
     #[serde(rename = "type")]
     pub node_type: String,
-    /// The node's label, which the TypeScript form names its values by.
-    #[serde(skip)]
-    pub label: String,
     #[serde(skip)]
     pub cpu: CpuHandle,
     #[serde(skip)]
@@ -785,6 +782,24 @@ impl<'g> FrameCompiler<'g> {
         self.reusing.as_deref()
     }
 
+    /// Whether the earlier plan's value of an output is kept: nothing reached it, and later
+    /// plans may read the steps it is made of.
+    pub fn value_kept(&self, instance: &Instance<'g>, node: usize, handle: &str) -> bool {
+        self.reusing.as_deref().is_some_and(|reusing| {
+            reusing
+                .value(self.graph.project, &self.sources, instance, node, handle)
+                .is_some()
+        })
+    }
+
+    /// Whether the node at `node` of `instance` is as the earlier plan found it, nothing an
+    /// edit since reaching it: what that plan answered of it, this would.
+    pub fn node_unchanged(&self, instance: &Instance<'g>, node: usize) -> bool {
+        self.reusing.as_deref().is_some_and(|reusing| {
+            reusing.node_unchanged(self.graph.project, &self.sources, instance, node)
+        })
+    }
+
     /// Whether the steps of `refs`, an earlier plan's, are in this program,
     /// and if so registers the uniforms they read.
     pub fn reuse_refs(&self, refs: &[&FrameRef]) -> bool {
@@ -844,7 +859,9 @@ impl<'g> FrameCompiler<'g> {
             program,
             kept,
             (&self.uniform_scopes, self.texture_size),
-            self.reusing.as_ref().map(|r| r.previous),
+            self.reusing
+                .as_ref()
+                .map(|r| (r.previous, r.program.steps.len())),
         )
     }
 
@@ -1223,6 +1240,17 @@ impl<'g> FrameCompiler<'g> {
     }
 
     fn push(&self, step: FrameStep, dynamic: bool, output: &str) -> FrameRef {
+        if let Some(reusing) = &self.reusing
+            && let Some(at) = reusing.same_step(&step, dynamic)
+        {
+            // What the step reads was registered as its values were found, as for a new one.
+            let reference = FrameRef {
+                step: at,
+                output: output.to_owned(),
+                component: None,
+            };
+            return reference;
+        }
         let mut state = self.state.borrow_mut();
         state.steps.push(Rc::new(step));
         state.dynamics.push(dynamic);
@@ -1642,7 +1670,13 @@ impl<'g> FrameCompiler<'g> {
             .borrow_mut()
             .data
             .entry(key)
-            .or_insert_with(|| Rc::new(node.data.clone()))
+            .or_insert_with(|| {
+                // A step is kept through an edit to the node's label, so it holds none.
+                Rc::new(NodeData {
+                    label: None,
+                    ..node.data.clone()
+                })
+            })
             .clone()
     }
 
@@ -1698,11 +1732,6 @@ impl<'g> FrameCompiler<'g> {
         let data = self.step_data(node);
         let step = NodeStep {
             node_type: node.node_type.clone(),
-            label: node
-                .data
-                .label
-                .clone()
-                .unwrap_or_else(|| descriptor.label.clone()),
             cpu: CpuHandle(cpu),
             kernel: KernelHandle(descriptor.kernel.as_ref().map(|k| k(&node.data))),
             data,

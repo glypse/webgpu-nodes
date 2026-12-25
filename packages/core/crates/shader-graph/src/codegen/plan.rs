@@ -20,6 +20,7 @@ use super::generate::{
 };
 use super::literals::{UniformInput, UniformValue};
 use super::program::{BufferAccess, ComputeProgram, PassProgram, build_program};
+use super::reads::{Check, Removed, StampEnv, off};
 use super::target::{
     ComputeBuffer, ComputeItem, ComputeZoneTarget, LoopStage, LoopTarget, RenderTextureTarget,
     ShaderTarget, SimulationStage, SimulationTarget,
@@ -617,7 +618,7 @@ impl<'g> PlanBuilder<'_, 'g> {
         sized_by: Option<&TextureSource>,
     ) -> Option<Rc<CachedPass>> {
         let cached = self.previous?.get(key)?;
-        let reusing = self.frame.reuse()?;
+        self.frame.reuse()?;
         if cached.target.as_ref() != target
             || cached.target_size != *target_size
             || cached.sized_by.as_deref() != sized_by
@@ -625,39 +626,66 @@ impl<'g> PlanBuilder<'_, 'g> {
             return None;
         }
         let project = self.graph.project;
-        let reads = match &*cached.source {
-            GeneratedPass::Render(source) => &source.reads,
-            GeneratedPass::Compute(generated) => &generated.reads,
+        let (reads, uniform_inputs) = match &*cached.source {
+            GeneratedPass::Render(source) => (&source.reads, &source.uniform_inputs),
+            GeneratedPass::Compute(generated) => (&generated.reads, &generated.uniform_inputs),
         };
-        let unchanged =
-            reads.bodies.iter().all(|body| {
-                reusing.nodes_unchanged(project, self.sources, &body.path, &body.nodes)
-            }) && reads
-                .textures
+        // Cheapest first, and the root before the frame compiler: asking it computes frame values,
+        // which a graph that has changed may not want computed.
+        let removed = Removed::new(
+            uniform_inputs
                 .iter()
-                .chain(reads.fingerprints.iter().flat_map(|f| f.iter()))
-                .all(|read| {
-                    let now = if read.input {
-                        self.sources.input_rc(&read.path, &read.node, &read.handle)
-                    } else {
-                        self.sources.output_rc(&read.path, &read.node, &read.handle)
-                    };
-                    now.source_ref() == read.source.source_ref()
-                })
-                && reads.buffers.iter().all(|read| {
+                .map(|(_, u)| (u.node.as_str(), u.input.as_str())),
+        );
+        let env = StampEnv {
+            project,
+            defs: &self.memo.defs,
+            frame: self.frame,
+            removed: &removed,
+        };
+        let root_ok = reads
+            .root
+            .as_ref()
+            .is_some_and(|root| root.holds(&env, self.sources));
+        let textures_ok = root_ok
+            && (off(Check::Textures)
+                || reads
+                    .textures
+                    .iter()
+                    .chain(reads.fingerprints.iter().flat_map(|f| f.iter()))
+                    .all(|read| {
+                        let now = if read.input {
+                            self.sources.input_rc(&read.path, &read.node, &read.handle)
+                        } else {
+                            self.sources.output_rc(&read.path, &read.node, &read.handle)
+                        };
+                        now.source_ref() == read.source.source_ref()
+                    }));
+        let buffers_ok = textures_ok
+            && (off(Check::Buffers)
+                || reads.buffers.iter().all(|read| {
                     let now = self
                         .sources
                         .buffer_input(&read.path, &read.node, &read.input);
                     now == read.source
-                })
-                && reads.states.iter().all(|read| {
+                }));
+        let states_ok = buffers_ok
+            && (off(Check::States)
+                || reads.states.iter().all(|read| {
                     let now = if read.looping {
                         self.sources.loop_state(&read.path, &read.zone)
                     } else {
                         self.sources.simulation(&read.path, &read.zone)
                     };
                     now.as_deref() == read.state.as_ref()
-                });
+                }));
+        let unchanged = states_ok && {
+            let mut instances = FxHashMap::default();
+            reads
+                .frame
+                .iter()
+                .all(|read| read.holds(self.sources, self.frame, &mut instances))
+        };
         let refs = cached.source.frame_refs();
         let refs: Vec<&FrameRef> = refs.iter().collect();
         (unchanged && self.frame.reuse_refs(&refs)).then(|| cached.clone())

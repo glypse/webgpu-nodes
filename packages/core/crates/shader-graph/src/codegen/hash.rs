@@ -430,6 +430,124 @@ fn hash_doc<'n, 'e>(
     }
 }
 
+/// A digest of a document's content: its interface, nodes and links, as the shader identity sees
+/// them (no positions or labels), from the memo while its revision is the same.
+pub(crate) fn doc_digest(project: &GraphProject, key: &str) -> u128 {
+    let Some(doc) = project.document(key) else {
+        return 0;
+    };
+    let mut memos = project.identities.0.borrow_mut();
+    let mut identity = Identity::default();
+    hash_doc(
+        &mut identity,
+        project,
+        &mut memos,
+        key,
+        Some(doc),
+        doc.nodes().iter(),
+        doc.edges().iter(),
+        &IgnoredValues::default(),
+    );
+    identity.0.digest128()
+}
+
+/// A document's node and link identities, from the memo while unchanged.
+pub(crate) struct DocIdentities<'a> {
+    record: Option<&'a crate::graph::DocRecord>,
+    memo: &'a mut DocMemo,
+}
+
+/// Runs `f` with the identity memo of a document, as `hash_doc` finds it.
+pub(crate) fn with_identities<R>(
+    project: &GraphProject,
+    key: &str,
+    f: impl FnOnce(&mut DocIdentities<'_>) -> R,
+) -> R {
+    let record = project.tracker.docs.get(key);
+    let mut memos = project.identities.0.borrow_mut();
+    if !memos.docs.contains_key(key) {
+        memos.docs.insert(key.to_owned(), DocMemo::default());
+    }
+    let Some(memo) = memos.docs.get_mut(key) else {
+        return f(&mut DocIdentities {
+            record,
+            memo: &mut DocMemo::default(),
+        });
+    };
+    let born = record.map(|r| r.born);
+    if born.is_none_or(|born| born != memo.born) {
+        *memo = DocMemo {
+            born: born.unwrap_or_default(),
+            ..DocMemo::default()
+        };
+    }
+    f(&mut DocIdentities { record, memo })
+}
+
+impl DocIdentities<'_> {
+    /// The digest of a node as the shader identity sees it (its label and the values `removed`
+    /// names aside).
+    pub(crate) fn node(&mut self, node: &GraphNode, removed: &[&str]) -> u128 {
+        let mut identity = Identity::default();
+        let revision = self.record.and_then(|r| r.nodes.get(&node.id)).copied();
+        memoised(
+            &mut identity,
+            &mut self.memo.nodes,
+            &node.id,
+            revision,
+            removed,
+            || {
+                let mut data = Cow::Borrowed(&node.data);
+                if node.data.label.is_some() || !removed.is_empty() {
+                    let mut copy = node.data.clone();
+                    copy.label = None;
+                    copy.values
+                        .retain(|name, _| !removed.contains(&name.as_str()));
+                    data = Cow::Owned(copy);
+                }
+                let mut bytes = Vec::new();
+                serde_json::to_writer(
+                    &mut bytes,
+                    &NodeIdentity {
+                        id: &node.id,
+                        node_type: &node.node_type,
+                        group: node.definition_ref(),
+                        data,
+                    },
+                )
+                .expect("node serialises");
+                bytes.push(SEPARATOR);
+                bytes
+            },
+        );
+        identity.0.digest128()
+    }
+
+    /// The digest of a link as the shader identity sees it: its ends, not its id.
+    pub(crate) fn edge(&mut self, e: &GraphEdge) -> u128 {
+        let mut identity = Identity::default();
+        let revision = self.record.and_then(|r| r.edges.get(&e.id)).copied();
+        memoised(
+            &mut identity,
+            &mut self.memo.edges,
+            &e.id,
+            revision,
+            &[],
+            || {
+                let mut bytes = Vec::new();
+                serde_json::to_writer(
+                    &mut bytes,
+                    &EdgeIdentity(&e.source, &e.source_handle, &e.target, &e.target_handle),
+                )
+                .expect("edge serialises");
+                bytes.push(SEPARATOR);
+                bytes
+            },
+        );
+        identity.0.digest128()
+    }
+}
+
 /// The nodes and links of a document into `identity`, each from its memo while unchanged.
 fn hash_content<'n, 'e>(
     identity: &mut Identity,

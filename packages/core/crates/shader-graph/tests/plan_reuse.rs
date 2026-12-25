@@ -51,8 +51,6 @@ impl Canonical<'_> {
             // through a uniform's edit keeps the value it was made with here.
             if let Some(data) = value.get_mut("data").and_then(Value::as_object_mut) {
                 data.remove("values");
-                // A plan is kept through a node's label (it isn't in the shader's hash).
-                data.remove("label");
             }
             self.refs(&mut value);
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -141,6 +139,138 @@ fn same_analysis(model: &GraphModel, what: &str) {
     );
 }
 
+/// Which parts of two plans' JSON differ: the plan's keys, and the passes by id.
+fn differences(warm: &Value, cold: &Value) -> String {
+    let (Value::Object(warm), Value::Object(cold)) = (warm, cold) else {
+        return "the plans".to_owned();
+    };
+    let mut found: Vec<String> = Vec::new();
+    for (key, value) in warm {
+        if key == "passes" {
+            continue;
+        }
+        if cold.get(key) != Some(value) {
+            found.push(key.clone());
+            if let (Value::Object(w), Some(Value::Object(c))) = (value, cold.get(key)) {
+                for name in w.keys().filter(|name| !c.contains_key(*name)) {
+                    found.push(format!("{key} {name} only in the reusing plan"));
+                }
+                for name in c.keys().filter(|name| !w.contains_key(*name)) {
+                    found.push(format!("{key} {name} only in the fresh plan"));
+                }
+            }
+            // What is only in one of the lists, by id.
+            if let (Some(Value::Array(w)), Some(Value::Array(c))) = (Some(value), cold.get(key)) {
+                let ids = |list: &[Value]| -> Vec<String> {
+                    list.iter()
+                        .map(|item| item["id"].as_str().unwrap_or("?").to_owned())
+                        .collect()
+                };
+                let (w_ids, c_ids) = (ids(w), ids(c));
+                for id in w_ids.iter().filter(|id| !c_ids.contains(id)) {
+                    found.push(format!("{key} {id} only in the reusing plan"));
+                }
+                for id in c_ids.iter().filter(|id| !w_ids.contains(id)) {
+                    found.push(format!("{key} {id} only in the fresh plan"));
+                }
+                for item in w {
+                    let id = item["id"].as_str().unwrap_or("?");
+                    if let Some(other) = c.iter().find(|o| o["id"].as_str() == Some(id))
+                        && other != item
+                    {
+                        found.push(format!("{key} {id}: {item} against {other}"));
+                    }
+                }
+            }
+        }
+    }
+    let passes = |plan: &Map<String, Value>| -> Vec<(String, Value)> {
+        plan.get("passes")
+            .and_then(Value::as_array)
+            .map(|passes| {
+                passes
+                    .iter()
+                    .map(|p| (p["id"].as_str().unwrap_or("?").to_owned(), p.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let (warm_passes, cold_passes) = (passes(warm), passes(cold));
+    for (id, pass) in &warm_passes {
+        match cold_passes.iter().find(|(other, _)| other == id) {
+            None => found.push(format!("pass {id} only in the reusing plan")),
+            Some((_, other)) if other != pass => {
+                let fields: Vec<&String> = pass
+                    .as_object()
+                    .map(|o| {
+                        o.keys()
+                            .filter(|k| other.get(k.as_str()) != pass.get(k.as_str()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                found.push(format!("pass {id}: {fields:?}"));
+            }
+            _ => {}
+        }
+    }
+    for (id, _) in &cold_passes {
+        if !warm_passes.iter().any(|(other, _)| other == id) {
+            found.push(format!("pass {id} only in the fresh plan"));
+        }
+    }
+    found.join(", ")
+}
+
+/// What the plans a session made remade of the passes of the plan before them.
+#[derive(Default)]
+struct Tally {
+    model: usize,
+    last: Option<std::rc::Rc<shader_graph::graph::queries::CachedPlan>>,
+    /// The passes of every plan made after another, those made again, and of those the ones
+    /// that came out as they were.
+    passes: usize,
+    remade: usize,
+    identical: usize,
+}
+
+thread_local! {
+    static TALLY: std::cell::RefCell<Tally> = std::cell::RefCell::default();
+}
+
+/// Counts what `plan` made again of the plan `check` was given before it for the same model.
+fn tally(model: &GraphModel, plan: &std::rc::Rc<shader_graph::graph::queries::CachedPlan>) {
+    TALLY.with_borrow_mut(|tally| {
+        let model = std::ptr::from_ref(model) as usize;
+        if tally.model != model {
+            *tally = Tally {
+                model,
+                ..Tally::default()
+            };
+        }
+        if let Some(old) = &tally.last
+            && !std::rc::Rc::ptr_eq(old, plan)
+        {
+            let before: FxHashMap<&str, &shader_graph::codegen::PassDecl> = old
+                .plan
+                .flat_passes()
+                .into_iter()
+                .map(|pass| (pass.id.as_str(), pass))
+                .collect();
+            for pass in plan.plan.flat_passes() {
+                let Some(old) = before.get(pass.id.as_str()) else {
+                    continue;
+                };
+                tally.passes += 1;
+                if !std::rc::Rc::ptr_eq(&pass.wire.0, &old.wire.0) {
+                    tally.remade += 1;
+                    tally.identical += usize::from(&pass == old);
+                }
+            }
+        }
+        tally.last = Some(plan.clone());
+    });
+}
+
 /// Compares the two plans; `false` when the graph has none.
 fn check(model: &GraphModel, what: &str) -> bool {
     // The analysis is asked before the plan is made, as the editor does.
@@ -170,6 +300,7 @@ fn check(model: &GraphModel, what: &str) -> bool {
             cold.err()
         ),
     };
+    tally(model, &warm);
     let text = render_plan_wire_text(&warm.plan).expect("the plan serialises");
     assert_eq!(
         serde_json::from_str::<Value>(&text).expect("the text parses"),
@@ -186,7 +317,8 @@ fn check(model: &GraphModel, what: &str) -> bool {
             .unwrap_or(0);
         let from = at.saturating_sub(300);
         panic!(
-            "{what}: the reusing plan differs\n warm: {}\n cold: {}",
+            "{what}: the reusing plan differs in {}\n warm: {}\n cold: {}",
+            differences(&warm, &cold),
             &w[from..(at + 300).min(w.len())],
             &c[from..(at + 300).min(c.len())]
         );
@@ -973,4 +1105,386 @@ fn deleting_a_node_leaves_a_plan_reusing_the_earlier_one_as_a_fresh_one() {
         deleting_nodes_one_after_another(path);
     }
     on_feature_projects(deleting_each_node);
+}
+
+// ---- What a reused pass is checked against ----
+
+/// A small project to edit, whose plan is compared with a fresh one after each edit.
+struct Scene {
+    model: GraphModel,
+}
+
+impl Scene {
+    fn new() -> Self {
+        Self {
+            model: GraphModel::default(),
+        }
+    }
+
+    fn add(&mut self, kind: &str) -> String {
+        self.model
+            .add_node(kind, Point { x: 0.0, y: 0.0 })
+            .unwrap_or_else(|| panic!("adds {kind}"))
+    }
+
+    fn link(&mut self, from: (&str, &str), to: (&str, &str)) {
+        let link = Connection::new(from.0, from.1, to.0, to.1);
+        assert!(self.model.is_valid_connection(&link), "invalid {link:?}");
+        assert!(self.model.connect(link));
+    }
+
+    fn output(&mut self) -> String {
+        let found = self
+            .model
+            .root()
+            .nodes()
+            .iter()
+            .find(|n| n.is(shader_graph::graph::FRAG_OUTPUT))
+            .map(|n| n.id.clone());
+        found.unwrap_or_else(|| self.add("frag-output"))
+    }
+
+    fn set_type(&mut self, node: &str, ty: shader_graph::types::WgslType) {
+        self.model.set_node_type(node, Some(ty));
+    }
+
+    fn check(&self, what: &str) {
+        assert!(check(&self.model, what), "{what}: the project has no plan");
+    }
+}
+
+/// A repeat zone of four iterations adding the pixel's position to its item, shown through a declare.
+fn counted_zone(s: &mut Scene) -> (String, String, String, String) {
+    use shader_graph::types::WgslType;
+    use shader_graph::zones::ZoneKind;
+    let input = s
+        .model
+        .create_zone(ZoneKind::Repeat, Point::default())
+        .expect("a zone");
+    let item = s.model.zone_items_of(&input)[0].id.clone();
+    let output_id = s.model.zone_nodes(&input).expect("its nodes").output.id;
+    s.model
+        .set_input_value(&input, "iterations", Some(InputValue::from(4.0)));
+    let uv = s.add("uv");
+    let split = s.add("separate-vector");
+    let add = s.add("add");
+    let declare = s.add("declare");
+    let out = s.output();
+    s.set_type(&declare, WgslType::Vec4f);
+    s.link((&uv, "uv"), (&split, "v"));
+    s.link((&input, &item), (&add, "operands"));
+    s.link((&split, "x"), (&add, "operands"));
+    s.link((&add, "result"), (&output_id, &item));
+    s.link((&output_id, &item), (&declare, "x"));
+    s.link((&declare, "value"), (&out, "color"));
+    (input, item, split, add)
+}
+
+/// A node of the root drawn after a link into the pixel's `uv`.
+fn uv_into_sin(s: &mut Scene) -> (String, String) {
+    let uv = s.add("uv");
+    let sin = s.add("sin");
+    let out = s.output();
+    s.link((&uv, "uv"), (&sin, "e"));
+    s.link((&sin, "result"), (&out, "color"));
+    (uv, sin)
+}
+
+fn node_data_edit() {
+    let mut s = Scene::new();
+    let (zone, ..) = counted_zone(&mut s);
+    s.check("a loop");
+    s.model.set_zone_unroll(&zone, true);
+    s.check("unrolled");
+}
+
+fn link_replaced() {
+    let mut s = Scene::new();
+    let (_, sin) = uv_into_sin(&mut s);
+    s.check("first");
+    let other = s.add("uv");
+    s.link((&other, "uv"), (&sin, "e"));
+    s.check("the link's source changed");
+}
+
+fn zone_gained() {
+    let mut s = Scene::new();
+    let (zone, item, split, add) = counted_zone(&mut s);
+    // A chain computed per pixel before the loop, which the loop adds.
+    let (first, second) = (s.add("sin"), s.add("sin"));
+    s.link((&split, "y"), (&first, "e"));
+    s.link((&first, "result"), (&second, "e"));
+    s.link((&second, "result"), (&add, "operands"));
+    s.check("outside the zone");
+    // The chain now depends on the zone's item, so it is inside the loop.
+    s.link((&zone, &item), (&first, "e"));
+    s.check("inside the zone");
+}
+
+fn interface_compiled_in() {
+    use shader_graph::graph::GroupSide;
+    use shader_graph::types::WgslType;
+    let mut s = Scene::new();
+    let count = s
+        .model
+        .add_handle(ROOT_ID, GroupSide::Input, WgslType::I32.into(), None, None)
+        .expect("added");
+    s.model.set_handle_compiled(ROOT_ID, &count.id, true);
+    s.model
+        .set_handle_default(ROOT_ID, &count.id, Some(InputValue::from(3.0)));
+    let input = s
+        .model
+        .root()
+        .nodes()
+        .iter()
+        .find(|n| n.is(shader_graph::graph::GROUP_INPUT))
+        .expect("the root's input")
+        .id
+        .clone();
+    let declare = s.add("declare");
+    s.set_type(&declare, WgslType::I32);
+    let out = s.output();
+    s.link((&input, &count.id), (&declare, "x"));
+    s.link((&declare, "value"), (&out, "color"));
+    s.check("three");
+    s.model
+        .set_handle_default(ROOT_ID, &count.id, Some(InputValue::from(5.0)));
+    s.check("five");
+}
+
+fn type_forced_upstream() {
+    use shader_graph::graph::GroupSide;
+    use shader_graph::types::WgslType;
+    let mut s = Scene::new();
+    let tint = s
+        .model
+        .add_handle(
+            ROOT_ID,
+            GroupSide::Input,
+            WgslType::Vec3f.into(),
+            None,
+            None,
+        )
+        .expect("added");
+    let input = s
+        .model
+        .root()
+        .nodes()
+        .iter()
+        .find(|n| n.is(shader_graph::graph::GROUP_INPUT))
+        .expect("the root's input")
+        .id
+        .clone();
+    let uv = s.add("uv");
+    let mul = s.add("mul");
+    let out = s.output();
+    s.link((&input, &tint.id), (&mul, "operands"));
+    s.link((&uv, "uv"), (&mul, "operands"));
+    s.link((&mul, "result"), (&out, "color"));
+    s.check("a vector");
+    s.model
+        .set_handle_type(ROOT_ID, GroupSide::Input, &tint.id, WgslType::Vec2f.into());
+    s.check("a vector of two");
+}
+
+/// A value hoisted out of the shader that stops being a frame value: what feeds it goes per pixel.
+fn frame_value_lost() {
+    let mut s = Scene::new();
+    let (value, feeder, hoisted) = (s.add("declare"), s.add("sin"), s.add("sin"));
+    let (uv, split, mul) = (s.add("uv"), s.add("separate-vector"), s.add("mul"));
+    let out = s.output();
+    s.link((&value, "value"), (&feeder, "e"));
+    s.link((&feeder, "result"), (&hoisted, "e"));
+    s.link((&uv, "uv"), (&split, "v"));
+    s.link((&split, "x"), (&mul, "operands"));
+    s.link((&hoisted, "result"), (&mul, "operands"));
+    s.link((&mul, "result"), (&out, "color"));
+    s.check("a frame value");
+    // The feeder is no longer computed once a frame, which what it feeds is made of.
+    s.link((&split, "y"), (&feeder, "e"));
+    s.check("per pixel");
+}
+
+/// One thing a pass is made from, an edit to it, and the checks a reused pass passes for it.
+///
+/// Where several checks are listed, each of them alone sees the edit and they are all needed to
+/// miss it: what one catches directly, another catches through what it changes. No test shows
+/// `Check::Seeds` (no edit through the model brings an output ahead of the one drawn, as an
+/// output can't be deleted), `Check::Buffers`, `Check::Refusals` or `Check::Varying` seeing
+/// an edit that the others miss; they answer questions generation asks, and stay.
+struct Aimed {
+    what: &'static str,
+    off: &'static [shader_graph::codegen::Check],
+    run: fn(),
+}
+
+fn aimed() -> Vec<Aimed> {
+    use shader_graph::codegen::Check;
+    vec![
+        Aimed {
+            what: "a node's data, with nothing else changed",
+            off: &[
+                Check::Node,
+                Check::FrameValues,
+                Check::Hoists,
+                Check::Dynamics,
+            ],
+            run: node_data_edit,
+        },
+        Aimed {
+            what: "a link into a node replaced",
+            off: &[Check::Links],
+            run: link_replaced,
+        },
+        Aimed {
+            what: "the zone a node is in",
+            off: &[Check::Zone, Check::Links],
+            run: zone_gained,
+        },
+        Aimed {
+            what: "the root's interface compiled in",
+            off: &[Check::Meta],
+            run: interface_compiled_in,
+        },
+        Aimed {
+            what: "the type a root input has",
+            off: &[Check::Types, Check::Meta, Check::Links],
+            run: type_forced_upstream,
+        },
+        Aimed {
+            what: "a hoisted value that goes per pixel",
+            off: &[Check::FrameValues, Check::Hoists, Check::Dynamics],
+            run: frame_value_lost,
+        },
+    ]
+}
+
+/// Runs `run` with `checks` off, and whether a plan then differed from a fresh one.
+fn differs_without(checks: &[shader_graph::codegen::Check], run: impl FnOnce()) -> bool {
+    shader_graph::codegen::disable_checks(checks);
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run));
+    std::panic::set_hook(hook);
+    shader_graph::codegen::disable_checks(&[]);
+    result.is_err()
+}
+
+#[test]
+fn an_edit_to_what_a_pass_was_made_from_remakes_it() {
+    for scene in aimed() {
+        (scene.run)();
+        assert!(
+            differs_without(scene.off, scene.run),
+            "{}: with {:?} off, the plans are still fresh ones",
+            scene.what,
+            scene.off
+        );
+    }
+}
+
+/// Edits of every kind in sessions, which hold the answers the aimed edits don't reach.
+#[test]
+fn the_other_checks_of_a_reused_pass_are_needed_by_sessions() {
+    use shader_graph::codegen::Check;
+    type Session = (&'static [Check], fn());
+    let sessions: [Session; 6] = [
+        (&[Check::Links], || wide_session("perf/demo.json", 80, 1)),
+        (&[Check::Group], || wide_session("perf/demo.json", 80, 2)),
+        (&[Check::Textures], || wide_session("perf/demo.json", 80, 1)),
+        (&[Check::States], || {
+            // On this thread, which is where the checks are switched off.
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../fixtures/gpu");
+            let mut names: Vec<String> = std::fs::read_dir(&dir)
+                .expect("the fixtures are there")
+                .filter_map(|e| e.ok())
+                .filter(|e| e.path().join("project.json").exists())
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|name| name.contains("simulation") || name.contains("loop"))
+                .collect();
+            names.sort();
+            for name in names {
+                wide_session(&format!("gpu/{name}/project.json"), 14, 7);
+            }
+        }),
+        (&[Check::Hoists], || wide_session("perf/demo.json", 80, 1)),
+        (&[Check::Dynamics], || wide_session("perf/demo.json", 80, 1)),
+    ];
+    for (off, run) in sessions {
+        assert!(
+            differs_without(off, run),
+            "with {off:?} off, the sessions' plans are still fresh ones"
+        );
+    }
+}
+
+/// What the plans of an edit sequence made again, and of that what came out as it was.
+fn remade_in_sequence(path: &str, edits: usize) -> (usize, usize, usize) {
+    let mut model = fixture(path);
+    assert!(check(&model, "the project"));
+    let connections = links(&model, ROOT_ID, 60);
+    let mut made = 0;
+    for link in connections.iter().take(edits) {
+        if model.connect(link.clone()) {
+            made += 1;
+            assert!(check(&model, "a link"));
+        }
+    }
+    for _ in 0..made {
+        model.undo();
+        assert!(check(&model, "an undone link"));
+    }
+    let sources: Vec<String> = model
+        .root()
+        .nodes()
+        .iter()
+        .filter(|n| n.node_type == "declare")
+        .map(|n| n.id.clone())
+        .collect();
+    for (i, target) in connections
+        .iter()
+        .take(edits)
+        .map(|c| &c.target)
+        .enumerate()
+    {
+        let node = model
+            .add_node("sin", Point { x: 0.0, y: 0.0 })
+            .expect("added");
+        let linked_in = Connection::new(&sources[i % sources.len()], "value", &node, "e");
+        let linked_out = Connection::new(&node, "result", target, "operands");
+        assert!(model.connect(linked_in));
+        check(&model, "a node linked in");
+        if model.connect(linked_out) {
+            assert!(check(&model, "a node linked out"));
+        }
+    }
+    let math: Vec<String> = model
+        .root()
+        .nodes()
+        .iter()
+        .filter(|n| ["add", "mul", "sin"].contains(&n.node_type.as_str()))
+        .map(|n| n.id.clone())
+        .collect();
+    for id in math.iter().step_by(math.len() / edits + 1) {
+        if model.delete_nodes(std::slice::from_ref(id), &[]) {
+            check(&model, "a node deleted");
+        }
+    }
+    TALLY.with_borrow(|tally| (tally.passes, tally.remade, tally.identical))
+}
+
+/// A plan after a link, a new node, an undo or a deletion makes again the passes the edit
+/// changed, and almost none it left as they were.
+#[test]
+fn edits_leave_the_passes_they_did_not_change_as_they_were() {
+    for (path, edits, most_remade, most_identical) in [
+        ("perf/demo.json", 30, 65, 11),
+        ("perf/large.json", 12, 125, 11),
+    ] {
+        let (passes, remade, identical) = remade_in_sequence(path, edits);
+        assert!(
+            remade <= most_remade && identical <= most_identical,
+            "{path}: of {passes} passes, {remade} were made again (at most {most_remade}), {identical} of them as they were (at most {most_identical})"
+        );
+    }
 }

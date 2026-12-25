@@ -12,10 +12,11 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use indexmap::IndexMap;
-use rustc_hash::{FxBuildHasher, FxHashMap};
+use rustc_hash::{FxBuildHasher, FxHashMap, FxHasher};
 
 use super::analysis::{FrameResult, Key, Table};
 use super::program::{
@@ -104,6 +105,8 @@ pub struct FrameReuse {
     pub deps: Vec<Option<Rc<crate::codegen::FrameDeps>>>,
     /// The length of the program of the last plan that reused nothing, before this.
     fresh_len: usize,
+    /// Each step that is not in a loop, by `step_key`: the first, kept from plan to plan.
+    same: Rc<FxHashMap<u64, u32>>,
 }
 
 /// A program reusing steps keeps those nothing reads any more, and everything that reads the
@@ -131,8 +134,16 @@ impl FrameReuse {
         program: &FrameProgram,
         kept: Kept,
         options: (&[String], bool),
-        previous: Option<&FrameReuse>,
+        previous: Option<(&FrameReuse, usize)>,
     ) -> Self {
+        let (previous, known) = previous.map_or((None, 0), |(p, known)| (Some(p), known));
+        let mut same: FxHashMap<u64, u32> =
+            previous.map_or_else(FxHashMap::default, |p| (*p.same).clone());
+        for (at, step) in program.steps.iter().enumerate().skip(known) {
+            if step.loop_id.is_none() && !matches!(step.kind, StepKind::Repeat(_)) {
+                same.entry(step_key(step)).or_insert(at as u32);
+            }
+        }
         let mut docs: FxHashMap<String, Rc<DocSnap>> = FxHashMap::default();
         let mut instances = Vec::new();
         let mut by_path = FxHashMap::default();
@@ -188,6 +199,7 @@ impl FrameReuse {
             uniform_inputs: kept.uniform_inputs,
             deps: Vec::new(),
             fresh_len: previous.map_or(program.steps.len(), |p| p.fresh_len),
+            same: Rc::new(same),
         }
     }
 
@@ -310,9 +322,8 @@ fn zones_alike(snap: &DocSnap, zones: &ZoneAnalysis, doc: &GraphDocument) -> boo
 enum Dirty {
     All,
     None,
-    /// By node index, the ids of those that are, and whether a node was added: a shader that
-    /// read none of the nodes may have found one there, an output say.
-    Nodes(Vec<bool>, Vec<String>, bool),
+    /// By node index.
+    Nodes(Vec<bool>),
 }
 
 impl Dirty {
@@ -320,7 +331,7 @@ impl Dirty {
         match self {
             Self::All => true,
             Self::None => false,
-            Self::Nodes(nodes, ..) => nodes.get(node).copied().unwrap_or(true),
+            Self::Nodes(nodes) => nodes.get(node).copied().unwrap_or(true),
         }
     }
 }
@@ -356,6 +367,80 @@ pub struct Reusing<'g> {
     /// The earlier plan's steps reading one of the runtime's values, by what they read, found
     /// when first asked.
     runtime_reads: RefCell<Option<RuntimeReads>>,
+}
+
+/// What tells steps apart cheaply: equal steps have the same key.
+fn step_key(step: &FrameStep) -> u64 {
+    fn input(input: &FrameInput, hasher: &mut FxHasher) {
+        input.ty.hash(hasher);
+        match &input.from {
+            InputFrom::Literal { literal } => {
+                0u8.hash(hasher);
+                literal.iter().for_each(|v| v.to_bits().hash(hasher));
+            }
+            InputFrom::Ref { reference } => {
+                1u8.hash(hasher);
+                reference.hash(hasher);
+            }
+            InputFrom::Source { source } => {
+                2u8.hash(hasher);
+                source.hash(hasher);
+            }
+            InputFrom::Loop { loop_id, item } => {
+                3u8.hash(hasher);
+                loop_id.hash(hasher);
+                item.hash(hasher);
+            }
+        }
+    }
+    let mut hasher = FxHasher::default();
+    match &step.kind {
+        StepKind::Node(node) => {
+            0u8.hash(&mut hasher);
+            node.node_type.hash(&mut hasher);
+            for (key, value) in &node.inputs {
+                key.hash(&mut hasher);
+                input(value, &mut hasher);
+            }
+            for (key, values) in &node.operands {
+                key.hash(&mut hasher);
+                values.iter().for_each(|v| input(v, &mut hasher));
+            }
+            for (key, value) in &node.params {
+                key.hash(&mut hasher);
+                input(value, &mut hasher);
+            }
+        }
+        StepKind::Repeat(_) => 1u8.hash(&mut hasher),
+        StepKind::Read { input: from, ty } => {
+            2u8.hash(&mut hasher);
+            input(from, &mut hasher);
+            ty.hash(&mut hasher);
+        }
+        StepKind::Texel { size, level } => {
+            3u8.hash(&mut hasher);
+            input(size, &mut hasher);
+            if let Some(level) = level {
+                input(level, &mut hasher);
+            }
+        }
+    }
+    hasher.finish()
+}
+
+impl<'g> Reusing<'g> {
+    /// The earlier plan's step that is `step`, if another plan can read it: a value computed
+    /// again to what it was keeps its step, so what read the step is still what it read.
+    pub(super) fn same_step(&self, step: &FrameStep, dynamic: bool) -> Option<usize> {
+        if step.loop_id.is_some() || matches!(step.kind, StepKind::Repeat(_)) {
+            return None;
+        }
+        let at = *self.previous.same.get(&step_key(step))? as usize;
+        (self.previous.reusable.get(at).copied().unwrap_or(false)
+            && *self.program.steps[at] == *step
+            && self.previous.dynamics.get(at).copied() == Some(dynamic))
+        .then_some(at)
+    }
 }
 
 impl<'g> Reusing<'g> {
@@ -448,6 +533,19 @@ impl<'g> Reusing<'g> {
         (steps, self.previous.dynamics.clone())
     }
 
+    /// Whether nothing an edit since the earlier plan reached the node at `node`, so that what
+    /// that plan found of it holds. Edits reach a node, from the links it has to those upstream.
+    pub(crate) fn node_unchanged(
+        &self,
+        project: &'g GraphProject,
+        sources: &TextureSources<'g>,
+        instance: &Instance<'g>,
+        node: usize,
+    ) -> bool {
+        self.matched(project, sources, instance)
+            .is_some_and(|matched| !matched.dirty.has(node))
+    }
+
     /// The earlier plan's value of an output, when nothing it's computed from changed.
     pub(super) fn value(
         &self,
@@ -504,29 +602,6 @@ impl<'g> Reusing<'g> {
             .get(matched.old as usize)?
             .output(old_node, key)?;
         Some(entry.result.clone())
-    }
-
-    /// Whether nodes of the instance at `path`, by id, are as the earlier
-    /// plan had them, as is all upstream of them. They're all those
-    /// upstream of some: a change reaches one only through another.
-    pub(crate) fn nodes_unchanged(
-        &self,
-        project: &'g GraphProject,
-        sources: &TextureSources<'g>,
-        path: &[String],
-        nodes: &rustc_hash::FxHashSet<String>,
-    ) -> bool {
-        let Some(instance) = sources.instance(path) else {
-            return false;
-        };
-        let Some(matched) = self.matched(project, sources, &instance) else {
-            return false;
-        };
-        match &*matched.dirty {
-            Dirty::None => true,
-            Dirty::All => false,
-            Dirty::Nodes(_, ids, added) => !added && !ids.iter().any(|id| nodes.contains(id)),
-        }
     }
 
     /// What `value` needs of an instance, found once.
@@ -700,24 +775,10 @@ impl<'g> Reusing<'g> {
                 }
             }
         }
-        let ids: Vec<String> = nodes
-            .iter()
-            .zip(&dirty)
-            .filter(|(_, d)| **d)
-            .map(|(n, _)| n.id.clone())
-            // A shader that read a node since removed was made from it.
-            .chain(
-                snap.index
-                    .keys()
-                    .filter(|id| doc.node_index(id).is_none())
-                    .cloned(),
-            )
-            .collect();
-        let added = nodes.iter().any(|n| !snap.index.contains_key(&n.id));
-        if ids.is_empty() {
-            Dirty::None
+        if dirty.iter().any(|&d| d) {
+            Dirty::Nodes(dirty)
         } else {
-            Dirty::Nodes(dirty, ids, added)
+            Dirty::None
         }
     }
 
