@@ -142,3 +142,30 @@ Where the base binary's code goes, from `twiggy` on an unstripped build with nam
 - The wasm element section (the function table) is 64 bytes, so no operation is dispatched through a table.
 
 Brotli is estimated as the raw share of the shipped size: the executor is about 9.8 KB of the 58.6 KB, and the whole of `frame_ir` about 18 KB. A `walrus` rewrite of each export's binary (from the removed web-export plan, git `9bbe6840`) would only drop operations a project doesn't use, from a table the executor doesn't have. It is not built: the operations are about 17% of the binary, and removing the unused ones would need the executor to call them indirectly, which costs run time. This build's `Program::exec` is 25.8 KB, against 12.7 KB in the shrinking pass above (2026-12-11); the decision holds at either size.
+
+## WASM variants (2026-12-25)
+
+Player (`player-core.wasm`, base tier) and core (`core_wasm_bg.wasm`), built with the same pipelines as the scripts, in scratch, and measured on the Linux machine (Bun and Chrome 160, 30 samples after 3 warm-up, interleaved; medians). Player: today's build (opt-level 2, `wasm-opt -O2`) is kept, since no variant is faster beyond the spread. Core: today's build is kept too. `wasm-opt -O3` is 2 to 3% faster on load and connect, at most 1.2 ms, but adds 278 KB (brotli) to the editor's first download and 51 s to every build. It could run for a release alone, once the core is split and its first part is smaller. SIMD gains 1% at most.
+
+Player frame time, µs per frame (Bun; Chrome agrees within 3%):
+
+| Variant        |  Demo | Large | Loop (1000 iterations) | Raw size | Brotli (max) |
+| -------------- | ----: | ----: | ---------------------: | -------: | -----------: |
+| today (`-O2`)  | 25.47 |  6.14 |                  0.063 |  265,986 |       78,591 |
+| `-O4` on today | 25.46 |  6.19 |                  0.063 |  263,423 |       78,239 |
+| `+simd128`     | 25.66 |  6.00 |                  0.063 |  264,265 |       78,708 |
+| opt-level 3    | 25.61 |  6.29 |                  0.058 |  255,732 |       79,044 |
+| both           | 26.37 |  6.49 |                  0.060 |  254,535 |       79,204 |
+
+The loop project's frame is 0.06 µs, far below the others; the cause isn't investigated, so it measures little of the loop's work. Load (Bun, µs) is within the spread on demo and large for all variants. Compile in Chrome: 1.2 to 1.3 ms for every variant. Frame bytes are identical across the variants for three projects, 120 frames each.
+
+Core (`bun run perf`, two rounds per variant, median ms; first round and second round):
+
+| Measurement        | Today        | SIMD         | `wasm-opt -O3` | SIMD + `-O3` |
+| ------------------ | ------------ | ------------ | -------------- | ------------ |
+| Demo load          | 8.28, 8.25   | 8.26, 8.29   | 8.12, 8.07     | 8.07, 8.08   |
+| Demo connect, new  | 37.71, 37.64 | 37.19, 37.24 | 36.94, 36.46   | 36.46, 36.56 |
+| Large load         | 23.45, 23.31 | 23.20, 23.28 | 22.82, 22.58   | 22.99, 23.00 |
+| Large connect, new | 48.93, 48.58 | 48.61, 49.10 | 47.77, 47.39   | 47.74, 47.48 |
+
+Core WASM, raw / gzip -9 / brotli -11, and the build's own time (cargo and wasm-bindgen, then wasm-opt): today 30,916,598 / 8,495,263 / 5,221,619 and 65 s; SIMD 30,568,205 / 8,418,697 / 5,206,138 and 50 s; `-O3` 28,675,610 / 8,540,968 / 5,499,214, 62 s and 51 s; SIMD and `-O3` 28,363,678 / 8,460,629 / 5,464,732, 49 s and 50 s.

@@ -25,6 +25,8 @@ opt-level = 1
 
 # The player's WASM build (`scripts/build-player-wasm.ts`). Opt-level 2 is the smallest
 # level as fast as the fastest: on a large project `s` takes 30% longer per frame and `z` 80%.
+# Opt-level 3 and +simd128 were measured on 2026-12-25 (`docs/plans/perf-baselines.md`): neither
+# is faster beyond the spread, so this stays at 2 without SIMD.
 [profile.player]
 inherits = "release"
 opt-level = 2
