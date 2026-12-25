@@ -1,0 +1,479 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "source",
+					"type": "render-texture",
+					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba32float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "outer",
+					"type": "pass-repeat-input",
+					"data": {
+						"values": {
+							"iterations": 2
+						},
+						"pairedOutput": "outerEnd"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "outerEnd",
+					"type": "pass-repeat-output",
+					"data": {
+						"values": {
+							"scale:tex": 1
+						},
+						"items": [
+							{
+								"id": "tex",
+								"label": "Tex",
+								"type": "texture",
+								"format": "rgba32float",
+								"size": "scale"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "inner",
+					"type": "pass-repeat-input",
+					"data": {
+						"values": {
+							"iterations": 2
+						},
+						"pairedOutput": "innerEnd"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "innerEnd",
+					"type": "pass-repeat-output",
+					"data": {
+						"values": {
+							"scale:tex": 1
+						},
+						"items": [
+							{
+								"id": "tex",
+								"label": "Tex",
+								"type": "texture",
+								"format": "rgba32float",
+								"size": "scale"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "tenth",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0.1,
+							"x": 0.1,
+							"y": 0.1,
+							"z": 0.1
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "innerNext",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "innerBefore",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "innerRender",
+					"type": "render-texture",
+					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba32float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "innerFinal",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "outerBefore",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "outerNext",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "outerRender",
+					"type": "render-texture",
+					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba32float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "final",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "uv",
+					"target": "source",
+					"sourceHandle": "uv",
+					"targetHandle": "item"
+				},
+				{
+					"id": "1",
+					"source": "source",
+					"target": "outer",
+					"sourceHandle": "item",
+					"targetHandle": "tex"
+				},
+				{
+					"id": "2",
+					"source": "outer",
+					"target": "inner",
+					"sourceHandle": "tex",
+					"targetHandle": "tex"
+				},
+				{
+					"id": "3",
+					"source": "inner",
+					"target": "innerBefore",
+					"sourceHandle": "tex",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "4",
+					"source": "uv",
+					"target": "innerBefore",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "5",
+					"source": "innerBefore",
+					"target": "innerNext",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "6",
+					"source": "tenth",
+					"target": "innerNext",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "7",
+					"source": "innerNext",
+					"target": "innerRender",
+					"sourceHandle": "result",
+					"targetHandle": "item"
+				},
+				{
+					"id": "8",
+					"source": "innerRender",
+					"target": "innerEnd",
+					"sourceHandle": "item",
+					"targetHandle": "tex"
+				},
+				{
+					"id": "9",
+					"source": "innerEnd",
+					"target": "innerFinal",
+					"sourceHandle": "tex",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "10",
+					"source": "uv",
+					"target": "innerFinal",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "11",
+					"source": "outer",
+					"target": "outerBefore",
+					"sourceHandle": "tex",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "12",
+					"source": "uv",
+					"target": "outerBefore",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "13",
+					"source": "innerFinal",
+					"target": "outerNext",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "14",
+					"source": "outerBefore",
+					"target": "outerNext",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "15",
+					"source": "outerNext",
+					"target": "outerRender",
+					"sourceHandle": "result",
+					"targetHandle": "item"
+				},
+				{
+					"id": "16",
+					"source": "outerRender",
+					"target": "outerEnd",
+					"sourceHandle": "item",
+					"targetHandle": "tex"
+				},
+				{
+					"id": "17",
+					"source": "outerEnd",
+					"target": "final",
+					"sourceHandle": "tex",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "18",
+					"source": "uv",
+					"target": "final",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "19",
+					"source": "final",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

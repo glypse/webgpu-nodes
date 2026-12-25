@@ -85,6 +85,9 @@ pub struct ShaderProgram {
     pub buffers: Vec<ProgramBuffer>,
     /// The types of the colour attachments it draws into, by location; a colour without.
     pub targets: Option<Vec<WgslType>>,
+    /// Whether the one colour it draws is the texel of its one texture at the pixel, unchanged
+    /// (see `ShaderSource::copies_texture`); the texture may differ in size or format from the target.
+    pub copies_texture: bool,
     /// Its GLSL ES 3.00 translation, when the plan asks for one; an error says why there isn't one.
     /// GLSL ES 3.00 has no storage buffers, so a program that reads one has no translation.
     pub glsl: Option<Result<GlslProgram, String>>,
@@ -311,6 +314,8 @@ pub struct ProgramParts<'a> {
     pub frame_values: &'a [FrameValueUse],
     /// Whether to translate the program to GLSL ES 3.00 as well.
     pub glsl: bool,
+    /// Whether the program only copies its texture (see `ShaderSource::copies_texture`).
+    pub copies_texture: bool,
 }
 
 /// A frame field: its name, scalar type and component count.
@@ -703,6 +708,7 @@ fn runtime_fragment_main(in: RuntimeVarying) -> {output} {{
         samplers,
         buffers,
         targets: parts.targets.map(<[WgslType]>::to_vec),
+        copies_texture: parts.copies_texture,
         glsl: None,
     };
     if parts.glsl && program.buffers.is_empty() {

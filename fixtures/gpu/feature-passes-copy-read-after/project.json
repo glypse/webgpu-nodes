@@ -1,0 +1,364 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "source",
+					"type": "render-texture",
+					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba32float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "loop",
+					"type": "pass-repeat-input",
+					"data": {
+						"values": {
+							"iterations": 3
+						},
+						"pairedOutput": "end"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "end",
+					"type": "pass-repeat-output",
+					"data": {
+						"values": {
+							"scale:tex": 1
+						},
+						"items": [
+							{
+								"id": "tex",
+								"label": "Tex",
+								"type": "texture",
+								"format": "rgba32float",
+								"size": "scale"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "tenth",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0.1,
+							"x": 0.1,
+							"y": 0.1,
+							"z": 0.1
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "nextTex",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "before",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "nextRender",
+					"type": "render-texture",
+					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba32float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "final",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "again",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "both",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "uv",
+					"target": "source",
+					"sourceHandle": "uv",
+					"targetHandle": "item"
+				},
+				{
+					"id": "1",
+					"source": "source",
+					"target": "loop",
+					"sourceHandle": "item",
+					"targetHandle": "tex"
+				},
+				{
+					"id": "2",
+					"source": "loop",
+					"target": "before",
+					"sourceHandle": "tex",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "3",
+					"source": "uv",
+					"target": "before",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "4",
+					"source": "before",
+					"target": "nextTex",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "5",
+					"source": "tenth",
+					"target": "nextTex",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "6",
+					"source": "nextTex",
+					"target": "nextRender",
+					"sourceHandle": "result",
+					"targetHandle": "item"
+				},
+				{
+					"id": "7",
+					"source": "nextRender",
+					"target": "end",
+					"sourceHandle": "item",
+					"targetHandle": "tex"
+				},
+				{
+					"id": "8",
+					"source": "end",
+					"target": "final",
+					"sourceHandle": "tex",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "9",
+					"source": "uv",
+					"target": "final",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "10",
+					"source": "source",
+					"target": "again",
+					"sourceHandle": "item",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "11",
+					"source": "uv",
+					"target": "again",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "12",
+					"source": "final",
+					"target": "both",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "13",
+					"source": "again",
+					"target": "both",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "14",
+					"source": "both",
+					"target": "out",
+					"sourceHandle": "result",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

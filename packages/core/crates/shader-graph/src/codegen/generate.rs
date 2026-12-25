@@ -124,6 +124,10 @@ pub struct ShaderSource {
     pub simulation: Option<String>,
     /// The frame values it reads from the frame values block.
     pub frame_values: Vec<FrameValueUse>,
+    /// Whether the one colour it draws is the level 0 texel of its one texture at the pixel,
+    /// unchanged: what its nodes pass on of a read, through reroutes, switches and groups, and
+    /// nothing else of any texture. The texture's size and format may still differ from the target's.
+    pub copies_texture: bool,
     /// The unlinked inputs its uniforms hold, by uniform name, in the order they are met.
     pub uniform_inputs: Vec<(String, UniformInput)>,
     /// The Custom WGSL nodes whose code it holds, in emission order.
@@ -469,6 +473,8 @@ struct GroupDecl {
     decl: String,
     fn_name: String,
     param_types: BTreeMap<String, WgslType>,
+    /// The struct fields that hold a texel as it is, or a parameter as it is.
+    copies: BTreeMap<String, Copied>,
 }
 
 /// A group function or output struct of one shader. Its name is decided once
@@ -544,8 +550,21 @@ struct GroupOutputCall {
     inputs: Vec<(String, WgslType, Vec<u64>)>,
 }
 
+/// What a value the emitter has named is known to be, for a pass that only copies a texture.
+#[derive(Clone, Debug, PartialEq)]
+enum Copied {
+    /// The level 0 texel of the texture bound as this name, at the pixel being drawn, as it is.
+    Texture(String),
+    /// The group function's parameter of this handle, which a caller may pass such a value in.
+    Param(String),
+}
+
 struct ShaderState<'s, 'g> {
     graph: CodegenGraph<'g>,
+    /// The expressions and variables known to hold a texture's texel as it is, by what is written
+    /// for them. Kept apart for each group function body, and left empty in zones, whose names
+    /// stand for a value of each iteration.
+    copies: FxHashMap<String, Copied>,
     /// Compiles the frame values hoisted out of the shader; the plan evaluates them.
     frame: &'s FrameCompiler<'g>,
     /// The frame values the shader reads, by field name.
@@ -689,6 +708,15 @@ impl ShaderState<'_, '_> {
             access: BufferAccess::Read,
         });
         Some(name)
+    }
+
+    /// Notes that `expr` is the texel of `texture` at the pixel, as it is, when `identity` says the
+    /// read gives the texel as the texture holds it.
+    fn note_copy(&mut self, expr: &str, texture: String, identity: bool) {
+        if identity {
+            self.copies
+                .insert(expr.to_owned(), Copied::Texture(texture));
+        }
     }
 
     /// The module-scope texture reading `source`.
@@ -893,6 +921,8 @@ struct BodyEmitter<'a> {
     read_handles: FxHashMap<&'a str, BTreeSet<&'a str>>,
     /// The values a simulation target gives, once its zone is emitted.
     simulation_fields: Vec<String>,
+    /// What the probed zone's fields hold as they are, noted inside the zone and kept past it.
+    exported_copies: Vec<(String, Copied)>,
     /// The frame values read from the frame block rather than computed, by node id.
     hoisted: FxHashMap<String, BTreeMap<String, HoistedValue>>,
     /// The unrolled repeat zones being emitted, outermost first, each with the
@@ -1055,13 +1085,18 @@ impl<'a> BodyEmitter<'a> {
         if source.size().is_some_and(|size| {
             same_size(size, &state.target_size) && reads_at_own_size(state, source, size)
         }) {
-            return texel_as_color(
+            let read = texel_as_color(
                 &format!("textureLoad({texture}, vec2i({FRAGMENT_VAR}.position), 0)"),
                 format,
             );
+            state.note_copy(&read, texture, format.scalar() == ScalarKind::F32);
+            return read;
         }
         let coords = texture_coordinates(&format!("{FRAGMENT_VAR}.uv"));
-        read_texture(state, &texture, format, &coords, ReadOptions::default())
+        let read = read_texture(state, &texture, format, &coords, ReadOptions::default());
+        // Where it filters, a sample of the middle of a texel of the same size is the texel.
+        state.note_copy(&read, texture, format.is_filterable());
+        read
     }
 
     /// The iteration index an unrolled repeat zone's body reads at its input node, while it's emitted.
@@ -1332,6 +1367,7 @@ impl<'a> BodyEmitter<'a> {
             simulations: FxHashMap::default(),
             read_handles: FxHashMap::default(),
             simulation_fields: Vec::new(),
+            exported_copies: Vec::new(),
             hoisted: FxHashMap::default(),
             unrolling: Vec::new(),
             folded: FxHashMap::default(),
@@ -1897,7 +1933,11 @@ impl<'a> BodyEmitter<'a> {
                 .unwrap_or(WgslType::F32);
             let default = self.instance.descriptor(node).default_value(&case).copied();
             let value = self.input_expr(state, node, &case, target, default.as_ref());
-            let line = format!("let {} = {value};", self.var(&node.id));
+            let name = self.var(&node.id);
+            if let Some(copied) = state.copies.get(&value).cloned() {
+                state.copies.insert(name.clone(), copied);
+            }
+            let line = format!("let {name} = {value};");
             self.push(&node.id, vec![line], indent);
             return;
         }
@@ -1988,6 +2028,7 @@ impl<'a> BodyEmitter<'a> {
             };
             ctx_inputs.insert(input.id.clone(), values);
         }
+        let ctx_values = ctx_inputs.get("in").cloned().unwrap_or_default();
         let workgroup_uniform = self.zones.uniform_reads.contains(&node.id);
         let workgroup = state.workgroup;
         let domain_storage = state.domain;
@@ -2030,6 +2071,15 @@ impl<'a> BodyEmitter<'a> {
             };
             (descriptor.wgsl)(&mut ctx)
         };
+        // A reroute passes its value on as it is.
+        if node.is(REROUTE)
+            && let Some(copied) = ctx_values
+                .first()
+                .and_then(|value| state.copies.get(value))
+                .cloned()
+        {
+            state.copies.insert(self.var(&node.id), copied);
+        }
         self.push(&node.id, statements, indent);
     }
 
@@ -2085,18 +2135,30 @@ impl<'a> BodyEmitter<'a> {
         };
         // Converted to the function's parameters, which its body was emitted for.
         let mut args = Vec::new();
+        let mut arg_of: BTreeMap<&str, String> = BTreeMap::new();
         for input in &descriptor.inputs {
             if let Some(ty) = decl.param_types.get(&input.id) {
                 let default = descriptor.default_value(&input.id).copied();
-                args.push(self.input_expr(state, node, &input.id, *ty, default.as_ref()));
+                let arg = self.input_expr(state, node, &input.id, *ty, default.as_ref());
+                arg_of.insert(&input.id, arg.clone());
+                args.push(arg);
             }
         }
-        let line = format!(
-            "let {} = {}({});",
-            self.var(&node.id),
-            decl.fn_name,
-            args.join(", ")
-        );
+        let var = self.var(&node.id);
+        // What the function returns as it is, or of the argument it was given as it is.
+        for (field, copied) in &decl.copies {
+            let known = match copied {
+                Copied::Texture(_) => Some(copied.clone()),
+                Copied::Param(handle) => arg_of
+                    .get(handle.as_str())
+                    .and_then(|arg| state.copies.get(arg))
+                    .cloned(),
+            };
+            if let Some(known) = known {
+                state.copies.insert(format!("{var}.{field}"), known);
+            }
+        }
+        let line = format!("let {var} = {}({});", decl.fn_name, args.join(", "));
         self.push(&node.id, vec![line], indent);
     }
 
@@ -2156,6 +2218,8 @@ impl<'a> BodyEmitter<'a> {
                     let Some(zone) = zones.zones.get(zone_id) else {
                         continue;
                     };
+                    // A name in a zone stands for a value of each iteration, so none is kept.
+                    let outer = state.copies.clone();
                     match zone.kind {
                         ZoneKind::Repeat => self.emit_zone_loop(state, zone, indent),
                         ZoneKind::Simulation | ZoneKind::Passes => {
@@ -2163,6 +2227,8 @@ impl<'a> BodyEmitter<'a> {
                         }
                         ZoneKind::Compute => self.emit_compute_zone(state, zone, indent),
                     }
+                    state.copies = outer;
+                    state.copies.extend(self.exported_copies.iter().cloned());
                     continue;
                 }
                 Unit::Node(id) => id,
@@ -2536,14 +2602,22 @@ impl<'a> BodyEmitter<'a> {
             return;
         }
         if mode == SimulationMode::Start {
+            let mut exported = Vec::new();
             self.simulation_fields = targeted
                 .iter()
                 .map(|i| {
                     let ty = i.value_type();
                     let initial = self.input_expr(state, input, &i.item.id, ty, None);
-                    pack_state(&initial, ty, i.format)
+                    let packed = pack_state(&initial, ty, i.format);
+                    if packed == initial
+                        && let Some(copied) = state.copies.get(&initial).cloned()
+                    {
+                        exported.push((packed.clone(), copied));
+                    }
+                    packed
                 })
                 .collect();
+            self.exported_copies.extend(exported);
             return;
         }
 
@@ -2624,7 +2698,14 @@ impl<'a> BodyEmitter<'a> {
                     vars.skip
                 ));
             }
-            fields.push(pack_state(next, ty, i.format));
+            let packed = pack_state(next, ty, i.format);
+            if looping
+                && packed == *next
+                && let Some(copied) = state.copies.get(&value).cloned()
+            {
+                self.exported_copies.push((packed.clone(), copied));
+            }
+            fields.push(packed);
         }
         self.simulation_fields = fields;
         self.push(&zone.output_id, update, indent);
@@ -3517,6 +3598,7 @@ fn emit_document_body<'a, 'g: 'a>(
         simulations,
         read_handles,
         simulation_fields: Vec::new(),
+        exported_copies: Vec::new(),
         hoisted: hoisted.values,
         unrolling: Vec::new(),
         folded: FxHashMap::default(),
@@ -4062,7 +4144,13 @@ fn emit_group_function(
         workgroup_scope,
         hoists,
     };
-    let mut body = emit_document_body(
+    let outer_copies = std::mem::take(&mut state.copies);
+    for input in &definition.inputs {
+        state
+            .copies
+            .insert(sanitize_ident(&input.id), Copied::Param(input.id.clone()));
+    }
+    let body = emit_document_body(
         state,
         definition,
         GROUP_OUTPUT,
@@ -4070,7 +4158,11 @@ fn emit_group_function(
         group_uniforms,
         Some(&read_handles),
         probe,
-    )?;
+    );
+    let Some(mut body) = body else {
+        state.copies = outer_copies;
+        return None;
+    };
 
     // Struct fields follow the handle types; whatever feeds them is converted
     // on the way in, exactly like any other typed input.
@@ -4130,6 +4222,21 @@ fn emit_group_function(
         });
     }
     field_values.extend(body.probe_fields(state));
+    let field_names: Vec<String> = outputs
+        .iter()
+        .map(|(h, _)| sanitize_ident(&h.id))
+        .chain(
+            probe
+                .map(|p| (0..p.types().len()).map(Probe::field).collect::<Vec<_>>())
+                .unwrap_or_default(),
+        )
+        .collect();
+    let copied_fields: BTreeMap<String, Copied> = field_names
+        .into_iter()
+        .zip(&field_values)
+        .filter_map(|(name, value)| Some((name, state.copies.get(value)?.clone())))
+        .collect();
+    state.copies = outer_copies;
     let param_names: Vec<String> = inputs.iter().map(|(h, _)| sanitize_ident(&h.id)).collect();
     let param_refs: Vec<&str> = param_names.iter().map(String::as_str).collect();
     simplify_body(
@@ -4212,6 +4319,7 @@ fn emit_group_function(
         decl: decl.join("\n"),
         fn_name,
         param_types: inputs.iter().map(|(h, t)| (h.id.clone(), *t)).collect(),
+        copies: copied_fields,
     };
     if writes(&entry.decl, &|name| state.writing_groups.contains(name)) {
         state.writing_groups.insert(entry.fn_name.clone());
@@ -4269,6 +4377,7 @@ pub fn generate_shader_with<'g>(
 ) -> Result<ShaderSource, CodegenError> {
     let mut state = ShaderState {
         graph,
+        copies: FxHashMap::default(),
         frame,
         frame_values: FxIndexMap::default(),
         helpers: HelperRegistry::default(),
@@ -4362,6 +4471,13 @@ pub fn generate_shader_with<'g>(
         .filter(|p| !matches!(p.kind, ProbeKind::Socket { .. }))
         .map(Probe::types);
     let fields = probe.as_ref().map(|_| body.probe_fields(&mut state));
+    let copies_texture = targets.as_deref() == Some(&[WgslType::Vec4f][..])
+        && fields.as_deref().is_some_and(
+            |f| matches!(f, [only] if matches!(state.copies.get(only), Some(Copied::Texture(_)))),
+        )
+        && state.textures.len() == 1
+        && state.buffers.is_empty()
+        && state.simulation.is_none();
     let result = if targets.is_some() {
         Some(format!(
             "{}({})",
@@ -4499,6 +4615,7 @@ pub fn generate_shader_with<'g>(
         targets,
         simulation: state.simulation,
         frame_values: state.frame_values.into_values().collect(),
+        copies_texture,
         uniform_inputs: state.uniform_inputs.into_iter().collect(),
         reads: state.reads.into_inner(),
         custom_nodes: state.custom_nodes,

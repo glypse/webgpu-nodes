@@ -942,6 +942,164 @@ function passesManyItemsFixture(): Fixture {
 	};
 }
 
+/**
+ * A passes zone whose texture starts as another pass's, which is read again after the zone: the
+ * zone may read that texture where it is, but its steps must never draw into it. Each frame
+ * draws what the last did, so a texture the zone spoiled would stay spoiled.
+ */
+function passesCopyReadAfterFixture(): Fixture {
+	const iterations = 3;
+	return {
+		name: "feature-passes-copy-read-after",
+		model: graph(
+			[
+				node("uv", "uv"),
+				render("source", FORMAT),
+				node("loop", "pass-repeat-input", {
+					pairedOutput: "end",
+					values: { iterations },
+				}),
+				node("end", "pass-repeat-output", {
+					items: [
+						{ id: "tex", label: "Tex", type: "texture", size: "scale", format: FORMAT },
+					],
+					values: { "scale:tex": 1 },
+				}),
+				declare("tenth", "vec4f", { x: 0.1, y: 0.1, z: 0.1, w: 0.1 }),
+				node("nextTex", "add"),
+				sampleOf("before", LINEAR, CLAMP),
+				render("nextRender", FORMAT),
+				sampleOf("final", LINEAR, CLAMP),
+				sampleOf("again", LINEAR, CLAMP),
+				node("both", "add"),
+			],
+			[
+				["uv", "uv", "source", "item"],
+				["source", "item", "loop", "tex"],
+				["loop", "tex", "before", "texture"],
+				["uv", "uv", "before", "uv"],
+				["before", "color", "nextTex", "operands"],
+				["tenth", "value", "nextTex", "operands"],
+				["nextTex", "result", "nextRender", "item"],
+				["nextRender", "item", "end", "tex"],
+				["end", "tex", "final", "texture"],
+				["uv", "uv", "final", "uv"],
+				["source", "item", "again", "texture"],
+				["uv", "uv", "again", "uv"],
+				["final", "color", "both", "operands"],
+				["again", "color", "both", "operands"],
+				["both", "result", "out", "color"],
+			],
+		),
+		expect: {
+			description: `A passes zone of ${String(iterations)} iterations adding 0.1, starting from a texture of the UV that is read again after it: the result plus the untouched start is twice the UV plus 0.3, on every one of three frames.`,
+			size: { width: 4, height: 4 },
+			format: FORMAT,
+			frames: timed([
+				[0, 0],
+				[1, 0.25],
+				[2, 0.5],
+			]),
+			checks: [0, 1, 2].map((frame) =>
+				pixelsCheck(
+					CORNERS(4, 4).map(([x, y]) => {
+						const [u] = uvAt(x, y, 4, 4);
+						return px(x, y, 2 * u + 0.3, null, 0.3, 0.3);
+					}),
+					frame,
+				),
+			),
+		},
+	};
+}
+
+/**
+ * A passes zone inside another, starting from the outer zone's current texture, which the outer
+ * step reads again after the inner zone: the inner steps must never draw into it.
+ */
+function passesCopyOfEnclosingFixture(): Fixture {
+	return {
+		name: "feature-passes-copy-of-enclosing",
+		model: graph(
+			[
+				node("uv", "uv"),
+				render("source", FORMAT),
+				node("outer", "pass-repeat-input", {
+					pairedOutput: "outerEnd",
+					values: { iterations: 2 },
+				}),
+				node("outerEnd", "pass-repeat-output", {
+					items: [
+						{ id: "tex", label: "Tex", type: "texture", size: "scale", format: FORMAT },
+					],
+					values: { "scale:tex": 1 },
+				}),
+				node("inner", "pass-repeat-input", {
+					pairedOutput: "innerEnd",
+					values: { iterations: 2 },
+				}),
+				node("innerEnd", "pass-repeat-output", {
+					items: [
+						{ id: "tex", label: "Tex", type: "texture", size: "scale", format: FORMAT },
+					],
+					values: { "scale:tex": 1 },
+				}),
+				declare("tenth", "vec4f", { x: 0.1, y: 0.1, z: 0.1, w: 0.1 }),
+				node("innerNext", "add"),
+				sampleOf("innerBefore", LINEAR, CLAMP),
+				render("innerRender", FORMAT),
+				sampleOf("innerFinal", LINEAR, CLAMP),
+				sampleOf("outerBefore", LINEAR, CLAMP),
+				node("outerNext", "add"),
+				render("outerRender", FORMAT),
+				sampleOf("final", LINEAR, CLAMP),
+			],
+			[
+				["uv", "uv", "source", "item"],
+				["source", "item", "outer", "tex"],
+				["outer", "tex", "inner", "tex"],
+				["inner", "tex", "innerBefore", "texture"],
+				["uv", "uv", "innerBefore", "uv"],
+				["innerBefore", "color", "innerNext", "operands"],
+				["tenth", "value", "innerNext", "operands"],
+				["innerNext", "result", "innerRender", "item"],
+				["innerRender", "item", "innerEnd", "tex"],
+				["innerEnd", "tex", "innerFinal", "texture"],
+				["uv", "uv", "innerFinal", "uv"],
+				["outer", "tex", "outerBefore", "texture"],
+				["uv", "uv", "outerBefore", "uv"],
+				["innerFinal", "color", "outerNext", "operands"],
+				["outerBefore", "color", "outerNext", "operands"],
+				["outerNext", "result", "outerRender", "item"],
+				["outerRender", "item", "outerEnd", "tex"],
+				["outerEnd", "tex", "final", "texture"],
+				["uv", "uv", "final", "uv"],
+				["final", "color", "out", "color"],
+			],
+		),
+		expect: {
+			description:
+				"A passes zone of 2 iterations adding 0.1, inside one of 2 whose step adds the inner result to its own texture: each outer step makes twice its texture plus 0.2, so the UV becomes 4 times itself plus 0.6, on every one of three frames.",
+			size: { width: 4, height: 4 },
+			format: FORMAT,
+			frames: timed([
+				[0, 0],
+				[1, 0.25],
+				[2, 0.5],
+			]),
+			checks: [0, 1, 2].map((frame) =>
+				pixelsCheck(
+					CORNERS(4, 4).map(([x, y]) => {
+						const [u] = uvAt(x, y, 4, 4);
+						return px(x, y, 4 * u + 0.6, null, 0.6, 0.6);
+					}),
+					frame,
+				),
+			),
+		},
+	};
+}
+
 function passesNestedFixture(): Fixture {
 	return {
 		name: "feature-passes-nested",
@@ -1309,6 +1467,8 @@ const fixtures: Fixture[] = [
 	exactCopyFixture(1),
 	passesManyItemsFixture(),
 	passesNestedFixture(),
+	passesCopyReadAfterFixture(),
+	passesCopyOfEnclosingFixture(),
 	simulationFixture(
 		"feature-sim-accumulate",
 		frameRun(6),

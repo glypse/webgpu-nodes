@@ -1351,6 +1351,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                         targets: generated.targets.as_deref(),
                         frame_values: &generated.frame_values,
                         glsl: self.options.glsl,
+                        copies_texture: generated.copies_texture,
                     },
                 );
                 (

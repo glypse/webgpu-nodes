@@ -457,7 +457,7 @@ impl<'a> Converter<'a> {
             uniforms: self.uniform_block(program.uniforms()),
             values: self.block(program.frame_values(), refs, true)?,
             dispatch,
-            copy: decl.simulation.is_none() && copies_its_texture(program),
+            copy: decl.simulation.is_none() && program.render().is_some_and(|r| r.copies_texture),
         })
     }
 
@@ -672,111 +672,4 @@ fn playback(video: VideoPlayback) -> Playback {
             EditorEnd::Transparent => VideoEnd::Transparent,
         },
     }
-}
-
-/// The two ways the generator writes a read of a texture at the texel it is drawing: a load at the
-/// fragment's position, and a sample of the middle of that texel (the picture's rows run the
-/// other way in `uv`), both of level 0.
-const READS: [&str; 2] = [
-    "textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0)",
-    "textureSampleLevel(runtime_texture_0, runtime_sampler_linear_clamp, vec2f((runtime_fragment.uv).x, 1.0 - (runtime_fragment.uv).y), 0.0)",
-];
-
-/// The name `line` gives a read of the texture (`let name = <read>;`).
-fn named_read(line: &str) -> Option<&str> {
-    let name = line.strip_prefix("let ")?.split_once(" = ")?;
-    (READS.iter().any(|read| name.1 == format!("{read};"))
-        && name
-            .0
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_'))
-    .then_some(name.0)
-}
-
-/// Whether `value` is the texture's read, as it is or by the name `line` gave it.
-fn is_read(value: &str, name: Option<&str>) -> bool {
-    READS.contains(&value) || name == Some(value)
-}
-
-/// Whether a render program only copies its one texture, texel for texel: its fragment
-/// returns the read of it at the fragment's own texel, as it is (see `Pass::copy`). Only the
-/// shapes the generator writes for that are recognised, so a program that does anything else,
-/// or is written another way, is drawn as it is.
-fn copies_its_texture(program: &PassProgram) -> bool {
-    let Some(render) = program.render() else {
-        return false;
-    };
-    if render.textures.len() != 1 || !render.buffers.is_empty() {
-        return false;
-    }
-    let code = &render.code;
-    let end = code.find("struct RuntimeVarying").unwrap_or(code.len());
-    let start = code
-        .find("struct GroupOutputs")
-        .or_else(|| code.find("fn frag("))
-        .unwrap_or(end);
-    let mut lines: Vec<&str> = code[start.min(end)..end]
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with("//"))
-        .collect();
-    const FRAG: &str = "fn frag(uv: vec2f) -> RuntimeTargets {";
-    // The group's own part: its outputs struct, then its function returning them.
-    if lines.first().is_some_and(|l| l.starts_with("struct ")) {
-        let [s, _first, second, close, f, ..] = lines[..] else {
-            return false;
-        };
-        let group = s
-            .strip_prefix("struct ")
-            .and_then(|s| s.strip_suffix(" {"))
-            .unwrap_or("");
-        let tail = &lines[5..];
-        let (name, ret, rest) = match tail {
-            [load, ret, rest @ ..] if named_read(load).is_some() => (named_read(load), *ret, rest),
-            [ret, rest @ ..] => (None, *ret, rest),
-            [] => return false,
-        };
-        let Some(arguments) = ret
-            .strip_prefix(&format!("return {group}("))
-            .and_then(|r| r.strip_suffix(");"))
-        else {
-            return false;
-        };
-        let Some((zero, value)) = arguments.split_once(", ") else {
-            return false;
-        };
-        if second != "viewer0: vec4f,"
-            || close != "}"
-            || !f.ends_with(&format!("-> {group} {{"))
-            || !zero.ends_with("()")
-            || !is_read(value, name)
-        {
-            return false;
-        }
-        let [close_f, frag, call, ret_frag, close_frag] = rest else {
-            return false;
-        };
-        return *close_f == "}"
-            && *frag == FRAG
-            && call.ends_with("();")
-            && ret_frag.starts_with("return RuntimeTargets(")
-            && ret_frag.ends_with(".viewer0);")
-            && *close_frag == "}";
-    }
-    if lines.first() != Some(&FRAG) {
-        return false;
-    }
-    lines.remove(0);
-    let (name, rest) = match lines.first() {
-        Some(l) if named_read(l).is_some() => (named_read(l), &lines[1..]),
-        _ => (None, &lines[..]),
-    };
-    let [ret, close] = rest else {
-        return false;
-    };
-    *close == "}"
-        && ret
-            .strip_prefix("return RuntimeTargets(")
-            .and_then(|r| r.strip_suffix(");"))
-            .is_some_and(|value| is_read(value, name))
 }

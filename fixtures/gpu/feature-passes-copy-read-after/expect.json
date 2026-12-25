@@ -1,0 +1,117 @@
+{
+	"description": "A passes zone of 3 iterations adding 0.1, starting from a texture of the UV that is read again after it: the result plus the untouched start is twice the UV plus 0.3, on every one of three frames.",
+	"size": {
+		"width": 4,
+		"height": 4
+	},
+	"format": "rgba32float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0.25,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		},
+		{
+			"time": 0.5,
+			"delta": 0.016666666666666666,
+			"frame": 2
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"frame": 0,
+			"tolerance": {
+				"abs": 0.00001,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.55, null, 0.3, 0.3]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [2.05, null, 0.3, 0.3]
+				},
+				{
+					"x": 0,
+					"y": 3,
+					"rgba": [0.55, null, 0.3, 0.3]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [2.05, null, 0.3, 0.3]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 1,
+			"tolerance": {
+				"abs": 0.00001,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.55, null, 0.3, 0.3]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [2.05, null, 0.3, 0.3]
+				},
+				{
+					"x": 0,
+					"y": 3,
+					"rgba": [0.55, null, 0.3, 0.3]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [2.05, null, 0.3, 0.3]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 2,
+			"tolerance": {
+				"abs": 0.00001,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.55, null, 0.3, 0.3]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [2.05, null, 0.3, 0.3]
+				},
+				{
+					"x": 0,
+					"y": 3,
+					"rgba": [0.55, null, 0.3, 0.3]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [2.05, null, 0.3, 0.3]
+				}
+			]
+		}
+	]
+}
