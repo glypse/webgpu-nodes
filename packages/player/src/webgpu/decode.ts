@@ -107,7 +107,11 @@ export class MediaDecoder {
 		this.frameSampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
 	}
 
-	/** A linear texture of `frame` turned `quarterTurns` clockwise, reusing `target` when it's the right size. */
+	/**
+	 * A linear texture of `frame` turned `quarterTurns` clockwise, reusing `target` when it's the right size.
+	 * An opaque frame is imported, which reads a hardware decoder's frame where it is. For a software
+	 * decoder's, a copy is about as fast.
+	 */
 	uploadFrame(frame: VideoFrame, quarterTurns: number, target?: GpuTexture): GpuTexture {
 		const { displayWidth: width, displayHeight: height } = frame;
 		if (frame.format === null || frame.format.includes("A"))
@@ -195,7 +199,11 @@ export class MediaDecoder {
 			this.device.createTexture({
 				size,
 				format: MEDIA_FORMAT,
-				usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT,
+				// COPY_SRC: `readFloats` can read decoded media, as it can any other texture.
+				usage:
+					GPUTextureUsage.TEXTURE_BINDING |
+					GPUTextureUsage.RENDER_ATTACHMENT |
+					GPUTextureUsage.COPY_SRC,
 			}),
 			{ ...size, format: "rgba16float", mipLevelCount: 1 },
 		);

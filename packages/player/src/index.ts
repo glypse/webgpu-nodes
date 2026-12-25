@@ -11,3 +11,6 @@ export * from "./props";
 export * from "./renderer";
 export { Player, WebGl2Backend, WebGpuBackend } from "./measured";
 export * from "./inline-files";
+
+// The media uploader on its own, for tests that drive a WebGL 2 context they make themselves.
+export { MediaUploader, type Uploaded } from "./webgl2/upload";

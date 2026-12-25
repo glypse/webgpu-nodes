@@ -92,7 +92,10 @@ export class MediaUploader {
 	private readonly framebuffer: WebGLFramebuffer;
 	private readonly sourceUniform: WebGLUniformLocation | null;
 	private readonly turnsUniform: WebGLUniformLocation | null;
-	/** The staging texture video frames are uploaded into, kept while its size holds. */
+	/**
+	 * The staging texture video frames are uploaded into, kept while its size
+	 * holds. It's mutable, so texImage2D can fill it for any frame format.
+	 */
 	private videoStaging: { texture: WebGLTexture; width: number; height: number } | undefined;
 
 	constructor(private readonly gl: WebGL2RenderingContext) {
@@ -109,44 +112,72 @@ export class MediaUploader {
 
 	/** A linear texture of an image, sRGB-encoded and straight-alpha as it is. */
 	image(bitmap: ImageBitmap): Uploaded {
-		return this.decode(bitmap, bitmap.width, bitmap.height, 0);
+		const { width, height } = bitmap;
+		const staging = this.stagingTexture(width, height);
+		this.unpackAsIs();
+		this.gl.texSubImage2D(
+			this.gl.TEXTURE_2D,
+			0,
+			0,
+			0,
+			this.gl.RGBA,
+			this.gl.UNSIGNED_BYTE,
+			bitmap,
+		);
+		const output = this.decode(staging, width, height, 0);
+		this.gl.deleteTexture(staging);
+		return output;
 	}
 
 	/**
 	 * A linear texture of a video frame turned `quarterTurns` clockwise, reusing
-	 * `target` when it's the right size.
+	 * `target` when it's the right size. Every frame format goes through
+	 * texImage2D: its chroma conversion is the one WebGPU's picture has.
 	 */
 	videoFrame(frame: VideoFrame, quarterTurns: number, target?: Uploaded): Uploaded {
-		return this.decode(
+		const { gl } = this;
+		const width = frame.displayWidth;
+		const height = frame.displayHeight;
+		const staging = this.videoStagingTexture(width, height);
+		this.unpackAsIs();
+		gl.bindTexture(gl.TEXTURE_2D, staging);
+		gl.texImage2D(
+			gl.TEXTURE_2D,
+			0,
+			gl.RGBA8,
+			width,
+			height,
+			0,
+			gl.RGBA,
+			gl.UNSIGNED_BYTE,
 			frame,
-			frame.displayWidth,
-			frame.displayHeight,
-			quarterTurns,
-			target,
-			true,
 		);
+		return this.decode(staging, width, height, quarterTurns, target);
 	}
 
+	/** Sets the unpack state an upload needs: pixels as they are, no flip, no premultiply, no colour conversion. */
+	private unpackAsIs() {
+		const gl = this.gl;
+		gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+		gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+	}
+
+	/**
+	 * Draws the staging texture, `width` by `height` before turning, into the
+	 * output: `target` when it's the right size. The staging texture is left
+	 * for the caller to free or keep.
+	 */
 	private decode(
-		source: TexImageSource,
+		staging: WebGLTexture,
 		width: number,
 		height: number,
 		quarterTurns: number,
 		target?: Uploaded,
-		keepStaging = false,
 	): Uploaded {
 		const gl = this.gl;
 		const turned = turns(quarterTurns);
 		const size = turnedSize(width, height, turned);
-
-		const staging = keepStaging
-			? this.keptStaging(width, height)
-			: this.stagingTexture(width, height);
-		gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-		gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-		gl.bindTexture(gl.TEXTURE_2D, staging);
-		gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
 
 		let output: Uploaded;
 		if (target?.width === size.width && target.height === size.height) {
@@ -176,11 +207,10 @@ export class MediaUploader {
 		gl.uniform1i(this.turnsUniform, turned);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		if (!keepStaging) gl.deleteTexture(staging);
 		return output;
 	}
 
-	/** A texture of `width` by `height` for a source to be uploaded into, to be deleted after decoding. */
+	/** An immutable texture of `width` by `height` for an image to be uploaded into, to be deleted after decoding. */
 	private stagingTexture(width: number, height: number): WebGLTexture {
 		const gl = this.gl;
 		const texture = gl.createTexture();
@@ -189,13 +219,19 @@ export class MediaUploader {
 		return texture;
 	}
 
-	/** The video staging texture, made again only when the size changes. */
-	private keptStaging(width: number, height: number): WebGLTexture {
-		if (this.videoStaging?.width !== width || this.videoStaging.height !== height) {
-			if (this.videoStaging) this.gl.deleteTexture(this.videoStaging.texture);
-			this.videoStaging = { texture: this.stagingTexture(width, height), width, height };
-		}
-		return this.videoStaging.texture;
+	/** The video staging texture, made again only when its size changes. */
+	private videoStagingTexture(width: number, height: number): WebGLTexture {
+		const kept = this.videoStaging;
+		if (kept?.width === width && kept.height === height) return kept.texture;
+		const gl = this.gl;
+		if (kept) gl.deleteTexture(kept.texture);
+		// One level, so it's complete under any sampler: the renderer leaves a mipmapped sampler
+		// bound to this unit, and an incomplete texture reads as black through it.
+		const texture = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, texture);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
+		this.videoStaging = { texture, width, height };
+		return texture;
 	}
 
 	destroy(): void {

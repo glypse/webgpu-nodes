@@ -61,6 +61,7 @@ function recordingGl() {
 	const staging = new Set<object>();
 	const deleted: object[] = [];
 	const made: object[] = [];
+	let subImages = 0;
 	const gl = new Proxy(
 		{},
 		{
@@ -81,6 +82,16 @@ function recordingGl() {
 						if (format === "RGBA8" && bound.texture) staging.add(bound.texture);
 					};
 				}
+				if (name === "texImage2D") {
+					return (_target: string, _level: number, format: string) => {
+						if (format === "RGBA8" && bound.texture) staging.add(bound.texture);
+					};
+				}
+				if (name === "texSubImage2D") {
+					return () => {
+						subImages++;
+					};
+				}
 				if (name === "deleteTexture") {
 					return (texture: object) => {
 						deleted.push(texture);
@@ -98,6 +109,8 @@ function recordingGl() {
 	) as unknown as WebGL2RenderingContext;
 	return {
 		gl,
+		/** Calls to texSubImage2D so far. */
+		subImages: () => subImages,
 		/** Staging textures made and not yet deleted. */
 		liveStaging: () => [...staging].filter((texture) => !deleted.includes(texture)).length,
 		stagingMade: () => [...staging].length,
@@ -140,6 +153,24 @@ describe("MediaUploader staging", () => {
 		expect(stagingMade()).toBe(2);
 		expect(stagingDeleted()).toBe(1);
 		expect(liveStaging()).toBe(1);
+	});
+
+	it("fills every video frame's staging texture by texImage2D, not texSubImage2D", () => {
+		const { gl, subImages, stagingMade, liveStaging } = recordingGl();
+		const uploader = new MediaUploader(gl);
+		uploader.videoFrame(frameOf(64, 32), 0);
+		uploader.videoFrame(frameOf(64, 32), 1);
+		expect(subImages()).toBe(0);
+		expect(stagingMade()).toBe(1);
+		expect(liveStaging()).toBe(1);
+	});
+
+	it("fills an image's staging texture by texSubImage2D into immutable storage", () => {
+		const { gl, subImages, stagingMade } = recordingGl();
+		const uploader = new MediaUploader(gl);
+		uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap);
+		expect(subImages()).toBe(1);
+		expect(stagingMade()).toBe(1);
 	});
 
 	it("frees the kept staging texture on destroy", () => {
