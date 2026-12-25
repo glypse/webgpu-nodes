@@ -11,33 +11,10 @@ group std-voronoi-edges {
   in f1_offset: T "F1 Offset"
   in f2_point: T "F2 Point"
   in f2_offset: T "F2 Offset"
-  let five = i32(5)
-  let twenty_five = i32(25)
-  let one_twenty_five = i32(125)
-  let six_twenty_five = i32(625)
-  let count = match width(cell) { 1 => five, 2 => twenty_five, 3 => one_twenty_five, 4 => six_twenty_five }
   frame "F1" "The bisectors of the F1 point and the points around it,\nin the metric: the edges of its cell." {
-    let to_f1 = f1_point - local
-    @unroll repeat count as i {
-      @label("Distance") state nearest: f32 = 10000000000
-      let to_neighbor = voronoi_point(cell, f1_offset + lattice_neighbor(i, cell, 2).offset, randomness, seed).point - local
-      let apart = length(to_neighbor - to_f1) > 0.01
-      let candidate = min(nearest, voronoi_bisector(to_f1, to_neighbor, metric, exponent))
-      let next_nearest = select(nearest, candidate, apart)
-      nearest = next_nearest
-    }
-    out edge: f32 "Distance to Edge" = nearest
+    out edge: f32 "Distance to Edge" = voronoi_edge_ring(cell, local, randomness, seed, metric, exponent, f1_point, f1_offset)
   }
   frame "F2" "The same around the F2 point, F1's bisector included\nfrom its far side." {
-    let to_f2 = f2_point - local
-    @unroll repeat count as i2 {
-      @label("Distance") state nearest2: f32 = 10000000000
-      let to_neighbor2 = voronoi_point(cell, f2_offset + lattice_neighbor(i2, cell, 2).offset, randomness, seed).point - local
-      let apart2 = length(to_neighbor2 - to_f2) > 0.01
-      let candidate2 = min(nearest2, voronoi_bisector(to_f2, to_neighbor2, metric, exponent))
-      let next_nearest2 = select(nearest2, candidate2, apart2)
-      nearest2 = next_nearest2
-    }
-    out f2_edge: f32 "F2 Distance to Edge" = nearest2
+    out f2_edge: f32 "F2 Distance to Edge" = voronoi_edge_ring(cell, local, randomness, seed, metric, exponent, f2_point, f2_offset)
   }
 }

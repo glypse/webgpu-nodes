@@ -1,0 +1,6 @@
+{
+	"node": "std-voronoi-edge-ring",
+	"skip": "the helper of Voronoi Edges: its sweeps and the noise-time-1080p-voronoi-edge GPU fixtures cover it",
+	"cases": [],
+	"sweeps": []
+}

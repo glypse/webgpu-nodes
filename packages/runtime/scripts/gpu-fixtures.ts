@@ -6610,7 +6610,7 @@ const NOISE_PASSES = 4;
  */
 function noiseTimingFixture(name: string, body: string, description: string): Fixture {
 	const size = { width: 1920, height: 1080 };
-	const source = `group test-noise {\n  in image: texture\n  let uv_scaled = uv() * vec2f(35.5556, 20.0)\n  let p2 = uv_scaled\n  let p3 = vec3f(uv_scaled.x, uv_scaled.y, time().seconds)\n  let before = sample_texture(image, uv()).color.x\n${body}\n  let mixed = value + before * 0.5\n  out result: vec4f = vec4f(mixed, mixed, mixed, 1.0)\n}`;
+	const source = `group test-noise {\n  in image: texture\n  let uv_scaled = uv() * vec2f(35.5556, 20.0)\n  let p2 = uv_scaled\n  let p3 = vec3f(uv_scaled.x, uv_scaled.y, time().seconds)\n  let p4 = vec4f(uv_scaled.x, uv_scaled.y, time().seconds, time().seconds * 0.5)\n  let before = sample_texture(image, uv()).color.x\n${body}\n  let mixed = value + before * 0.5\n  out result: vec4f = vec4f(mixed, mixed, mixed, 1.0)\n}`;
 	const built = buildGroupText(source, []);
 	if (!built.ok) {
 		throw new Error(`${name}: ${built.errors.map((e) => JSON.stringify(e)).join("\n")}`);
@@ -6682,7 +6682,7 @@ const VORONOI_LATTICE = (p: string) =>
 	`  let corner = floor(${p})\n  let local_position = ${p} - corner\n`;
 
 function noiseTimingFixtures(): Fixture[] {
-	const voronoi = (dims: "2" | "3", reads: string) =>
+	const voronoi = (dims: "2" | "3" | "4", reads: string) =>
 		`  let v = voronoi_texture(p${dims})\n  let value = ${reads}\n`;
 	const allOutputs = "v.distance + v.color.x + v.smooth_distance + v.edge";
 	const fixtures: Fixture[] = [];
@@ -6729,6 +6729,19 @@ function noiseTimingFixtures(): Fixture[] {
 				`voronoi-bisector-${lower}`,
 				`${VORONOI_LATTICE(`p${dims}`)}  let nearest = voronoi_nearest(corner, local_position, 1.0, 0, euclidean, 0.5)\n  let value = voronoi_bisector(nearest.f1_point - local_position, nearest.f2_point - local_position, euclidean, 0.5)\n`,
 				`The bisector distance between Voronoi's two nearest points in ${d}`,
+			),
+		);
+	}
+	for (const [name, reads, what] of [
+		["voronoi", allOutputs, "reading its distance, color, smooth distance and edge"],
+		["voronoi-smooth", "v.smooth_distance", "smooth distance"],
+		["voronoi-edge", "v.edge", "distance to the edge"],
+	] as const) {
+		fixtures.push(
+			noiseTimingFixture(
+				`${name}-4d`,
+				voronoi("4", reads),
+				`Voronoi Texture's ${what} in 4D`,
 			),
 		);
 	}

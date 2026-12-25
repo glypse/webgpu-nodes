@@ -7,13 +7,14 @@ group std-voronoi-nearest "Voronoi Nearest Points" {
   in seed: i32 "Seed" = 0
   in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
   @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
-  frame "Closest two points" "Every point of the 3×3(×3×3) cells around: the closest is F1,\nthe one after it F2." {
+  frame "Closest two points" "Every point of the 3×3(×3×3) cells around: the closest is F1,\nthe one after it F2. Up to 27 cells are unrolled; in 4D nine planes of nine are, each moved by Plane Offset." {
     let three = i32(3)
     let nine = i32(9)
     let twenty_seven = i32(27)
-    let eighty_one = i32(81)
-    let count = match width(cell) { 1 => three, 2 => nine, 3 => twenty_seven, 4 => eighty_one }
-    @unroll repeat count as i {
+    let none = i32(0)
+    let whole = match width(cell) { 1 => three, 2 => nine, 3 => twenty_seven, 4 => none }
+    let planes = match width(cell) { 1 | 2 | 3 => none, 4 => nine }
+    @unroll repeat whole as i {
       @label("F1 Distance") state f1_distance: f32 = 10000000000
       @label("F2 Distance") state f2_distance: f32 = 10000000000
       @label("F1 Point") state f1_point: T = 0
@@ -38,11 +39,55 @@ group std-voronoi-nearest "Voronoi Nearest Points" {
       f1_offset = new_f1_offset
       f2_offset = new_f2_offset
     }
+    repeat planes as plane {
+      @label("F1 Distance") state plane_f1_distance: f32 = f1_distance
+      @label("F2 Distance") state plane_f2_distance: f32 = f2_distance
+      @label("F1 Point") state plane_f1_point: T = f1_point
+      @label("F2 Point") state plane_f2_point: T = f2_point
+      @label("F1 Offset") state plane_f1_offset: T = f1_offset
+      @label("F2 Offset") state plane_f2_offset: T = f2_offset
+      state lift: vec4f = vec4f(0, 0, 0, 0)
+      @unroll repeat planes as k {
+        @label("F1 Distance") state tile_f1_distance: f32 = plane_f1_distance
+        @label("F2 Distance") state tile_f2_distance: f32 = plane_f2_distance
+        @label("F1 Point") state tile_f1_point: T = plane_f1_point
+        @label("F2 Point") state tile_f2_point: T = plane_f2_point
+        @label("F1 Offset") state tile_f1_offset: T = plane_f1_offset
+        @label("F2 Offset") state tile_f2_offset: T = plane_f2_offset
+        let tile_neighbor = lattice_neighbor(k, cell, 1, lift)
+        let tile_site = voronoi_point(cell, tile_neighbor.offset, randomness, seed)
+        let tile_to_site = voronoi_distance(tile_site.point, local, metric, exponent)
+        let tile_closer_f1 = tile_to_site < tile_f1_distance
+        let tile_closer_f2 = tile_to_site < tile_f2_distance
+        let tile_new_f1 = min(tile_f1_distance, tile_to_site)
+        let tile_new_f2 = select(min(tile_f2_distance, tile_to_site), tile_f1_distance, tile_closer_f1)
+        let tile_new_f1_point = select(tile_f1_point, tile_site.point, tile_closer_f1)
+        let tile_new_f2_point = select(select(tile_f2_point, tile_site.point, tile_closer_f2), tile_f1_point, tile_closer_f1)
+        let tile_new_f1_offset = select(tile_f1_offset, tile_neighbor.offset, tile_closer_f1)
+        let tile_new_f2_offset = select(select(tile_f2_offset, tile_neighbor.offset, tile_closer_f2), tile_f1_offset, tile_closer_f1)
+        tile_f1_distance = tile_new_f1
+        tile_f2_distance = tile_new_f2
+        tile_f1_point = tile_new_f1_point
+        tile_f2_point = tile_new_f2_point
+        tile_f1_offset = tile_new_f1_offset
+        tile_f2_offset = tile_new_f2_offset
+      }
+      let next_z = lift.z + 1
+      let carry_z = next_z > 2
+      let next_lift = vec4f(0, 0, select(next_z, 0, carry_z), lift.w + select(0, 1, carry_z))
+      plane_f1_distance = tile_f1_distance
+      plane_f2_distance = tile_f2_distance
+      plane_f1_point = tile_f1_point
+      plane_f2_point = tile_f2_point
+      plane_f1_offset = tile_f1_offset
+      plane_f2_offset = tile_f2_offset
+      lift = next_lift
+    }
   }
-  out f1_distance: f32 "F1 Distance" = f1_distance
-  out f2_distance: f32 "F2 Distance" = f2_distance
-  out f1_point: T "F1 Point" = f1_point
-  out f2_point: T "F2 Point" = f2_point
-  out f1_offset: T "F1 Offset" = f1_offset
-  out f2_offset: T "F2 Offset" = f2_offset
+  out f1_distance: f32 "F1 Distance" = plane_f1_distance
+  out f2_distance: f32 "F2 Distance" = plane_f2_distance
+  out f1_point: T "F1 Point" = plane_f1_point
+  out f2_point: T "F2 Point" = plane_f2_point
+  out f1_offset: T "F1 Offset" = plane_f1_offset
+  out f2_offset: T "F2 Offset" = plane_f2_offset
 }

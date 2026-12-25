@@ -4,6 +4,7 @@ group std-lattice-neighbor {
   in index: i32 "Index" = 0
   in cell: T "Cell"
   @min(0) in radius: i32 "Radius" = 1
+  in lift: vec4f "Plane Offset" = 0
   let two = i32(2)
   let diameter = radius * two
   let one = i32(1)
@@ -11,8 +12,8 @@ group std-lattice-neighbor {
   let area = side * side
   let volume = area * side
   let cells = match width(cell) { 1 => side, 2 => area, 3 => volume, 4 => volume * side }
-  frame "Offset" "The index's digits in base 2 × Radius + 1, x first,\nas many as Cell has components." {
-    let offset = f32((index / vec4i(1, side, area, volume)) % side - radius)
+  frame "Offset" "The index's digits in base 2 × Radius + 1, x first,\nas many as Cell has components, moved by Plane Offset." {
+    let offset = f32((index / vec4i(1, side, area, volume)) % side - radius) + lift
   }
   out offset: T "Offset" = offset
   out neighbor: T "Neighbor" = cell + offset

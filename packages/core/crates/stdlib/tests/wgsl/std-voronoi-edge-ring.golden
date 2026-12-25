@@ -1,0 +1,32 @@
+case std-voronoi-edge-ring, enums [0], types ["vec2f"]
+pass 0 45b1c8992281a861 19628
+case std-voronoi-edge-ring, enums [0], types ["vec3f"]
+pass 0 a84583323c1c09a9 19877
+case std-voronoi-edge-ring, enums [0], types ["vec4f"]
+pass 0 5495c567748ddbb3 19822
+case std-voronoi-edge-ring, enums [0], types ["f32"]
+pass 0 e5ca86e36aaa5d13 9221
+case std-voronoi-edge-ring, enums [1], types ["vec2f"]
+pass 0 e6b1982dacd7f796 22502
+case std-voronoi-edge-ring, enums [1], types ["vec3f"]
+pass 0 9e6f20ee00bfd536 24243
+case std-voronoi-edge-ring, enums [1], types ["vec4f"]
+pass 0 001d825ec87c386d 27155
+case std-voronoi-edge-ring, enums [1], types ["f32"]
+pass 0 a69101a2b00b8d1e 10982
+case std-voronoi-edge-ring, enums [2], types ["vec2f"]
+pass 0 bfe06d1c84b2df2a 25064
+case std-voronoi-edge-ring, enums [2], types ["vec3f"]
+pass 0 1435bb506fc56fe9 27357
+case std-voronoi-edge-ring, enums [2], types ["vec4f"]
+pass 0 8901571e30cdff7b 29278
+case std-voronoi-edge-ring, enums [2], types ["f32"]
+pass 0 b5674219ca8a87ad 12392
+case std-voronoi-edge-ring, enums [3], types ["vec2f"]
+pass 0 315b1d02368d4807 21089
+case std-voronoi-edge-ring, enums [3], types ["vec3f"]
+pass 0 939a170a6c558dd3 21402
+case std-voronoi-edge-ring, enums [3], types ["vec4f"]
+pass 0 032275e8f153a79e 21323
+case std-voronoi-edge-ring, enums [3], types ["f32"]
+pass 0 919a4be546113bc7 10040

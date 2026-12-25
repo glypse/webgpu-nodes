@@ -9,14 +9,15 @@ group std-voronoi-smooth "Voronoi Smooth F1" {
   @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
   @min(0) @max(0.5) in smoothness: f32 "Smoothness" = 0.5
   let hash_salt = seed ^ 1540483477
-  frame "Smooth minimum" "Every point of the 5×5(×5×5) cells around, blended in as they come:\nthe closer, the more, by the smoothness." {
+  frame "Smooth minimum" "Every point of the 5×5(×5×5) cells around, blended in as they come:\nthe closer, the more, by the smoothness. In 1D and 2D the cells are unrolled; in 3D and 4D\nplanes of 25 are, each moved by Plane Offset, in the same order." {
     let total_weight = 1 + 3 * smoothness
     let five = i32(5)
     let twenty_five = i32(25)
-    let one_twenty_five = i32(125)
-    let six_twenty_five = i32(625)
-    let count = match width(cell) { 1 => five, 2 => twenty_five, 3 => one_twenty_five, 4 => six_twenty_five }
-    @unroll repeat count as i {
+    let none = i32(0)
+    let whole = match width(cell) { 1 => five, 2 => twenty_five, 3 | 4 => none }
+    let planes = match width(cell) { 1 | 2 => none, 3 => five, 4 => twenty_five }
+    let tile_count = match width(cell) { 1 | 2 => none, 3 | 4 => twenty_five }
+    @unroll repeat whole as i {
       @label("Smooth Distance") state smooth_distance: f32 = 0
       @label("Smooth Color") state smooth_color: vec3f = 0
       @label("Smooth Point") state smooth_point: T = 0
@@ -38,8 +39,44 @@ group std-voronoi-smooth "Voronoi Smooth F1" {
       smooth_color = next_color
       smooth_point = next_point
     }
+    repeat planes as plane {
+      @label("Smooth Distance") state plane_distance: f32 = smooth_distance
+      @label("Smooth Color") state plane_color: vec3f = smooth_color
+      @label("Smooth Point") state plane_point: T = smooth_point
+      state lift: vec4f = vec4f(0, 0, 0, 0)
+      @unroll repeat tile_count as k {
+        @label("Tile Distance") state tile_distance: f32 = plane_distance
+        @label("Tile Color") state tile_color: vec3f = plane_color
+        @label("Tile Point") state tile_point: T = plane_point
+        let neighbor = lattice_neighbor(k, cell, 2, lift)
+        let site = voronoi_point(cell, neighbor.offset, randomness, seed)
+        let to_site = voronoi_distance(site.point, local, metric, exponent)
+        let first = plane == none && k == 0
+        let blend = select(smoothstep(0, 1, 0.5 + 0.5 * ((tile_distance - to_site) / smoothness)), 1, first)
+        let spread = smoothness * blend * (1 - blend)
+        let share = spread / total_weight
+        let hashed = hash(i32(cell + neighbor.offset), hash_salt)
+        let hashed_padded = pad_vector(hashed)
+        let hashed_xyz = hashed_padded.xyz
+        let hashed_sum = component_sum(hashed)
+        let hashed_color = match width(hashed) as vec3f { 1 => hashed_sum, 2 | 3 | 4 => hashed_xyz }
+        let next_distance = mix(tile_distance, to_site, blend) - spread
+        let next_color = mix(tile_color, hashed_color, blend) - share
+        let next_point = mix(tile_point, site.point, blend) - share
+        tile_distance = next_distance
+        tile_color = next_color
+        tile_point = next_point
+      }
+      let next_z = lift.z + 1
+      let carry_z = next_z > 4
+      let next_lift = vec4f(0, 0, select(next_z, 0, carry_z), lift.w + select(0, 1, carry_z))
+      plane_distance = tile_distance
+      plane_color = tile_color
+      plane_point = tile_point
+      lift = next_lift
+    }
   }
-  out distance: f32 "Smooth Distance" = smooth_distance
-  out color: vec3f "Smooth Color" = smooth_color
-  out point: T "Smooth Point" = smooth_point
+  out distance: f32 "Smooth Distance" = plane_distance
+  out color: vec3f "Smooth Color" = plane_color
+  out point: T "Smooth Point" = plane_point
 }

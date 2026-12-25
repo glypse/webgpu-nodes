@@ -1,0 +1,47 @@
+@category(texture) @aliases("Bisector Ring") @helper("Voronoi")
+group std-voronoi-edge-ring "Voronoi Edge Ring" {
+  type T = vec2f | vec3f | vec4f | f32
+  in cell: T "Cell"
+  in local: T "Local Position"
+  in randomness: f32 "Randomness" = 1
+  in seed: i32 "Seed" = 0
+  in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
+  @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
+  in anchor_point: T "Point"
+  in anchor_offset: T "Offset"
+  frame "Bisectors" "The bisectors of the point and the points around it,\nin the metric. Up to 25 cells are unrolled; in 3D and 4D\nplanes of 25 are, each moved by Plane Offset." {
+    let to_anchor = anchor_point - local
+    let five = i32(5)
+    let twenty_five = i32(25)
+    let none = i32(0)
+    let whole = match width(cell) { 1 => five, 2 => twenty_five, 3 | 4 => none }
+    let planes = match width(cell) { 1 | 2 => none, 3 => five, 4 => twenty_five }
+    let tile_count = match width(cell) { 1 | 2 => none, 3 | 4 => twenty_five }
+    @unroll repeat whole as i {
+      @label("Distance") state nearest: f32 = 10000000000
+      let to_neighbor = voronoi_point(cell, anchor_offset + lattice_neighbor(i, cell, 2).offset, randomness, seed).point - local
+      let apart = length(to_neighbor - to_anchor) > 0.01
+      let candidate = min(nearest, voronoi_bisector(to_anchor, to_neighbor, metric, exponent))
+      let next_nearest = select(nearest, candidate, apart)
+      nearest = next_nearest
+    }
+    repeat planes as plane {
+      @label("Distance") state plane_nearest: f32 = nearest
+      state lift: vec4f = vec4f(0, 0, 0, 0)
+      @unroll repeat tile_count as k {
+        @label("Distance") state tile_nearest: f32 = plane_nearest
+        let tile_to_neighbor = voronoi_point(cell, anchor_offset + lattice_neighbor(k, cell, 2, lift).offset, randomness, seed).point - local
+        let tile_apart = length(tile_to_neighbor - to_anchor) > 0.01
+        let tile_candidate = min(tile_nearest, voronoi_bisector(to_anchor, tile_to_neighbor, metric, exponent))
+        let tile_next = select(tile_nearest, tile_candidate, tile_apart)
+        tile_nearest = tile_next
+      }
+      let next_z = lift.z + 1
+      let carry_z = next_z > 4
+      let next_lift = vec4f(0, 0, select(next_z, 0, carry_z), lift.w + select(0, 1, carry_z))
+      plane_nearest = tile_nearest
+      lift = next_lift
+    }
+  }
+  out edge: f32 "Distance to Edge" = plane_nearest
+}

@@ -12,9 +12,10 @@ group std-voronoi-radius {
     let three = i32(3)
     let nine = i32(9)
     let twenty_seven = i32(27)
-    let eighty_one = i32(81)
-    let count = match width(cell) { 1 => three, 2 => nine, 3 => twenty_seven, 4 => eighty_one }
-    @unroll repeat count as i {
+    let none = i32(0)
+    let whole = match width(cell) { 1 => three, 2 => nine, 3 => twenty_seven, 4 => none }
+    let planes = match width(cell) { 1 | 2 | 3 => none, 4 => nine }
+    @unroll repeat whole as i {
       @label("Distance") state nearest: f32 = 10000000000
       let neighbor = lattice_neighbor(i, cell)
       let within = length(neighbor.offset) < 0.5
@@ -22,8 +23,25 @@ group std-voronoi-radius {
       let next_nearest = select(candidate, nearest, within)
       nearest = next_nearest
     }
+    repeat planes as plane {
+      @label("Distance") state plane_nearest: f32 = nearest
+      state lift: vec4f = vec4f(0, 0, 0, 0)
+      @unroll repeat planes as k {
+        @label("Distance") state tile_nearest: f32 = plane_nearest
+        let tile_neighbor = lattice_neighbor(k, cell, 1, lift)
+        let tile_within = length(tile_neighbor.offset) < 0.5
+        let tile_candidate = min(tile_nearest, voronoi_distance(f1_point, voronoi_point(cell, f1_offset + tile_neighbor.offset, randomness, seed).point, metric, exponent))
+        let tile_next = select(tile_candidate, tile_nearest, tile_within)
+        tile_nearest = tile_next
+      }
+      let next_z = lift.z + 1
+      let carry_z = next_z > 2
+      let next_lift = vec4f(0, 0, select(next_z, 0, carry_z), lift.w + select(0, 1, carry_z))
+      plane_nearest = tile_nearest
+      lift = next_lift
+    }
   }
   frame "Half-way" "The largest ball of the metric around F1 inside its cell." {
-    out radius: f32 "Radius" = nearest * 0.5
+    out radius: f32 "Radius" = plane_nearest * 0.5
   }
 }

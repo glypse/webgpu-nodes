@@ -557,6 +557,10 @@ const SOURCES: &[(&str, &str)] = &[
         "std-variable-blur",
         include_str!("library/std-variable-blur.json"),
     ),
+    (
+        "std-voronoi-edge-ring",
+        include_str!("library/std-voronoi-edge-ring.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

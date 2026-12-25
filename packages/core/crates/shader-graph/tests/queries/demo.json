@@ -6891,7 +6891,7 @@
 					"section": ["Helpers"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-lattice-neighbor@87dc5ebdb864505f",
+					"definitionRef": "std-lattice-neighbor@4f51fdceb50a8698",
 					"choices": [
 						[
 							{
@@ -7046,7 +7046,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-texture@7d1048da83856247",
+					"definitionRef": "std-voronoi-texture@630452dadbed0984",
 					"choices": [
 						[
 							{
@@ -7153,7 +7153,7 @@
 					],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-fractal-voronoi@fbf9a8fd560e0942",
+					"definitionRef": "std-fractal-voronoi@3c1c5704c10cd4ac",
 					"choices": [
 						[
 							{
@@ -7263,7 +7263,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-nearest@f778e13c65ef6d4b",
+					"definitionRef": "std-voronoi-nearest@d0e9a667240a4808",
 					"choices": [
 						[
 							{
@@ -7353,7 +7353,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-edges@535b349c8f256831",
+					"definitionRef": "std-voronoi-edges@c16c07d7bb0687bf",
 					"choices": [
 						[
 							{
@@ -7443,7 +7443,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-radius@4a77f3075558521d",
+					"definitionRef": "std-voronoi-radius@0bc759b4a9addc0e",
 					"choices": [
 						[
 							{
@@ -7533,7 +7533,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-smooth@cfc3330b5af0c820",
+					"definitionRef": "std-voronoi-smooth@7cfda2b20e2f4448",
 					"choices": [
 						[
 							{
@@ -7623,7 +7623,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-bisector@1f4021f59c137795",
+					"definitionRef": "std-voronoi-bisector@62f6745d6a4ad384",
 					"choices": [
 						[
 							{
@@ -8431,7 +8431,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-gaussian-blur@cecc70eaa2dabd2b",
+					"definitionRef": "std-gaussian-blur@14c2b17c527b5578",
 					"choices": [
 						[
 							{
@@ -12018,6 +12018,96 @@
 								"data": {
 									"values": {
 										"7e352b44-66dc-4e6a-8c62-93d008681584": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-voronoi-edge-ring",
+					"label": "Voronoi Edge Ring",
+					"aliases": ["Bisector Ring"],
+					"heading": "Texture",
+					"section": ["Helpers", "Voronoi"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-voronoi-edge-ring@742a4dd1786e0550",
+					"choices": [
+						[
+							{
+								"label": "vec2f",
+								"data": {
+									"types": {
+										"f7ed1959-e3f8-404c-85fe-1fd469e16b50": "vec2f"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec3f",
+								"data": {
+									"types": {
+										"f7ed1959-e3f8-404c-85fe-1fd469e16b50": "vec3f"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec4f",
+								"data": {
+									"types": {
+										"f7ed1959-e3f8-404c-85fe-1fd469e16b50": "vec4f"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "f32",
+								"data": {
+									"types": {
+										"f7ed1959-e3f8-404c-85fe-1fd469e16b50": "f32"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Euclidean",
+								"data": {
+									"values": {
+										"b533e24e-da73-4933-9409-8752db1ff186": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Manhattan",
+								"data": {
+									"values": {
+										"b533e24e-da73-4933-9409-8752db1ff186": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Chebyshev",
+								"data": {
+									"values": {
+										"b533e24e-da73-4933-9409-8752db1ff186": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Minkowski",
+								"data": {
+									"values": {
+										"b533e24e-da73-4933-9409-8752db1ff186": 3.0
 									}
 								},
 								"isDefault": false
@@ -19620,7 +19710,7 @@
 					"section": ["Helpers"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-lattice-neighbor@87dc5ebdb864505f",
+					"definitionRef": "std-lattice-neighbor@4f51fdceb50a8698",
 					"choices": [
 						[
 							{
@@ -19827,7 +19917,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-texture@7d1048da83856247",
+					"definitionRef": "std-voronoi-texture@630452dadbed0984",
 					"choices": [
 						[
 							{
@@ -19934,7 +20024,7 @@
 					],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-fractal-voronoi@fbf9a8fd560e0942",
+					"definitionRef": "std-fractal-voronoi@3c1c5704c10cd4ac",
 					"choices": [
 						[
 							{
@@ -20044,7 +20134,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-nearest@f778e13c65ef6d4b",
+					"definitionRef": "std-voronoi-nearest@d0e9a667240a4808",
 					"choices": [
 						[
 							{
@@ -20134,7 +20224,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-edges@535b349c8f256831",
+					"definitionRef": "std-voronoi-edges@c16c07d7bb0687bf",
 					"choices": [
 						[
 							{
@@ -20224,7 +20314,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-radius@4a77f3075558521d",
+					"definitionRef": "std-voronoi-radius@0bc759b4a9addc0e",
 					"choices": [
 						[
 							{
@@ -20314,7 +20404,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-smooth@cfc3330b5af0c820",
+					"definitionRef": "std-voronoi-smooth@7cfda2b20e2f4448",
 					"choices": [
 						[
 							{
@@ -20404,7 +20494,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-bisector@1f4021f59c137795",
+					"definitionRef": "std-voronoi-bisector@62f6745d6a4ad384",
 					"choices": [
 						[
 							{
@@ -21827,7 +21917,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-gaussian-blur@cecc70eaa2dabd2b",
+					"definitionRef": "std-gaussian-blur@14c2b17c527b5578",
 					"choices": [
 						[
 							{
@@ -22301,7 +22391,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-motion-arrows@79632c99208727c1",
+					"definitionRef": "std-motion-arrows@dfaa7214c1304b2e",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -28200,6 +28290,96 @@
 								"data": {
 									"values": {
 										"7e352b44-66dc-4e6a-8c62-93d008681584": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-voronoi-edge-ring",
+					"label": "Voronoi Edge Ring",
+					"aliases": ["Bisector Ring"],
+					"heading": "Texture",
+					"section": ["Helpers", "Voronoi"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-voronoi-edge-ring@742a4dd1786e0550",
+					"choices": [
+						[
+							{
+								"label": "vec2f",
+								"data": {
+									"types": {
+										"f7ed1959-e3f8-404c-85fe-1fd469e16b50": "vec2f"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec3f",
+								"data": {
+									"types": {
+										"f7ed1959-e3f8-404c-85fe-1fd469e16b50": "vec3f"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec4f",
+								"data": {
+									"types": {
+										"f7ed1959-e3f8-404c-85fe-1fd469e16b50": "vec4f"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "f32",
+								"data": {
+									"types": {
+										"f7ed1959-e3f8-404c-85fe-1fd469e16b50": "f32"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Euclidean",
+								"data": {
+									"values": {
+										"b533e24e-da73-4933-9409-8752db1ff186": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Manhattan",
+								"data": {
+									"values": {
+										"b533e24e-da73-4933-9409-8752db1ff186": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Chebyshev",
+								"data": {
+									"values": {
+										"b533e24e-da73-4933-9409-8752db1ff186": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Minkowski",
+								"data": {
+									"values": {
+										"b533e24e-da73-4933-9409-8752db1ff186": 3.0
 									}
 								},
 								"isDefault": false
