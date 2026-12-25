@@ -10,20 +10,19 @@ writeUniforms program=4 offset=64 length=16
 createTexture texture=1 width=8 height=8 format=0 levels=1 copySource=1 storage=0
 createTexture texture=2 width=8 height=8 format=0 levels=1 copySource=0 storage=0
 createTexture texture=3 width=8 height=8 format=0 levels=1 copySource=0 storage=0
-createTexture texture=4 width=8 height=8 format=0 levels=1 copySource=0 storage=0
-createTexture texture=5 width=8 height=8 format=0 levels=1 copySource=0 storage=1
+createTexture texture=4 width=8 height=8 format=0 levels=1 copySource=0 storage=1
+createTexture texture=5 width=8 height=8 format=0 levels=1 copySource=0 storage=0
 draw program=0 width=8 height=8 frame=80 values=112 targetCount=1 textureCount=0 targets=[2] textures=[]
-draw program=1 width=8 height=8 frame=128 values=0 targetCount=1 textureCount=1 targets=[3] textures=[2]
-fillBuffer buffer=5 value=0
-dispatch program=2 groupsX=1 groupsY=1 frame=160 values=192 storageCount=1 textureCount=1 storage=[5] textures=[3]
-draw program=3 width=8 height=8 frame=208 values=0 targetCount=1 textureCount=1 targets=[4] textures=[5]
-fillBuffer buffer=5 value=0
-dispatch program=2 groupsX=1 groupsY=1 frame=240 values=272 storageCount=1 textureCount=1 storage=[5] textures=[4]
-draw program=3 width=8 height=8 frame=288 values=0 targetCount=1 textureCount=1 targets=[3] textures=[5]
-fillBuffer buffer=5 value=0
-dispatch program=2 groupsX=1 groupsY=1 frame=320 values=352 storageCount=1 textureCount=1 storage=[5] textures=[3]
-draw program=3 width=8 height=8 frame=368 values=0 targetCount=1 textureCount=1 targets=[4] textures=[5]
-draw program=4 width=8 height=8 frame=400 values=0 targetCount=1 textureCount=1 targets=[1] textures=[4]
+fillBuffer buffer=4 value=0
+dispatch program=2 groupsX=1 groupsY=1 frame=128 values=160 storageCount=1 textureCount=1 storage=[4] textures=[2]
+draw program=3 width=8 height=8 frame=176 values=0 targetCount=1 textureCount=1 targets=[3] textures=[4]
+fillBuffer buffer=4 value=0
+dispatch program=2 groupsX=1 groupsY=1 frame=208 values=240 storageCount=1 textureCount=1 storage=[4] textures=[3]
+draw program=3 width=8 height=8 frame=256 values=0 targetCount=1 textureCount=1 targets=[5] textures=[4]
+fillBuffer buffer=4 value=0
+dispatch program=2 groupsX=1 groupsY=1 frame=288 values=320 storageCount=1 textureCount=1 storage=[4] textures=[5]
+draw program=3 width=8 height=8 frame=336 values=0 targetCount=1 textureCount=1 targets=[3] textures=[4]
+draw program=4 width=8 height=8 frame=368 values=0 targetCount=1 textureCount=1 targets=[1] textures=[3]
   uniforms: u_colour_y=[0] u_colour_z=[0] u_colour_w=[1]
   uniforms: unused=[0 0 0 0]
   uniforms: u_read_level=[0]
@@ -31,7 +30,6 @@ draw program=4 width=8 height=8 frame=400 values=0 targetCount=1 textureCount=1 
   uniforms: unused=[0 0 0 0]
   frame block: 
   frame values: f_wide_value=[8]
-  frame block: 
   frame block: 
   frame block: 
   frame block: 

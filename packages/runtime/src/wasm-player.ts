@@ -69,6 +69,9 @@ function playerCoreOf(handle: PlayerHandle): PlayerCore {
 		setDrawAll: (drawAll: boolean) => {
 			handle.setDrawAll(drawAll);
 		},
+		setAlias: (alias: boolean) => {
+			handle.setAlias(alias);
+		},
 		setDirect: (direct: boolean) => handle.setDirect(direct),
 		invalidate: () => {
 			handle.invalidate();

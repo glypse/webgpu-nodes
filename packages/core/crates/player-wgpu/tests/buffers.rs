@@ -35,6 +35,7 @@ fn pass(index: u32, writes: Vec<u32>, fill: Option<u32>, dispatch: Option<Dispat
         uniforms: block(),
         values: block(),
         dispatch,
+        copy: false,
     })
 }
 

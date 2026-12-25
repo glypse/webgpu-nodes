@@ -66,6 +66,7 @@ fn pass(index: u32, writes: &[u32], reads: &[Source], frame: &[&str]) -> Pass {
         uniforms: block(&[&uniform]),
         values: block(&[]),
         dispatch: None,
+        copy: false,
     }
 }
 
@@ -1018,4 +1019,77 @@ fn blocks_start_on_the_device_alignment_and_the_same_passes_are_drawn_at_any_ali
     };
     assert_eq!(run(16), run(256));
     assert_eq!(run(16), [vec![0, 1, 2], vec![0, 2], vec![], vec![0, 2]]);
+}
+
+/// Every draw of a frame as (program, targets), from its commands.
+fn targets_drawn(player: &mut Player, frame: f64) -> Vec<(u32, Vec<u32>)> {
+    trace(player, frame, None, false)
+        .into_iter()
+        .filter(|(op, _)| *op == DRAW)
+        .map(|(_, fields)| {
+            let count = fields[5] as usize;
+            (fields[0], fields[7..7 + count].to_vec())
+        })
+        .collect()
+}
+
+/// Pass 0 draws a texture, pass 1 copies it into a loop's first item, pass 2 steps the item, and
+/// pass 3 draws the loop's result into the target.
+fn copied_into_a_loop(iterations: u32) -> Player {
+    let (mut resources, mut node) = repeat(1, 0, 1, iterations);
+    resources.insert(0, transient(false));
+    if let Node::Loop(l) = &mut node {
+        let mut copy = pass(1, &[2], &[read(0)], &[]);
+        copy.copy = true;
+        l.start = vec![Node::Pass(copy)];
+        l.body = vec![Node::Pass(pass(2, &[1], &[read(2)], &[]))];
+    }
+    player(plan(
+        resources,
+        vec![
+            Node::Pass(pass(0, &[0], &[], &[])),
+            node,
+            Node::Pass(pass(3, &[TARGET], &[read(3)], &[])),
+        ],
+    ))
+}
+
+/// A texture another pass drew, which a loop reads in place of a copy, is never drawn into by
+/// the loop: the pass that drew it is left out while nothing changes, and the loop's later
+/// frames would read what the steps left in it.
+#[test]
+fn a_texture_a_loop_reads_in_place_of_a_copy_is_never_drawn_into() {
+    for alias in [true, false] {
+        let mut player = copied_into_a_loop(3);
+        player.set_alias(alias);
+        let mut source = None;
+        for frame in 0..4 {
+            let draws = targets_drawn(&mut player, f64::from(frame));
+            if frame == 0 {
+                source = draws.iter().find(|(p, _)| *p == 0).map(|(_, t)| t[0]);
+            }
+            let source = source.expect("pass 0 draws the texture");
+            for (program, targets) in &draws {
+                assert!(
+                    *program == 0 || !targets.contains(&source),
+                    "alias {alias}, frame {frame}: pass {program} draws into the source: {draws:?}"
+                );
+            }
+            // Nothing changes after the first frame, so the loop is left out whole.
+            set(&mut player, "u0", f64::from(frame));
+        }
+    }
+}
+
+#[test]
+fn a_copy_into_a_loop_is_left_out_when_it_can_be() {
+    let count = |alias| {
+        let mut player = copied_into_a_loop(3);
+        player.set_alias(alias);
+        targets_drawn(&mut player, 0.0)
+            .iter()
+            .filter(|(p, _)| *p == 1)
+            .count()
+    };
+    assert_eq!((count(true), count(false)), (0, 1));
 }

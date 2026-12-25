@@ -241,6 +241,11 @@ pub(crate) struct ItemRun {
     pub texture: u32,
     pub current: Option<u32>,
     pub next: Option<u32>,
+    /// Whether `current` is another pass's texture, read by the loop in place of a copy. Never
+    /// written, never given back to the pool, and not taken as `next` by the swap.
+    pub current_lent: bool,
+    /// The same for `next`, after a swap.
+    pub next_lent: bool,
 }
 
 /// A state item's two textures or buffers, and which is this frame's.
@@ -375,6 +380,9 @@ pub struct Player {
     pub(crate) reuse: Reuse,
     /// Set to run every draw of every frame.
     pub(crate) draw_all: bool,
+    /// Whether a loop's next item takes the texture of another loop's result, where the plan's
+    /// pass only copies it. Off for tests, which compare a frame without handing over.
+    pub(crate) alias: bool,
     /// By pass index: the signature of its uniform block.
     pub(crate) uniform_signatures: Vec<u64>,
     /// By loop texture: the signature of the loop's last result.
@@ -555,6 +563,7 @@ impl Player {
         let mut forked = Self::new(self.loaded.clone());
         forked.target_format = self.target_format;
         forked.draw_all = self.draw_all;
+        forked.alias = self.alias;
         forked.direct = self.direct;
         forked
     }
@@ -668,6 +677,7 @@ impl Player {
             scratch: Vec::new(),
             reuse: Reuse::default(),
             draw_all: false,
+            alias: true,
             uniform_signatures: Vec::new(),
             final_signatures: vec![0; plan.loop_textures as usize],
             loop_redraws: vec![0; loops],
@@ -744,6 +754,12 @@ impl Player {
     /// are read: for timing draws.
     pub fn set_draw_all(&mut self, draw_all: bool) {
         self.draw_all = draw_all;
+    }
+
+    /// Whether a pass that only copies one loop's result into another's next item is left out,
+    /// the texture handed over instead (on by default). The pictures are the same either way.
+    pub fn set_alias(&mut self, alias: bool) {
+        self.alias = alias;
     }
 
     /// Asks for direct drawing: a frame that presents to a surface draws the plan's last pass

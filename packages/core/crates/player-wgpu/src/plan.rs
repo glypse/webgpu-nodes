@@ -157,6 +157,12 @@ impl CompiledPlan {
         self.player.set_draw_all(draw_all);
     }
 
+    /// Draws the passes that only copy a loop's result, instead of handing its texture over: for
+    /// tests that compare the two.
+    pub fn set_alias(&mut self, alias: bool) {
+        self.player.set_alias(alias);
+    }
+
     /// The format the frame is drawn into, when a host asks for more precision than the default.
     pub fn set_target_format(&mut self, format: player_plan::Format) {
         self.player.set_target_format(format);

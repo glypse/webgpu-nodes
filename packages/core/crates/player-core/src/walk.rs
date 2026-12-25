@@ -489,6 +489,9 @@ impl Player {
             }
             simulation_delta = step.map_or(0.0, |s| s.delta);
         }
+        if pass.copy && self.alias && self.hand_over(l, pass) {
+            return Ok(());
+        }
         let info = l.passes.get(pass.index as usize).ok_or(ERR_INVALID)?;
 
         let dispatch = if COMPUTE { pass.dispatch } else { None };
@@ -643,6 +646,102 @@ impl Player {
             direct: self.direct_to.is_some() && self.direct_pass == Some(pass.index),
         });
         Ok(())
+    }
+
+    /// Leaves out a pass that only copies one texture into a loop's item, the item taking that
+    /// texture in its place. Two copies are left out when nothing is lost:
+    /// - a loop's final into the loop's next item: the item takes the texture, which the iteration
+    ///   held, and the texture it had goes back to the pool;
+    /// - a texture another pass made, a loop's final or another loop's current item, into a loop's
+    ///   first current item: the loop reads the texture where it is, never writes it, and takes another for its next item.
+    ///
+    /// Either way the two are made the same, so the pixels are. Returns whether it did; if not,
+    /// the pass is drawn.
+    fn hand_over(&mut self, l: &Loaded, pass: &Pass) -> bool {
+        let ([target], [binding]) = (&pass.writes[..], &pass.bindings[..]) else {
+            return false;
+        };
+        let Some(Resource::Loop {
+            texture,
+            read: written @ (LoopRead::Next | LoopRead::Current),
+            loop_,
+            ..
+        }) = l.plan.resources.get(*target as usize)
+        else {
+            return false;
+        };
+        let Bound::Resource(source) = binding.source else {
+            return false;
+        };
+        let source_is_final = match l.plan.resources.get(source as usize) {
+            Some(Resource::Loop {
+                read: LoopRead::Final,
+                ..
+            }) => true,
+            Some(Resource::Transient { .. }) if *written == LoopRead::Current => false,
+            // An enclosing loop's item, which the iteration running never writes.
+            Some(Resource::Loop {
+                read: LoopRead::Current,
+                loop_: of,
+                ..
+            }) if *written == LoopRead::Current && of != loop_ => false,
+            _ => return false,
+        };
+        let Some(given) = self
+            .texture_of(l, binding.source)
+            .ok()
+            .filter(|&id| id != 0)
+        else {
+            return false;
+        };
+        let Some(items) = self.active.get(*loop_ as usize).and_then(Option::as_ref) else {
+            return false;
+        };
+        let Some(k) = items.iter().position(|it| it.texture == *texture) else {
+            return false;
+        };
+        let run = items[k];
+        let slot = if *written == LoopRead::Next {
+            run.next
+        } else {
+            run.current
+        };
+        let lent = if *written == LoopRead::Next {
+            run.next_lent
+        } else {
+            run.current_lent
+        };
+        let Some(slot) = slot.filter(|_| !lent) else {
+            return false;
+        };
+        let (Some(a), Some(b)) = (self.specs[given as usize], self.specs[slot as usize]) else {
+            return false;
+        };
+        if a != b || given == slot || Some(given) == run.current || Some(given) == run.next {
+            return false;
+        }
+        if *written == LoopRead::Next {
+            // Held by the iteration it was made in; the item takes it from there.
+            let Some(held) = self.borrowed.last_mut() else {
+                return false;
+            };
+            let Some(at) = held.iter().position(|&id| id == given) else {
+                return false;
+            };
+            if !source_is_final {
+                return false;
+            }
+            held.remove(at);
+            if let Some(items) = self.active[*loop_ as usize].as_mut() {
+                items[k].next = Some(given);
+                items[k].next_lent = false;
+            }
+        } else if let Some(items) = self.active[*loop_ as usize].as_mut() {
+            items[k].current = Some(given);
+            items[k].current_lent = true;
+        }
+        self.release(slot);
+        true
     }
 
     /// Records a buffer item's copy, to run in its place among the draws.
@@ -1054,6 +1153,8 @@ impl Player {
                     texture,
                     current: None,
                     next: None,
+                    current_lent: false,
+                    next_lent: false,
                 })
                 .collect(),
         );
@@ -1072,12 +1173,16 @@ impl Player {
         }
         let items = self.active[li].take().unwrap_or_default();
         for item in items {
-            if let Some(next) = item.next {
+            if let Some(next) = item.next
+                && !item.next_lent
+            {
                 self.release(next);
             }
             if let Some(current) = item.current {
                 self.finals[item.texture as usize] = Some(current);
-                if let Some(borrowed) = self.borrowed.last_mut() {
+                if !item.current_lent
+                    && let Some(borrowed) = self.borrowed.last_mut()
+                {
                     borrowed.push(current);
                 }
             }
@@ -1117,16 +1222,21 @@ impl Player {
         self.borrowed.push(Vec::new());
         for k in 0..lp.items.len() + if COMPUTE { lp.buffers.len() } else { 0 } {
             let spec = self.loop_spec(l, lp, k)?;
-            let next = self.active[li].as_ref().and_then(|items| items[k].next);
+            let (next, lent) = self.active[li]
+                .as_ref()
+                .map_or((None, false), |items| (items[k].next, items[k].next_lent));
             if let Some(next) = next {
-                if self.specs[next as usize] == Some(spec) {
+                if !lent && self.specs[next as usize] == Some(spec) {
                     continue;
                 }
-                self.release(next);
+                if !lent {
+                    self.release(next);
+                }
             }
             let id = self.acquire(spec, self.pool(li));
             if let Some(items) = self.active[li].as_mut() {
                 items[k].next = Some(id);
+                items[k].next_lent = false;
             }
         }
         self.run_nodes(l, &lp.body)?;
@@ -1134,6 +1244,7 @@ impl Player {
         if let Some(items) = self.active[li].as_mut() {
             for item in items.iter_mut() {
                 std::mem::swap(&mut item.current, &mut item.next);
+                std::mem::swap(&mut item.current_lent, &mut item.next_lent);
             }
         }
         self.scopes.pop();

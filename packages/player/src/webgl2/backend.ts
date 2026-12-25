@@ -326,9 +326,9 @@ export class WebGl2Backend implements Backend {
 		return result;
 	}
 
-	uploadImage(bitmap: ImageBitmap, plain: boolean): Promise<Texture> {
+	uploadImage(bitmap: ImageBitmap): Promise<Texture> {
 		return new Promise((resolve) => {
-			resolve(this.wrapUpload(this.mediaUploader().image(bitmap, plain)));
+			resolve(this.wrapUpload(this.mediaUploader().image(bitmap)));
 		});
 	}
 

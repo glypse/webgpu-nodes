@@ -105,6 +105,7 @@ export async function measureGpuFixture(
 	// The same frames with nothing left out, which must give the same pixels.
 	const full = gpu.simulation(compiled);
 	full.setDrawAll(true);
+	full.setAlias(false);
 	const index = (check: Check) => check.frame ?? frameCount - 1;
 	const read = new Set(expect.checks.map(index));
 	const drawn = new Map<number, Pixels>();

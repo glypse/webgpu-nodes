@@ -18,16 +18,15 @@ createTexture texture=6 width=960 height=540 format=0 levels=1 copySource=0 stor
 createTexture texture=7 width=960 height=540 format=0 levels=1 copySource=0 storage=0
 draw program=0 width=960 height=540 frame=128 values=160 targetCount=1 textureCount=0 targets=[2] textures=[]
 draw program=1 width=480 height=270 frame=176 values=0 targetCount=1 textureCount=1 targets=[3] textures=[2]
-draw program=2 width=480 height=270 frame=208 values=0 targetCount=1 textureCount=1 targets=[4] textures=[3]
-draw program=3 width=480 height=270 frame=240 values=272 targetCount=1 textureCount=1 targets=[5] textures=[4]
-draw program=3 width=480 height=270 frame=288 values=320 targetCount=1 textureCount=1 targets=[4] textures=[5]
-draw program=3 width=480 height=270 frame=336 values=368 targetCount=1 textureCount=1 targets=[5] textures=[4]
-draw program=3 width=480 height=270 frame=384 values=416 targetCount=1 textureCount=1 targets=[4] textures=[5]
-draw program=3 width=480 height=270 frame=432 values=464 targetCount=1 textureCount=1 targets=[5] textures=[4]
-draw program=3 width=480 height=270 frame=480 values=512 targetCount=1 textureCount=1 targets=[4] textures=[5]
-draw program=4 width=960 height=540 frame=528 values=560 targetCount=1 textureCount=0 targets=[6] textures=[]
-draw program=5 width=960 height=540 frame=576 values=608 targetCount=1 textureCount=0 targets=[7] textures=[]
-draw program=6 width=1920 height=1080 frame=624 values=656 targetCount=1 textureCount=4 targets=[1] textures=[2 4 6 7]
+draw program=3 width=480 height=270 frame=208 values=240 targetCount=1 textureCount=1 targets=[4] textures=[3]
+draw program=3 width=480 height=270 frame=256 values=288 targetCount=1 textureCount=1 targets=[5] textures=[4]
+draw program=3 width=480 height=270 frame=304 values=336 targetCount=1 textureCount=1 targets=[4] textures=[5]
+draw program=3 width=480 height=270 frame=352 values=384 targetCount=1 textureCount=1 targets=[5] textures=[4]
+draw program=3 width=480 height=270 frame=400 values=432 targetCount=1 textureCount=1 targets=[4] textures=[5]
+draw program=3 width=480 height=270 frame=448 values=480 targetCount=1 textureCount=1 targets=[5] textures=[4]
+draw program=4 width=960 height=540 frame=496 values=528 targetCount=1 textureCount=0 targets=[6] textures=[]
+draw program=5 width=960 height=540 frame=544 values=576 targetCount=1 textureCount=0 targets=[7] textures=[]
+draw program=6 width=1920 height=1080 frame=592 values=624 targetCount=1 textureCount=4 targets=[1] textures=[2 5 6 7]
   uniforms: unused=[0 0 0 0]
   uniforms: u_root_3606_f26689f3_2523_489f_ab69_37d44f9ea12c=[0.3]
   uniforms: unused=[0 0 0 0]
@@ -37,7 +36,6 @@ draw program=6 width=1920 height=1080 frame=624 values=656 targetCount=1 texture
   uniforms: u_root_3606_0982ea64_0206_415d_9d8d_694596e75759=[1.5] u_root_3594_level=[0] u_root_3560_iterations=[4] u_root_3572_iterations=[4] u_root_3584_iterations=[4]
   frame block: 
   frame values: f_root_665_result=[0.56220806 0.48211363 0.5456744 0.1860396]
-  frame block: 
   frame block: 
   frame block: runtime_texture_0_levels=[1]
   frame values: f_root_3606_495de47c_64f7_4326_ab30_830e5ff62ec7_iteration=[0]

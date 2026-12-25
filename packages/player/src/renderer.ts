@@ -129,6 +129,7 @@ export class CompiledPlan {
 	private sentVersions: number[] = [];
 	private sentSamples: (readonly MediaSample[] | undefined)[] = [];
 	private drawAll = false;
+	private alias = true;
 	/**
 	 * Frames that drew, recorded by number, and the latest of them submitted. A
 	 * frame that only requests media draws nothing, so it isn't numbered.
@@ -237,6 +238,7 @@ export class CompiledPlan {
 		this.sentMedia = [];
 		this.sentVersions = [];
 		this.core.setDrawAll(this.drawAll);
+		this.core.setAlias(this.alias);
 		this.sources = sourcesOf(plan);
 		this.executor = this.newExecutor();
 		if (this.targetFormat) this.core.setTargetFormat(formatIndex(this.targetFormat));
@@ -252,6 +254,15 @@ export class CompiledPlan {
 		this.core.setDrawAll(drawAll);
 	}
 
+	/**
+	 * Draw the passes that only copy a loop's result, rather than handing its texture over:
+	 * for tests that compare the pictures of the two.
+	 */
+	setAlias(alias: boolean) {
+		this.alias = alias;
+		this.core.setAlias(alias);
+	}
+
 	/** A copy of the plan with its own player core, state and programs; destroy it when done. */
 	fork(): CompiledPlan {
 		const forked = new CompiledPlan(
@@ -265,6 +276,7 @@ export class CompiledPlan {
 		if (this.targetFormat) forked.setTargetFormat(this.targetFormat);
 		forked.setBlockSource(this.blockSource);
 		forked.setDrawAll(this.drawAll);
+		forked.setAlias(this.alias);
 		return forked;
 	}
 

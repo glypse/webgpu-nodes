@@ -85,6 +85,11 @@ export type PlayerCore = {
 	 */
 	setDrawAll(drawAll: boolean): void;
 	/**
+	 * Whether a pass that only copies a loop's result is left out, the texture handed over
+	 * instead (on by default). The pictures are the same either way; tests compare them.
+	 */
+	setAlias(alias: boolean): void;
+	/**
 	 * Asks for direct drawing: a frame presenting to a surface draws the last pass
 	 * straight into it. Returns whether it's on, which needs a plan with such a pass.
 	 */

@@ -614,6 +614,13 @@ impl PlayerCore {
         self.inner.set_draw_all(draw_all);
     }
 
+    /// Draws the passes that only copy a loop's result, instead of handing its texture over: for
+    /// tests that compare the two.
+    #[wasm_bindgen(js_name = setAlias)]
+    pub fn set_alias(&mut self, alias: bool) {
+        self.inner.set_alias(alias);
+    }
+
     /// Asks for direct drawing, which a frame presenting to a surface then draws the last pass
     /// into. Returns whether it is on, which needs a plan with a direct pass.
     #[wasm_bindgen(js_name = setDirect)]

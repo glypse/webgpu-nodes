@@ -215,6 +215,15 @@ pub extern "C" fn player_set_draw_all(draw_all: u32) -> i32 {
     0
 }
 
+/// With `alias` zero, a pass that only copies a loop's result is drawn rather than handed over, as a
+/// test compares. 0; 1 before `player_load`.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_set_alias(alias: u32) -> i32 {
+    let Some(player) = player() else { return 1 };
+    player.set_alias(alias != 0);
+    0
+}
+
 /// Asks for direct drawing when `direct` is non-zero: a frame that presents to a surface draws the
 /// last pass straight into it. Returns 1 when direct drawing is on after the call, which needs a
 /// plan with a direct pass, else 0.

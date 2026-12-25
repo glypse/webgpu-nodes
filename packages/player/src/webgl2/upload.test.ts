@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { isPlainSrgb8 } from "../image-format";
 import { MediaUploader, sourceTexel, turnedSize } from "./upload";
 
 describe("turnedSize", () => {
@@ -156,16 +157,6 @@ describe("MediaUploader staging", () => {
 		expect(liveStaging()).toBe(1);
 	});
 
-	it("gives an image its own staging texture and frees it", () => {
-		const { gl, liveStaging, stagingMade, stagingDeleted } = recordingGl();
-		const uploader = new MediaUploader(gl);
-		uploader.videoFrame(frameOf(64, 32), 0);
-		uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap, false);
-		expect(stagingMade()).toBe(2);
-		expect(stagingDeleted()).toBe(1);
-		expect(liveStaging()).toBe(1);
-	});
-
 	it("fills every video frame's staging texture by texImage2D, not texSubImage2D", () => {
 		const { gl, subImages, stagingMade, liveStaging } = recordingGl();
 		const uploader = new MediaUploader(gl);
@@ -176,31 +167,29 @@ describe("MediaUploader staging", () => {
 		expect(liveStaging()).toBe(1);
 	});
 
-	it("fills an image's staging texture by texSubImage2D into immutable storage", () => {
-		const { gl, subImages, stagingMade } = recordingGl();
-		const uploader = new MediaUploader(gl);
-		uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap, false);
-		expect(subImages()).toBe(1);
-		expect(stagingMade()).toBe(1);
-	});
-
-	it("keeps a plain image as sRGB bytes in one texture, with no decoding pass", () => {
+	it("keeps an image as sRGB bytes in one texture, filled by texSubImage2D, with no decoding pass", () => {
 		const { gl, storage, draws, subImages } = recordingGl();
 		const uploader = new MediaUploader(gl);
-		const uploaded = uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap, true);
+		const uploaded = uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap);
 		expect(storage()).toEqual([0x8c43]);
 		expect(subImages()).toBe(1);
 		expect(draws()).toBe(0);
 		expect(uploaded.bytes).toBe(true);
 	});
 
-	it("decodes any other image into half floats", () => {
+	it("keeps an image the WebGPU path would decode to half floats as bytes too", async () => {
+		// A 16-bit PNG: isPlainSrgb8 refuses it, but the bitmap WebGL 2 gets is 8 bits a channel.
+		const header = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1];
+		const file = new Blob([new Uint8Array([...header, 0, 0, 0, 1, 16, 6, 0, 0, 0])]);
+		expect(await isPlainSrgb8(file)).toBe(false);
 		const { gl, storage, draws } = recordingGl();
-		const uploader = new MediaUploader(gl);
-		const uploaded = uploader.image({ width: 64, height: 32 } as unknown as ImageBitmap, false);
-		expect(storage()).toEqual(["RGBA8", "RGBA16F"]);
-		expect(draws()).toBe(1);
-		expect(uploaded.bytes).toBeUndefined();
+		const uploaded = new MediaUploader(gl).image({
+			width: 1,
+			height: 1,
+		} as unknown as ImageBitmap);
+		expect(storage()).toEqual([0x8c43]);
+		expect(draws()).toBe(0);
+		expect(uploaded.bytes).toBe(true);
 	});
 
 	it("frees the kept staging texture on destroy", () => {

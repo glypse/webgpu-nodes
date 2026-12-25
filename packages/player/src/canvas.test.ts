@@ -34,6 +34,7 @@ function fakeCore(assets: readonly string[] = []) {
 		setDrawAll(drawAll: boolean) {
 			core.drawAll = drawAll;
 		},
+		setAlias: () => undefined,
 		setDirect: () => false,
 		invalidate: () => undefined,
 		setBlocks: () => undefined,

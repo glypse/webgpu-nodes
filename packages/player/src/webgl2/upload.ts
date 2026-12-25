@@ -85,9 +85,10 @@ void main() {
 `;
 
 /**
- * Uploads images and video frames as linear, straight-alpha rgba16float
- * textures. The source goes into an rgba8 staging texture unchanged (sRGB
- * encoded), then a pass decodes it and turns it clockwise by quarter turns.
+ * Uploads images as sRGB bytes, and video frames as linear, straight-alpha
+ * rgba16float textures. A video frame goes into an rgba8 staging texture
+ * unchanged (sRGB encoded), then a pass decodes it and turns it clockwise by
+ * quarter turns.
  * Sets the unpack state it needs before each upload.
  */
 export class MediaUploader {
@@ -115,13 +116,12 @@ export class MediaUploader {
 	}
 
 	/**
-	 * A texture of an image, sRGB-encoded and straight-alpha as it is. A `plain` image (8 bits a
-	 * channel in sRGB) goes into an `SRGB8_ALPHA8` texture as bytes, which sampling reads as linear.
-	 * Any other is decoded into half floats.
+	 * A texture of an image, sRGB-encoded and straight-alpha as it is. Every still is 8 bits a
+	 * channel by here, so it goes into an `SRGB8_ALPHA8` texture as bytes, which sampling reads as linear.
 	 */
-	image(bitmap: ImageBitmap, plain: boolean): Uploaded {
+	image(bitmap: ImageBitmap): Uploaded {
 		const { width, height } = bitmap;
-		const staging = this.stagingTexture(width, height, plain ? SRGB8_ALPHA8 : this.gl.RGBA8);
+		const staging = this.stagingTexture(width, height, SRGB8_ALPHA8);
 		this.unpackAsIs();
 		this.gl.texSubImage2D(
 			this.gl.TEXTURE_2D,
@@ -132,10 +132,7 @@ export class MediaUploader {
 			this.gl.UNSIGNED_BYTE,
 			bitmap,
 		);
-		if (plain) return { texture: staging, width, height, bytes: true };
-		const output = this.decode(staging, width, height, 0);
-		this.gl.deleteTexture(staging);
-		return output;
+		return { texture: staging, width, height, bytes: true };
 	}
 
 	/**

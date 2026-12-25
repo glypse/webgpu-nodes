@@ -380,6 +380,7 @@ fn draw_and_check(
     };
     let mut full = compile(player.fork())?;
     full.set_draw_all(true);
+    full.set_alias(false);
     let mut compiled = compile(player)?;
     let mut drawn: HashMap<usize, Vec<f32>> = HashMap::new();
     for (i, frame) in frames.iter().enumerate() {
@@ -1101,6 +1102,7 @@ fn compare_through_changes(
     };
     let mut full = compile(player.fork())?;
     full.set_draw_all(true);
+    full.set_alias(false);
     let mut plans = [compile(player)?, full];
 
     let srgb = ColourSpace::Srgb;

@@ -34,6 +34,7 @@ type RawExports = {
 	player_set_media_version(asset: number, version: number): number;
 	player_set_media_samples(asset: number, pointer: number, count: number): number;
 	player_set_draw_all(drawAll: number): number;
+	player_set_alias(alias: number): number;
 	player_set_direct(direct: number): number;
 	player_invalidate(): number;
 	player_frame(
@@ -218,6 +219,9 @@ export function loadRawPlayer(
 		},
 		setDrawAll(drawAll) {
 			wasm.player_set_draw_all(drawAll ? 1 : 0);
+		},
+		setAlias(alias) {
+			wasm.player_set_alias(alias ? 1 : 0);
 		},
 		setDirect(direct) {
 			return wasm.player_set_direct(direct ? 1 : 0) === 1;

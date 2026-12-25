@@ -325,6 +325,10 @@ pub struct Pass {
     pub values: Block,
     /// Set for a compute pass, which is dispatched rather than drawn.
     pub dispatch: Option<Dispatch>,
+    /// Whether the pass only copies its one texture, texel for texel (a read of it at the texel
+    /// being drawn, returned as it is). When it writes a loop's item, the player can give the
+    /// item that texture instead of drawing the copy.
+    pub copy: bool,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

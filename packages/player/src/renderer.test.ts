@@ -81,6 +81,7 @@ function fakeCore() {
 			return on;
 		},
 		setDrawAll: () => undefined,
+		setAlias: () => undefined,
 		setTargetFormat: () => undefined,
 		setUniforms: () => undefined,
 		destroy: () => undefined,

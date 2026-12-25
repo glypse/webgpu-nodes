@@ -290,7 +290,8 @@ export type Backend = {
 	/**
 	 * A texture of an image that draws read as linear. With `plain` (8 bits a channel, sRGB: see
 	 * `isPlainSrgb8`) it keeps the bytes, four a texel, and the GPU decodes them as it samples;
-	 * otherwise it's decoded into half floats, which keep a wider gamut and more bits.
+	 * otherwise WebGPU decodes it into half floats, which keep a wider gamut and more bits. WebGL 2
+	 * has only 8 bits a channel of any image, so it always keeps the bytes.
 	 * Throws when the GPU refuses it.
 	 */
 	uploadImage(bitmap: ImageBitmap, plain: boolean): Promise<Texture>;
