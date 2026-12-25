@@ -4,6 +4,7 @@
 //! field may be absent or `null`; a command with no arguments has no `args`, and
 //! a command whose arguments are all optional may omit them.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer};
@@ -19,7 +20,9 @@ use crate::assets::Asset;
 use crate::catalog::{AddMenuEntry, Pending};
 use crate::curve::CurvePoint;
 use crate::graph::model::is_addable;
-use crate::layout::{LayoutOptions, LayoutSpacing, NodeSize};
+use crate::layout::{
+    LayoutEngine, LayoutGraph, LayoutOptions, LayoutPlacement, LayoutSpacing, NodeSize,
+};
 use crate::library;
 use crate::nodes::CUSTOM_COMPUTE;
 use crate::passes::{ItemSizeMode, TextureFormat};
@@ -87,6 +90,11 @@ pub struct LayoutRequest {
     #[serde(default)]
     #[ts(optional = nullable)]
     pub measured: BTreeMap<String, NodeSize>,
+    /// The placement of each document's ELK graph (see the query `layoutGraphs`). A build without
+    /// the layout engine needs them; with the engine, they stand in for it.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub placements: Vec<LayoutPlacement>,
 }
 
 #[derive(Debug, Default, Deserialize, ts_rs::TS, schemars::JsonSchema)]
@@ -1077,6 +1085,61 @@ fn layout_args(request: Option<&LayoutRequest>) -> LayoutArgs {
 }
 
 impl GraphModel {
+    /// Runs a layout command. `ask` collects the ELK graphs it would send, instead of laying out.
+    fn layout_command(
+        &mut self,
+        command: &Command,
+        ask: Option<&RefCell<Vec<LayoutGraph>>>,
+    ) -> Result<Value, CommandError> {
+        let (definition, request) = match command {
+            Command::LayoutDocument(args) => {
+                let definition = match args.as_ref().and_then(|a| a.definition_ref.as_deref()) {
+                    Some(definition) => definition.to_owned(),
+                    None => self.active_definition_ref(),
+                };
+                (
+                    Some(definition),
+                    args.as_ref().and_then(|a| a.options.as_ref()),
+                )
+            }
+            Command::LayoutSelection(args) | Command::LayoutProject(args) => {
+                (None, args.as_ref().and_then(|a| a.options.as_ref()))
+            }
+            _ => return Err(CommandError::Invalid("isn't a layout command".to_owned())),
+        };
+        let layout = layout_args(request);
+        let graphs = request.map_or(&[][..], |r| r.placements.as_slice());
+        let engine = match ask {
+            Some(asked) => LayoutEngine::Ask(asked),
+            None if graphs.is_empty() => LayoutEngine::Builtin,
+            None => LayoutEngine::Answers(graphs),
+        };
+        let measure = |_: &str, node: &GraphNode| layout.measured.get(&node.id).copied();
+        let options = LayoutOptions {
+            measure: Some(&measure),
+            spacing: layout.spacing,
+            engine,
+        };
+        let moved = match (command, definition) {
+            (Command::LayoutDocument(_), Some(definition)) => {
+                self.layout_document(&definition, layout.node_ids.as_deref(), &options)
+            }
+            (Command::LayoutSelection(_), _) => self.layout_selection(&options),
+            _ => self.layout_project(&options),
+        }
+        .map_err(|e| CommandError::Layout(e.to_string()))?;
+        to_json(moved)
+    }
+
+    /// The ELK graphs a layout command sends to the engine: each document's, and the ids made for
+    /// its reroutes. Laid out, and given back with the command, they make the layout. Nothing of
+    /// the model changes.
+    pub fn layout_graphs(&self, command: &Command) -> Result<Vec<LayoutGraph>, CommandError> {
+        let asked = RefCell::new(Vec::new());
+        self.clone().layout_command(command, Some(&asked))?;
+        Ok(asked.into_inner())
+    }
+
     /// Applies one command and reports what it changed.
     pub fn apply(&mut self, command: &Command) -> Result<Applied, CommandError> {
         if let Command::Batch { ops, dry_run } = command {
@@ -1711,46 +1774,9 @@ impl GraphModel {
                 self.set_node_type(node_id, *ty);
                 nothing()
             }
-            Command::LayoutDocument(args) => {
-                let definition = match args.as_ref().and_then(|a| a.definition_ref.as_deref()) {
-                    Some(definition) => definition.to_owned(),
-                    None => self.active_definition_ref(),
-                };
-                let layout = layout_args(args.as_ref().and_then(|a| a.options.as_ref()));
-                let measure = |_: &str, node: &GraphNode| layout.measured.get(&node.id).copied();
-                let options = LayoutOptions {
-                    measure: Some(&measure),
-                    spacing: layout.spacing,
-                };
-                to_json(
-                    self.layout_document(&definition, layout.node_ids.as_deref(), &options)
-                        .map_err(|e| CommandError::Layout(e.to_string()))?,
-                )?
-            }
-            Command::LayoutSelection(args) => {
-                let layout = layout_args(args.as_ref().and_then(|a| a.options.as_ref()));
-                let measure = |_: &str, node: &GraphNode| layout.measured.get(&node.id).copied();
-                let options = LayoutOptions {
-                    measure: Some(&measure),
-                    spacing: layout.spacing,
-                };
-                to_json(
-                    self.layout_selection(&options)
-                        .map_err(|e| CommandError::Layout(e.to_string()))?,
-                )?
-            }
-            Command::LayoutProject(args) => {
-                let layout = layout_args(args.as_ref().and_then(|a| a.options.as_ref()));
-                let measure = |_: &str, node: &GraphNode| layout.measured.get(&node.id).copied();
-                let options = LayoutOptions {
-                    measure: Some(&measure),
-                    spacing: layout.spacing,
-                };
-                to_json(
-                    self.layout_project(&options)
-                        .map_err(|e| CommandError::Layout(e.to_string()))?,
-                )?
-            }
+            Command::LayoutDocument(_)
+            | Command::LayoutSelection(_)
+            | Command::LayoutProject(_) => self.layout_command(command, None)?,
         })
     }
 }

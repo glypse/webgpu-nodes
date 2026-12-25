@@ -241,6 +241,11 @@ pub enum Query {
     ExportProject {
         options: crate::export::ExportOptions,
     },
+    /// The ELK graphs a layout command would send to the layout engine, for a build that has none. Laid out and given back in the command's `placements`, they make its layout.
+    LayoutGraphs {
+        #[schemars(with = "Value")]
+        command: Box<super::commands::Command>,
+    },
 }
 
 /// The arguments of `documentAsText`.
@@ -621,6 +626,9 @@ impl GraphModel {
             }
             Query::ExportProject { options } => ser(&self
                 .export_project(options)
+                .map_err(|e| QueryError::Invalid(e.to_string()))?)?,
+            Query::LayoutGraphs { command } => ser(&self
+                .layout_graphs(command)
                 .map_err(|e| QueryError::Invalid(e.to_string()))?)?,
         };
         Ok(result)

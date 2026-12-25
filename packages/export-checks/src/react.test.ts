@@ -55,9 +55,9 @@ describe("generated React components type-check and transform", () => {
 	for (const { name, text } of fixtures()) {
 		for (const language of ["typescript", "javascript"] as const) {
 			const suffix = language === "typescript" ? "ts" : "js";
-			test(`${name} ${language}`, () => {
+			test(`${name} ${language}`, async () => {
 				const model = new GraphModel(JSON.parse(text) as GraphProject);
-				const result = model.exportProject({
+				const result = await model.exportProject({
 					tag: tagOf(name, suffix),
 					renderers: ["webgpu", "webgl2"],
 					language,

@@ -7,7 +7,7 @@
 
 use super::ExportError;
 use super::element::{doc_text, ts_type};
-use super::print::{comment, format_typescript, literal};
+use super::print::{comment, literal};
 use crate::props::{Prop, PropBinding, PropType, PropsSchema};
 
 /// The names the render function reads itself, or that Vue reads from the props of a
@@ -194,11 +194,7 @@ pub(super) fn source(
     }
     out.push_str("\t\t\t\t},\n\t\t\t\tslots.default?.(),\n\t\t\t);\n\t},\n});\n");
 
-    if typed {
-        format_typescript(&format!("{class}.ts"), &out)
-    } else {
-        Ok(out)
-    }
+    Ok(out)
 }
 
 /// The Vue input of a uniform prop: a boolean, a number, a vector as an array, or an enum's name.

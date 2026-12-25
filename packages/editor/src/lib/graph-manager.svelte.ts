@@ -215,21 +215,21 @@ export class GraphManager extends GraphModel {
 	 * core estimates the rest.
 	 */
 	layoutDocument(definitionRef: string | null = null) {
-		return this.apply({
+		return this.layout({
 			kind: "layoutDocument",
 			args: { definitionRef, options: { measured: this.measuredSizes() } },
 		});
 	}
 
 	layoutSelection() {
-		return this.apply({
+		return this.layout({
 			kind: "layoutSelection",
 			args: { options: { measured: this.measuredSizes() } },
 		});
 	}
 
 	layoutProject() {
-		return this.apply({
+		return this.layout({
 			kind: "layoutProject",
 			args: { options: { measured: this.measuredSizes() } },
 		});

@@ -1,55 +1,7 @@
-//! Printing generated modules: TypeScript is parsed and printed by Oxc, so
-//! every export is formatted the same way; JavaScript is that output with its
-//! types stripped by Oxc's transformer, its JSDoc kept.
+//! The text of generated modules: literals, comments and escapes. The printing of a
+//! whole module, which parses it, is the `export-print` crate's (see `print_files`).
 
-use std::path::Path;
-
-use oxc_allocator::Allocator;
-use oxc_codegen::Codegen;
-use oxc_parser::Parser;
-use oxc_semantic::SemanticBuilder;
-use oxc_span::SourceType;
-use oxc_transformer::{TransformOptions, Transformer};
 use serde_json::Value;
-
-use super::ExportError;
-
-fn parse_error(file: &str, message: impl ToString) -> ExportError {
-    ExportError::Parse {
-        file: file.to_owned(),
-        message: message.to_string(),
-    }
-}
-
-/// `source`, a TypeScript module, parsed and printed again.
-pub fn format_typescript(file: &str, source: &str) -> Result<String, ExportError> {
-    let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, SourceType::ts()).parse();
-    if let Some(first) = parsed.diagnostics.first() {
-        return Err(parse_error(file, first));
-    }
-    Ok(Codegen::new().build(&parsed.program).code)
-}
-
-/// `source`, a TypeScript module, as JavaScript: its types removed, its comments kept.
-pub fn javascript(file: &str, source: &str) -> Result<String, ExportError> {
-    let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, SourceType::ts()).parse();
-    if let Some(first) = parsed.diagnostics.first() {
-        return Err(parse_error(file, first));
-    }
-    let mut program = parsed.program;
-    let scoping = SemanticBuilder::new()
-        .build(&program)
-        .semantic
-        .into_scoping();
-    let returned = Transformer::new(&allocator, Path::new(file), &TransformOptions::default())
-        .build_with_scoping(scoping, &mut program);
-    if let Some(first) = returned.diagnostics.first() {
-        return Err(parse_error(file, first));
-    }
-    Ok(Codegen::new().build(&program).code)
-}
 
 /// A string as a JavaScript literal. Text with line breaks is a template
 /// literal, so shader code reads as it is written.

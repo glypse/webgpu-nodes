@@ -69,7 +69,7 @@ export async function createSite(
 		const project = await readProject(fixture.project);
 		const model = new GraphModel(project);
 		try {
-			const exported = model.exportProject({
+			const exported = await model.exportProject({
 				tag: fixture.tag,
 				renderers: ["webgpu", "webgl2"],
 				language,

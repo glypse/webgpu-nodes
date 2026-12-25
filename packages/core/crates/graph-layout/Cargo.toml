@@ -1,0 +1,18 @@
+[package]
+name = "graph-layout"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "ELK, the automatic layout engine, on plain data: a graph in, positions out. Built into the core natively and as a WebAssembly module of its own for the editor, which loads it when a graph is first laid out"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Exact pin: ELK's placement changes between releases, so layouts would shift on upgrade.
+elk-layout = "=0.12.7"
+# The features the core's own JSON has, so the numbers of a graph read back as they were written.
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"

@@ -26,7 +26,7 @@ The ones whose names don't say enough:
 - Library versions: only the latest version of each library entry is stored until Beta; from Beta on, changed library entries keep their previous versions (`OLDER_SOURCES`) so saved projects load them. A ref to an older version of a known entry gets the latest definition and is reported as outdated; an unknown id resolves to nothing.
 - `src/catalog.rs`: add-menu entries (nodes, groups, zones, links) and search.
 - `src/assets/`: project asset metadata (`asset.rs`), bundles beside project JSON (`bundle.rs`), import description (`import.rs`).
-- `src/layout/`: auto-layout via ELK. `compute.rs` (`compute_layout`), `elk.rs` (the only call into `elk-layout`), `geometry.rs` (node sizes and handle offsets; `estimate_node_geometry` is the fallback when a front end can't measure a node), `branches.rs` (splits branching outputs at reroutes). `GraphModel::layout_definitions` lists the documents a project layout arranges; `path_to_definition` gives the group path that shows a document.
+- `src/layout/`: auto-layout via ELK. `compute.rs` (`compute_layout`), `elk.rs` (the only call into the `graph-layout` crate, which holds ELK; without the `layout` feature the layout is made in two steps: `GraphModel::layout_graphs` gives the ELK graphs, and a layout command carries back the placement of each (`LayoutRequest.placements`), made by the module), `geometry.rs` (node sizes and handle offsets; `estimate_node_geometry` is the fallback when a front end can't measure a node), `branches.rs` (splits branching outputs at reroutes). `GraphModel::layout_definitions` lists the documents a project layout arranges; `path_to_definition` gives the group path that shows a document.
 - `src/color/`, `src/curve.rs`, `src/ramp.rs`: thin wrappers over `graph-math` plus widget descriptions.
 - `src/testing.rs` (cfg(test)): `TestGraph` builder and `validate_wgsl` (naga).
 - `src/tests/` (cfg(test)): unit tests, one file per area.
@@ -61,7 +61,7 @@ The ones whose names don't say enough:
 - A compute zone has no pixel outside it: a pixel value linked in from outside is an invalid link.
 - WGSL's uniformity analysis is the referee for workgroup control flow (`src/compute.rs`): naga doesn't run it, so check a new case in Chrome (`getCompilationInfo`), and never accept what Chrome rejects.
 - Zone item handle ids are shared between the input and output nodes of a zone.
-- Layout: ELK is pinned exactly (`elk-layout = "=0.12.2"`) because placement changes between releases. `serde_json` has `float_roundtrip` so saved floats round-trip exactly.
+- Layout: ELK is pinned exactly (`elk-layout = "=0.12.7"`, in `graph-layout`) because placement changes between releases. `serde_json` has `float_roundtrip` so saved floats round-trip exactly.
 - Gestures: `edit_gesture(first, ..)` steps after the first only mark the gesture pending; `end_gesture()` (also run by `edit`, `batched`, `undo`, `redo`, `saved_marker` and a new gesture) takes the one snapshot. `saved_marker()`/`mark_saved_as()` let a save mark the project as it was when the save began.
 - Format: serde names (`camelCase`, `tag = "kind"`) define the saved file. Changing them breaks existing projects; `hydrate.rs` fills defaults for fields missing from older files.
 - `limits.rs` caps what a file can ask for; keep new expensive features under those caps.
@@ -85,4 +85,4 @@ The ones whose names don't say enough:
 
 ## Dependencies
 
-- Depends on (`Cargo.toml` has them all): `frame-ir` and `player-plan` for the plans it hands the player, `naga` for reading WGSL and writing WebGL2's GLSL, the `oxc_*` crates for printing exported modules (`src/export/`), and `elk-layout` for placing nodes.
+- Depends on (`Cargo.toml` has them all): `frame-ir` and `player-plan` for the plans it hands the player, `naga` for reading WGSL and writing WebGL2's GLSL, `export-print` (the `oxc_*` crates) for printing exported modules (`src/export/`; without the `print` feature a file comes back as written, with `print` saying what to print it as), and `graph-layout` (`elk-layout`) for placing nodes. The WebAssembly core builds without both features, and each is a WebAssembly module of its own that the editor loads on first use (`src/wasm/modules.ts`).

@@ -4,7 +4,6 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::{Value, json};
 
-use super::elk;
 use super::{LayoutError, LayoutSpacing, NodeGeometry};
 use crate::graph::{
     Bounds, EMPTY_FRAME_SIZE, FRAME_PADDING, FrameAnalysis, GraphEdge, GraphNode, LAYOUT_FRAME,
@@ -26,7 +25,13 @@ pub struct LayoutInput<'a> {
 /// so crossings are minimised with the handles' order, and each zone and
 /// frame is laid out as a block holding its nodes. Only links between the
 /// given nodes count. Returns the new top-left corner of every node laid out.
-pub fn compute_layout(input: &LayoutInput<'_>) -> Result<FxHashMap<String, Point>, LayoutError> {
+///
+/// `engine` lays out the ELK graph and gives the corner of each of its nodes; `None` is its answer
+/// when it keeps the graph for later, which gives no positions.
+pub fn compute_layout(
+    input: &LayoutInput<'_>,
+    engine: &mut dyn FnMut(ElkGraph) -> Result<Option<Vec<Option<Point>>>, LayoutError>,
+) -> Result<FxHashMap<String, Point>, LayoutError> {
     let nodes = input.nodes;
     if nodes.is_empty() {
         return Ok(FxHashMap::default());
@@ -151,27 +156,69 @@ pub fn compute_layout(input: &LayoutInput<'_>) -> Result<FxHashMap<String, Point
         "children": root_children,
         "edges": elk_edges,
     });
-    let laid_out = elk::layout(root)?;
+    let sizes: Vec<f64> = nodes
+        .iter()
+        .flat_map(|n| {
+            let size = geometries.get(n.id.as_str());
+            [
+                size.map_or(0.0, |g| g.width),
+                size.map_or(0.0, |g| g.height),
+            ]
+        })
+        .collect();
+    let graph = ElkGraph {
+        root,
+        nodes: nodes.iter().map(|n| n.id.clone()).collect(),
+        sizes: sizes.clone(),
+    };
+    let Some(at) = engine(graph)? else {
+        return Ok(FxHashMap::default());
+    };
+    let positions = nodes
+        .iter()
+        .zip(at)
+        .filter_map(|(node, at)| Some((node.id.clone(), at?)))
+        .collect();
+    Ok(finish_layout(nodes, &sizes, input.frames, positions))
+}
 
-    let mut positions = FxHashMap::default();
-    collect(&laid_out, (0.0, 0.0), &ids, &mut positions);
+/// What a document's layout sends to ELK: its graph, and the nodes it holds with their sizes
+/// (`width, height` for each), in one order.
+pub struct ElkGraph {
+    pub root: Value,
+    pub nodes: Vec<String>,
+    pub sizes: Vec<f64>,
+}
 
+/// The positions ELK gave `nodes`, finished: frames go around what they hold, and everything
+/// keeps the top-left corner the nodes had. `sizes` are `width, height` for each node.
+pub fn finish_layout(
+    nodes: &[GraphNode],
+    sizes: &[f64],
+    frames: &FrameAnalysis,
+    mut positions: FxHashMap<String, Point>,
+) -> FxHashMap<String, Point> {
+    let ids: FxHashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
     // Frames go where they're drawn: around what they hold, once it's moved.
     let placed: FxHashMap<&str, (Point, Size)> = nodes
         .iter()
-        .map(|n| {
+        .zip(sizes.as_chunks::<2>().0)
+        .map(|(n, size)| {
             let at = positions.get(&n.id).copied().unwrap_or(n.position);
-            let size = geometries
-                .get(n.id.as_str())
-                .map_or(Size::default(), |g| Size {
-                    width: g.width,
-                    height: g.height,
-                });
-            (n.id.as_str(), (at, size))
+            (
+                n.id.as_str(),
+                (
+                    at,
+                    Size {
+                        width: size[0],
+                        height: size[1],
+                    },
+                ),
+            )
         })
         .collect();
     let rects = frame_rects(
-        input.frames,
+        frames,
         |id| {
             placed.get(id).map(|(at, size)| Bounds {
                 x: at.x,
@@ -195,13 +242,13 @@ pub fn compute_layout(input: &LayoutInput<'_>) -> Result<FxHashMap<String, Point
         top_left(positions.values().copied()),
     ) else {
         log::warn!("the layout gave no positions for {} nodes", nodes.len());
-        return Ok(FxHashMap::default());
+        return FxHashMap::default();
     };
     let (dx, dy) = (before.x - after.x, before.y - after.y);
     for p in positions.values_mut() {
         *p = Point::new(p.x + dx, p.y + dy);
     }
-    Ok(positions)
+    positions
 }
 
 /// A port's id and its JSON; a port id given twice is kept once.
@@ -297,34 +344,6 @@ fn top_left(points: impl Iterator<Item = Point>) -> Option<Point> {
         y = y.min(p.y);
     }
     found.then_some(Point::new(x, y))
-}
-
-/// Reads the top-left corner of each node laid out, summing offsets through the blocks.
-fn collect(
-    parent: &Value,
-    offset: (f64, f64),
-    ids: &FxHashSet<&str>,
-    out: &mut FxHashMap<String, Point>,
-) {
-    let Some(children) = parent.get("children").and_then(Value::as_array) else {
-        return;
-    };
-    for child in children {
-        let Some(id) = child.get("id").and_then(Value::as_str) else {
-            continue;
-        };
-        let at = (offset.0 + coord(child, "x"), offset.1 + coord(child, "y"));
-        if ids.contains(id) {
-            out.insert(id.to_owned(), Point::new(at.0, at.1));
-        } else {
-            collect(child, at, ids, out);
-        }
-    }
-}
-
-/// ELK leaves a coordinate out when it's 0.
-fn coord(node: &Value, key: &str) -> f64 {
-    node.get(key).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

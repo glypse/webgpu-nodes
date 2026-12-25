@@ -87,7 +87,7 @@ const PAGE =
 export async function serveWrapperPage(options: WrapperPageOptions): Promise<WrapperPage> {
 	const project = JSON.parse(await Bun.file(FIXTURE).text()) as GraphProject;
 	const model = new GraphModel(project);
-	const exported = model.exportProject({
+	const exported = await model.exportProject({
 		tag: "root-interface",
 		renderers: ["webgpu", "webgl2"],
 		language: "typescript",

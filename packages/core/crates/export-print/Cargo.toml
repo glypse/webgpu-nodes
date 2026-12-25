@@ -1,0 +1,24 @@
+[package]
+name = "export-print"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Prints the TypeScript and JavaScript of a component export with Oxc, on plain text. Built into the core natively and as a WebAssembly module of its own for the editor, which loads it when a component is first exported"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Parses and prints the TypeScript an export is generated as, so its output is stable.
+oxc_allocator = "0.162"
+oxc_codegen = "0.162"
+oxc_parser = "0.162"
+oxc_span = "0.162"
+# Strips the types from the emitted TypeScript for JavaScript exports.
+oxc_semantic = "0.162"
+oxc_transformer = "0.162"
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"

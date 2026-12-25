@@ -6,8 +6,13 @@ license.workspace = true
 description = "Describes node groups in Rust: the builder behind the standard library and group text"
 
 [dependencies]
-shader-graph = { path = "../shader-graph" }
+# No default features: the WebAssembly core leaves the layout engine and the code printer out.
+shader-graph = { path = "../shader-graph", default-features = false }
 serde_json.workspace = true
 # Pure Rust, so the builder also builds for the WebAssembly bindings.
 sha1_smol = "1"
 thiserror.workspace = true
+
+[dev-dependencies]
+# Its tests lay out and print: the features a build of the WebAssembly core leaves out.
+shader-graph = { path = "../shader-graph", features = ["native", "layout", "print"] }

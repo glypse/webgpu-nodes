@@ -166,7 +166,14 @@ export {
 export { analyzeFrames, estimateFrameHeader, frameRects, unionOf } from "./wasm/frames";
 export type { Box, FrameAnalysis, FrameSize, ZoneBubble } from "./wasm/frames";
 export { GraphModel, libraryGroupDocument, ROOT_ID, sameItems } from "./wasm/model";
-export type { Diagnostic, GraphModelState, GroupTextDiagnostic, ShaderOptions } from "./wasm/model";
+export type {
+	Diagnostic,
+	GraphModelState,
+	GroupTextDiagnostic,
+	LayoutCommand,
+	ShaderOptions,
+} from "./wasm/model";
+export { forgetLoadedModules, preloadEditorModules } from "./wasm/modules";
 export { buildGroupText, groupTextHighlights } from "./wasm/group-text";
 export type { GroupTextBuild, GroupTextHighlight } from "./wasm/group-text";
 export {

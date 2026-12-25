@@ -77,7 +77,7 @@ GPUAdapter.prototype.requestDevice = async function (...args) {
 export async function serveExportPage(): Promise<{ origin: string; stop: () => Promise<void> }> {
 	const project = JSON.parse(await Bun.file(FIXTURE).text()) as GraphProject;
 	const model = new GraphModel(project);
-	const exported = model.exportProject({
+	const exported = await model.exportProject({
 		tag: "root-interface",
 		renderers: ["webgpu", "webgl2"],
 		language: "typescript",

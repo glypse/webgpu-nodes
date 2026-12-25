@@ -75,6 +75,7 @@ fn uses_the_front_ends_node_sizes() {
             between_layers: 10.0,
             ..Default::default()
         },
+        ..Default::default()
     };
     let ids = ["a".to_owned(), "b".to_owned()];
     model

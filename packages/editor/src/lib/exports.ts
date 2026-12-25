@@ -195,7 +195,8 @@ async function fetchInlineFile(path: string): Promise<Uint8Array<ArrayBuffer>> {
  */
 export function exportProblem(model: GraphModel, options: ExportOptions): string | null {
 	try {
-		model.exportProject(options);
+		// Refusals come before any printing, so the unprinted export is enough to tell.
+		model.exportUnprinted(options);
 		return null;
 	} catch (error) {
 		return error instanceof Error ? error.message : String(error);
@@ -213,7 +214,7 @@ export async function componentZip(
 	options: ExportOptions,
 	assetFile: (id: string) => Blob | undefined,
 ): Promise<Uint8Array<ArrayBuffer>> {
-	const exported = model.exportProject(options);
+	const exported = await model.exportProject(options);
 	const entries: [string, Uint8Array][] = exported.files.map((file) => [
 		file.path,
 		typeof file.contents === "string" ? ENCODER.encode(file.contents) : file.contents,

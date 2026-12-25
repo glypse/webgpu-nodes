@@ -59,7 +59,7 @@ async function exportElement(
 		await Bun.file(join(ROOT, "fixtures/gpu", fixture, "project.json")).text(),
 	) as GraphProject;
 	const model = new GraphModel(project);
-	const exported = model.exportProject({
+	const exported = await model.exportProject({
 		tag,
 		renderers,
 		language: "typescript",

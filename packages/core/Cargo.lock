@@ -790,6 +790,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0440157235aa4badd45ea073af8de2ba44ffead74bf8a7833b215533c36f08e"
 
 [[package]]
+name = "export-print"
+version = "0.1.0"
+dependencies = [
+ "oxc_allocator",
+ "oxc_codegen",
+ "oxc_parser",
+ "oxc_semantic",
+ "oxc_span",
+ "oxc_transformer",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "fancy-regex"
 version = "0.20.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1066,6 +1081,15 @@ dependencies = [
  "presser",
  "thiserror",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "graph-layout"
+version = "0.1.0"
+dependencies = [
+ "elk-layout",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -3650,10 +3674,11 @@ dependencies = [
  "audioadapter",
  "audioadapter-buffers",
  "base64",
- "elk-layout",
+ "export-print",
  "fancy-regex 0.20.2",
  "flate2",
  "frame-ir",
+ "graph-layout",
  "graph-math",
  "hound",
  "image",
@@ -3662,11 +3687,8 @@ dependencies = [
  "log",
  "naga",
  "oxc_allocator",
- "oxc_codegen",
  "oxc_parser",
- "oxc_semantic",
  "oxc_span",
- "oxc_transformer",
  "player-core",
  "player-plan",
  "postcard",

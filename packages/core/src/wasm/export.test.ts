@@ -68,7 +68,7 @@ describe("generated exports type-check", () => {
 				const suffix = language === "typescript" ? "ts" : "js";
 				let result;
 				try {
-					result = model.exportProject({
+					result = await model.exportProject({
 						tag: tagOf(name, suffix),
 						renderers: ["webgpu", "webgl2"],
 						language,

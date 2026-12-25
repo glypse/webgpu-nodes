@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { dev } from "$app/env";
-	import { BUNDLE_EXTENSIONS } from "$core";
+	import { BUNDLE_EXTENSIONS, type LayoutCommand, preloadEditorModules } from "$core";
 	import {
 		DevTools,
 		Editor,
@@ -30,6 +30,8 @@
 	// The editor is drawn under the loading shell: removing it shows the editor.
 	onMount(() => {
 		document.getElementById("loading-shell")?.remove();
+		// The layout engine and the code printer load apart from the core, once the browser is idle.
+		preloadEditorModules();
 	});
 
 	const devTools = new DevTools(dev);
@@ -98,17 +100,32 @@
 		if (id) graph.apply({ kind: "previewNode", args: { nodeId: id } });
 	}
 
+	/** Why the last layout failed, shown until dismissed. */
+	let layoutError = $state<string | null>(null);
+
+	/** Runs a layout, which loads the layout engine the first time, and shows what goes wrong. */
+	async function lay(command: LayoutCommand, then?: () => Promise<void> | undefined) {
+		try {
+			if (await graph.layout(command)) await then?.();
+		} catch (error) {
+			layoutError = error instanceof Error ? error.message : String(error);
+		}
+	}
+
 	async function handleLayoutSelected() {
-		await graph.apply({ kind: "layoutSelection", args: null });
+		await lay({ kind: "layoutSelection", args: null });
 	}
 
 	async function handleLayoutDocument() {
-		if (await graph.apply({ kind: "layoutDocument", args: null }))
-			await graph.canvas?.fitView();
+		// The document open now: the view is moved only if it is still the one open when the layout is done.
+		const definitionRef = graph.activeDefinitionRef;
+		await lay({ kind: "layoutDocument", args: { definitionRef } }, () =>
+			graph.activeDefinitionRef === definitionRef ? graph.canvas?.fitView() : undefined,
+		);
 	}
 
 	async function handleLayoutGraph() {
-		if (await graph.apply({ kind: "layoutProject", args: null })) await graph.canvas?.fitView();
+		await lay({ kind: "layoutProject", args: null }, () => graph.canvas?.fitView());
 	}
 
 	let pruneDialogOpen = $state(false);
@@ -393,6 +410,33 @@
 		</AlertDialog.Content>
 	</AlertDialog.Root>
 
+	<AlertDialog.Root
+		bind:open={
+			() => layoutError !== null,
+			(open) => {
+				if (!open) layoutError = null;
+			}
+		}
+	>
+		<AlertDialog.Content interactOutsideBehavior="ignore" showCloseButton={false}>
+			<AlertDialog.Header>
+				<AlertDialog.Title>The layout couldn't be made</AlertDialog.Title>
+				<AlertDialog.Description class="wrap-anywhere"
+					>{layoutError}</AlertDialog.Description
+				>
+			</AlertDialog.Header>
+			<AlertDialog.Footer>
+				<AlertDialog.Action
+					class={buttonVariants()}
+					onclick={() => {
+						layoutError = null;
+					}}
+				>
+					OK
+				</AlertDialog.Action>
+			</AlertDialog.Footer>
+		</AlertDialog.Content>
+	</AlertDialog.Root>
 	<AlertDialog.Root bind:open={pruneDialogOpen}>
 		<AlertDialog.Content interactOutsideBehavior="ignore" showCloseButton={false}>
 			<AlertDialog.Header>

@@ -67,14 +67,14 @@ async function staticFile(dir: string, path: string): Promise<Response> {
 export async function serveExportModes(): Promise<ExportModes> {
 	const project = JSON.parse(await Bun.file(FIXTURE).text()) as GraphProject;
 	const model = new GraphModel(project);
-	const npm = model.exportProject({
+	const npm = await model.exportProject({
 		tag: "root-interface",
 		renderers: ["webgpu", "webgl2"],
 		language: "typescript",
 		mode: "npm",
 		framework: null,
 	});
-	const inline = model.exportProject({
+	const inline = await model.exportProject({
 		tag: "root-interface",
 		renderers: ["webgpu", "webgl2"],
 		language: "javascript",

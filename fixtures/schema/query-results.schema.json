@@ -152,6 +152,12 @@
 		"isValidConnection": {
 			"type": "boolean"
 		},
+		"layoutGraphs": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/LayoutGraph"
+			}
+		},
 		"missingAsset": {
 			"type": "boolean"
 		},
@@ -332,6 +338,7 @@
 		"isLocked",
 		"isLockedAt",
 		"isValidConnection",
+		"layoutGraphs",
 		"missingAsset",
 		"nodeLabels",
 		"nodeSockets",
@@ -2780,6 +2787,17 @@
 				},
 				"contents": {
 					"$ref": "#/$defs/ExportContents"
+				},
+				"print": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PrintMode"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "Set when the text is still to be printed, as this says: an export made without the\n`print` feature (the editor's) leaves printing to the page's module of its own."
 				}
 			},
 			"required": ["path", "contents"],
@@ -2814,6 +2832,21 @@
 					"required": ["encoding", "base64"]
 				}
 			]
+		},
+		"PrintMode": {
+			"oneOf": [
+				{
+					"type": "string",
+					"const": "typescript",
+					"description": "TypeScript, parsed and printed again."
+				},
+				{
+					"type": "string",
+					"const": "javascript",
+					"description": "JavaScript: the TypeScript printed, then with its types removed."
+				}
+			],
+			"description": "What a generated module is printed as (see the `export-print` crate)."
 		},
 		"ExportAsset": {
 			"type": "object",
@@ -2853,6 +2886,39 @@
 		"Renderer": {
 			"type": "string",
 			"enum": ["webgpu", "webgl2"]
+		},
+		"LayoutGraph": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"definitionRef": {
+					"type": "string"
+				},
+				"graph": {
+					"type": "string"
+				},
+				"nodes": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"sizes": {
+					"type": "array",
+					"items": {
+						"type": "number",
+						"format": "double"
+					}
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": ["definitionRef", "graph", "nodes", "sizes", "ids"],
+			"description": "What a document's layout asks of the layout engine, for a build that has none: the ELK graph\nas JSON text, the nodes it holds (their ids, in the order the answer numbers them) with their\nsizes (`width, height` for each), and the ids the layout made for the reroutes that split\nbranching outputs, in the order it made them."
 		}
 	}
 }

@@ -39,7 +39,7 @@ async function exportsOf(names: readonly string[]): Promise<Map<string, Uint8Arr
 			await Bun.file(join(ROOT, "fixtures/gpu", name, "project.json")).text(),
 		) as GraphProject;
 		const model = new GraphModel(project);
-		const exported = model.exportProject({
+		const exported = await model.exportProject({
 			tag: "direct-canvas",
 			renderers: ["webgpu", "webgl2"],
 			language: "typescript",

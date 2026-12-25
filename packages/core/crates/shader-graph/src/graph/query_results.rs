@@ -837,6 +837,10 @@ pub fn result_schemas(generator: &mut SchemaGenerator) -> BTreeMap<&'static str,
         generator.subschema_for::<DocumentTextWire>(),
     );
     put("exportProject", generator.subschema_for::<Export>());
+    put(
+        "layoutGraphs",
+        generator.subschema_for::<Vec<crate::layout::LayoutGraph>>(),
+    );
     schemas
 }
 

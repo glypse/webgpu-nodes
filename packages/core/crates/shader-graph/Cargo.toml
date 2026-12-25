@@ -41,8 +41,12 @@ image = { version = "0.25", optional = true, default-features = false, features 
 ] }
 zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
 uuid = { version = "1", features = ["v4", "js"] }
-# Exact pin: ELK's placement changes between releases, so layouts would shift on upgrade.
-elk-layout = "=0.12.7"
+# ELK, the automatic layout. Without it the core still builds the graph ELK lays out and applies
+# the answer, so the editor can lay out in a WebAssembly module of its own.
+graph-layout = { path = "../graph-layout", optional = true }
+# Prints the generated TypeScript and JavaScript of an export. Without it an export's files
+# come back as written, with what to print them as, for the editor's module of its own.
+export-print = { path = "../export-print", optional = true }
 fancy-regex = "0.20"
 # Reads the serde attributes that shape a type on the wire. Fields with a custom
 # `deserialize_with` carry their wire type in a `#[ts]` attribute, so ts-rs's
@@ -53,24 +57,22 @@ xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 # Parses Custom WGSL to find the built-ins it calls, for the compatibility analysis.
 # `glsl-out` translates passes for WebGL2 (GLSL ES 3.00).
 naga = { version = "31", features = ["wgsl-in", "glsl-out"] }
-# Parses and prints the TypeScript a frame program is emitted as, so its output is stable.
-oxc_allocator = "0.162"
-oxc_codegen = "0.162"
-oxc_parser = "0.162"
-oxc_span = "0.162"
-# Strips the types from the emitted TypeScript for JavaScript exports.
-oxc_semantic = "0.162"
-oxc_transformer = "0.162"
 hound = "3.5"
 rubato = "5"
 audioadapter-buffers = "5.2.0"
 audioadapter = "5"
 
 [features]
-default = ["native"]
+default = ["native", "layout", "print"]
 native = ["dep:image"]
+layout = ["dep:graph-layout"]
+print = ["dep:export-print"]
 
 [dev-dependencies]
+# The export tests parse what an export writes.
+oxc_allocator = "0.162"
+oxc_parser = "0.162"
+oxc_span = "0.162"
 # Parses the GLSL a WebGL 2 export ships, to check its minified text (`project_minify`).
 naga = { version = "31", features = ["glsl-in"] }
 player-core = { path = "../player-core", features = ["compute"] }

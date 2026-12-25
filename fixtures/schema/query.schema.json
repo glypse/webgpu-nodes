@@ -1211,6 +1211,26 @@
 			},
 			"required": ["kind", "args"],
 			"additionalProperties": false
+		},
+		{
+			"description": "The ELK graphs a layout command would send to the layout engine, for a build that has none. Laid out and given back in the command's `placements`, they make its layout.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "layoutGraphs"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"command": true
+					},
+					"additionalProperties": false,
+					"required": ["command"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
 		}
 	],
 	"$defs": {

@@ -4,6 +4,8 @@ import type { Export as ExportWire } from "../generated/Export";
 import type { ExportOptions } from "../generated/ExportOptions";
 import type { GroupsExport } from "../generated/GroupsExport";
 import type { Incompatibility } from "../generated/Incompatibility";
+import type { LayoutGraph } from "../generated/LayoutGraph";
+import type { LayoutPlacement } from "../generated/LayoutPlacement";
 import type { OutdatedLibraryWire } from "../generated/OutdatedLibraryWire";
 import type { PathLabelWire } from "../generated/PathLabelWire";
 import type { PropsSchema } from "../generated/PropsSchema";
@@ -23,6 +25,7 @@ import type {
 import type { InputValue, NodeData } from "../types/node-data";
 import type { SocketType } from "../types/values";
 import { core } from "./init";
+import { layOutGraphs, type PrintJob, printTexts } from "./modules";
 import type { SocketRef, UniformValue } from "./plan";
 import type { RenderPlan } from "./render-plan";
 import { defaultScreen, defaultSettings, standardLibrary } from "./static";
@@ -140,6 +143,21 @@ export type Export = {
 	/** The player an inline export carries; `null` for npm. */
 	player: ExportWire["player"];
 };
+
+/** The commands that arrange nodes. */
+export type LayoutCommand = Extract<
+	Command,
+	{ kind: "layoutDocument" | "layoutSelection" | "layoutProject" }
+>;
+
+/** `command` with the placements in its options. */
+function withPlacements(command: LayoutCommand, placements: LayoutPlacement[]): LayoutCommand {
+	const options = { ...command.args?.options, placements };
+	if (command.kind === "layoutDocument") {
+		return { kind: command.kind, args: { ...command.args, options } };
+	}
+	return { kind: command.kind, args: { options } };
+}
 
 function decodeBase64(text: string): Uint8Array {
 	return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -473,6 +491,58 @@ export class GraphModel {
 		} catch (error) {
 			if (error instanceof Error) return error.message;
 			throw error;
+		}
+	}
+
+	/**
+	 * A layout command, run. The core here has no layout engine: it gives the graphs the layout
+	 * sends to ELK, which a module of its own lays out, and the command is applied with the
+	 * placements, as one edit.
+	 *
+	 * What the command means is fixed when it is asked: the open document, and for a selection the
+	 * nodes selected then, whatever is open or selected by the time the module answers. The
+	 * placements are of the project as it was asked, so if its content changed meanwhile (the nodes
+	 * and links, not their positions) they are asked for again.
+	 */
+	async layout(command: LayoutCommand): Promise<boolean> {
+		const asked = this.layoutAsked(command);
+		if (!asked) return false;
+		for (;;) {
+			const content = this.content.value;
+			const graphs = this.read<LayoutGraph[]>("layoutGraphs", { command: asked });
+			if (graphs.length === 0) return this.apply(asked) === true;
+			const placements = await layOutGraphs(graphs);
+			if (this.content.value !== content) continue;
+			return this.apply(withPlacements(asked, placements)) === true;
+		}
+	}
+
+	/** `command` with the document and the nodes it means named, or `null` when it lays out nothing. */
+	private layoutAsked(command: LayoutCommand): LayoutCommand | null {
+		switch (command.kind) {
+			case "layoutProject":
+				return command;
+			case "layoutDocument":
+				return {
+					kind: "layoutDocument",
+					args: {
+						...command.args,
+						definitionRef: command.args?.definitionRef ?? this.activeDefinitionRef,
+					},
+				};
+			case "layoutSelection": {
+				if (this.isLocked || this.state.selectedNodeIds.length === 0) return null;
+				return {
+					kind: "layoutDocument",
+					args: {
+						definitionRef: this.activeDefinitionRef,
+						options: {
+							...command.args?.options,
+							nodeIds: [...this.state.selectedNodeIds],
+						},
+					},
+				};
+			}
 		}
 	}
 
@@ -1303,20 +1373,37 @@ export class GraphModel {
 	/**
 	 * The files of a Custom Element export of the project, and the assets to copy
 	 * into `assets/`. Refused, with the reasons, when a renderer can't run the project.
+	 * Async: the first export loads the module that prints the code.
 	 */
-	exportProject(options: ExportOptions): Export {
-		const wire = this.read<ExportWire>("exportProject", { options });
-		return {
-			assets: wire.assets,
-			player: wire.player,
-			files: wire.files.map((file) => ({
-				path: file.path,
-				contents:
-					file.contents.encoding === "text"
-						? file.contents.text
-						: decodeBase64(file.contents.base64),
-			})),
-		};
+	async exportProject(options: ExportOptions): Promise<Export> {
+		const wire = this.exportUnprinted(options);
+		const jobs: PrintJob[] = [];
+		const texts: { file: number; job: number }[] = [];
+		const files: ExportFile[] = wire.files.map((file, index) => {
+			if (file.contents.encoding === "base64") {
+				return { path: file.path, contents: decodeBase64(file.contents.base64) };
+			}
+			if (file.print) {
+				texts.push({ file: index, job: jobs.length });
+				jobs.push({ file: file.path, source: file.contents.text, mode: file.print });
+			}
+			return { path: file.path, contents: file.contents.text };
+		});
+		// The core can't print in this build: Oxc is a module of its own, loaded on the first export.
+		const printed = jobs.length > 0 ? await printTexts(jobs) : [];
+		for (const { file, job } of texts) {
+			const exported = files[file];
+			if (exported) exported.contents = printed[job] ?? "";
+		}
+		return { assets: wire.assets, player: wire.player, files };
+	}
+
+	/**
+	 * The export `exportProject` prints: its files as written, each with what to print it as.
+	 * It refuses what an export refuses, so it tells whether an export can be made, and why not.
+	 */
+	exportUnprinted(options: ExportOptions): ExportWire {
+		return this.read<ExportWire>("exportProject", { options });
 	}
 
 	compatibility(): Incompatibility[] {

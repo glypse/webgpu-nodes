@@ -85,8 +85,8 @@ const FIXTURE_PATHS: [name: string, path: string][] = [
 ];
 
 /** The project file the exporter writes for the model, as `project.bin` holds it. */
-function exportedProjectFile(model: GraphModel): Uint8Array {
-	const result = model.exportProject({
+async function exportedProjectFile(model: GraphModel): Promise<Uint8Array> {
+	const result = await model.exportProject({
 		tag: "pc-check",
 		renderers: ["webgpu"],
 		language: "typescript",
@@ -230,7 +230,7 @@ async function setUp(path: string) {
 	const model = new GraphModel(project);
 	// The export's plan (`export::plan_options` in shader-graph): the root's props are its only uniforms.
 	const plan = model.renderPlan({ uniformScopes: model.editableScopes(), interfaceOnly: true });
-	const shipped = await loadShipped(exportedProjectFile(model));
+	const shipped = await loadShipped(await exportedProjectFile(model));
 	const assets = (JSON.parse(plan.player.assetNames()) as string[]).length;
 	return {
 		plan,

@@ -16,7 +16,7 @@ test("an export whose project file and player binary are data: URLs loads withou
 		await readFile(join(ROOT, "fixtures/gpu/flow-zoom/project.json"), "utf8"),
 	) as GraphProject;
 	const model = new GraphModel(project);
-	const exported = model.exportProject({
+	const exported = await model.exportProject({
 		tag: "data-url-check",
 		renderers: ["webgpu"],
 		language: "typescript",

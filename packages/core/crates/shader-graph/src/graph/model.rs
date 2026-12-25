@@ -26,8 +26,9 @@ use crate::color::color_mode_conversion;
 use crate::curve::CurvePoint;
 use crate::enums::{EnumDocument, MATCH, MATCH_SELECTOR, group_constants, hidden_inputs_of};
 use crate::layout::{
-    InputRow, LayoutError, LayoutInput, LayoutOptions, NodeGeometry, NodeRows, RerouteBranches,
-    compute_layout, estimate_node_geometry, reroute_branches,
+    ElkGraph, InputRow, LayoutEngine, LayoutError, LayoutGraph, LayoutInput, LayoutOptions,
+    LayoutPlacement, Mint, NodeGeometry, NodeRows, RerouteBranches, compute_layout,
+    estimate_node_geometry, finish_layout, layout_positions, reroute_branches,
 };
 use crate::library::is_library_ref;
 use crate::nodes::{
@@ -1939,9 +1940,13 @@ impl GraphModel {
         if self.project.document(definition_ref).is_none() || is_library_ref(definition_ref) {
             return Ok(false);
         }
+        if let LayoutEngine::Answers(placements) = options.engine {
+            return self.layout_placed(definition_ref, node_ids, placements);
+        }
+        let mint = Mint::new(None);
         let only: Option<FxHashSet<&str>> =
             node_ids.map(|ids| ids.iter().map(String::as_str).collect());
-        let branched = self.split_branches(definition_ref, only.as_ref());
+        let branched = self.split_branches(definition_ref, only.as_ref(), &mint);
         let Some(doc) = self.project.document(definition_ref) else {
             return Ok(false);
         };
@@ -1969,15 +1974,116 @@ impl GraphModel {
                 None => estimate,
             }
         };
-        let positions = compute_layout(&LayoutInput {
-            nodes: &nodes,
-            edges: doc.edges(),
-            zones: &zones,
-            frames: &frames,
-            geometry: &geometry,
-            spacing: options.spacing,
-        })?;
+        let mut engine = |graph: ElkGraph| -> Result<Option<Vec<Option<Point>>>, LayoutError> {
+            if let LayoutEngine::Ask(asked) = options.engine {
+                let text = serde_json::to_string(&graph.root)
+                    .map_err(|e| LayoutError::Elk(e.to_string()))?;
+                asked.borrow_mut().push(LayoutGraph {
+                    definition_ref: definition_ref.to_owned(),
+                    graph: text,
+                    nodes: graph.nodes,
+                    sizes: graph.sizes,
+                    ids: mint.made(),
+                });
+                return Ok(None);
+            }
+            layout_positions(&graph).map(Some)
+        };
+        let positions = compute_layout(
+            &LayoutInput {
+                nodes: &nodes,
+                edges: doc.edges(),
+                zones: &zones,
+                frames: &frames,
+                geometry: &geometry,
+                spacing: options.spacing,
+            },
+            &mut engine,
+        )?;
         Ok(self.apply_positions(definition_ref, &positions) || !branched.is_empty())
+    }
+
+    /// `layout_document` with the layout made elsewhere: the placement of the document's graph
+    /// (see `LayoutGraph`). The reroutes are made with the ids the placement carries, so the nodes
+    /// are those the graph held. A placement that doesn't fit the document is refused, with
+    /// nothing changed.
+    fn layout_placed(
+        &mut self,
+        definition_ref: &str,
+        node_ids: Option<&[String]>,
+        placements: &[LayoutPlacement],
+    ) -> Result<bool, LayoutError> {
+        let only: Option<FxHashSet<&str>> =
+            node_ids.map(|ids| ids.iter().map(String::as_str).collect());
+        let Some(doc) = self.project.document(definition_ref) else {
+            return Ok(false);
+        };
+        let has_nodes = doc
+            .nodes()
+            .iter()
+            .any(|n| only.as_ref().is_none_or(|o| o.contains(n.id.as_str())));
+        let placement = placements
+            .iter()
+            .find(|p| p.definition_ref == definition_ref);
+        let Some(placement) = placement else {
+            return if has_nodes {
+                Err(LayoutError::Missing(definition_ref.to_owned()))
+            } else {
+                Ok(false)
+            };
+        };
+        self.check_placement(definition_ref, placement)?;
+        let mint = Mint::new(Some(&placement.ids));
+        let branched = self.split_branches(definition_ref, only.as_ref(), &mint);
+        let Some(doc) = self.project.document(definition_ref) else {
+            return Ok(false);
+        };
+        let nodes: Vec<GraphNode> = placement
+            .nodes
+            .iter()
+            .filter_map(|id| doc.node(id).cloned())
+            .collect();
+        let positions = nodes
+            .iter()
+            .zip(placement.positions.as_chunks::<2>().0)
+            .filter_map(|(node, xy)| match xy {
+                [Some(x), Some(y)] => Some((node.id.clone(), Point::new(*x, *y))),
+                _ => None,
+            })
+            .collect();
+        let frames = self.frame_analysis(doc);
+        let positions = finish_layout(&nodes, &placement.sizes, &frames, positions);
+        Ok(self.apply_positions(definition_ref, &positions) || !branched.is_empty())
+    }
+
+    /// Whether `placement` fits the document: a position and a size for each node it names, and
+    /// each of those nodes is the document's, or a reroute the layout makes.
+    fn check_placement(
+        &self,
+        definition_ref: &str,
+        placement: &LayoutPlacement,
+    ) -> Result<(), LayoutError> {
+        let misfit = |what: String| LayoutError::Misfit(definition_ref.to_owned(), what);
+        let count = placement.nodes.len();
+        if placement.positions.len() != count * 2 || placement.sizes.len() != count * 2 {
+            return Err(misfit(format!(
+                "{count} nodes, {} positions and {} sizes",
+                placement.positions.len(),
+                placement.sizes.len()
+            )));
+        }
+        let Some(doc) = self.project.document(definition_ref) else {
+            return Err(misfit("the document is gone".to_owned()));
+        };
+        let made: FxHashSet<&str> = placement.ids.iter().map(String::as_str).collect();
+        match placement
+            .nodes
+            .iter()
+            .find(|id| doc.node(id).is_none() && !made.contains(id.as_str()))
+        {
+            Some(gone) => Err(misfit(format!("the node \"{gone}\" isn't in it"))),
+            None => Ok(()),
+        }
     }
 
     /// Lay out the selected nodes of the active document, among themselves.
@@ -1992,8 +2098,31 @@ impl GraphModel {
 
     /// Lay out every document of the project (the standard library excluded).
     pub fn layout_project(&mut self, options: &LayoutOptions<'_>) -> Result<bool, LayoutError> {
+        let definitions = self.layout_definitions();
+        if let LayoutEngine::Answers(placements) = options.engine {
+            // All of them fit, or nothing is laid out.
+            for placement in placements {
+                if !definitions.contains(&placement.definition_ref) {
+                    return Err(LayoutError::Misfit(
+                        placement.definition_ref.clone(),
+                        "it isn't a document of the project".to_owned(),
+                    ));
+                }
+            }
+            for key in &definitions {
+                if let Some(placement) = placements.iter().find(|p| &p.definition_ref == key) {
+                    self.check_placement(key, placement)?;
+                } else if self
+                    .project
+                    .document(key)
+                    .is_some_and(|doc| !doc.nodes().is_empty())
+                {
+                    return Err(LayoutError::Missing(key.clone()));
+                }
+            }
+        }
         let mut moved = false;
-        for key in self.layout_definitions() {
+        for key in definitions {
             moved |= self.layout_document(&key, None, options)?;
         }
         Ok(moved)
@@ -2015,6 +2144,7 @@ impl GraphModel {
         &mut self,
         definition_ref: &str,
         only: Option<&FxHashSet<&str>>,
+        mint: &Mint<'_>,
     ) -> FxHashSet<String> {
         let Some(doc) = self.project.document(definition_ref) else {
             return FxHashSet::default();
@@ -2026,7 +2156,13 @@ impl GraphModel {
             reroutes,
             links,
             moved,
-        } = reroute_branches(doc.nodes(), doc.edges(), among, || self.next_id(), &skipped);
+        } = reroute_branches(
+            doc.nodes(),
+            doc.edges(),
+            among,
+            || mint.next(&self.ids),
+            &skipped,
+        );
         if reroutes.is_empty() {
             return FxHashSet::default();
         }

@@ -20,6 +20,7 @@ use shader_graph::graph::{
     AppliedWire, BatchResult, Command, GraphDocument, GraphEdge, GraphNode, GraphProject,
     ModelPatchWire, ProjectSettings,
 };
+use shader_graph::layout::LayoutGraph;
 use shader_graph::props::PropsSchema;
 use ts_rs::{Config, TS};
 
@@ -76,6 +77,7 @@ fn export_bindings() {
     InlinePlayer::export_all(&config).expect("InlinePlayer exports");
     Framework::export_all(&config).expect("Framework exports");
     FrameworkInfo::export_all(&config).expect("FrameworkInfo exports");
+    LayoutGraph::export_all(&config).expect("LayoutGraph exports");
     ExportedPlan::export_all(&config).expect("the render section exports");
     ExportMeta::export_all(&config).expect("the metadata section exports");
     common::format(&out);
@@ -89,6 +91,7 @@ fn export_types_are_current() {
     let dir = std::env::temp_dir().join(format!("wgn-export-types-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a temporary directory");
     let config = Config::new().with_out_dir(&dir).with_large_int("number");
+    LayoutGraph::export_all(&config).expect("LayoutGraph exports");
     ExportedPlan::export_all(&config).expect("the render section exports");
     ExportMeta::export_all(&config).expect("the metadata section exports");
     let names: Vec<String> = std::fs::read_dir(&dir)

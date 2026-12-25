@@ -14,7 +14,7 @@ if (project.assets?.length) {
 	throw new Error("the export test route can't copy assets yet");
 }
 const model = new GraphModel(project);
-const exported = model.exportProject({
+const exported = await model.exportProject({
 	tag: "export-fixture",
 	renderers: ["webgpu", "webgl2"],
 	language: "typescript",

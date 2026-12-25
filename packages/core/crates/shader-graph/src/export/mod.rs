@@ -79,9 +79,26 @@ pub const PROJECT_FILE: &str = "project.bin";
 
 /// A file of the export: text, or the bytes of `project.bin`.
 #[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
+#[ts(optional_fields)]
 pub struct ExportFile {
     pub path: String,
     pub contents: ExportContents,
+    /// Set when the text is still to be printed, as this says: an export made without the
+    /// `print` feature (the editor's) leaves printing to the page's module of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub print: Option<PrintMode>,
+}
+
+/// What a generated module is printed as (see the `export-print` crate).
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum PrintMode {
+    /// TypeScript, parsed and printed again.
+    Typescript,
+    /// JavaScript: the TypeScript printed, then with its types removed.
+    Javascript,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
@@ -317,17 +334,16 @@ pub fn export(
                 Framework::Solid => solid::source(tag, &class, &props, typed)?,
                 Framework::Preact => preact::source(tag, &class, &props, typed)?,
             };
-            Some((path, text))
+            // Only Vue's TypeScript wrapper is printed: the others are written out as they are.
+            let print = (framework == Framework::Vue && typed).then_some(PrintMode::Typescript);
+            Some((path, text, print))
         }
         _ => None,
     };
 
-    let (element_file, element_contents) = match options.language {
-        Language::Typescript => (format!("{tag}.ts"), element_ts),
-        Language::Javascript => (
-            format!("{tag}.js"),
-            print::javascript(&format!("{tag}.ts"), &element_ts)?,
-        ),
+    let (element_file, element_print) = match options.language {
+        Language::Typescript => (format!("{tag}.ts"), PrintMode::Typescript),
+        Language::Javascript => (format!("{tag}.js"), PrintMode::Javascript),
     };
     let mut files = vec![
         ExportFile {
@@ -335,21 +351,22 @@ pub fn export(
             contents: ExportContents::Base64 {
                 base64: base64::prelude::BASE64_STANDARD.encode(&data),
             },
+            print: None,
         },
         ExportFile {
             path: element_file,
-            contents: ExportContents::Text {
-                text: element_contents,
-            },
+            contents: ExportContents::Text { text: element_ts },
+            print: Some(element_print),
         },
     ];
-    if let Some((path, text)) = wrapper {
+    if let Some((path, text, print)) = wrapper {
         files.push(ExportFile {
             path,
             contents: ExportContents::Text { text },
+            print,
         });
     }
-    Ok(Export {
+    let mut export = Export {
         files,
         assets: assets
             .into_iter()
@@ -359,7 +376,40 @@ pub fn export(
             })
             .collect(),
         player,
-    })
+    };
+    print_files(&mut export.files)?;
+    Ok(export)
+}
+
+/// Prints the files that ask for it. Without the `print` feature they stay as written, each
+/// with its `print` set, for a printer of the caller's own (the editor's WebAssembly module).
+#[cfg(feature = "print")]
+fn print_files(files: &mut [ExportFile]) -> Result<(), ExportError> {
+    for file in files {
+        let (Some(mode), ExportContents::Text { text }) = (file.print.take(), &mut file.contents)
+        else {
+            continue;
+        };
+        let mode = match mode {
+            PrintMode::Typescript => export_print::Mode::Typescript,
+            PrintMode::Javascript => export_print::Mode::Javascript,
+        };
+        *text =
+            export_print::print(&file.path, text, mode).map_err(|message| ExportError::Parse {
+                file: file.path.clone(),
+                message,
+            })?;
+    }
+    Ok(())
+}
+
+#[cfg(not(feature = "print"))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the signature of the printing build"
+)]
+fn print_files(_: &mut [ExportFile]) -> Result<(), ExportError> {
+    Ok(())
 }
 
 /// The package entry an npm element imports its class from, for `renderers` (deduplicated,

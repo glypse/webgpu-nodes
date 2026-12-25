@@ -14,9 +14,12 @@ inputs = [
 
 [dependencies]
 group-builder = { path = "../group-builder" }
-shader-graph = { path = "../shader-graph" }
+# No default features: the WebAssembly core leaves the layout engine and the code printer out.
+shader-graph = { path = "../shader-graph", default-features = false }
 serde_json.workspace = true
 
 [dev-dependencies]
+# Its tests lay out and print: the features a build of the WebAssembly core leaves out.
+shader-graph = { path = "../shader-graph", features = ["native", "layout", "print"] }
 naga = { version = "31", features = ["wgsl-in"] }
 player-core = { path = "../player-core", features = ["compute"] }

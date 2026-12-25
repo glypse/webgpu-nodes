@@ -51,9 +51,9 @@ test("the Angular compiler runs on TypeScript 6.0", () => {
 
 describe("generated Angular components compile ahead of time", () => {
 	for (const { name, text } of fixtures()) {
-		test(name, () => {
+		test(name, async () => {
 			const model = new GraphModel(JSON.parse(text) as GraphProject);
-			const result = model.exportProject({
+			const result = await model.exportProject({
 				tag: tagOf(name),
 				renderers: ["webgpu", "webgl2"],
 				language: "typescript",

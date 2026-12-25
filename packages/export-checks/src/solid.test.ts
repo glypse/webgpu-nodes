@@ -66,7 +66,7 @@ describe("generated Solid components compile and type-check", () => {
 			const suffix = language === "typescript" ? "ts" : "js";
 			test(`${name} ${language}`, async () => {
 				const model = new GraphModel(JSON.parse(text) as GraphProject);
-				const result = model.exportProject({
+				const result = await model.exportProject({
 					tag: tagOf(name, suffix),
 					renderers: ["webgpu", "webgl2"],
 					language,

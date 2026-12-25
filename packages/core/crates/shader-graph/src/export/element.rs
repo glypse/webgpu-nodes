@@ -4,7 +4,7 @@
 use crate::compatibility::Tier;
 use crate::props::{Prop, PropBinding, PropType, PropsSchema};
 
-use super::print::{comment, format_typescript, literal, string};
+use super::print::{comment, literal, string};
 use super::{AssetFileName, ExportError, PLAYER_PACKAGE, PROJECT_FILE, asset_path};
 
 /// Where the element gets its player binary: the tier's module in the npm package,
@@ -170,7 +170,7 @@ pub(super) fn source(
         out.push_str(&format!("\t\t{}: {class};\n", string(tag)));
         out.push_str("\t}\n}\n");
     }
-    format_typescript("element.ts", &out)
+    Ok(out)
 }
 
 /// The prop's type: a boolean, a number, a tuple of numbers for a vector, or the union of an enum's names.
