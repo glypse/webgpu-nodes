@@ -394,6 +394,54 @@ pub fn shown_apart(handles: &[GroupHandleDef], a: &GroupHandleDef, b: &GroupHand
     variants || types
 }
 
+/// The value an enum of `variants` acts as when its variant `value` can't be used: the
+/// variant `falls_back_to` names, if the enum has it.
+pub fn fallback_of(variants: &[EnumVariant], value: i64) -> Option<i64> {
+    let fallback = variants.iter().find(|v| v.value == value)?.falls_back_to?;
+    (fallback != value && variants.iter().any(|v| v.value == fallback)).then_some(fallback)
+}
+
+/// `constants` with each enum of `inputs` that is on a variant with a fallback on that fallback.
+pub fn fallen_constants(
+    inputs: &[GroupHandleDef],
+    constants: &BTreeMap<String, i64>,
+) -> BTreeMap<String, i64> {
+    let mut fallen = constants.clone();
+    for handle in inputs {
+        let Some(variants) = &handle.variants else {
+            continue;
+        };
+        let fallback = constants
+            .get(&handle.id)
+            .and_then(|value| fallback_of(variants, *value));
+        if let Some(fallback) = fallback {
+            fallen.insert(handle.id.clone(), fallback);
+        }
+    }
+    fallen
+}
+
+/// Whether an enum input of `inputs` has a variant with a fallback.
+pub fn has_fallback_variants(inputs: &[GroupHandleDef]) -> bool {
+    inputs
+        .iter()
+        .flat_map(|h| h.variants.iter().flatten())
+        .any(|v| v.falls_back_to.is_some())
+}
+
+/// The key a group instance's constants hold for an input of its definition whose value varies
+/// per pixel and makes something inside it fall back. It can't be the id of an input.
+pub fn varying_key(handle: &str) -> String {
+    format!("{VARYING_PREFIX}{handle}")
+}
+
+const VARYING_PREFIX: &str = "\u{0}varies per pixel:";
+
+/// The input a `varying_key` is of.
+pub fn varying_handle(key: &str) -> Option<&str> {
+    key.strip_prefix(VARYING_PREFIX)
+}
+
 /// The values a group node sets while compiling, by its definition's handle
 /// id: those of unlinked enum and `compiled` inputs (its own value, or the
 /// group's default), and of linked ones fed by a value known in `doc`.

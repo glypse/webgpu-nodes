@@ -223,6 +223,8 @@ impl GraphProject {
         if definition_change {
             handles.fallbacks.get_mut().clear();
             handles.frames.get_mut().clear();
+            handles.eager_frames.get_mut().clear();
+            handles.falling.get_mut().clear();
             handles.group_descriptors.get_mut().clear();
             handles.pickers.get_mut().clear();
         }

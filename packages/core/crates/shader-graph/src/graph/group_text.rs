@@ -1986,7 +1986,20 @@ impl<'a, 'c> Printer<'a, 'c> {
                 let mut items = Vec::new();
                 let mut expected = 0;
                 for variant in variants {
-                    let mut item = variant_name(variant)?;
+                    let mut item = String::new();
+                    if let Some(fallback) = variant.falls_back_to {
+                        let target = variants
+                            .iter()
+                            .find(|v| v.value == fallback)
+                            .ok_or_else(|| {
+                                format!(
+                                    "the variant \"{}\" of {key} falls back to a value no variant has",
+                                    variant.label
+                                )
+                            })?;
+                        let _ = write!(item, "@falls_back_to({}) ", variant_name(target)?);
+                    }
+                    item.push_str(&variant_name(variant)?);
                     if let Some(types) = &variant.types {
                         let names: Vec<String> = types.iter().map(|t| t.id()).collect();
                         let _ = write!(item, "({})", names.join(" | "));

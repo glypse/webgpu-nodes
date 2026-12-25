@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use crate::enums::{
     CASES_FAMILY, EnumDocument, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE,
-    case_handle, case_value, group_constants, widths,
+    case_handle, case_value, fallen_constants, group_constants, has_fallback_variants, widths,
 };
 use crate::graph::FrameKey;
 use crate::graph::{
@@ -532,11 +532,27 @@ pub fn node_constants(node: &GraphNode, project: &GraphProject) -> BTreeMap<Stri
 /// Switch: its case depends on types). Nested
 /// definitions take the values their group nodes give them, and are followed
 /// by recursion bounded by the nesting depth.
+///
+/// An enum on a variant that falls back (`EnumVariant::falls_back_to`) counts as the
+/// fallback, here and in the groups nested in it: what only the variant needs per frame is
+/// preferred, not required, and a value varying per pixel is no error there.
 pub fn frame_handle_ids(
     definition: &GraphDocument,
     project: &GraphProject,
     constants: &BTreeMap<String, i64>,
     visiting: &mut Vec<*const GraphDocument>,
+) -> BTreeSet<String> {
+    reach_ids(definition, project, constants, visiting, true)
+}
+
+/// `frame_handle_ids`; with `fall` false, enums stay on the variants that fall back: every
+/// input a variant would like per frame counts, the preferred ones too.
+fn reach_ids(
+    definition: &GraphDocument,
+    project: &GraphProject,
+    constants: &BTreeMap<String, i64>,
+    visiting: &mut Vec<*const GraphDocument>,
+    fall: bool,
 ) -> BTreeSet<String> {
     let here = std::ptr::from_ref(definition);
     if visiting.contains(&here) {
@@ -544,11 +560,17 @@ pub fn frame_handle_ids(
     }
     visiting.push(here);
     let enums = EnumDocument::of(definition);
+    let constants = &if fall {
+        fallen_constants(&definition.inputs, constants)
+    } else {
+        constants.clone()
+    };
     let unpicked = unpicked_nodes(definition, project, &enums, constants);
     let mut reach = FrameReach {
         definition,
         project,
         visiting,
+        fall,
         enums,
         constants: constants.clone(),
         texture_handles: definition
@@ -578,8 +600,14 @@ pub fn frame_handle_ids(
             }
             let inner_constants = reach.nested_constants(node);
             let reference = node.definition_ref().unwrap_or_default();
-            let handles =
-                frame_handles_of(reference, inner, &inner_constants, project, reach.visiting);
+            let handles = frame_handles_of(
+                reference,
+                inner,
+                &inner_constants,
+                project,
+                reach.visiting,
+                fall,
+            );
             reach.feed(&node.id, |target| handles.contains(target));
             continue;
         }
@@ -686,6 +714,8 @@ struct FrameReach<'a, 'v> {
     definition: &'a GraphDocument,
     project: &'a GraphProject,
     visiting: &'v mut Vec<*const GraphDocument>,
+    /// Whether enums count as their fallbacks (see `frame_handle_ids`).
+    fall: bool,
     /// The definition's enum documents, for the cases its Matches pick.
     enums: EnumDocument<'a>,
     /// The values the definition's enum and compiled inputs take.
@@ -704,13 +734,17 @@ impl<'a> FrameReach<'a, '_> {
 
     /// The values a nested group node of the definition sets while compiling.
     fn nested_constants(&self, node: &GraphNode) -> BTreeMap<String, i64> {
-        group_constants(
+        let constants = group_constants(
             &self.enums,
             node,
             self.project,
             &TypeBindings::new(),
             &self.constants,
-        )
+        );
+        match self.nested(node) {
+            Some(inner) if self.fall => fallen_constants(&inner.inputs, &constants),
+            _ => constants,
+        }
     }
 
     /// Queues the outputs feeding `node`'s inputs that `accepts`, through the links it reads.
@@ -848,20 +882,74 @@ fn fallback_handles_of(
 
 /// A group definition's frame input handles for the values in `constants`,
 /// worked out once per project state and set of values that matter to them.
+/// `fall`: see `reach_ids`.
 fn frame_handles_of(
     reference: &str,
     definition: &GraphDocument,
     constants: &BTreeMap<String, i64>,
     project: &GraphProject,
     visiting: &mut Vec<*const GraphDocument>,
+    fall: bool,
 ) -> Rc<BTreeSet<String>> {
     let key = frame_key(definition, project, constants);
-    if let Some(known) = project.cached_frame_handles(reference, &key) {
+    if let Some(known) = project.cached_frame_handles(reference, &key, fall) {
         return known;
     }
-    let handles = Rc::new(frame_handle_ids(definition, project, constants, visiting));
-    project.remember_frame_handles(reference, &key, handles.clone());
+    let handles = Rc::new(reach_ids(definition, project, constants, visiting, fall));
+    project.remember_frame_handles(reference, &key, fall, handles.clone());
     handles
+}
+
+/// The group inputs a group's instance with `constants` wants a value of that's the same for the
+/// whole frame, with its enums as they are (`fall` false) or on their fallbacks.
+pub fn frame_inputs(
+    reference: &str,
+    definition: &GraphDocument,
+    constants: &BTreeMap<String, i64>,
+    project: &GraphProject,
+    fall: bool,
+) -> Rc<BTreeSet<String>> {
+    frame_handles_of(
+        reference,
+        definition,
+        constants,
+        project,
+        &mut Vec::new(),
+        fall,
+    )
+}
+
+/// Whether instances of the definition can act as something else when a value varies per
+/// pixel: it or a group nested in it has an enum with a variant that falls back. Remembered in
+/// the project until the definitions change.
+pub fn can_fall_back(definition: &GraphDocument, project: &GraphProject) -> bool {
+    can_fall_back_within(definition, project, &mut Vec::new())
+}
+
+fn can_fall_back_within(
+    definition: &GraphDocument,
+    project: &GraphProject,
+    visiting: &mut Vec<*const GraphDocument>,
+) -> bool {
+    if let Some(known) = project.cached_falling(definition) {
+        return known;
+    }
+    let here = std::ptr::from_ref(definition);
+    if visiting.contains(&here) {
+        return false;
+    }
+    visiting.push(here);
+    let found = has_fallback_variants(&definition.inputs)
+        || definition.nodes().iter().any(|node| {
+            node.is(NODE_GROUP)
+                && node
+                    .definition_ref()
+                    .and_then(|r| project.document(r))
+                    .is_some_and(|inner| can_fall_back_within(inner, project, visiting))
+        });
+    visiting.pop();
+    project.remember_falling(definition, found);
+    found
 }
 
 /// The descriptor of a group node whose enum inputs take the values in `constants`.
@@ -878,7 +966,7 @@ pub fn build_group_descriptor(
             .static_outputs();
     };
     let fallbacks = fallback_handles_of(reference, definition, project);
-    let frames = frame_handles_of(reference, definition, constants, project, &mut Vec::new());
+    let frames = frame_inputs(reference, definition, constants, project, true);
     // The group's defaults are what instances hold until they're edited.
     let mut data = NodeData::default();
     for h in &definition.inputs {

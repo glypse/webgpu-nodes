@@ -569,6 +569,11 @@
 					"items": {
 						"$ref": "#/$defs/ValueWgslType"
 					}
+				},
+				"fallsBackTo": {
+					"description": "The value of the variant the instance acts as when an input this variant needs per\nframe is given a value that varies per pixel. The stored value stays this one.",
+					"type": ["integer", "null"],
+					"format": "int64"
 				}
 			},
 			"required": ["value", "label"]

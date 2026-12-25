@@ -17,4 +17,9 @@ export type EnumVariant = {
 	 * variant is offered for, all of them without.
 	 */
 	types?: Array<WgslType>;
+	/**
+	 * The value of the variant the instance acts as when an input this variant needs per
+	 * frame is given a value that varies per pixel. The stored value stays this one.
+	 */
+	fallsBackTo?: number;
 };

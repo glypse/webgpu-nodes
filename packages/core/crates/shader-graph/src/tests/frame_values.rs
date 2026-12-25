@@ -40,7 +40,7 @@ fn graph(model: &GraphModel) -> CodegenGraph<'_> {
 fn compiler<'g>(model: &'g GraphModel, scopes: &[&str]) -> Rc<FrameCompiler<'g>> {
     FrameCompiler::new(
         graph(model),
-        Rc::new(TextureSources::new(graph(model))),
+        TextureSources::new(graph(model)),
         FrameCompilerOptions {
             uniform_scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
             texture_size: true,

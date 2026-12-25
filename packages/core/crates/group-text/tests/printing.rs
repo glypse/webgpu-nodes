@@ -126,6 +126,17 @@ fn an_input_shown_for_several_variants_prints_and_reads_back() {
     assert_eq!(printed_group(&first), first);
 }
 
+#[test]
+fn a_variant_that_falls_back_prints_and_reads_back() {
+    let source = "group r \"R\" {\n  in quality: enum { exact, @falls_back_to(exact) auto \"Automatic\" } = auto\n  out y = [1, 2][quality]\n}\n";
+    let first = printed_group(source);
+    assert!(
+        first.contains("enum { exact, @falls_back_to(exact) auto \"Automatic\" } = auto"),
+        "{first}"
+    );
+    assert_eq!(printed_group(&first), first);
+}
+
 /// A long chain of single-use nodes prints as several expressions, each within the parser's
 /// nesting limit, and the text reads back unchanged.
 #[test]

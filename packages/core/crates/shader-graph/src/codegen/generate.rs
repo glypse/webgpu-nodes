@@ -33,7 +33,7 @@ use super::texture_read::{ReadEnv, ReadOptions, read_texture, texel_as_color};
 use crate::compatibility::NodePath;
 use crate::enums::{
     EdgeList, EnumDocument, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
-    group_constants,
+    group_constants, varying_handle,
 };
 use crate::frame::{FrameCompiler, frame_value_field};
 use crate::graph::{
@@ -1269,14 +1269,7 @@ impl<'a> BodyEmitter<'a> {
             .collect();
         let instance = state.sources.instance(&inner_path)?;
         let resolved = self.instance.types(group);
-        let bindings = resolved.bindings.clone().unwrap_or_default();
-        let constants = group_constants(
-            &self.enum_document(),
-            group,
-            project,
-            &bindings,
-            self.constants,
-        );
+        let constants = instance.constants.clone();
         let mut group_inputs = BTreeMap::new();
         for input in resolved.resolved_inputs.iter().filter(|i| !i.variadic) {
             let ty = resolved
@@ -2054,14 +2047,17 @@ impl<'a> BodyEmitter<'a> {
         let resolved = self.instance.types(node);
         // Enum values known here are compiled into the call's function.
         let group_bindings = resolved.bindings.clone().unwrap_or_default();
-        let constants = group_constants(
-            &self.enum_document(),
-            node,
-            project,
-            &group_bindings,
-            self.constants,
-        );
         let inner_path: Vec<String> = self.path.iter().cloned().chain([node.id.clone()]).collect();
+        let constants = match state.sources.instance(&inner_path) {
+            Some(instance) => instance.constants.clone(),
+            None => group_constants(
+                &self.enum_document(),
+                node,
+                project,
+                &group_bindings,
+                self.constants,
+            ),
+        };
         let probe = self
             .probe
             .filter(|p| p.path.first() == Some(&node.id))
@@ -3330,18 +3326,7 @@ impl<'a, 'g: 'a> DocumentLinks<'_, 'a, 'g> {
             .bindings
             .clone()
             .unwrap_or_default();
-        let constants = group_constants(
-            &EnumDocument {
-                nodes: self.doc.nodes(),
-                edges: EdgeList::Refs(self.edges),
-                inputs: &self.doc.inputs,
-                input_type: None,
-            },
-            node,
-            project,
-            &bindings,
-            self.scope.constants,
-        );
+        let constants = child.constants.clone();
         let probe = self
             .probe
             .filter(|p| p.path.first() == Some(&node.id))
@@ -4013,6 +3998,9 @@ fn emit_group_function(
         .iter()
         .enumerate()
         .filter_map(|(i, h)| constants.get(&h.id).map(|v| format!("{i}_{v}")))
+        .chain(constants.iter().filter_map(|(key, value)| {
+            varying_handle(key).map(|handle| format!("{handle}_varies_{value}"))
+        }))
         .collect();
     let type_suffix: String = variables
         .iter()

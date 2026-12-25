@@ -2,6 +2,7 @@
 
 use rustc_hash::FxHashSet;
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use super::sources::{SocketRef, TextureResolution, TextureSource, TextureSources};
 use crate::codegen::CodegenGraph;
@@ -22,7 +23,7 @@ pub enum TextureLink {
 /// The textures of the graph as compiled, the same `TextureSources`
 /// codegen reads: what each link does with them, and the renders the frame needs.
 pub struct PassAnalysis<'g> {
-    pub sources: TextureSources<'g>,
+    pub sources: Rc<TextureSources<'g>>,
     graph: CodegenGraph<'g>,
     renders: RefCell<Option<OrderedMap<SocketRef>>>,
 }

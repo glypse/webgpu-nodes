@@ -1,9 +1,9 @@
 //! Resolves Texture sockets to the images they read.
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use super::item_size::{
@@ -20,17 +20,20 @@ use super::simulation::{
 use super::textures::{CANVAS_SIZE, FrameArg, SizeBase, TextureFormat, TextureSize};
 use crate::assets::{DEFAULT_PLAYBACK, VideoEnd, VideoPlayback};
 use crate::codegen::CodegenGraph;
-use crate::enums::{EdgeList, EnumDocument, MATCH, case_handle, group_constants};
+use crate::enums::{
+    EdgeList, EnumDocument, MATCH, case_handle, fallback_of, group_constants, varying_key,
+};
+use crate::frame::{FrameResult, FrameValueAnalysis};
 use crate::graph::{
     GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, MAX_GROUP_INSTANCES,
     NODE_GROUP, REROUTE,
 };
 use crate::nodes::block::ARRAY_TO_TEXTURE;
 use crate::nodes::{
-    CUSTOM_COMPUTE, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_TEXTURE,
-    compute_input_sockets, compute_items, group_descriptor, index_switch_cases, mips_problem,
-    render_item_format, render_item_type, render_texture_items, renders_in_pixels, renders_mips,
-    resolve_descriptor,
+    CUSTOM_COMPUTE, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_TEXTURE, can_fall_back,
+    compute_input_sockets, compute_items, frame_inputs, group_descriptor, index_switch_cases,
+    mips_problem, render_item_format, render_item_type, render_texture_items, renders_in_pixels,
+    renders_mips, resolve_descriptor,
 };
 
 use crate::types::{
@@ -420,6 +423,23 @@ struct Shape<'g> {
     types: RefCell<Vec<Option<Rc<ResolvedNodeTypes>>>>,
 }
 
+/// What resolves the values an instance's group nodes set (`TextureSources::constants_of`),
+/// for the instances it made.
+trait GroupSettings {
+    /// The values the group node at `node` of the instance with id `instance` sets.
+    fn group_settings(&self, instance: u32, node: usize) -> BTreeMap<String, i64>;
+}
+
+impl<'g> GroupSettings for TextureSources<'g> {
+    fn group_settings(&self, instance: u32, node: usize) -> BTreeMap<String, i64> {
+        let parent = self.get(instance);
+        match parent.doc.nodes().get(node) {
+            Some(node) => self.constants_of(&parent, node),
+            None => BTreeMap::new(),
+        }
+    }
+}
+
 /// A document as computed for one group node (the root for the empty path).
 pub struct Instance<'g> {
     /// Its index in the `TextureSources` that made it, so caches can key on it.
@@ -434,10 +454,16 @@ pub struct Instance<'g> {
     /// that node's index in its document.
     pub parent: Option<(u32, u32)>,
     graph: CodegenGraph<'g>,
+    /// What made it, to resolve what its group nodes' settings come to.
+    sources: Weak<dyn GroupSettings + 'g>,
     info: Rc<DocInfo>,
     shape: Rc<Shape<'g>>,
     /// The instances of its group nodes, by node index, once looked up.
     children: RefCell<FxHashMap<u32, Option<u32>>>,
+    /// What its group nodes' settings come to here, by node index, once resolved.
+    resolved: RefCell<FxHashMap<usize, Rc<BTreeMap<String, i64>>>>,
+    /// The group nodes, by index, whose settings are being resolved.
+    resolving: RefCell<FxHashSet<usize>>,
     /// The descriptors of its group nodes, by node index, once built.
     groups: RefCell<FxHashMap<usize, Arc<NodeDescriptor>>>,
 }
@@ -529,8 +555,20 @@ impl<'g> Instance<'g> {
             })
     }
 
-    /// The enum and compiled values this group node has in this instance.
+    /// The enum and compiled values this group node has in this instance, as
+    /// `TextureSources::constants_of` resolves them.
     fn group_constants_of(&self, node: &GraphNode) -> BTreeMap<String, i64> {
+        let resolved = (self.id != u32::MAX)
+            .then(|| self.sources.upgrade())
+            .flatten()
+            .zip(self.doc.index_of(node))
+            .map(|(sources, index)| sources.group_settings(self.id, index));
+        resolved.unwrap_or_else(|| self.static_constants_of(node))
+    }
+
+    /// The values this group node sets, from its own settings and what this instance's
+    /// values give it: before any of them is resolved for what varies per pixel.
+    fn static_constants_of(&self, node: &GraphNode) -> BTreeMap<String, i64> {
         let bindings = self.types(node).bindings.clone().unwrap_or_default();
         let enums = EnumDocument {
             nodes: self.doc.nodes(),
@@ -624,6 +662,8 @@ impl<T> OutputTable<T> {
 /// given, so a group used twice may read two images. Memoised: build one
 /// per graph state.
 pub struct TextureSources<'g> {
+    /// Itself, for the instances it makes.
+    me: Weak<TextureSources<'g>>,
     graph: CodegenGraph<'g>,
     zone_options: ZoneOptions,
     instances: RefCell<FxHashMap<Vec<String>, Option<u32>>>,
@@ -653,8 +693,13 @@ pub struct TextureSources<'g> {
 }
 
 impl<'g> TextureSources<'g> {
-    pub fn new(graph: CodegenGraph<'g>) -> Self {
+    pub fn new(graph: CodegenGraph<'g>) -> Rc<Self> {
+        Rc::new_cyclic(|me| Self::with_me(me.clone(), graph))
+    }
+
+    fn with_me(me: Weak<Self>, graph: CodegenGraph<'g>) -> Self {
         Self {
+            me,
             graph,
             zone_options: zone_options(graph.project),
             instances: RefCell::default(),
@@ -795,9 +840,7 @@ impl<'g> TextureSources<'g> {
         let doc = project.document(node.definition_ref()?)?;
         let index = parent.doc.index_of(node)? as u32;
         let bindings = parent.types(node).bindings.clone().unwrap_or_default();
-        let constants = self.with_enums(&parent, |enums| {
-            group_constants(enums, node, project, &bindings, &parent.constants)
-        });
+        let constants = self.constants_of(&parent, node);
         Some(self.document_instance(path, Some((parent.id, index)), doc, bindings, constants))
     }
 
@@ -893,9 +936,12 @@ impl<'g> TextureSources<'g> {
             constants,
             parent,
             graph: self.graph,
+            sources: self.me.clone(),
             info,
             shape,
             children: RefCell::default(),
+            resolved: RefCell::default(),
+            resolving: RefCell::default(),
             groups: RefCell::default(),
         }
     }
@@ -922,6 +968,107 @@ impl<'g> TextureSources<'g> {
             inputs: &instance.doc.inputs,
             input_type: Some(&input_type),
         })
+    }
+
+    /// The values the group node `node` of `parent` sets while compiling: its settings and the
+    /// values `parent` has give them, then what varies per pixel in `parent` changes them.
+    /// An enum on a variant that falls back (`EnumVariant::falls_back_to`) takes the fallback
+    /// when an input that variant wants per frame is linked to a value that varies per pixel;
+    /// and an input of the definition that makes something nested in it fall back, linked to
+    /// one, is noted in the constants (`varying_key`), so that what is keyed by them tells
+    /// such an instance from one given a value for the whole frame. Everything that decides
+    /// what an instance computes goes through this.
+    pub fn constants_of(
+        &self,
+        parent: &Rc<Instance<'g>>,
+        node: &GraphNode,
+    ) -> BTreeMap<String, i64> {
+        let Some(index) = parent.doc.index_of(node) else {
+            return parent.static_constants_of(node);
+        };
+        if let Some(known) = parent.resolved.borrow().get(&index) {
+            return (**known).clone();
+        }
+        let base = parent.static_constants_of(node);
+        // Resolving asks what varies per pixel upstream, never about this node itself: asked
+        // again while resolving, it has no fallbacks yet.
+        if !parent.resolving.borrow_mut().insert(index) {
+            return base;
+        }
+        let resolved = Rc::new(self.resolve_fallbacks(parent, node, index, base));
+        parent.resolving.borrow_mut().remove(&index);
+        parent.resolved.borrow_mut().insert(index, resolved.clone());
+        (*resolved).clone()
+    }
+
+    fn resolve_fallbacks(
+        &self,
+        parent: &Rc<Instance<'g>>,
+        node: &GraphNode,
+        index: usize,
+        mut constants: BTreeMap<String, i64>,
+    ) -> BTreeMap<String, i64> {
+        let project = self.graph.project;
+        let Some(reference) = node.definition_ref() else {
+            return constants;
+        };
+        let Some(definition) = project.document(reference) else {
+            return constants;
+        };
+        if !can_fall_back(definition, project) {
+            return constants;
+        }
+        let analysis: OnceCell<Option<FrameValueAnalysis<'g>>> = OnceCell::new();
+        let varies = |handle: &str| {
+            let feeds: Vec<_> = parent
+                .feeds_at(index)
+                .filter(|(e, _)| e.target_handle == handle)
+                .collect();
+            if feeds.is_empty() {
+                return false;
+            }
+            let analysis = analysis.get_or_init(|| {
+                self.me
+                    .upgrade()
+                    .map(|sources| FrameValueAnalysis::new(self.graph, sources))
+            });
+            analysis.as_ref().is_some_and(|analysis| {
+                feeds.iter().any(|(edge, source)| {
+                    matches!(
+                        analysis.output_at(parent, *source, &edge.source_handle),
+                        FrameResult::PerPixel(_)
+                    )
+                })
+            })
+        };
+        let wanted = |constants: &BTreeMap<String, i64>| {
+            frame_inputs(reference, definition, constants, project, false)
+        };
+        for handle in &definition.inputs {
+            let Some(variants) = &handle.variants else {
+                continue;
+            };
+            let fallback = constants
+                .get(&handle.id)
+                .and_then(|value| fallback_of(variants, *value));
+            let Some(fallback) = fallback else {
+                continue;
+            };
+            let mut switched = constants.clone();
+            switched.insert(handle.id.clone(), fallback);
+            let (before, after) = (wanted(&constants), wanted(&switched));
+            if before.difference(&after).any(|h| varies(h)) {
+                constants = switched;
+            }
+        }
+        let wanted = wanted(&constants);
+        let required = frame_inputs(reference, definition, &constants, project, true);
+        for handle in wanted.difference(&required) {
+            if varies(handle) {
+                constants.insert(varying_key(handle), 1);
+            }
+        }
+        constants
     }
 
     /// The link codegen follows into a node's input at `path`, if any.

@@ -1,5 +1,5 @@
 {
-	"description": "A gaussian blur of a 1920 by 1080 pattern of noise, radius 0.01 of its height, measured and not checked.",
+	"description": "A gaussian blur of a 1920 by 1080 pattern of noise, radius 0.01 of its height, exact quality, measured and not checked.",
 	"size": {
 		"width": 1920,
 		"height": 1080

@@ -2098,7 +2098,7 @@ pub fn generate_render_plan_reusing<'g>(
     options: &ShaderOptions,
     previous: Option<(&'g PlanReuse, &'g RenderPlan)>,
 ) -> Result<(RenderPlan, PlanReuse), CodegenError> {
-    let sources = Rc::new(TextureSources::new(graph));
+    let sources = TextureSources::new(graph);
     let frame = FrameCompiler::reusing(
         graph,
         sources.clone(),

@@ -361,7 +361,9 @@ impl GraphModel {
             resolved_types: self.resolver.len(),
             identities: self.project.identities.len(),
             zone_analyses: handles.zones.borrow().len(),
-            group_handles: handles.fallbacks.borrow().len() + handles.frames.borrow().len(),
+            group_handles: handles.fallbacks.borrow().len()
+                + handles.frames.borrow().len()
+                + handles.eager_frames.borrow().len(),
             group_descriptors: handles.group_descriptors.borrow().len(),
             removed_nodes,
             removed_edges,

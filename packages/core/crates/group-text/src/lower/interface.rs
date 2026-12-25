@@ -8,7 +8,7 @@ use super::attrs::{InputAttrs, ShowIf};
 use super::literal::{Lit, constructed, constructor_literal, element, fit, fold};
 use super::names;
 use super::{Lowerer, Role, Val, Variants};
-use crate::ast::{Expr, Ident, Pos, Type, TypeKind};
+use crate::ast::{AttrArg, Expr, ExprKind, Ident, Pos, Type, TypeKind};
 use crate::error::Code;
 
 /// The variants of a bool input: off and on.
@@ -354,6 +354,7 @@ impl Lowerer<'_> {
         let key = input.name.text.clone();
         let mut next = 0;
         let mut listed = Vec::new();
+        let mut fallbacks: Vec<(usize, Ident)> = Vec::new();
         let mut values: Vec<(String, i64)> = Vec::new();
         for variant in variants {
             if self.inputs.contains(&variant.name.text) {
@@ -396,8 +397,32 @@ impl Lowerer<'_> {
                 };
                 listing = listing.types(&types);
             }
+            if let Some(fallback) = self.variant_fallback(variant, &key) {
+                fallbacks.push((listed.len(), fallback));
+            }
             listed.push(listing);
             values.push((variant.name.text.clone(), value));
+        }
+        for (at, name) in fallbacks {
+            let Some((_, value)) = values.iter().find(|(n, _)| n.as_str() == name.text) else {
+                let choices: Vec<String> = values.iter().map(|(n, _)| n.clone()).collect();
+                let hint = names::hint(&name.text, &choices, "variants");
+                self.error(
+                    name.pos,
+                    Code::UnknownOption,
+                    format!("no variant \"{}\" in \"{key}\"; {hint}", name.text),
+                );
+                return;
+            };
+            if *value == listed[at].value {
+                self.error(
+                    name.pos,
+                    Code::Type,
+                    format!("a variant can't fall back to itself: {}", name.text),
+                );
+                return;
+            }
+            listed[at].falls_back_to = Some(*value);
         }
         let initial = match &input.default {
             None => values.first().map_or(0, |(_, v)| *v),
@@ -456,6 +481,41 @@ impl Lowerer<'_> {
         ) {
             self.inputs.push(key);
         }
+    }
+
+    /// The variant a variant's `@falls_back_to` names, reporting any other attribute.
+    fn variant_fallback(&mut self, variant: &crate::ast::Variant, key: &str) -> Option<Ident> {
+        let mut found = None;
+        for attr in &variant.attrs {
+            let name = attr.name.text.as_str();
+            if name != "falls_back_to" {
+                self.error(
+                    attr.pos,
+                    Code::UnknownName,
+                    format!("no variant attribute @{name}; variant attributes: falls_back_to"),
+                );
+                continue;
+            }
+            match attr.args.as_deref() {
+                Some([AttrArg::Value(Expr {
+                    kind: ExprKind::Name(target),
+                    pos,
+                })]) => {
+                    found = Some(Ident {
+                        text: target.clone(),
+                        pos: *pos,
+                    });
+                }
+                _ => self.error(
+                    attr.pos,
+                    Code::Syntax,
+                    format!(
+                        "@falls_back_to takes the name of another variant of {key}, such as @falls_back_to(exact)"
+                    ),
+                ),
+            }
+        }
+        found
     }
 
     /// The attributes of an input, on its builder input. Fails when a `@show_if` names

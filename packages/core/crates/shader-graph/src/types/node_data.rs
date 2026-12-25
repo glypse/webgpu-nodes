@@ -240,6 +240,14 @@ pub struct EnumVariant {
     )]
     #[schemars(with = "Option<Vec<ValueWgslType>>")]
     pub types: Option<Vec<WgslType>>,
+    /// The value of the variant the instance acts as when an input this variant needs per
+    /// frame is given a value that varies per pixel. The stored value stays this one.
+    #[serde(
+        default,
+        rename = "fallsBackTo",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub falls_back_to: Option<i64>,
 }
 
 impl EnumVariant {
@@ -249,6 +257,7 @@ impl EnumVariant {
             label: label.into(),
             key: None,
             types: None,
+            falls_back_to: None,
         }
     }
 }

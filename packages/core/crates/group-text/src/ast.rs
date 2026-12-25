@@ -314,6 +314,8 @@ pub enum TypeKind {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variant {
+    /// `@falls_back_to(exact)`: what an instance acts as where this variant can't be used.
+    pub attrs: Vec<Attr>,
     pub name: Ident,
     pub value: Option<Expr>,
     /// `fast(vec3f | vec4f)`: the variant shows only for these types of a type variable.

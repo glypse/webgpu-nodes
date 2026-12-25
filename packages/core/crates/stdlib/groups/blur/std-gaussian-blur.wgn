@@ -8,8 +8,8 @@ group std-gaussian-blur {
   in direction: bool "Direction" = false
   @show_if(!direction) in separable: bool "Separable" = true
   @show_if(direction) in angle: f32 "Angle" = 0
-  @show_if(separable) in quality: enum { exact, auto } "Quality"
-  frame "Pixels" "The radius is a fraction of the canvas' height, like UV,\nso any resolution blurs alike: in pixels, per axis." {
+  @show_if(separable) in quality: enum { exact, @falls_back_to(exact) auto } "Quality" = auto
+  frame "Pixels" "The radius is a fraction of the canvas' height, like UV,\nso any resolution blurs alike: in pixels, per axis.\nQuality Auto blurs a reduced copy above 64 pixels, and acts as\nExact where the radius varies per pixel." {
     let resolution_value = resolution()
     let pixels = (radius * vec2f(1)) * resolution_value.y
   }

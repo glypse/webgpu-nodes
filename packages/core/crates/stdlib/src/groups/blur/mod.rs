@@ -74,9 +74,15 @@ fn blur_inputs(g: &GroupBuilder<'_>, quality: bool) -> BlurInputs {
     let quality = quality.then(|| {
         g.enum_input(
             "quality",
-            Input::enumeration([Variant::new(0, "Exact"), Variant::new(1, "Auto")], 0)
-                .label("Quality")
-                .owner(&separable, &[1]),
+            Input::enumeration(
+                [
+                    Variant::new(0, "Exact"),
+                    Variant::new(1, "Auto").falls_back_to(0),
+                ],
+                1,
+            )
+            .label("Quality")
+            .owner(&separable, &[1]),
         )
     });
     BlurInputs {
@@ -94,17 +100,17 @@ fn blur_inputs(g: &GroupBuilder<'_>, quality: bool) -> BlurInputs {
 /// adds the choice of reducing a large radius, for a Gaussian.
 fn blur_body(g: &GroupBuilder<'_>, along: &str, around: &str, quality: bool) {
     let inputs = blur_inputs(g, quality);
-    let (pixels, canvas) = g.frame(
-        Frame::new("Pixels").note(
-            "The radius is a fraction of the canvas' height, like UV,\nso any resolution blurs alike: in pixels, per axis.",
-        ),
-        || {
-            let canvas = resolution(g);
-            let scaled = g.op("mul", (inputs.radius, g.constant(WgslType::Vec2f, 1.0)));
-            let height = g.op("separate-vector", canvas).out("y");
-            (g.op("mul", (scaled, height)).first(), canvas)
-        },
-    );
+    let note = if quality {
+        "The radius is a fraction of the canvas' height, like UV,\nso any resolution blurs alike: in pixels, per axis.\nQuality Auto blurs a reduced copy above 64 pixels, and acts as\nExact where the radius varies per pixel."
+    } else {
+        "The radius is a fraction of the canvas' height, like UV,\nso any resolution blurs alike: in pixels, per axis."
+    };
+    let (pixels, canvas) = g.frame(Frame::new("Pixels").note(note), || {
+        let canvas = resolution(g);
+        let scaled = g.op("mul", (inputs.radius, g.constant(WgslType::Vec2f, 1.0)));
+        let height = g.op("separate-vector", canvas).out("y");
+        (g.op("mul", (scaled, height)).first(), canvas)
+    });
     let pixels_split = g.op("separate-vector", pixels);
     let (pixels_x, pixels_y) = (pixels_split.out("x"), pixels_split.out("y"));
     let step = g.op("div", (1.0, canvas)).first();

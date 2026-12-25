@@ -785,6 +785,11 @@
 						"$ref": "#/$defs/ValueWgslType"
 					},
 					"description": "On an enum input with `variants_by`: the types of that variable the\nvariant is offered for, all of them without."
+				},
+				"fallsBackTo": {
+					"type": ["integer", "null"],
+					"format": "int64",
+					"description": "The value of the variant the instance acts as when an input this variant needs per\nframe is given a value that varies per pixel. The stored value stays this one."
 				}
 			},
 			"required": ["value", "label"],

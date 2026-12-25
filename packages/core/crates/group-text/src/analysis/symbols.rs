@@ -451,6 +451,21 @@ impl<'a> Walker<'a> {
                     self.type_ref(param);
                 }
                 for variant in variants {
+                    for attr in &variant.attrs {
+                        match attr.args.as_deref() {
+                            Some(
+                                [
+                                    AttrArg::Value(Expr {
+                                        kind: ExprKind::Name(name),
+                                        pos,
+                                    }),
+                                ],
+                            ) => {
+                                self.push_ref(name_span(*pos, name), RefKind::Variant, None);
+                            }
+                            _ => self.attr(attr),
+                        }
+                    }
                     if let Some(value) = &variant.value {
                         self.expr(value);
                     }

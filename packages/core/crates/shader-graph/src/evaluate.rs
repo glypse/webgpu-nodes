@@ -185,7 +185,7 @@ impl Target {
 
 impl<'m> Evaluator<'m> {
     fn new(model: &'m GraphModel, options: EvalOptions) -> Self {
-        let sources = Rc::new(TextureSources::new(graph(model)));
+        let sources = TextureSources::new(graph(model));
         let frames = FrameCompiler::new(
             graph(model),
             sources.clone(),

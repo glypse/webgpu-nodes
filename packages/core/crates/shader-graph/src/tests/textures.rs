@@ -1,8 +1,6 @@
 //! Reading textures of any format and size: Sample Texture, Texture Size
 //! and Load Texel.
 
-use std::rc::Rc;
-
 use crate::codegen::CodegenGraph;
 use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameEnv};
 use crate::passes::{Size, TextureFormat, TextureSources};
@@ -181,7 +179,7 @@ fn texture_size_gives_size_texel_and_levels() {
     };
     let frame = FrameCompiler::new(
         codegen,
-        Rc::new(TextureSources::new(codegen)),
+        TextureSources::new(codegen),
         FrameCompilerOptions {
             uniform_scopes: Vec::new(),
             texture_size: true,

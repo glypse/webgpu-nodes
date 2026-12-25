@@ -902,3 +902,33 @@ fn an_inputs_variants_are_set_among_its_enums_and_follow_removed_variants() {
     model.set_handle_variants("def", "mode", Some(without(&[0])));
     assert_eq!(owner_of(&model), None);
 }
+
+#[test]
+fn a_variants_fallback_survives_json_and_must_name_another_variant() {
+    let mut fallen = EnumVariant::new(1, "Auto");
+    fallen.falls_back_to = Some(0);
+    let json = serde_json::to_string(&fallen).expect("serialises");
+    assert!(json.contains("\"fallsBackTo\":0"), "{json}");
+    let back: EnumVariant = serde_json::from_str(&json).expect("reads back");
+    assert_eq!(back.falls_back_to, Some(0));
+    let plain = serde_json::to_string(&EnumVariant::new(0, "Exact")).expect("serialises");
+    assert!(!plain.contains("fallsBackTo"), "{plain}");
+
+    let issues = |target: i64| {
+        let mut variant = EnumVariant::new(1, "Auto");
+        variant.falls_back_to = Some(target);
+        let model = match_model(NodeData::default(), vec![], &[]);
+        let mut project = model.project().clone();
+        let def = project.definitions.get_mut("def").expect("definition");
+        def.inputs[0].variants = Some(vec![EnumVariant::new(0, "Exact"), variant]);
+        crate::graph::schema_issues(&project)
+    };
+    assert!(issues(0).is_empty(), "{:?}", issues(0));
+    for target in [1, 7] {
+        let found = issues(target);
+        assert!(
+            found.iter().any(|issue| issue.contains("fallsBackTo")),
+            "{target}: {found:?}"
+        );
+    }
+}

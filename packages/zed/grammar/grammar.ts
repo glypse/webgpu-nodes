@@ -336,6 +336,7 @@ module.exports = grammar({
 
 		variant: ($) =>
 			seq(
+				repeat($.attribute),
 				$.identifier,
 				optional(seq("(", $._type, ")")),
 				optional(seq("=", $._expression)),

@@ -151,6 +151,7 @@ impl Parser<'_> {
                 self.next();
                 break;
             }
+            let attrs = self.attrs()?;
             let name = self.ident("a variant name")?;
             let shown_for = if self.eat_op("(") {
                 let ty = self.ty()?;
@@ -166,6 +167,7 @@ impl Parser<'_> {
             };
             let label = self.opt_str();
             variants.push(Variant {
+                attrs,
                 name,
                 value,
                 shown_for,

@@ -139,6 +139,15 @@ impl Schema {
                         "duplicates an earlier variant's value",
                     );
                 }
+                if let Some(fallback) = variant.falls_back_to
+                    && (fallback == variant.value
+                        || !variants.iter().any(|other| other.value == fallback))
+                {
+                    self.fail(
+                        &format!("{path}.variants[{i}].fallsBackTo"),
+                        "must be the value of another variant of the enum",
+                    );
+                }
             }
         }
         if let Some(owner) = &handle.type_owner {

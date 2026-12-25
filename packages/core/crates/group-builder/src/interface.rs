@@ -33,6 +33,9 @@ pub struct Variant {
     /// The name text calls it, where the label doesn't give it.
     pub key: Option<String>,
     pub types: Option<Vec<WgslType>>,
+    /// The value of the variant an instance acts as when an input this one needs per frame
+    /// varies per pixel.
+    pub falls_back_to: Option<i64>,
 }
 
 impl Variant {
@@ -42,7 +45,13 @@ impl Variant {
             label: label.into(),
             key: None,
             types: None,
+            falls_back_to: None,
         }
+    }
+
+    pub fn falls_back_to(mut self, value: i64) -> Self {
+        self.falls_back_to = Some(value);
+        self
     }
 
     pub fn key(mut self, key: impl Into<String>) -> Self {
@@ -69,6 +78,7 @@ impl From<Variant> for EnumVariant {
             label: v.label,
             key: v.key,
             types: v.types,
+            falls_back_to: v.falls_back_to,
         }
     }
 }

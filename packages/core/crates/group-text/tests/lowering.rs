@@ -483,3 +483,60 @@ fn a_show_if_names_variants_of_its_enum() {
     ));
     assert!(errors[0].contains("names variants of mode"), "{errors:?}");
 }
+
+fn variants_of(source: &str) -> Vec<(i64, Option<i64>)> {
+    let entries = build(source).unwrap_or_else(|errors| {
+        let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        panic!("errors:\n{}", lines.join("\n"))
+    });
+    entries.entries[0].definition.inputs[0]
+        .variants
+        .iter()
+        .flatten()
+        .map(|v| (v.value, v.falls_back_to))
+        .collect()
+}
+
+#[test]
+fn a_variant_names_the_variant_it_falls_back_to() {
+    let source = "group fall \"Fall\" {\n  in quality: enum { exact, @falls_back_to(exact) auto, draft = 5 } = auto\n  out r = [1, 2, 3][quality]\n}\n";
+    assert_eq!(variants_of(source), [(0, None), (1, Some(0)), (5, None)]);
+}
+
+#[test]
+fn a_variant_may_fall_back_to_one_written_after_it() {
+    let source = "group fall \"Fall\" {\n  in quality: enum { @falls_back_to(exact) auto, exact }\n  out r = [1, 2][quality]\n}\n";
+    assert_eq!(variants_of(source), [(0, Some(1)), (1, None)]);
+}
+
+#[test]
+fn a_fallback_names_a_variant_of_its_enum_other_than_its_own() {
+    for (body, expected) in [
+        (
+            "@falls_back_to(missing) auto, exact",
+            "no variant \"missing\"",
+        ),
+        (
+            "@falls_back_to(auto) auto, exact",
+            "can't fall back to itself",
+        ),
+        (
+            "@falls_back_to auto, exact",
+            "takes the name of another variant",
+        ),
+        (
+            "@falls_back_to_all(exact) auto, exact",
+            "no variant attribute @falls_back_to_all",
+        ),
+    ] {
+        let source = format!(
+            "group fall \"Fall\" {{\n  in quality: enum {{ {body} }}\n  out r = [1, 2][quality]\n}}\n"
+        );
+        let errors = build(&source).expect_err("is refused");
+        let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        assert!(
+            lines.iter().any(|l| l.contains(expected)),
+            "{expected}: {lines:?}"
+        );
+    }
+}

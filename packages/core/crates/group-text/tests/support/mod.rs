@@ -212,7 +212,12 @@ fn variant(v: &Variant) -> String {
         .as_ref()
         .map(|e| format!(" = {}", expr(e)))
         .unwrap_or_default();
-    format!("{}{shown}{value}{}", v.name.text, opt_str(&v.label))
+    let attrs: String = v
+        .attrs
+        .iter()
+        .map(|a| format!("{} ", attr_text(a)))
+        .collect();
+    format!("{attrs}{}{shown}{value}{}", v.name.text, opt_str(&v.label))
 }
 
 fn expr(e: &Expr) -> String {

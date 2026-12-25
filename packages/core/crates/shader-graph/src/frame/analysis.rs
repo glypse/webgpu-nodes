@@ -328,7 +328,7 @@ impl<'g> FrameValueAnalysis<'g> {
 
     /// An analysis with texture sources of its own.
     pub fn of(graph: CodegenGraph<'g>) -> Self {
-        Self::new(graph, Rc::new(TextureSources::new(graph)))
+        Self::new(graph, TextureSources::new(graph))
     }
 
     /// Whether an output of a node of the document computed at `path` is a frame value.

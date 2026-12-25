@@ -1249,6 +1249,10 @@ pub(crate) type GroupKey = (String, FrameKey);
 pub(crate) struct GroupHandleCache {
     pub(crate) fallbacks: RefCell<FxHashMap<String, Rc<BTreeSet<String>>>>,
     pub(crate) frames: RefCell<FxHashMap<GroupKey, Rc<BTreeSet<String>>>>,
+    /// `frames`, with enums left on the variants that fall back.
+    pub(crate) eager_frames: RefCell<FxHashMap<GroupKey, Rc<BTreeSet<String>>>>,
+    /// Whether a definition, by address, can fall back: see `can_fall_back`.
+    pub(crate) falling: RefCell<FxHashMap<usize, bool>>,
     pub(crate) group_descriptors:
         RefCell<FxHashMap<(String, FrameKey), Arc<crate::types::NodeDescriptor>>>,
     /// The group inputs that can pick a Match case, by definition address.
@@ -1405,15 +1409,20 @@ impl GraphProject {
             .insert(std::ptr::from_ref(definition) as usize, pickers);
     }
 
-    /// The frame input handles of a group, for the values `key` gives its enum inputs.
+    /// The frame input handles of a group, for the values `key` gives its enum inputs; with
+    /// `fall` false, those it wants with its enums left on the variants that fall back.
     pub(crate) fn cached_frame_handles(
         &self,
         reference: &str,
         key: &FrameKey,
+        fall: bool,
     ) -> Option<Rc<BTreeSet<String>>> {
-        self.handles
-            .frames
-            .borrow()
+        let map = if fall {
+            &self.handles.frames
+        } else {
+            &self.handles.eager_frames
+        };
+        map.borrow()
             .get(&(reference.to_owned(), key.clone()))
             .cloned()
     }
@@ -1422,12 +1431,31 @@ impl GraphProject {
         &self,
         reference: &str,
         key: &FrameKey,
+        fall: bool,
         handles: Rc<BTreeSet<String>>,
     ) {
-        self.handles
-            .frames
-            .borrow_mut()
+        let map = if fall {
+            &self.handles.frames
+        } else {
+            &self.handles.eager_frames
+        };
+        map.borrow_mut()
             .insert((reference.to_owned(), key.clone()), handles);
+    }
+
+    pub(crate) fn cached_falling(&self, definition: &GraphDocument) -> Option<bool> {
+        self.handles
+            .falling
+            .borrow()
+            .get(&(std::ptr::from_ref(definition) as usize))
+            .copied()
+    }
+
+    pub(crate) fn remember_falling(&self, definition: &GraphDocument, falling: bool) {
+        self.handles
+            .falling
+            .borrow_mut()
+            .insert(std::ptr::from_ref(definition) as usize, falling);
     }
 
     /// A project without a root is reported by `project_issues`; reading one

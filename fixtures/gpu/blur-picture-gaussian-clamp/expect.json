@@ -1,5 +1,5 @@
 {
-	"description": "A Gaussian blur of 0.1 of the height, clamp at the edges, of colour whose alpha falls from clear at the left to nearly clear at the top.",
+	"description": "A Gaussian blur of 0.1 of the height at exact quality, clamp at the edges, of colour whose alpha falls from clear at the left to nearly clear at the top.",
 	"size": {
 		"width": 96,
 		"height": 64

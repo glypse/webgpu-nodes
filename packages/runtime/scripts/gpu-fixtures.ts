@@ -2022,8 +2022,8 @@ function blurFixtures(): Fixture[] {
 		blurTimingFixture("box", 0.1),
 		blurTimingFixture("variable", 0.01),
 		blurTimingFixture("variable", 0.1),
-		// A variable blur of a uniform radius: the Gaussian Blur's picture (separable, Exact by
-		// its defaults), within a step.
+		// A variable blur of a uniform radius: the Gaussian Blur's picture (separable, at Exact quality),
+		// within a step.
 		blurPicture(
 			"blur-variable-uniform",
 			"variable_blur(image, radius = 0.1, edges = clamp)",
@@ -2056,10 +2056,10 @@ function blurFixtures(): Fixture[] {
 		...(["clamp", "repeat", "mirror", "transparent"] as const).map((edges) =>
 			blurPicture(
 				`blur-picture-gaussian-${edges}`,
-				`gaussian_blur(image, radius = 0.1, edges = ${edges})`,
+				`gaussian_blur(image, radius = 0.1, edges = ${edges}, quality = exact)`,
 				small,
 				[whole(small)],
-				`A Gaussian blur of 0.1 of the height, ${edges} at the edges, of colour whose alpha falls from clear at the left to nearly clear at the top.`,
+				`A Gaussian blur of 0.1 of the height at exact quality, ${edges} at the edges, of colour whose alpha falls from clear at the left to nearly clear at the top.`,
 			),
 		),
 		blurPicture(
@@ -2071,10 +2071,10 @@ function blurFixtures(): Fixture[] {
 		),
 		blurPicture(
 			"blur-picture-gaussian-hdr",
-			"gaussian_blur(image, radius = 0.05, edges = clamp)",
+			"gaussian_blur(image, radius = 0.05, edges = clamp, quality = exact)",
 			small,
 			[whole(small)],
-			"A Gaussian blur of 0.05 of the height of colour up to 5000 at full alpha beside ordinary values: within 1/255 of each value, relative above it.",
+			"A Gaussian blur of 0.05 of the height at exact quality, of colour up to 5000 at full alpha beside ordinary values: within 1/255 of each value, relative above it.",
 			BLUR_CONTENT_HDR,
 		),
 		...variablePictures(small),

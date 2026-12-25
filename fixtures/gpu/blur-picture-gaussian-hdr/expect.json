@@ -1,5 +1,5 @@
 {
-	"description": "A Gaussian blur of 0.05 of the height of colour up to 5000 at full alpha beside ordinary values: within 1/255 of each value, relative above it.",
+	"description": "A Gaussian blur of 0.05 of the height at exact quality, of colour up to 5000 at full alpha beside ordinary values: within 1/255 of each value, relative above it.",
 	"size": {
 		"width": 96,
 		"height": 64
