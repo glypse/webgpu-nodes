@@ -49,6 +49,7 @@ function dispatchInstance(): ComputeInstance {
 function recordingEncoder(uploads: { size: number; bytes: number[] }[]): Encoder {
 	return {
 		draw: () => undefined,
+		drawSurface: () => undefined,
 		dispatch: () => undefined,
 		generateMips: () => undefined,
 		present: () => undefined,
@@ -101,6 +102,71 @@ function executorWith(reserved: number[]): Executor {
 		blockStore(reserved),
 	);
 }
+
+/** A draw of program 0 into no targets, reading no textures. */
+const draw: Command = {
+	op: "draw",
+	program: 0,
+	width: 1,
+	height: 1,
+	frame: 0,
+	values: 0,
+	targetCount: 0,
+	textureCount: 0,
+	targets: [],
+	textures: [],
+};
+
+/** An executor with one render program, whose link is `linked` and whose `ready` is `ready`. */
+function renderExecutor(slot: Partial<ProgramSlot>): Executor {
+	const instance = {
+		kind: "render",
+		writeUniforms: () => undefined,
+		record: () => ({}),
+		destroy: () => undefined,
+	} as unknown as ProgramSlot["instance"];
+	return new Executor(
+		backend,
+		[{ instance, frameSize: 4, valuesSize: 0, ...slot }],
+		[],
+		{} as unknown as MediaLibrary,
+		"test",
+		() => {
+			throw new Error("no surface");
+		},
+		blockStore([]),
+	);
+}
+
+describe("Executor.run's waits", () => {
+	it("with every program linked, records its draws before run returns, with no await", () => {
+		const drawn: string[] = [];
+		const executor = renderExecutor({
+			linked: () => true,
+			ready: () => Promise.reject(new Error("awaited")),
+		});
+		const encoder = { ...recordingEncoder([]), draw: () => void drawn.push("draw") };
+		void executor.run(frameOf([draw], [0, 0, 0, 0]), encoder);
+		expect(drawn).toEqual(["draw"]);
+	});
+
+	it("a program that isn't linked is awaited before any of its frame's draws are recorded", async () => {
+		const drawn: string[] = [];
+		let linked = false;
+		const executor = renderExecutor({
+			linked: () => linked,
+			ready: () => {
+				linked = true;
+				return Promise.resolve();
+			},
+		});
+		const encoder = { ...recordingEncoder([]), draw: () => void drawn.push("draw") };
+		const done = executor.run(frameOf([draw], [0, 0, 0, 0]), encoder);
+		expect(drawn).toEqual([]);
+		await done;
+		expect(drawn).toEqual(["draw"]);
+	});
+});
 
 describe("Executor.run", () => {
 	it("uploads a frame whose only work is a dispatch, before it's submitted", async () => {

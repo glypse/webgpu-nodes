@@ -11,6 +11,7 @@ import type { GlFrameTiming } from "./timer";
 
 type Command =
 	| { kind: "draw"; draw: GlDraw }
+	| { kind: "drawSurface"; draw: GlDraw; surface: GlSurface }
 	| { kind: "mips"; texture: GlTexture }
 	| {
 			kind: "present";
@@ -46,6 +47,14 @@ export class GlEncoder implements Encoder {
 		this.commands.push({ kind: "draw", draw });
 	}
 
+	drawSurface(draw: Draw, surface: Surface) {
+		if (!(draw instanceof GlDraw) || draw.direct === undefined)
+			throw new Error("The draw isn't a direct WebGL 2 draw.");
+		if (!(surface instanceof GlSurface))
+			throw new Error("The surface isn't a WebGL 2 surface.");
+		this.commands.push({ kind: "drawSurface", draw, surface });
+	}
+
 	upload(blocks: BlockBuffer, bytes: Uint8Array) {
 		if (!(blocks instanceof GlBlockBuffer))
 			throw new Error("The blocks aren't a WebGL 2 buffer.");
@@ -78,6 +87,9 @@ export class GlEncoder implements Encoder {
 				case "draw":
 					this.runDraw(command.draw);
 					break;
+				case "drawSurface":
+					this.runDirect(command.draw, command.surface);
+					break;
 				case "mips": {
 					const { texture } = command;
 					this.tools.mips.generate(
@@ -107,6 +119,26 @@ export class GlEncoder implements Encoder {
 		clearTargets(this.ctx, draw.targets);
 		draw.instance.bind(draw);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
+	}
+
+	/**
+	 * Draws straight into the canvas, encoded for the surface, and copies the picture
+	 * to the surface mirrored: the program's rows are as it drew them, not as a present's.
+	 */
+	private runDirect(draw: GlDraw, target: GlSurface) {
+		const { direct } = draw;
+		if (direct === undefined) throw new Error("The draw isn't direct.");
+		const { gl, canvas } = this.ctx;
+		const { width, height } = target.canvas;
+		// As for a present: the canvas only grows, and the surface is drawn in its bottom left corner.
+		if (canvas.width < width) canvas.width = width;
+		if (canvas.height < height) canvas.height = height;
+		gl.drawingBufferColorSpace = direct.colorSpace;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		gl.viewport(0, 0, width, height);
+		draw.instance.bind(draw);
+		gl.drawArrays(gl.TRIANGLES, 0, 3);
+		target.copyFrom(canvas, width, height, true);
 	}
 
 	private runPresent(source: GlTexture, target: GlTexture | GlSurface, options: PresentOptions) {

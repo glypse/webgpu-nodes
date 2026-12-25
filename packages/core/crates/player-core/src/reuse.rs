@@ -103,6 +103,13 @@ impl Reuse {
         self.content.fill(0);
     }
 
+    /// Forgets what `id` holds, so the draws that write it run.
+    pub(crate) fn forget_one(&mut self, id: u32) {
+        if let Some(content) = self.content.get_mut(id as usize) {
+            *content = 0;
+        }
+    }
+
     /// Whether draw `index` of the last `decide` runs.
     pub(crate) fn runs(&self, index: usize) -> bool {
         self.run.get(index).is_none_or(|&run| run)

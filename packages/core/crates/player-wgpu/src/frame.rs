@@ -2,9 +2,9 @@
 //! each command out on the GPU (see `player_core::commands` for the encoding).
 
 use player_core::commands::{
-    BIND_BUFFERS, COPY_BUFFER, CREATE_BUFFER, CREATE_TEXTURE, DISPATCH, DRAW, FILL_BUFFER,
-    FREE_TEXTURE, GENERATE_MIPS, MEDIA_VIDEO, PRESENT, REQUEST_MEDIA, TARGET_SURFACE, WRITE_ARRAY,
-    WRITE_UNIFORMS,
+    BIND_BUFFERS, COPY_BUFFER, CREATE_BUFFER, CREATE_TEXTURE, DISPATCH, DRAW, DRAW_SURFACE,
+    FILL_BUFFER, FREE_TEXTURE, GENERATE_MIPS, MEDIA_VIDEO, PRESENT, REQUEST_MEDIA, TARGET_SURFACE,
+    WRITE_ARRAY, WRITE_UNIFORMS,
 };
 use player_core::player::{ColourSpace, FrameInputs, Present, colour_from_code, error_text};
 use player_plan::Format;
@@ -428,6 +428,11 @@ impl Renderer {
                         .and_then(Option::as_ref)
                         .ok_or_else(|| media_error(&name, "no file was given for it"))?;
                     store(borrowed, id, Some(image.clone()));
+                }
+                DRAW_SURFACE => {
+                    return Err(Error::Frame(
+                        "a direct frame's surface draw isn't supported by this backend".into(),
+                    ));
                 }
                 other => return Err(Error::Frame(format!("unknown command {other}"))),
             }

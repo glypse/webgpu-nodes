@@ -7,6 +7,7 @@ export const OP = {
 	freeTexture: 2,
 	writeUniforms: 3,
 	draw: 4,
+	drawSurface: 14,
 	dispatch: 9,
 	createBuffer: 10,
 	fillBuffer: 11,
@@ -72,6 +73,19 @@ export type Command =
 			targetCount: number;
 			textureCount: number;
 			targets: number[];
+			textures: number[];
+	  }
+	| {
+			op: "drawSurface";
+			surface: number;
+			colorSpace: number;
+			premultiply: number;
+			program: number;
+			width: number;
+			height: number;
+			frame: number;
+			values: number;
+			textureCount: number;
 			textures: number[];
 	  }
 	| {
@@ -184,6 +198,32 @@ export function decodeCommands(
 					targetCount,
 					textureCount,
 					targets,
+					textures,
+				});
+				break;
+			}
+			case OP.drawSurface: {
+				const surface = word(words, at + 2);
+				const colorSpace = word(words, at + 3);
+				const premultiply = word(words, at + 4);
+				const program = word(words, at + 5);
+				const width = word(words, at + 6);
+				const height = word(words, at + 7);
+				const frame = word(words, at + 8);
+				const values = word(words, at + 9);
+				const textureCount = word(words, at + 10);
+				const textures = Array.from(words.subarray(at + 11, at + 11 + textureCount));
+				commands.push({
+					op: "drawSurface",
+					surface,
+					colorSpace,
+					premultiply,
+					program,
+					width,
+					height,
+					frame,
+					values,
+					textureCount,
 					textures,
 				});
 				break;

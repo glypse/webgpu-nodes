@@ -53,6 +53,21 @@ export type Dispatch = {
 export type Shader = {
 	readonly kind: "render";
 	readonly program: ExportedShader;
+	/** Whether the program is linked, so its draws can be recorded now. */
+	linked(): boolean;
+	/**
+	 * Links the program, once: resolves when its draws can be recorded. A failure
+	 * is a `ProgramError`, as the program's own source lines show it.
+	 */
+	ready(): Promise<void>;
+};
+
+/**
+ * A render program's variant that draws straight into a surface, encoded as the
+ * `PresentOptions` it was compiled for. Its instances draw with it, sharing their blocks.
+ */
+export type DirectShader = {
+	readonly kind: "direct";
 };
 
 /** A compute program compiled by a backend, from which its instances are made. */
@@ -94,6 +109,18 @@ export type ProgramInstance = ProgramBlocks & {
 	 */
 	record(
 		targets: readonly Texture[],
+		textures: readonly Texture[],
+		blocks: BlockBuffer,
+		frame: number,
+		values: number,
+		buffers?: readonly StorageBuffer[],
+	): Draw;
+	/**
+	 * Record a draw straight into a surface with `direct`, a variant of this
+	 * instance's shader. `frame` and `values` are as for `record`.
+	 */
+	recordDirect(
+		direct: DirectShader,
 		textures: readonly Texture[],
 		blocks: BlockBuffer,
 		frame: number,
@@ -158,6 +185,11 @@ export type Encoder = {
 	/** Draw `source` into `target`, both the same size, encoded for presentation. */
 	present(source: Texture, target: Texture | Surface, options: PresentOptions): void;
 	/**
+	 * Record a draw straight into `surface`, whose `draw` was recorded with a
+	 * direct variant. `first` and `last` are as for `draw`.
+	 */
+	drawSurface(draw: Draw, surface: Surface, first: boolean, last: boolean): void;
+	/**
 	 * Write `bytes` at the start of `blocks` when the encoder is submitted, before its
 	 * commands run. `bytes` is taken as it is: the caller must not change it after.
 	 */
@@ -211,11 +243,22 @@ export type Backend = {
 	createTexture(spec: TextureSpec): Texture;
 	/** A storage buffer of `size` bytes, on a backend with compute. */
 	createBuffer?(size: number): StorageBuffer;
-	/** Compile `program`, drawing into textures of `formats`; throws a `ProgramError`. */
-	compile(program: ExportedShader, formats: readonly TextureFormat[]): Promise<Shader>;
+	/**
+	 * Prepares `program`, drawing into textures of `formats`: its layout, without
+	 * linking it (see `Shader.ready`). Throws a `ProgramError` for a program the
+	 * backend can't draw at all.
+	 */
+	prepare(program: ExportedShader, formats: readonly TextureFormat[]): Shader;
 	/** Compile a compute `program`; throws a `ProgramError`. Backends without compute throw. */
 	compileCompute(program: ExportedCompute): Promise<ComputeShader>;
 	instantiate(shader: Shader | ComputeShader): ProgramInstance | ComputeInstance;
+	/** Whether `program` has a direct variant, which `compileDirect` can make of its shader. */
+	directable(program: ExportedShader): boolean;
+	/**
+	 * Compile `shader`'s direct variant, drawing into a surface encoded as `options`
+	 * says; throws a `ProgramError`. Only for a shader `directable` accepts.
+	 */
+	compileDirect(shader: Shader, options: PresentOptions): Promise<DirectShader>;
 	/** The block buffer of one compiled plan's encodes. */
 	createBlocks(): BlockStore;
 	createSurface(canvas: HTMLCanvasElement): Surface;

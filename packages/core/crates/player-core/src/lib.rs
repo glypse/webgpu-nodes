@@ -215,6 +215,15 @@ pub extern "C" fn player_set_draw_all(draw_all: u32) -> i32 {
     0
 }
 
+/// Asks for direct drawing when `direct` is non-zero: a frame that presents to a surface draws the
+/// last pass straight into it. Returns 1 when direct drawing is on after the call, which needs a
+/// plan with a direct pass, else 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_set_direct(direct: u32) -> u32 {
+    let Some(player) = player() else { return 0 };
+    u32::from(player.set_direct(direct != 0))
+}
+
 /// Makes the next frame run every draw, after a frame's commands weren't carried out. 0; 1 before `player_load`.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_invalidate() -> i32 {

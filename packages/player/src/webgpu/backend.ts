@@ -8,9 +8,11 @@ import {
 	type ComputeInstance,
 	type ComputeShader,
 	type DeviceLost,
+	type DirectShader,
 	type Encoder,
 	type FrameTimer,
 	type FrameTiming,
+	type PresentOptions,
 	ProgramError,
 	type ProgramInstance,
 	type Shader,
@@ -22,11 +24,18 @@ import {
 import type { ExportedCompute, ExportedShader } from "../exported";
 import { GpuBlockStore } from "./blocks";
 import { MediaDecoder } from "./decode";
+import { DIRECT_ENTRY, directCode } from "./direct";
 import { GpuEncoder } from "./encoder";
 import type { GpuFrameTiming } from "./gpu-timer";
 import { MipGenerator } from "./mips";
 import { Presenter } from "./present";
-import { GpuComputeInstance, GpuComputeShader, GpuInstance, GpuShader } from "./program";
+import {
+	GpuComputeInstance,
+	GpuComputeShader,
+	GpuDirectShader,
+	GpuInstance,
+	GpuShader,
+} from "./program";
 import { GpuSurface } from "./surface";
 import { GpuTexture, nativeOf } from "./texture";
 
@@ -178,13 +187,22 @@ export class WebGpuBackend implements Backend {
 		return sampler;
 	}
 
-	/** Compile `program`; throws a `ProgramError` when it doesn't compile. */
-	async compile(program: ExportedShader, formats: readonly TextureFormat[]): Promise<Shader> {
+	prepare(program: ExportedShader, formats: readonly TextureFormat[]): Shader {
+		wgslOf(program);
+		const layout = this.bindGroupLayout(program, GPUShaderStage.FRAGMENT);
+		return new GpuShader(program, layout, () => this.link(program, formats, layout));
+	}
+
+	/** Makes `program`'s pipeline; a failure is a `ProgramError`. */
+	private async link(
+		program: ExportedShader,
+		formats: readonly TextureFormat[],
+		layout: GPUBindGroupLayout,
+	): Promise<GPURenderPipeline> {
 		const code = wgslOf(program);
 		const module = this.device.createShaderModule({ code });
 		try {
-			const layout = this.bindGroupLayout(program, GPUShaderStage.FRAGMENT);
-			const pipeline = await this.device.createRenderPipelineAsync({
+			return await this.device.createRenderPipelineAsync({
 				layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
 				vertex: { module, entryPoint: program.vertexEntry },
 				fragment: {
@@ -193,7 +211,45 @@ export class WebGpuBackend implements Backend {
 					targets: formats.map((format) => ({ format })),
 				},
 			});
-			return new GpuShader(program, pipeline, layout);
+		} catch (error) {
+			throw await programErrorOf(module, code, error);
+		}
+	}
+
+	directable(program: ExportedShader): boolean {
+		return directCode(program) !== undefined;
+	}
+
+	/**
+	 * The direct variant of `shader`: a pipeline drawing its colour into a canvas,
+	 * encoded as `options` says. Shares the shader's layout, so its bind groups serve both.
+	 */
+	async compileDirect(shader: Shader, options: PresentOptions): Promise<DirectShader> {
+		if (!(shader instanceof GpuShader)) throw new Error("The shader isn't a WebGPU shader.");
+		const { program } = shader;
+		const code = directCode(program);
+		if (code === undefined) {
+			throw new ProgramError(
+				[{ message: "The program has no single colour output to draw to a canvas." }],
+				program.code ?? "",
+			);
+		}
+		const module = this.device.createShaderModule({ code });
+		try {
+			const pipeline = await this.device.createRenderPipelineAsync({
+				layout: this.device.createPipelineLayout({ bindGroupLayouts: [shader.layout] }),
+				vertex: { module, entryPoint: program.vertexEntry },
+				fragment: {
+					module,
+					entryPoint: DIRECT_ENTRY,
+					targets: [{ format: navigator.gpu.getPreferredCanvasFormat() }],
+					constants: {
+						present_display_p3: options.colorSpace === "display-p3" ? 1 : 0,
+						present_premultiply: options.premultiply ? 1 : 0,
+					},
+				},
+			});
+			return new GpuDirectShader(pipeline);
 		} catch (error) {
 			throw await programErrorOf(module, code, error);
 		}

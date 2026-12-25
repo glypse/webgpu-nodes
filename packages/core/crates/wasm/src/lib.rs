@@ -614,6 +614,13 @@ impl PlayerCore {
         self.inner.set_draw_all(draw_all);
     }
 
+    /// Asks for direct drawing, which a frame presenting to a surface then draws the last pass
+    /// into. Returns whether it is on, which needs a plan with a direct pass.
+    #[wasm_bindgen(js_name = setDirect)]
+    pub fn set_direct(&mut self, direct: bool) -> bool {
+        self.inner.set_direct(direct)
+    }
+
     /// Makes the next frame run every draw, after a frame's commands weren't carried out.
     pub fn invalidate(&mut self) {
         self.inner.invalidate();

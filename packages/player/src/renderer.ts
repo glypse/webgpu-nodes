@@ -5,7 +5,9 @@ import type {
 	BlockStore,
 	ComputeShader,
 	DeviceLost,
+	DirectShader,
 	FrameTiming,
+	PresentOptions,
 	Shader,
 	Surface,
 	Texture,
@@ -26,6 +28,11 @@ import { MediaLibrary } from "./media";
 
 /** The format programs draw into: linear, and wide enough for colours outside sRGB. */
 const LINEAR_FORMAT: TextureFormat = "rgba16float";
+/**
+ * What a pass writes when it draws the frame: the plan's `PLAN_TARGET` in the
+ * core's plan types, which this package imports as types only.
+ */
+const TARGET_WRITE = "target";
 /**
  * Compiled shaders kept, for an edit to recompile only the programs it changes and for
  * switching between documents. A plan alone has dozens of programs, and fewer entries than
@@ -133,6 +140,11 @@ export class CompiledPlan {
 
 	/** Whether the plan keeps state between frames, which drawing it then needs. */
 	readonly simulates: boolean;
+	/**
+	 * Whether the core draws the plan's last pass directly into a canvas: set by `compile`
+	 * with its `direct` option, when the core accepts the plan.
+	 */
+	private readonly directing: boolean;
 
 	/** The number of the latest frame recorded that drew; its pixels are what the plan's targets hold. */
 	get recorded(): number {
@@ -144,15 +156,27 @@ export class CompiledPlan {
 		private shaders: readonly (Shader | ComputeShader)[],
 		plan: PlanInput,
 		private scope: number,
+		directing: boolean,
 	) {
 		this.plan = plan;
 		this.core = plan.player;
 		this.sources = sourcesOf(plan);
 		this.simulates = plan.resources.some((r) => r.kind === "state");
-		this.programs = shaders.map((shader) => ({
+		this.directing = directing;
+		const directIndex = directWriterOf(plan.passes);
+		this.programs = shaders.map((shader, index) => ({
 			instance: renderer.backend.instantiate(shader),
 			frameSize: shader.program.frame.size,
 			valuesSize: shader.program.frameValues.size,
+			...(shader.kind === "render"
+				? { linked: () => shader.linked(), ready: () => shader.ready() }
+				: {}),
+			...(index === directIndex && shader.kind === "render"
+				? {
+						direct: (options: PresentOptions) => renderer.directOf(shader, options),
+						directNow: (options: PresentOptions) => renderer.directNow(shader, options),
+					}
+				: {}),
 		}));
 		this.blocks = renderer.backend.createBlocks();
 		this.executor = this.newExecutor();
@@ -194,6 +218,11 @@ export class CompiledPlan {
 		this.core.setTargetFormat(formatIndex(format));
 	}
 
+	/** Whether the core draws the plan's last pass directly into a canvas (see `Renderer.compile`). */
+	get direct(): boolean {
+		return this.directing;
+	}
+
 	/**
 	 * Take what a newer plan of the same code changes: its core, with its
 	 * uniforms and frame values. The programs stay, as the code is the same.
@@ -211,6 +240,7 @@ export class CompiledPlan {
 		this.sources = sourcesOf(plan);
 		this.executor = this.newExecutor();
 		if (this.targetFormat) this.core.setTargetFormat(formatIndex(this.targetFormat));
+		if (this.directing) this.core.setDirect(true);
 	}
 
 	/**
@@ -229,7 +259,9 @@ export class CompiledPlan {
 			this.shaders,
 			{ ...this.plan, player: this.core.fork() },
 			this.renderer.nextScope(),
+			this.directing,
 		);
+		if (this.directing) forked.core.setDirect(true);
 		if (this.targetFormat) forked.setTargetFormat(this.targetFormat);
 		forked.setBlockSource(this.blockSource);
 		forked.setDrawAll(this.drawAll);
@@ -391,10 +423,39 @@ function formatIndex(format: TextureFormat): number {
  * Compiles plans for a backend, and draws them. The media library and the
  * compiled shaders are shared by the plans a renderer compiles.
  */
+/** The index, in pass order, of the pass that draws the frame, when the plan has exactly one. */
+function directWriterOf(nodes: readonly ExportedNode[]): number | undefined {
+	const writers = passesInOrder(nodes).flatMap((decl, index) =>
+		decl.kind === "render" && decl.writes.includes(TARGET_WRITE) ? [index] : [],
+	);
+	return writers.length === 1 ? writers[0] : undefined;
+}
+
+/** How a plan compiles: with the direct variant of its last pass, for a canvas encoded as `direct` says. */
+export type CompileOptions = {
+	direct?: PresentOptions;
+};
+
+/**
+ * What tells a program's code apart from another's: its WGSL, or, for a program with
+ * no WGSL (WebGL 2 alone), its GLSL.
+ */
+function sourceOf(program: { readonly code?: string; readonly glsl?: unknown }): string {
+	return program.code ?? JSON.stringify(program.glsl ?? null);
+}
+
+/** The key of `shader`'s direct variant for `options`. */
+function directKeyOf(shader: Shader, options: PresentOptions): string {
+	const { program } = shader;
+	return `direct|${options.colorSpace}|${String(options.premultiply)}|${program.vertexEntry}|${sourceOf(program)}`;
+}
+
 export class Renderer {
 	/** The images and videos programs read. */
 	readonly media: MediaLibrary;
-	private pipelines = new Map<string, Promise<Shader | ComputeShader>>();
+	private pipelines = new Map<string, Promise<Shader | ComputeShader | DirectShader>>();
+	/** The direct variants that have been compiled, by key, for lookups that don't wait. */
+	private directValues = new Map<string, DirectShader>();
 	private surfaces: (Surface | undefined)[] = [];
 	private scopes = 0;
 
@@ -443,23 +504,55 @@ export class Renderer {
 	 * Compile a plan's programs; throws a `ProgramError` when one doesn't compile. The plan's sources
 	 * may still be loading: the programs compile meanwhile, and the plan waits for the sources first, so
 	 * a failed asset is raised before a failed program, as when the assets came first.
+	 *
+	 * With `options.direct`, the core is asked to draw the last pass straight into a canvas (its
+	 * `setDirect`), and the plan is direct when it accepts. Then the last pass's direct variant compiles
+	 * here too, beside the others, and its plain program links only when a frame draws it (a readback,
+	 * say). Otherwise, or when the variant doesn't compile, every program links here, as before; a
+	 * variant that doesn't compile falls back to the plain program, so the error is the program's own.
 	 */
-	async compile(input: CompileInput): Promise<CompiledPlan> {
+	async compile(input: CompileInput, options: CompileOptions = {}): Promise<CompiledPlan> {
 		const resources = new Map(input.resources.map((r) => [r.id, r]));
 		const formatOf = (id: string): TextureFormat => {
 			return resources.get(id)?.format ?? LINEAR_FORMAT;
 		};
+		const passes = passesInOrder(input.passes);
+		const writer = options.direct === undefined ? undefined : directWriterOf(input.passes);
+		const writing = writer === undefined ? undefined : passes[writer];
+		// The core decides first: what's linked here depends on whether it draws directly.
+		const asked =
+			options.direct !== undefined &&
+			writing?.kind === "render" &&
+			this.backend.directable(writing.program) &&
+			input.player.setDirect(true);
+		if (options.direct !== undefined && !asked) input.player.setDirect(false);
+		let writerDirect: Promise<boolean> | undefined;
 		const shaders = Promise.all(
-			passesInOrder(input.passes).map((decl) =>
-				decl.kind === "compute"
-					? this.computeShaderOf(decl.program)
-					: this.shaderOf(decl.program, decl.writes.map(formatOf)),
-			),
+			passes.map(async (decl, index) => {
+				if (decl.kind === "compute") return this.computeShaderOf(decl.program);
+				const shader = await this.shaderOf(decl.program, decl.writes.map(formatOf));
+				if (asked && index === writer && options.direct !== undefined) {
+					writerDirect = this.directOf(shader, options.direct).then(
+						() => true,
+						async () => {
+							await shader.ready();
+							return false;
+						},
+					);
+					writerDirect.catch(() => undefined);
+				} else {
+					await shader.ready();
+				}
+				return shader;
+			}),
 		);
 		// Raised below, once the sources are in; until then a failure here must not be unhandled.
 		shaders.catch(() => undefined);
 		const sources = await input.sources;
-		return new CompiledPlan(this, await shaders, { ...input, sources }, this.nextScope());
+		const compiled = await shaders;
+		const directing = writerDirect === undefined ? false : await writerDirect;
+		if (asked && !directing) input.player.setDirect(false);
+		return new CompiledPlan(this, compiled, { ...input, sources }, this.nextScope(), directing);
 	}
 
 	/** Makes a canvas surface, presented to by its index from now on. */
@@ -533,38 +626,68 @@ export class Renderer {
 	private shaderOf(program: ExportedShader, formats: readonly TextureFormat[]): Promise<Shader> {
 		// The same code may read textures of other formats, bound as other sample types.
 		const sampled = program.textures.map((t) => t.sampleType);
-		const key = `${program.vertexEntry}|${program.fragmentEntry}|${formats.join(",")}|${sampled.join(",")}|${program.code ?? ""}`;
-		return this.cached(key, () => this.backend.compile(program, formats));
+		const key = `${program.vertexEntry}|${program.fragmentEntry}|${formats.join(",")}|${sampled.join(",")}|${sourceOf(program)}`;
+		// A throw from `prepare` becomes a rejection, as a failed compile does.
+		return this.cached(key, () =>
+			Promise.resolve().then(() => this.backend.prepare(program, formats)),
+		);
 	}
 
 	/** A compiled compute shader for `program`. */
 	private computeShaderOf(program: ExportedCompute): Promise<ComputeShader> {
 		const formats = program.storage.map((s) => s.format);
 		const sampled = program.textures.map((t) => t.sampleType);
-		const key = `compute|${program.entry}|${formats.join(",")}|${sampled.join(",")}|${program.code ?? ""}`;
+		const key = `compute|${program.entry}|${formats.join(",")}|${sampled.join(",")}|${sourceOf(program)}`;
 		return this.cached(key, () => this.backend.compileCompute(program));
 	}
 
-	private cached<S extends Shader | ComputeShader>(
+	/** The direct variant of `shader` for a canvas encoded as `options` says, compiled once. */
+	directOf(shader: Shader, options: PresentOptions): Promise<DirectShader> {
+		const key = directKeyOf(shader, options);
+		const direct = this.cached(key, () => this.backend.compileDirect(shader, options));
+		direct.then(
+			// Only while the pipeline under the key is still this one: an evicted key's variant stays out.
+			(variant) => {
+				if (this.pipelines.get(key) === direct) this.directValues.set(key, variant);
+			},
+			() => undefined,
+		);
+		return direct;
+	}
+
+	/** The direct variant of `shader` for `options`, if it has been compiled already: without waiting. */
+	directNow(shader: Shader, options: PresentOptions): DirectShader | undefined {
+		return this.directValues.get(directKeyOf(shader, options));
+	}
+
+	private cached<S extends Shader | ComputeShader | DirectShader>(
 		key: string,
 		compile: () => Promise<S>,
 	): Promise<S> {
-		let shader = this.pipelines.get(key);
-		if (shader) {
+		const cachedShader = this.pipelines.get(key);
+		if (cachedShader) {
 			// Most recently used last, so eviction drops the least recently used.
 			this.pipelines.delete(key);
-			this.pipelines.set(key, shader);
-			return shader as Promise<S>;
+			this.pipelines.set(key, cachedShader);
+			return cachedShader as Promise<S>;
 		}
-		shader = compile();
-		this.pipelines.set(key, shader);
+		const compiled = compile();
+		this.pipelines.set(key, compiled);
 		// A failed compile isn't worth keeping.
-		shader.catch(() => this.pipelines.delete(key));
+		compiled.catch(() => {
+			if (this.pipelines.get(key) === compiled) this.drop(key);
+		});
 		for (const old of this.pipelines.keys()) {
 			if (this.pipelines.size <= PIPELINE_CACHE_SIZE) break;
-			this.pipelines.delete(old);
+			this.drop(old);
 		}
-		return shader as Promise<S>;
+		return compiled;
+	}
+
+	/** Forgets a key's pipeline, and the direct variant compiled under it. */
+	private drop(key: string) {
+		this.pipelines.delete(key);
+		this.directValues.delete(key);
 	}
 }
 

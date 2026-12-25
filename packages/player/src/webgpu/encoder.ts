@@ -78,6 +78,27 @@ export class GpuEncoder implements Encoder {
 
 	draw(draw: Draw, first: boolean, last: boolean) {
 		if (!(draw instanceof GpuDraw)) throw new Error("The draw isn't a WebGPU draw.");
+		this.drawInto(draw.targets.map(cleared), draw, first, last);
+	}
+
+	drawSurface(draw: Draw, surface: Surface, first: boolean, last: boolean) {
+		if (!(draw instanceof GpuDraw)) throw new Error("The draw isn't a WebGPU draw.");
+		if (!(surface instanceof GpuSurface))
+			throw new Error("The surface isn't a WebGPU surface.");
+		this.drawInto(
+			[{ view: surface.currentView(), loadOp: "clear", storeOp: "store" }],
+			draw,
+			first,
+			last,
+		);
+	}
+
+	private drawInto(
+		colorAttachments: GPURenderPassColorAttachment[],
+		draw: GpuDraw,
+		first: boolean,
+		last: boolean,
+	) {
 		const writes = this.writes;
 		const timestampWrites = writes && {
 			querySet: writes.querySet,
@@ -85,7 +106,7 @@ export class GpuEncoder implements Encoder {
 			...(last ? { endOfPassWriteIndex: writes.endOfPassWriteIndex } : {}),
 		};
 		const pass = this.native.beginRenderPass({
-			colorAttachments: draw.targets.map(cleared),
+			colorAttachments,
 			...(first || last ? (timestampWrites ? { timestampWrites } : {}) : {}),
 		});
 		pass.setPipeline(draw.pipeline);

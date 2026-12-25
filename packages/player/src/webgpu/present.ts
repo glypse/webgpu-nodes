@@ -9,23 +9,40 @@ function wgslMat3(m: typeof SRGB_TO_DISPLAY_P3): string {
 }
 
 /**
- * Turns the linear-sRGB colour a program drew into a display encoding:
- * converts it to Display P3 primaries when asked, applies the sRGB transfer
- * curve, and premultiplies alpha for a canvas (exports keep it straight).
+ * The encoding a colour goes through to reach a canvas: converted to Display P3
+ * primaries when asked, the sRGB transfer curve applied, and premultiplied for
+ * a canvas (exports keep it straight). Presents and direct draws both append
+ * it, so its names are `present_`-prefixed, which a program's code never uses.
  */
-const PRESENT_WGSL = `
-override display_p3: bool = false;
-override premultiply: bool = true;
+export const ENCODING_WGSL = `
+override present_display_p3: bool = false;
+override present_premultiply: bool = true;
 
-@group(0) @binding(0) var source: texture_2d<f32>;
+const PRESENT_SRGB_TO_P3 = ${wgslMat3(SRGB_TO_DISPLAY_P3)};
 
-const SRGB_TO_P3 = ${wgslMat3(SRGB_TO_DISPLAY_P3)};
-
-fn encode(c: vec3f) -> vec3f {
+fn present_encode(c: vec3f) -> vec3f {
 	let v = max(c, vec3f(0.0));
 	return select(1.055 * pow(v, vec3f(1.0 / 2.4)) - 0.055, v * 12.92, v <= vec3f(0.0031308));
 }
 
+fn present_color(color: vec4f) -> vec4f {
+	var rgb = color.rgb;
+	if (present_display_p3) {
+		rgb = PRESENT_SRGB_TO_P3 * rgb;
+	}
+	rgb = present_encode(rgb);
+	let alpha = clamp(color.a, 0.0, 1.0);
+	if (present_premultiply) {
+		return vec4f(rgb * alpha, alpha);
+	}
+	return vec4f(rgb, alpha);
+}
+`;
+
+/** The linear-sRGB colour a present reads, encoded for the canvas. */
+const PRESENT_WGSL = `
+@group(0) @binding(0) var source: texture_2d<f32>;
+${ENCODING_WGSL}
 @vertex
 fn present_vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
 	let corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);
@@ -34,17 +51,7 @@ fn present_vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f
 
 @fragment
 fn present_fragment(@builtin(position) position: vec4f) -> @location(0) vec4f {
-	let color = textureLoad(source, vec2u(position.xy), 0);
-	var rgb = color.rgb;
-	if (display_p3) {
-		rgb = SRGB_TO_P3 * rgb;
-	}
-	rgb = encode(rgb);
-	let alpha = clamp(color.a, 0.0, 1.0);
-	if (premultiply) {
-		return vec4f(rgb * alpha, alpha);
-	}
-	return vec4f(rgb, alpha);
+	return present_color(textureLoad(source, vec2u(position.xy), 0));
 }
 `;
 
@@ -87,8 +94,8 @@ export class Presenter {
 					module: this.module,
 					targets: [{ format }],
 					constants: {
-						display_p3: colorSpace === "display-p3" ? 1 : 0,
-						premultiply: premultiply ? 1 : 0,
+						present_display_p3: colorSpace === "display-p3" ? 1 : 0,
+						present_premultiply: premultiply ? 1 : 0,
 					},
 				},
 			});

@@ -39,6 +39,7 @@ pub const CREATE_BUFFER: u32 = 10;
 pub const FILL_BUFFER: u32 = 11;
 pub const BIND_BUFFERS: u32 = 12;
 pub const COPY_BUFFER: u32 = 13;
+pub const DRAW_SURFACE: u32 = 14;
 
 /// `PRESENT`'s target kinds.
 pub const TARGET_TEXTURE: u32 = 0;
@@ -97,6 +98,26 @@ pub const OPS: &[Op] = &[
                 name: "targets",
                 count: "targetCount",
             },
+            Field::List {
+                name: "textures",
+                count: "textureCount",
+            },
+        ],
+    },
+    Op {
+        name: "drawSurface",
+        code: DRAW_SURFACE,
+        doc: "Draws `program` straight into surface `surface`, encoded for `colorSpace` (an index into COLOUR_SPACES) and premultiplied when `premultiply` is 1: the last pass's draw and its present in one command, sent when the frame is direct. `frame` and `values` are as for `draw`; `textures` are read in the program's order.",
+        fields: &[
+            Field::U32("surface"),
+            Field::U32("colorSpace"),
+            Field::U32("premultiply"),
+            Field::U32("program"),
+            Field::U32("width"),
+            Field::U32("height"),
+            Field::U32("frame"),
+            Field::U32("values"),
+            Field::U32("textureCount"),
             Field::List {
                 name: "textures",
                 count: "textureCount",

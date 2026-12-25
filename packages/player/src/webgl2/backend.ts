@@ -6,9 +6,12 @@ import {
 	type ComputeInstance,
 	type ComputeShader,
 	type DeviceLost,
+	type DirectShader,
 	type Encoder,
 	type FrameTimer,
 	type FrameTiming,
+	type PresentOptions,
+	ProgramError,
 	type ProgramInstance,
 	type Shader,
 	type Surface,
@@ -22,10 +25,9 @@ import { GlEncoder } from "./encoder";
 import { GL_FORMATS } from "./formats";
 import { Framebuffers } from "./framebuffers";
 import { MipGenerator } from "./mips";
-import { Presenter } from "./present";
-import { finishShader, GlInstance, GlShader, issueShader } from "./program";
+import { Presenter, setEncoding } from "./present";
+import { directFragmentOf, GlDirectShader, GlInstance, GlShader, prepareShader } from "./program";
 import { SamplerCache } from "./sampler";
-import { whenLinked } from "./shader";
 import { soon } from "./soon";
 import { GlSurface } from "./surface";
 import { GlTexture, type GlTextureInfo, glTextureOf } from "./texture";
@@ -170,20 +172,54 @@ export class WebGl2Backend implements Backend {
 		);
 	}
 
+	/** Checks `program` against this device, without linking it (see `Shader.ready`). */
+	prepare(program: ExportedShader, formats: readonly TextureFormat[]): Shader {
+		return new GlShader(this.ctx, program, prepareShader(this.ctx, program, formats));
+	}
+
+	/** Whether `program` has a direct variant: its GLSL has one colour output to encode. */
+	directable(program: ExportedShader): boolean {
+		return directFragmentOf(program) !== undefined;
+	}
+
 	/**
-	 * Issues the program's compile and link at once and resolves when they're
-	 * checked, so the programs a renderer compiles together compile together.
+	 * The direct variant of `shader`: its program with the fragment that encodes the
+	 * canvas's colour for `options`. Resolves once it's linked, as `ready` links a shader.
 	 */
-	compile(program: ExportedShader, formats: readonly TextureFormat[]): Promise<Shader> {
+	compileDirect(shader: Shader, options: PresentOptions): Promise<DirectShader> {
 		return new Promise((resolve, reject) => {
-			const pending = issueShader(this.ctx, program, formats);
-			whenLinked(this.ctx.gl, pending.link, this.ctx.parallelCompile, () => {
-				try {
-					resolve(finishShader(this.ctx, pending));
-				} catch (error) {
-					reject(error instanceof Error ? error : new Error(String(error)));
-				}
-			});
+			if (!(shader instanceof GlShader)) {
+				reject(new Error("The shader isn't a WebGL 2 shader."));
+				return;
+			}
+			const fragment = directFragmentOf(shader.program);
+			if (fragment === undefined) {
+				reject(
+					new ProgramError(
+						[
+							{
+								message:
+									"The program has no single colour output to draw to a canvas.",
+							},
+						],
+						shader.program.code ?? "",
+					),
+				);
+				return;
+			}
+			const direct = new GlShader(
+				this.ctx,
+				shader.program,
+				prepareShader(this.ctx, shader.program, []),
+				fragment,
+			);
+			direct
+				.ready()
+				.then(() => {
+					setEncoding(this.ctx.gl, direct.glProgram, options);
+					resolve(new GlDirectShader(direct, options.colorSpace));
+				})
+				.catch(reject);
 		});
 	}
 

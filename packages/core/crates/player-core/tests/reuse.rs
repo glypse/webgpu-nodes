@@ -2,7 +2,9 @@
 //! them out keeps the pixels is checked on the GPU, by `player-wgpu`'s fixtures.
 
 use frame_ir::Program;
-use player_core::commands::{DRAW, GENERATE_MIPS, PRESENT};
+use player_core::commands::{
+    CREATE_TEXTURE, DRAW, DRAW_SURFACE, FREE_TEXTURE, GENERATE_MIPS, PRESENT, TARGET_TEXTURE,
+};
 use player_core::player::{
     ColourSpace, FrameInputs, MediaInfo, Player, Present, PresentTo, VideoSample,
 };
@@ -734,6 +736,237 @@ fn a_held_surface_is_presented_when_every_draw_runs() {
     presented(&mut player, 0.0, Some(PresentTo::Surface(0)), false);
     let ops = presented(&mut player, 1.0, Some(PresentTo::Surface(0)), true);
     assert_eq!(presents_and_draws(&ops), (1, 3));
+}
+
+/// The commands of `frame` as (op, fields), presented to `present` with `held` as given.
+fn trace(
+    player: &mut Player,
+    frame: f64,
+    present: Option<PresentTo>,
+    held: bool,
+) -> Vec<(u32, Vec<u32>)> {
+    let inputs = FrameInputs {
+        time: frame / 60.0,
+        delta: 1.0 / 60.0,
+        frame,
+    };
+    let present = present.map(|to| Present {
+        to,
+        colour: ColourSpace::Srgb,
+        premultiply: false,
+        held,
+    });
+    player
+        .frame(inputs, ColourSpace::Srgb, present, false)
+        .expect("the frame records");
+    let words = player.commands();
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < words.len() {
+        let length = words[at + 1] as usize;
+        out.push((words[at], words[at + 2..at + length].to_vec()));
+        at += length;
+    }
+    out
+}
+
+fn count(trace: &[(u32, Vec<u32>)], op: u32) -> usize {
+    trace.iter().filter(|(o, _)| *o == op).count()
+}
+
+/// `branches`, asked for direct drawing: pass 2, which draws the target, is the direct pass.
+fn direct_branches() -> Player {
+    let mut player = branches(&[]);
+    assert!(player.set_direct(true), "the plan can draw directly");
+    player
+}
+
+#[test]
+fn a_direct_frame_is_one_surface_draw_and_makes_no_target() {
+    let mut player = direct_branches();
+    let ops = trace(&mut player, 0.0, Some(PresentTo::Surface(0)), false);
+    let target = player.target().expect("a target");
+    assert_eq!(count(&ops, DRAW_SURFACE), 1);
+    assert_eq!(count(&ops, PRESENT), 0);
+    assert_eq!(count(&ops, DRAW), 2, "the two branches are drawn as before");
+    assert!(
+        ops.iter()
+            .all(|(op, f)| !(*op == CREATE_TEXTURE && f[0] == target)),
+        "the target isn't made"
+    );
+    let (_, fields) = ops.iter().find(|(op, _)| *op == DRAW_SURFACE).unwrap();
+    // Surface 0, sRGB, not premultiplied, program 2, the canvas, then its blocks and textures.
+    assert_eq!(fields[..6], [0, 0, 0, 2, 8, 8]);
+    assert_eq!(fields[8..], [2, 2, 3]);
+}
+
+#[test]
+fn a_held_surface_leaves_out_a_direct_frame_that_changes_nothing() {
+    let mut player = direct_branches();
+    trace(&mut player, 0.0, Some(PresentTo::Surface(0)), false);
+    let ops = trace(&mut player, 1.0, Some(PresentTo::Surface(0)), true);
+    assert!(ops.is_empty(), "{ops:?}");
+}
+
+#[test]
+fn a_surface_that_is_not_held_is_drawn_again_by_a_direct_frame_that_changes_nothing() {
+    let mut player = direct_branches();
+    trace(&mut player, 0.0, Some(PresentTo::Surface(0)), false);
+    let ops = trace(&mut player, 1.0, Some(PresentTo::Surface(0)), false);
+    assert_eq!(count(&ops, DRAW_SURFACE), 1);
+    assert_eq!(count(&ops, PRESENT), 0);
+    assert_eq!(count(&ops, DRAW), 0);
+}
+
+#[test]
+fn a_direct_frame_then_a_readback_makes_the_target_and_draws_it_before_presenting() {
+    let mut player = direct_branches();
+    trace(&mut player, 0.0, Some(PresentTo::Surface(0)), false);
+    let ops = trace(&mut player, 1.0, Some(PresentTo::Readback), false);
+    let target = player.target().expect("a target");
+    let made = ops
+        .iter()
+        .position(|(op, f)| *op == CREATE_TEXTURE && f[0] == target)
+        .expect("the target is made");
+    let drawn = ops
+        .iter()
+        .position(|(op, f)| *op == DRAW && f[0] == 2)
+        .expect("the last pass is drawn");
+    let presented = ops
+        .iter()
+        .position(|(op, _)| *op == PRESENT)
+        .expect("the frame is presented");
+    assert!(made < drawn && drawn < presented, "{ops:?}");
+    assert_eq!(ops[drawn].1[7], target, "the last pass draws the target");
+    assert_eq!(ops[presented].1[0], target);
+    assert_eq!(ops[presented].1[2], TARGET_TEXTURE);
+    assert_eq!(count(&ops, DRAW_SURFACE), 0);
+}
+
+#[test]
+fn a_readback_then_a_held_surface_leaves_the_direct_frame_out() {
+    let mut player = direct_branches();
+    trace(&mut player, 0.0, Some(PresentTo::Readback), false);
+    let ops = trace(&mut player, 1.0, Some(PresentTo::Surface(0)), true);
+    assert!(ops.is_empty(), "{ops:?}");
+    let ops = trace(&mut player, 2.0, Some(PresentTo::Surface(0)), false);
+    assert_eq!(count(&ops, DRAW_SURFACE), 1);
+}
+
+#[test]
+fn a_direct_frame_that_resizes_draws_the_surface_at_the_new_size_and_makes_no_target() {
+    let mut player = direct_branches();
+    trace(&mut player, 0.0, Some(PresentTo::Surface(0)), false);
+    player.set_canvas(16, 16);
+    let ops = trace(&mut player, 1.0, Some(PresentTo::Surface(0)), true);
+    let target = player.target().expect("a target");
+    let (_, fields) = ops
+        .iter()
+        .find(|(op, _)| *op == DRAW_SURFACE)
+        .expect("drawn");
+    assert_eq!(fields[4..6], [16, 16]);
+    assert!(
+        ops.iter()
+            .all(|(op, f)| !(*op == CREATE_TEXTURE && f[0] == target)),
+        "{ops:?}"
+    );
+}
+
+#[test]
+fn turning_direct_drawing_off_makes_the_target_for_the_next_frame() {
+    let mut player = direct_branches();
+    trace(&mut player, 0.0, Some(PresentTo::Surface(0)), false);
+    assert!(!player.set_direct(false));
+    let ops = trace(&mut player, 1.0, Some(PresentTo::Surface(0)), false);
+    let target = player.target().expect("a target");
+    assert!(
+        ops.iter()
+            .any(|(op, f)| *op == CREATE_TEXTURE && f[0] == target)
+    );
+    assert!(ops.iter().any(|(op, f)| *op == DRAW && f[0] == 2));
+    assert_eq!(count(&ops, DRAW_SURFACE), 0);
+    assert_eq!(count(&ops, PRESENT), 1);
+}
+
+#[test]
+fn a_direct_frame_that_presents_to_nothing_makes_and_draws_no_target() {
+    let mut player = direct_branches();
+    let ops = trace(&mut player, 0.0, None, false);
+    let target = player.target().expect("a target");
+    assert_eq!(count(&ops, DRAW_SURFACE), 0);
+    assert_eq!(count(&ops, PRESENT), 0);
+    assert!(
+        ops.iter().all(
+            |(op, f)| !(*op == CREATE_TEXTURE && f[0] == target) && !(*op == DRAW && f[0] == 2)
+        ),
+        "{ops:?}"
+    );
+    let ops = trace(&mut player, 1.0, Some(PresentTo::Surface(0)), false);
+    assert_eq!(count(&ops, DRAW_SURFACE), 1);
+}
+
+#[test]
+fn a_direct_simulation_that_presents_to_nothing_steps_without_drawing_the_target() {
+    let mut player = simulation();
+    assert!(player.set_direct(true), "the plan can draw directly");
+    let ops = trace(&mut player, 0.0, None, false);
+    let target = player.target().expect("a target");
+    assert_eq!(count(&ops, DRAW), 2, "the start and the step run");
+    assert!(
+        ops.iter().all(
+            |(op, f)| !(*op == CREATE_TEXTURE && f[0] == target) && !(*op == DRAW && f[0] == 2)
+        ),
+        "{ops:?}"
+    );
+    let ops = trace(&mut player, 1.0, Some(PresentTo::Surface(0)), false);
+    assert_eq!(count(&ops, DRAW_SURFACE), 1, "{ops:?}");
+    assert_eq!(count(&ops, FREE_TEXTURE), 0);
+}
+
+#[test]
+fn a_resize_of_a_target_that_was_never_made_frees_nothing() {
+    let mut player = direct_branches();
+    trace(&mut player, 0.0, None, false);
+    player.set_canvas(16, 16);
+    let ops = trace(&mut player, 1.0, None, false);
+    assert_eq!(count(&ops, FREE_TEXTURE), 0, "{ops:?}");
+    let ops = trace(&mut player, 2.0, Some(PresentTo::Readback), false);
+    assert_eq!(count(&ops, FREE_TEXTURE), 0, "{ops:?}");
+    assert_eq!(count(&ops, PRESENT), 1);
+}
+
+#[test]
+fn plans_that_cannot_draw_directly_say_so() {
+    let transient_only = || vec![transient(false)];
+    let two_writers = plan(
+        transient_only(),
+        vec![
+            Node::Pass(pass(0, &[TARGET], &[], &[])),
+            Node::Pass(pass(1, &[TARGET], &[], &[])),
+        ],
+    );
+    let shared_write = plan(
+        transient_only(),
+        vec![
+            Node::Pass(pass(0, &[0], &[], &[])),
+            Node::Pass(pass(1, &[0, TARGET], &[read(0)], &[])),
+        ],
+    );
+    let no_writer = plan(transient_only(), vec![Node::Pass(pass(0, &[0], &[], &[]))]);
+    let (resources, mut in_loop) = repeat(0, 0, 0, 2);
+    if let Node::Loop(l) = &mut in_loop {
+        l.body.push(Node::Pass(pass(2, &[TARGET], &[], &[])));
+    }
+    let in_loop = plan(resources, vec![in_loop]);
+    for (name, plan) in [
+        ("two writers", two_writers),
+        ("a shared write", shared_write),
+        ("no writer", no_writer),
+        ("a writer in a loop", in_loop),
+    ] {
+        assert!(!player(plan).set_direct(true), "{name} can't draw directly");
+    }
+    assert!(direct_branches().set_direct(true));
 }
 
 /// The draws of `frame` as (program, frame block offset, values block offset).

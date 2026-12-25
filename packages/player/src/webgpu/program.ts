@@ -2,6 +2,7 @@ import type {
 	BlockBuffer,
 	ComputeInstance,
 	ComputeShader,
+	DirectShader,
 	Dispatch,
 	Draw,
 	ProgramInstance,
@@ -19,12 +20,33 @@ const BIND_GROUP_CACHE_SIZE = 32;
 /** A compiled render program: its pipeline, and the layout of what it reads. */
 export class GpuShader implements Shader {
 	readonly kind = "render" as const;
+	private linkedPipeline: GPURenderPipeline | undefined;
+	private linking: Promise<void> | undefined;
 
+	/** `link` makes the pipeline; it's called once, by `ready`. */
 	constructor(
 		readonly program: ExportedShader,
-		readonly pipeline: GPURenderPipeline,
 		readonly layout: GPUBindGroupLayout,
+		private readonly link: () => Promise<GPURenderPipeline>,
 	) {}
+
+	/** The pipeline: only once `ready` has resolved. */
+	get pipeline(): GPURenderPipeline {
+		if (!this.linkedPipeline)
+			throw new Error("The shader's pipeline is read before it's linked.");
+		return this.linkedPipeline;
+	}
+
+	linked(): boolean {
+		return this.linkedPipeline !== undefined;
+	}
+
+	ready(): Promise<void> {
+		this.linking ??= this.link().then((pipeline) => {
+			this.linkedPipeline = pipeline;
+		});
+		return this.linking;
+	}
 }
 
 /** A compiled compute program: its pipeline, and the layout of what it reads and writes. */
@@ -36,6 +58,13 @@ export class GpuComputeShader implements ComputeShader {
 		readonly pipeline: GPUComputePipeline,
 		readonly layout: GPUBindGroupLayout,
 	) {}
+}
+
+/** A compiled direct variant: a render pipeline drawing into a canvas, sharing its shader's layout. */
+export class GpuDirectShader implements DirectShader {
+	readonly kind = "direct" as const;
+
+	constructor(readonly pipeline: GPURenderPipeline) {}
 }
 
 /** A pass ready to be encoded: its blocks are in slots, bound by the offsets. */
@@ -212,6 +241,25 @@ export class GpuInstance implements ProgramInstance {
 			bindGroup,
 			this.blocks.offsets(frame, values),
 		);
+	}
+
+	recordDirect(
+		direct: DirectShader,
+		textures: readonly Texture[],
+		blocks: BlockBuffer,
+		frame: number,
+		values: number,
+		buffers?: readonly StorageBuffer[],
+	): GpuDraw {
+		if (!(direct instanceof GpuDirectShader))
+			throw new Error("The direct shader isn't a WebGPU shader.");
+		const bindGroup = this.blocks.bindGroupOf(
+			gpuBlocksOf(blocks),
+			[],
+			textures.map(nativeOf),
+			buffers,
+		);
+		return new GpuDraw([], direct.pipeline, bindGroup, this.blocks.offsets(frame, values));
 	}
 
 	destroy() {

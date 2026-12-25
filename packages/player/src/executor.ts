@@ -5,7 +5,9 @@ import type {
 	BlockBuffer,
 	BlockStore,
 	ComputeInstance,
+	DirectShader,
 	Encoder,
+	PresentOptions,
 	ProgramInstance,
 	StorageBuffer,
 	Surface,
@@ -28,7 +30,25 @@ export type ProgramSlot = {
 	readonly instance: ProgramInstance | ComputeInstance;
 	readonly frameSize: number;
 	readonly valuesSize: number;
+	/** The program's direct variant for `options`, compiled when first asked; for the pass a direct frame draws. */
+	readonly direct?: (options: PresentOptions) => Promise<DirectShader>;
+	/** The direct variant for `options` when it's compiled already, without waiting. */
+	readonly directNow?: (options: PresentOptions) => DirectShader | undefined;
+	/** Whether the program is linked, so a frame can draw it without waiting. */
+	readonly linked?: () => boolean;
+	/** Links the program, for the frames that draw it: a program compiled without its pipeline waits here. */
+	readonly ready?: () => Promise<void>;
 };
+
+/** A command that draws: into textures, or straight into a surface. */
+function isDraw(command: Command): boolean {
+	return command.op === "draw" || command.op === "drawSurface";
+}
+
+/** The key a direct variant is kept under: its program and what it's encoded for. */
+function directKey(program: number, colorSpace: number, premultiply: number): string {
+	return `${String(program)}|${String(colorSpace)}|${String(premultiply)}`;
+}
 
 /**
  * A frame's commands, decoded, and whether any of them does more than request
@@ -67,6 +87,8 @@ export class Executor {
 	/** The buffers of the next draw or dispatch. */
 	private bound: StorageBuffer[] = [];
 	private lastTarget: number | undefined;
+	/** The direct variants the frame's surface draws use, by `directKey`, loaded before it. */
+	private directs = new Map<string, DirectShader>();
 	/** The smallest block buffer an encode reserves: a draw at offset zero binds a whole block. */
 	private floor: number;
 
@@ -109,10 +131,12 @@ export class Executor {
 
 	/**
 	 * Records the commands into `encoder`, in order; `encoder` is needed when the
-	 * frame draws. Media requests that wait are awaited before the commands after
-	 * them. Nothing else is awaited: a frame without waits takes the samples it was
-	 * signed with, so a sample decoded meanwhile can't be shown under another's
-	 * signature.
+	 * frame draws. A frame waits only for what it needs that isn't ready yet: a direct
+	 * variant or a program still linking, awaited before any command is recorded, and
+	 * media requests that wait, awaited before the commands after them. A frame with
+	 * everything ready records and encodes without an await, in the task that runs it.
+	 * A sample decoded meanwhile can't be shown under another's signature, as the frame
+	 * takes the samples it was signed with.
 	 *
 	 * The frame's data is copied, and the copy is uploaded with the encoder, so the
 	 * draws bind it once it's submitted: the core may be asked for another frame
@@ -123,10 +147,22 @@ export class Executor {
 		const length = Math.max(wordsOf(memory.data.length), wordsOf(this.floor));
 		const data = new Uint8Array(length);
 		data.set(memory.data);
-		const draws = commands.flatMap((c, i) => (c.op === "draw" ? [i] : []));
+		const draws = commands.flatMap((c, i) => (isDraw(c) ? [i] : []));
 		const first = draws[0];
 		const last = draws.at(-1);
-		const reads = commands.some((c) => c.op === "draw" || c.op === "dispatch");
+		const reads = commands.some((c) => isDraw(c) || c.op === "dispatch");
+		// Variants still compiling let the core's memory be recorded over, so the copy above is what they read.
+		const waits: Promise<unknown>[] = [];
+		for (const command of commands) {
+			if (command.op === "drawSurface") {
+				const direct = this.loadDirect(command);
+				if (direct instanceof Promise) waits.push(direct);
+			} else if (command.op === "draw") {
+				const slot = this.program(command.program);
+				if (slot.linked && !slot.linked()) waits.push(slot.ready?.() ?? Promise.resolve());
+			}
+		}
+		if (waits.length > 0) await Promise.all(waits);
 		const blocks = this.blocks.reserve(length);
 		for (const [index, command] of commands.entries()) {
 			if (command.op === "requestMedia") {
@@ -142,6 +178,34 @@ export class Executor {
 		// The encoder releases the blocks it uploads once it's submitted.
 		if (encoder && reads) encoder.upload(blocks, data);
 		else blocks.release();
+	}
+
+	/**
+	 * The direct variant `command` draws with: loaded already, or known without waiting, or else
+	 * a promise of it, compiled when first asked.
+	 */
+	private loadDirect(
+		command: Extract<Command, { op: "drawSurface" }>,
+	): DirectShader | Promise<DirectShader> {
+		const key = directKey(command.program, command.colorSpace, command.premultiply);
+		const known = this.directs.get(key);
+		if (known) return known;
+		const slot = this.program(command.program);
+		if (!slot.direct)
+			throw new Error(`Program ${String(command.program)} has no direct variant.`);
+		const options: PresentOptions = {
+			colorSpace: COLOUR_SPACES[command.colorSpace] ?? "srgb",
+			premultiply: command.premultiply === 1,
+		};
+		const now = slot.directNow?.(options);
+		if (now) {
+			this.directs.set(key, now);
+			return now;
+		}
+		return slot.direct(options).then((direct) => {
+			this.directs.set(key, direct);
+			return direct;
+		});
 	}
 
 	private execute(
@@ -208,6 +272,25 @@ export class Executor {
 					this.bound.splice(0),
 				);
 				encoder.draw(draw, first, last);
+				return;
+			}
+			case "drawSurface": {
+				const slot = this.program(command.program);
+				if (slot.instance.kind !== "render")
+					throw new Error(`Program ${String(command.program)} is a compute program.`);
+				const direct = this.directs.get(
+					directKey(command.program, command.colorSpace, command.premultiply),
+				);
+				if (!direct) throw new Error("A direct variant was drawn before it was loaded.");
+				const draw = slot.instance.recordDirect(
+					direct,
+					command.textures.map((id) => this.texture(id)),
+					blocks,
+					command.frame,
+					command.values,
+					this.bound.splice(0),
+				);
+				encoder.drawSurface(draw, this.surface(command.surface), first, last);
 				return;
 			}
 			case "dispatch": {

@@ -340,7 +340,12 @@ export abstract class ShaderElement extends HTMLElement {
 	) {
 		let plan: CompiledPlan;
 		try {
-			plan = await renderer.compile({ ...project.plan, player: project.core, sources });
+			// An export's canvas is drawn with its last pass directly, its variant compiled with the plan;
+			// the editor's preview isn't.
+			plan = await renderer.compile(
+				{ ...project.plan, player: project.core, sources },
+				{ direct: { colorSpace: project.meta.colorSpace, premultiply: true } },
+			);
 			if (!live()) {
 				plan.destroy();
 				return;

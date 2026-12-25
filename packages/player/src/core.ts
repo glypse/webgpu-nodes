@@ -84,6 +84,11 @@ export type PlayerCore = {
 	 * changed and are read: for timing draws.
 	 */
 	setDrawAll(drawAll: boolean): void;
+	/**
+	 * Asks for direct drawing: a frame presenting to a surface draws the last pass
+	 * straight into it. Returns whether it's on, which needs a plan with such a pass.
+	 */
+	setDirect(direct: boolean): boolean;
 	/** Makes the next frame run every draw, after a frame's commands weren't carried out. */
 	invalidate(): void;
 	/** The Block to Frame nodes the frame reads, in the order `setBlocks` takes their values. */

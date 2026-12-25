@@ -34,6 +34,7 @@ function fakeCore(assets: readonly string[] = []) {
 		setDrawAll(drawAll: boolean) {
 			core.drawAll = drawAll;
 		},
+		setDirect: () => false,
 		invalidate: () => undefined,
 		setBlocks: () => undefined,
 		setArrays: () => undefined,
@@ -96,6 +97,7 @@ function fakeBackend() {
 		createSurface: (): Surface => ({ configure: () => undefined, destroy: () => undefined }),
 		createEncoder: (): Encoder => ({
 			draw: () => undefined,
+			drawSurface: () => undefined,
 			dispatch: () => undefined,
 			generateMips: () => undefined,
 			upload: () => undefined,
@@ -128,6 +130,7 @@ async function setup(core: Fake = fakeCore()) {
 		[{ program: { frame: { size: 0 }, frameValues: { size: 0 } } }] as never,
 		{ passes: [], resources: [], uniforms: {}, player: core },
 		0,
+		false,
 	);
 	const size = { width: 8, height: 8 };
 	target.configure(size, "srgb");
@@ -182,6 +185,7 @@ describe("a canvas presents a plan only when what it shows changes", () => {
 			[{ program: { frame: { size: 0 }, frameValues: { size: 0 } } }] as never,
 			{ passes: [], resources: [], uniforms: {}, player: fakeCore() },
 			1,
+			false,
 		);
 		await target.render(plan, FRAME);
 		await target.render(other, FRAME);

@@ -1,7 +1,8 @@
-import type { GlslProgram, SamplerAddress, SamplerFilter, TextureFormat } from "$core";
+import type { ColorSpace, GlslProgram, SamplerAddress, SamplerFilter, TextureFormat } from "$core";
 
 import {
 	type BlockBuffer,
+	type DirectShader,
 	type Draw,
 	ProgramError,
 	type ProgramInstance,
@@ -11,7 +12,8 @@ import {
 import type { ExportedShader } from "../exported";
 import { GlBlockBuffer } from "./blocks";
 import { created, type GlContext } from "./context";
-import { finishLink, issueLink, type Link } from "./shader";
+import { directFragment } from "./direct";
+import { finishLink, issueLink, type Link, whenLinked } from "./shader";
 import { type GlTexture, glTextureOf } from "./texture";
 
 /** `GL_INVALID_INDEX`: what `getUniformBlockIndex` returns for a block the shader doesn't use. */
@@ -20,18 +22,7 @@ const INVALID_INDEX = 0xffffffff;
 type SamplerState = { filter: SamplerFilter; address: SamplerAddress };
 
 /** A combined sampler of a shader: its texture unit, which of the program's textures it reads, and its state. */
-type SamplerSlot = SamplerState & { unit: number; texture: number };
-
-/** A program compiled for WebGL2, with the texture units its samplers are bound to. */
-export class GlShader implements Shader {
-	readonly kind = "render" as const;
-
-	constructor(
-		readonly program: ExportedShader,
-		readonly glProgram: WebGLProgram,
-		readonly samplers: readonly SamplerSlot[],
-	) {}
-}
+export type SamplerSlot = SamplerState & { unit: number; texture: number };
 
 /** A pass ready to be encoded: its blocks are at their slots, and its textures bound by the encoder. */
 export class GlDraw implements Draw {
@@ -42,28 +33,48 @@ export class GlDraw implements Draw {
 		readonly frameOffset: number,
 		readonly valuesOffset: number,
 		readonly textures: readonly GlTexture[],
+		/** The direct variant a draw into the canvas uses, instead of the instance's program. */
+		readonly direct?: GlDirectShader,
 	) {}
 }
 
-/** A program whose link is issued: `finishShader` makes its `GlShader` once the link is checked. */
-export type PendingShader = {
-	readonly program: ExportedShader;
+/**
+ * A direct variant: a program whose fragment draws the canvas' colour, encoded as
+ * `colorSpace` says. Its shader has the program's blocks and samplers, as its own program.
+ */
+export class GlDirectShader implements DirectShader {
+	readonly kind = "direct" as const;
+
+	constructor(
+		readonly shader: GlShader,
+		readonly colorSpace: ColorSpace,
+	) {}
+}
+
+/** The fragment a direct variant of `program` is linked from, or undefined when it has none. */
+export function directFragmentOf(program: ExportedShader): string | undefined {
+	const glsl = program.glsl;
+	if (glsl === undefined || "error" in glsl) return undefined;
+	return directFragment(glsl.fragmentSource);
+}
+
+/** What a program needs of WebGL2 before it's linked: its GLSL, and the texture units its samplers bind to. */
+export type PreparedShader = {
 	readonly glsl: GlslProgram;
-	readonly link: Link;
 	readonly samplers: readonly SamplerSlot[];
 };
 
 /**
- * Issues the compile and link of `program` drawing into textures of `formats`,
- * without waiting for the driver. Its GLSL comes from core, which translates
- * the WGSL on request; a failure there or in the GLSL compiler throws a `ProgramError`.
+ * Checks `program` against this device and draws, and works out its samplers, without
+ * linking anything. Its GLSL comes from core, which translates the WGSL on request; a
+ * failure there or here throws a `ProgramError`.
  */
-export function issueShader(
+export function prepareShader(
 	ctx: GlContext,
 	program: ExportedShader,
 	formats: readonly TextureFormat[],
-): PendingShader {
-	const { gl, limits } = ctx;
+): PreparedShader {
+	const { limits } = ctx;
 	if (formats.length > limits.drawBuffers) {
 		throw new ProgramError(
 			[
@@ -124,15 +135,67 @@ export function issueShader(
 		return { unit, texture, ...state };
 	});
 
-	const link = issueLink(gl, glsl.vertexSource, glsl.fragmentSource);
-	return { program, glsl, link, samplers };
+	return { glsl, samplers };
 }
 
-/** Checks a pending shader's link, which must have completed, and binds its blocks and samplers. */
-export function finishShader(ctx: GlContext, pending: PendingShader): GlShader {
-	const { gl } = ctx;
-	const { program, glsl, samplers } = pending;
-	const glProgram = finishLink(gl, pending.link);
+/** A program compiled for WebGL2, linked by `ready`, with the texture units its samplers are bound to. */
+export class GlShader implements Shader {
+	readonly kind = "render" as const;
+	readonly glsl: GlslProgram;
+	readonly samplers: readonly SamplerSlot[];
+	private linkedProgram: WebGLProgram | undefined;
+	private linking: Promise<void> | undefined;
+
+	/** `fragmentSource` replaces the program's fragment shader: a direct variant's. */
+	constructor(
+		private readonly ctx: GlContext,
+		readonly program: ExportedShader,
+		prepared: PreparedShader,
+		private readonly fragmentSource?: string,
+	) {
+		this.glsl = prepared.glsl;
+		this.samplers = prepared.samplers;
+	}
+
+	linked(): boolean {
+		return this.linkedProgram !== undefined;
+	}
+
+	/** The linked program: only once `ready` has resolved. */
+	get glProgram(): WebGLProgram {
+		if (!this.linkedProgram)
+			throw new Error("The shader's program is read before it's linked.");
+		return this.linkedProgram;
+	}
+
+	/**
+	 * Links the program, once, without waiting for the driver until it's checked, so the
+	 * programs a renderer links together link together. A failure is a `ProgramError`.
+	 */
+	ready(): Promise<void> {
+		this.linking ??= new Promise((resolve, reject) => {
+			const { gl } = this.ctx;
+			const link = issueLink(
+				gl,
+				this.glsl.vertexSource,
+				this.fragmentSource ?? this.glsl.fragmentSource,
+			);
+			whenLinked(gl, link, this.ctx.parallelCompile, () => {
+				try {
+					this.linkedProgram = bindLinked(gl, link, this.glsl);
+					resolve();
+				} catch (error) {
+					reject(error instanceof Error ? error : new Error(String(error)));
+				}
+			});
+		});
+		return this.linking;
+	}
+}
+
+/** Checks a linked program and binds its blocks and samplers, as its shader's draws need. */
+function bindLinked(gl: WebGL2RenderingContext, link: Link, glsl: GlslProgram): WebGLProgram {
+	const glProgram = finishLink(gl, link);
 	for (const block of glsl.blocks) {
 		const index = gl.getUniformBlockIndex(glProgram, block.name);
 		if (index !== INVALID_INDEX) gl.uniformBlockBinding(glProgram, index, block.binding);
@@ -143,7 +206,7 @@ export function finishShader(ctx: GlContext, pending: PendingShader): GlShader {
 		if (location !== null) gl.uniform1i(location, unit);
 	});
 	gl.useProgram(null);
-	return new GlShader(program, glProgram, samplers);
+	return glProgram;
 }
 
 function glslOf(program: ExportedShader): GlslProgram {
@@ -209,11 +272,27 @@ export class GlInstance implements ProgramInstance {
 		);
 	}
 
+	recordDirect(
+		direct: DirectShader,
+		textures: readonly Texture[],
+		blocks: BlockBuffer,
+		frame: number,
+		values: number,
+	): GlDraw {
+		if (!(direct instanceof GlDirectShader))
+			throw new Error("The direct shader isn't a WebGL 2 shader.");
+		if (!(blocks instanceof GlBlockBuffer))
+			throw new Error("The blocks aren't a WebGL 2 buffer.");
+		return new GlDraw([], this, blocks, frame, values, textures.map(glTextureOf), direct);
+	}
+
 	/** Bind what a draw reads: its blocks at its offsets, and its textures on the units of its samplers. */
 	bind(draw: GlDraw) {
 		const { gl } = this.ctx;
+		// A direct variant has the program's blocks and samplers, at the same bindings and units.
+		const shader = draw.direct?.shader ?? this.shader;
 		const { program } = this.shader;
-		gl.useProgram(this.shader.glProgram);
+		gl.useProgram(shader.glProgram);
 		gl.bindBufferRange(
 			gl.UNIFORM_BUFFER,
 			program.frame.binding,
@@ -235,7 +314,7 @@ export class GlInstance implements ProgramInstance {
 			draw.valuesOffset,
 			program.frameValues.size,
 		);
-		this.shader.samplers.forEach((slot, i) => {
+		shader.samplers.forEach((slot, i) => {
 			const texture = draw.textures[slot.texture] ?? this.empty;
 			const float32 = texture.format.endsWith("32float");
 			gl.activeTexture(gl.TEXTURE0 + slot.unit);

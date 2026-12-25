@@ -12,9 +12,9 @@ use player_plan::{
 };
 
 use crate::commands::{
-    BIND_BUFFERS, COLOUR_DISPLAY_P3, COLOUR_SRGB, COPY_BUFFER, DISPATCH, DRAW, FILL_BUFFER,
-    GENERATE_MIPS, MEDIA_VIDEO, MEDIA_WAIT, PRESENT, REQUEST_MEDIA, TARGET_SURFACE, TARGET_TEXTURE,
-    WRITE_ARRAY, WRITE_UNIFORMS,
+    BIND_BUFFERS, COLOUR_DISPLAY_P3, COLOUR_SRGB, COPY_BUFFER, DISPATCH, DRAW, DRAW_SURFACE,
+    FILL_BUFFER, GENERATE_MIPS, MEDIA_VIDEO, MEDIA_WAIT, PRESENT, REQUEST_MEDIA, TARGET_SURFACE,
+    TARGET_TEXTURE, WRITE_ARRAY, WRITE_UNIFORMS,
 };
 use crate::player::{
     COMPUTE, ColourSpace, Dims, DrawRec, ERR_INVALID, ERR_RECURSIVE_LOOP, FrameInputs, ItemRun,
@@ -88,16 +88,37 @@ impl Player {
             }
             self.uniforms_dirty = false;
         }
-        self.ensure_target();
+        // A frame that presents to a surface draws it directly when direct drawing is on.
+        let direct_to = match present {
+            Some(present) if self.direct && matches!(present.to, PresentTo::Surface(_)) => {
+                Some(present)
+            }
+            _ => None,
+        };
+        self.direct_to = direct_to;
+        // A direct frame that presents to nothing draws nothing into the target: nothing reads it.
+        let idle = self.direct && present.is_none();
+        self.ensure_target(direct_to.is_none() && !idle);
+        // The target's content is drawn again unless the surface a direct frame presents to
+        // already shows it: a direct frame's surface needs the draw, and so does a texture the
+        // last direct draw left on the surface.
+        let surface_held = direct_to.is_some_and(|present| present.held);
+        if let Some(id) = self.target
+            && !surface_held
+            && (direct_to.is_some() || self.target_virtual)
+        {
+            self.reuse.forget_one(id);
+        }
         self.state_advance(&loaded)?;
         self.run_nodes(&loaded, &loaded.plan.nodes)?;
         for id in self.borrowed.pop().unwrap_or_default() {
             self.release(id);
         }
         self.trim_pool();
-        self.decide_draws(&loaded);
+        self.decide_draws(&loaded, !idle);
 
         let mut fields = std::mem::take(&mut self.scratch);
+        let mut direct_drawn = false;
         for index in 0..self.draws.len() {
             let draw = self.draws[index];
             if !self.reuse.runs(index) {
@@ -108,7 +129,35 @@ impl Player {
                 continue;
             }
             let targets = &self.draw_ids[draw.targets.0..draw.targets.1];
+            // Nothing reads the target of an idle direct frame, so its draw is left out even when
+            // every draw runs.
+            if idle && self.target.is_some_and(|target| targets.contains(&target)) {
+                continue;
+            }
             let textures = &self.draw_ids[draw.textures.0..draw.textures.1];
+            if let Some(present) = self.direct_to
+                && let PresentTo::Surface(surface) = present.to
+                && draw.direct
+            {
+                fields.clear();
+                fields.extend_from_slice(&[
+                    surface,
+                    colour_code(present.colour),
+                    u32::from(present.premultiply),
+                    draw.program,
+                    draw.dims.0,
+                    draw.dims.1,
+                    draw.frame_at as u32,
+                    draw.values_at as u32,
+                    textures.len() as u32,
+                ]);
+                fields.extend_from_slice(textures);
+                self.emit(DRAW_SURFACE, &fields);
+                self.target_virtual = true;
+                direct_drawn = true;
+                continue;
+            }
+            let writes_target = self.target.is_some_and(|target| targets.contains(&target));
             fields.clear();
             fields.extend_from_slice(&[
                 draw.program,
@@ -134,6 +183,9 @@ impl Player {
                 }
             }
             self.emit(draw.op, &fields);
+            if writes_target {
+                self.target_virtual = false;
+            }
             for mip in draw.mips.0..draw.mips.1 {
                 let id = self.draw_ids[mip];
                 self.emit(GENERATE_MIPS, &[id]);
@@ -144,7 +196,11 @@ impl Player {
         if let Some(present) = present
             && !self.leaves_present_out(present)
         {
-            self.emit_present(present);
+            // A direct frame's draw presents itself; one that isn't drawn has no target to show.
+            match self.direct_to {
+                None => self.emit_present(present),
+                Some(_) => debug_assert!(direct_drawn, "a direct frame presents without drawing"),
+            }
         }
         self.flush_frees();
         Ok(())
@@ -165,7 +221,7 @@ impl Player {
     }
 
     /// Decides which of the recorded draws run.
-    fn decide_draws(&mut self, l: &Loaded) {
+    fn decide_draws(&mut self, l: &Loaded, keeps_target: bool) {
         if self.draw_all {
             self.reuse.forget();
             return;
@@ -176,7 +232,10 @@ impl Player {
             &self.draw_ids,
             &self.data,
             &self.uniform_signatures,
-            self.target.into_iter().chain(pairs),
+            self.target
+                .filter(|_| keeps_target)
+                .into_iter()
+                .chain(pairs),
         );
         // A top-level loop whose unchanged result was lost to what shares its textures gets its own.
         for node in &l.plan.nodes {
@@ -218,9 +277,16 @@ impl Player {
     }
 
     /// After a lost context: every texture the player made is made again, uniform blocks are rewritten.
+    /// The target is made again only if it was made; otherwise its content is drawn again when needed.
     fn recreate_textures(&mut self) {
         for id in 0..self.specs.len() {
             if let Some(spec) = self.specs[id] {
+                if self.target == Some(id as u32) {
+                    self.target_virtual = true;
+                    if !self.target_made {
+                        continue;
+                    }
+                }
                 let copy = self.readback == Some(id as u32) || self.target == Some(id as u32);
                 self.emit_create(id as u32, spec, copy);
             }
@@ -229,23 +295,37 @@ impl Player {
         self.recreate = false;
     }
 
-    /// The linear texture the frame is drawn into: made for the canvas, remade when it changes size.
-    fn ensure_target(&mut self) {
+    /// The linear texture the frame is drawn into: made for the canvas, remade when it changes
+    /// size. It's made on the backend when `materialize` is set; otherwise only its id and spec
+    /// are kept, for a direct frame's draw.
+    fn ensure_target(&mut self, materialize: bool) {
         let dims = self.canvas;
-        if let Some(id) = self.target {
-            if self.dims_of(id) == Some(dims) {
-                return;
+        let kept = self.target.filter(|&id| self.dims_of(id) == Some(dims));
+        let id = match kept {
+            Some(id) => id,
+            None => {
+                self.drop_target();
+                let spec = Spec {
+                    width: dims.0,
+                    height: dims.1,
+                    format: self.target_format,
+                    levels: 1,
+                    storage: false,
+                };
+                let id = self.take_id(spec);
+                self.reuse.made(id, spec);
+                self.target = Some(id);
+                self.target_made = false;
+                id
             }
-            self.free_texture(id);
-        }
-        let spec = Spec {
-            width: dims.0,
-            height: dims.1,
-            format: self.target_format,
-            levels: 1,
-            storage: false,
         };
-        self.target = Some(self.create_texture(spec, true));
+        if materialize
+            && !self.target_made
+            && let Some(spec) = self.specs[id as usize]
+        {
+            self.emit_create(id, spec, true);
+            self.target_made = true;
+        }
     }
 
     fn emit_present(&mut self, present: Present) {
@@ -271,13 +351,15 @@ impl Player {
                 (TARGET_TEXTURE, self.readback.unwrap_or(0))
             }
         };
-        let colour = match present.colour {
-            ColourSpace::Srgb => COLOUR_SRGB,
-            ColourSpace::DisplayP3 => COLOUR_DISPLAY_P3,
-        };
         self.emit(
             PRESENT,
-            &[source, target, kind, colour, u32::from(present.premultiply)],
+            &[
+                source,
+                target,
+                kind,
+                colour_code(present.colour),
+                u32::from(present.premultiply),
+            ],
         );
     }
 
@@ -558,6 +640,7 @@ impl Player {
             buffers,
             fills,
             keep: pass.simulation.is_some_and(|s| s.start),
+            direct: self.direct_to.is_some() && self.direct_pass == Some(pass.index),
         });
         Ok(())
     }
@@ -602,6 +685,7 @@ impl Player {
             frame_size: 0,
             values_size: 0,
             keep: copy.simulation.is_some_and(|s| s.start),
+            direct: false,
         });
         Ok(())
     }
@@ -1058,6 +1142,14 @@ impl Player {
         }
         self.iteration[li] = None;
         Ok(())
+    }
+}
+
+/// A colour space as its code in `COLOUR_SPACES`.
+fn colour_code(colour: ColourSpace) -> u32 {
+    match colour {
+        ColourSpace::Srgb => COLOUR_SRGB,
+        ColourSpace::DisplayP3 => COLOUR_DISPLAY_P3,
     }
 }
 

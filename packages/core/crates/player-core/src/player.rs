@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use frame_ir::{Env, Lanes, Program, Ref, Run, Schedule, Source, source_value};
 use player_plan::{
-    Arg, Block, DispatchOver, Field, Format, Node, Plan, Read, Resource, Scalar, Size,
+    Arg, Block, DispatchOver, Field, Format, Node, Plan, Read, Resource, Scalar, Size, TARGET,
     round_up_size,
 };
 
@@ -294,6 +294,8 @@ pub(crate) struct DrawRec {
     pub values_size: usize,
     /// Runs even when nothing this frame reads it: a simulation's start.
     pub keep: bool,
+    /// Draws the frame straight into the surface, as `DRAW_SURFACE`, rather than into the target.
+    pub direct: bool,
 }
 
 /// The player: loads a render plan and its frame program, and writes each frame's commands.
@@ -380,6 +382,54 @@ pub struct Player {
     /// By loop index: how many frames in a row an unchanged result had to be drawn again,
     /// up to `OWN_POOL`, from which the loop keeps textures of its own.
     pub(crate) loop_redraws: Vec<u8>,
+
+    /// The index of the pass a direct frame draws, when the plan has one (see `direct_pass`).
+    pub(crate) direct_pass: Option<u32>,
+    /// Whether direct drawing is on: asked for, and the plan has a direct pass.
+    pub(crate) direct: bool,
+    /// The surface this frame draws directly into, when direct drawing is on and it presents to one.
+    pub(crate) direct_to: Option<Present>,
+    /// Whether the target texture is made on the backend.
+    pub(crate) target_made: bool,
+    /// Whether the target's content signature is what a direct draw left on the surface, which the
+    /// texture doesn't hold: a frame that needs the texture draws it again.
+    pub(crate) target_virtual: bool,
+}
+
+/// The index of the pass a direct frame draws, when the plan has one: the only node writing
+/// `TARGET`, a top-level render pass whose only target that is, with no simulation stage, no
+/// buffer bindings, and nothing reading `TARGET`.
+fn direct_pass(plan: &Plan) -> Option<u32> {
+    let mut writers = 0;
+    let mut readers = 0;
+    let _ = visit(&plan.nodes, &mut |node| {
+        if let Visit::Pass(pass) = node {
+            writers += pass.writes.iter().filter(|&&w| w == TARGET).count();
+            readers += pass
+                .bindings
+                .iter()
+                .filter(|b| matches!(b.source, player_plan::Source::Resource(TARGET)))
+                .count();
+        }
+        Ok(())
+    });
+    if writers != 1 || readers != 0 {
+        return None;
+    }
+    plan.nodes.iter().find_map(|node| match node {
+        Node::Pass(pass)
+            if pass.writes == [TARGET]
+                && pass.dispatch.is_none()
+                && pass.simulation.is_none()
+                && !pass
+                    .bindings
+                    .iter()
+                    .any(|b| matches!(b.source, player_plan::Source::Buffer { .. })) =>
+        {
+            Some(pass.index)
+        }
+        _ => None,
+    })
 }
 
 /// The redraws after which a loop with an unchanged result gets its own pool.
@@ -505,6 +555,7 @@ impl Player {
         let mut forked = Self::new(self.loaded.clone());
         forked.target_format = self.target_format;
         forked.draw_all = self.draw_all;
+        forked.direct = self.direct;
         forked
     }
 
@@ -547,6 +598,7 @@ impl Player {
         });
         let resources = plan.resources.len();
         let loops = plan.loops as usize;
+        let direct_pass = direct_pass(plan);
         let mut player = Self {
             source_kinds: loaded
                 .program
@@ -619,6 +671,11 @@ impl Player {
             uniform_signatures: Vec::new(),
             final_signatures: vec![0; plan.loop_textures as usize],
             loop_redraws: vec![0; loops],
+            direct_pass,
+            direct: false,
+            direct_to: None,
+            target_made: false,
+            target_virtual: false,
             loaded,
         };
         player.uniform_refresh();
@@ -638,9 +695,20 @@ impl Player {
             return;
         }
         self.target_format = format;
-        if let Some(id) = self.target.take() {
+        self.drop_target();
+    }
+
+    /// Gives the target up. Its texture is freed on the backend only when it was made; otherwise
+    /// its id goes straight back to the pool, with no command.
+    pub(crate) fn drop_target(&mut self) {
+        let Some(id) = self.target.take() else { return };
+        if self.target_made {
             self.free_texture(id);
+        } else {
+            self.specs[id as usize] = None;
+            self.free_ids.push(id);
         }
+        self.target_made = false;
     }
 
     /// Sets the canvas the frame is drawn at.
@@ -676,6 +744,14 @@ impl Player {
     /// are read: for timing draws.
     pub fn set_draw_all(&mut self, draw_all: bool) {
         self.draw_all = draw_all;
+    }
+
+    /// Asks for direct drawing: a frame that presents to a surface draws the plan's last pass
+    /// straight into it, and the target texture is only made when a frame reads it. Returns
+    /// whether direct drawing is now on, which needs a plan with a direct pass.
+    pub fn set_direct(&mut self, direct: bool) -> bool {
+        self.direct = direct && self.direct_pass.is_some();
+        self.direct
     }
 
     /// Makes the next frame run every draw: for a host that didn't carry out a frame's commands.
@@ -932,6 +1008,13 @@ impl Player {
 
     /// Creates a texture of `spec`, returning its id.
     pub(crate) fn create_texture(&mut self, spec: Spec, copy_source: bool) -> u32 {
+        let id = self.take_id(spec);
+        self.emit_create(id, spec, copy_source);
+        id
+    }
+
+    /// An id for a texture of `spec`, reused or new, with no command making it.
+    pub(crate) fn take_id(&mut self, spec: Spec) -> u32 {
         let id = match self.free_ids.pop() {
             Some(id) => id,
             None => {
@@ -942,7 +1025,6 @@ impl Player {
             }
         };
         self.specs[id as usize] = Some(spec);
-        self.emit_create(id, spec, copy_source);
         id
     }
 

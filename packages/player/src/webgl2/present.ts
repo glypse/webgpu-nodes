@@ -13,40 +13,67 @@ void main() {
 const column = (i: number) =>
 	`vec3(${SRGB_TO_DISPLAY_P3.map((row) => (row[i] ?? 0).toFixed(9)).join(", ")})`;
 
+/**
+ * The encoding a colour goes through to reach a canvas: converted to Display P3
+ * primaries when asked, the sRGB transfer curve applied, and premultiplied for a
+ * canvas. Presents and direct draws both append it, so its names are
+ * `present_`-prefixed, which a program's code never uses. Its uniforms are set
+ * with `setEncoding`.
+ */
+export const ENCODING_GLSL = `
+uniform bool present_display_p3;
+uniform bool present_premultiply;
+
+const mat3 PRESENT_SRGB_TO_P3 = mat3(${column(0)}, ${column(1)}, ${column(2)});
+
+vec3 present_encode(vec3 c) {
+	vec3 v = max(c, vec3(0.0));
+	return mix(1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, v * 12.92, lessThanEqual(v, vec3(0.0031308)));
+}
+
+vec4 present_color(vec4 c) {
+	vec3 rgb = c.rgb;
+	if (present_display_p3) rgb = PRESENT_SRGB_TO_P3 * rgb;
+	rgb = present_encode(rgb);
+	float alpha = clamp(c.a, 0.0, 1.0);
+	return present_premultiply ? vec4(rgb * alpha, alpha) : vec4(rgb, alpha);
+}
+`;
+
 /*
- * Converts primaries when asked, applies the sRGB transfer curve and premultiplies
- * alpha when asked. `flip` is for the canvas, whose row 0 is its bottom: texture
- * rows run top down, as the programs drew them.
+ * Encodes the texture's texel for the canvas. `flip` is for the canvas, whose
+ * row 0 is its bottom: texture rows run top down, as the programs drew them.
  */
 const FRAGMENT_SHADER = `#version 300 es
 precision highp float;
 precision highp int;
 
 uniform highp sampler2D source;
-uniform bool display_p3;
-uniform bool premultiply;
 uniform bool flip;
 
 out vec4 color;
-
-const mat3 SRGB_TO_P3 = mat3(${column(0)}, ${column(1)}, ${column(2)});
-
-vec3 encode(vec3 c) {
-	vec3 v = max(c, vec3(0.0));
-	return mix(1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, v * 12.92, lessThanEqual(v, vec3(0.0031308)));
-}
-
+${ENCODING_GLSL}
 void main() {
 	ivec2 texel = ivec2(gl_FragCoord.xy);
 	if (flip) texel.y = textureSize(source, 0).y - 1 - texel.y;
-	vec4 c = texelFetch(source, texel, 0);
-	vec3 rgb = c.rgb;
-	if (display_p3) rgb = SRGB_TO_P3 * rgb;
-	rgb = encode(rgb);
-	float alpha = clamp(c.a, 0.0, 1.0);
-	color = premultiply ? vec4(rgb * alpha, alpha) : vec4(rgb, alpha);
+	color = present_color(texelFetch(source, texel, 0));
 }
 `;
+
+/** Sets the encoding's uniforms of `program`, which then keeps them: a program is used for one encoding. */
+export function setEncoding(
+	gl: WebGL2RenderingContext,
+	program: WebGLProgram,
+	{ colorSpace, premultiply }: PresentOptions,
+) {
+	gl.useProgram(program);
+	gl.uniform1i(
+		gl.getUniformLocation(program, "present_display_p3"),
+		colorSpace === "display-p3" ? 1 : 0,
+	);
+	gl.uniform1i(gl.getUniformLocation(program, "present_premultiply"), premultiply ? 1 : 0);
+	gl.useProgram(null);
+}
 
 /** Where a present draws: the canvas' default framebuffer, or a texture's. */
 export type PresentTarget = {
@@ -75,8 +102,8 @@ export class Presenter {
 		const { gl } = this;
 		const program = finishLink(gl, this.link);
 		this.program = program;
-		this.displayP3 = gl.getUniformLocation(program, "display_p3");
-		this.premultiply = gl.getUniformLocation(program, "premultiply");
+		this.displayP3 = gl.getUniformLocation(program, "present_display_p3");
+		this.premultiply = gl.getUniformLocation(program, "present_premultiply");
 		this.flip = gl.getUniformLocation(program, "flip");
 		gl.useProgram(program);
 		gl.uniform1i(gl.getUniformLocation(program, "source"), 0);
