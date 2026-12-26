@@ -37,9 +37,9 @@ use std::rc::Rc;
 
 use crate::codegen::{
     CodegenGraph, IgnoredValues, RenderPlan, ShaderOptions, UniformValue, editable_scopes,
-    generate_render_plan_reusing, plan_uniforms, reachable_shader_hash, reachable_shader_hash_of,
-    render_plan_wire_json, render_plan_wire_text, uniform_input_key, uniform_input_value,
-    uniform_node,
+    generate_render_plan_reusing, has_curve_step, plan_uniform_inputs, plan_uniforms,
+    reachable_shader_hash, reachable_shader_hash_of, render_plan_wire_json, render_plan_wire_text,
+    uniform_input_value, uniform_node,
 };
 use crate::evaluate::{Clock, EvalOptions, evaluate_with};
 use crate::frame::FrameValueAnalysis;
@@ -1048,6 +1048,62 @@ impl CachedPlan {
             .clone())
     }
 
+    /// Gives `plan`, made reusing this one, the project's values of its uniform inputs. A pass or
+    /// a frame step it kept holds the values of the plan that first made it, maybe not this one.
+    /// This plan's own are the project's for the nodes not edited since; the others are resolved.
+    fn take_current_values(&self, plan: &mut RenderPlan, project: &super::GraphProject) {
+        let was: rustc_hash::FxHashMap<&str, Option<(u64, u64)>> = self
+            .inputs_by_node
+            .iter()
+            .zip(&self.generated.revisions)
+            .map(|((node, _), revision)| (node.as_str(), *revision))
+            .collect();
+        let known: rustc_hash::FxHashMap<&str, &UniformValue> = self
+            .plan
+            .uniforms
+            .iter()
+            .map(|(name, value)| (name.as_str(), value))
+            .collect();
+        // An input can become another type through a node upstream, with its own node as it was.
+        let read: rustc_hash::FxHashMap<&str, _> = self
+            .plan
+            .uniform_inputs
+            .iter()
+            .map(|(name, input)| (name.as_str(), input))
+            .collect();
+        let inputs: rustc_hash::FxHashMap<&str, _> = plan
+            .uniform_inputs
+            .iter()
+            .map(|(name, input)| (name.as_str(), input))
+            .collect();
+        let mut nodes: rustc_hash::FxHashMap<&str, (bool, Option<(&super::GraphNode, _)>)> =
+            rustc_hash::FxHashMap::default();
+        for (name, value) in &mut plan.uniforms {
+            let Some(input) = inputs.get(name.as_str()) else {
+                continue;
+            };
+            let node = input.node.as_str();
+            let (same, resolved) = nodes.entry(node).or_insert_with(|| {
+                let now = node_revision(project, node);
+                let same = now.is_some() && was.get(node) == Some(&now);
+                (same, (!same).then(|| uniform_node(project, node)).flatten())
+            });
+            match known.get(name.as_str()) {
+                Some(&known) if *same && read.get(name.as_str()) == Some(input) => {
+                    if value != known {
+                        *value = known.clone();
+                    }
+                }
+                _ => {
+                    if *same && resolved.is_none() {
+                        *resolved = uniform_node(project, node);
+                    }
+                    *value = uniform_input_value(project, input, resolved.as_ref());
+                }
+            }
+        }
+    }
+
     /// The uniform inputs whose values changed since they were last given out,
     /// by the plan's JSON or by this, with their values now.
     pub fn uniform_changes(&self, project: &super::GraphProject) -> Vec<(String, UniformValue)> {
@@ -1149,7 +1205,7 @@ impl GraphModel {
             .first()
             .filter(|entry| entry.context == context)
             .map(|entry| entry.plan.clone());
-        let (plan, reuse) = generate_render_plan_reusing(
+        let (mut plan, reuse) = generate_render_plan_reusing(
             CodegenGraph {
                 project: &self.project,
                 resolver: &self.resolver,
@@ -1158,6 +1214,9 @@ impl GraphModel {
             previous.as_deref().map(|p| (&p.reuse, &p.plan)),
         )
         .map_err(|e| QueryError::Serialise(e.to_string()))?;
+        if let Some(previous) = previous.as_deref() {
+            previous.take_current_values(&mut plan, &self.project);
+        }
         /// Whether two plans have the same uniform inputs, in any order.
         fn same_inputs(a: &RenderPlan, b: &RenderPlan) -> bool {
             if a.uniform_inputs.len() != b.uniform_inputs.len() {
@@ -1173,15 +1232,26 @@ impl GraphModel {
                     .iter()
                     .all(|(_, input)| of_a.contains(&(input.node.as_str(), input.input.as_str())))
         }
-        // An edit mostly leaves the plan's uniform inputs as they were.
+        // An edit mostly leaves the plan's uniform inputs as they were, and a Curve's numbers
+        // are held by the frame program or not as they were.
         let ignored = match previous.as_deref() {
-            Some(previous) if same_inputs(&previous.plan, &plan) => previous.ignored.clone(),
+            Some(previous)
+                if same_inputs(&previous.plan, &plan)
+                    && !has_curve_step(&previous.plan)
+                    && !has_curve_step(&plan) =>
+            {
+                previous.ignored.clone()
+            }
+            Some(previous) if same_inputs(&previous.plan, &plan) => {
+                let now = IgnoredValues::new(&plan_uniform_inputs(&plan).into_iter().collect());
+                if now.id == previous.ignored.id {
+                    previous.ignored.clone()
+                } else {
+                    Rc::new(now)
+                }
+            }
             _ => Rc::new(IgnoredValues::new(
-                &plan
-                    .uniform_inputs
-                    .iter()
-                    .map(|(_, input)| uniform_input_key(&input.node, &input.input))
-                    .collect(),
+                &plan_uniform_inputs(&plan).into_iter().collect(),
             )),
         };
         let hash = reachable_shader_hash_of(&self.project, self.assets(), &ignored);

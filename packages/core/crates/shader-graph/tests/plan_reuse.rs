@@ -88,18 +88,29 @@ impl Canonical<'_> {
 }
 
 /// The plan as JSON, its frame references canonical, and its uniforms with the values they have
-/// in `project` now: a plan is kept through edits to those, and `plan_uniforms` gives the
-/// current ones.
-fn comparable(plan: &shader_graph::codegen::RenderPlan, project: &GraphProject) -> Value {
+/// in `project` now when `now`: a plan kept through edits to those holds the values it was made
+/// with, and `plan_uniforms` gives the current ones. A plan just made has the current ones.
+fn comparable(
+    plan: &shader_graph::codegen::RenderPlan,
+    project: &GraphProject,
+    now: bool,
+) -> Value {
     let mut value = render_plan_json(plan);
     let Value::Object(map) = &mut value else {
         panic!("a plan is an object");
     };
     map.remove("frame");
-    let current: FxHashMap<String, Value> = shader_graph::codegen::plan_uniforms(plan, project)
-        .into_iter()
-        .map(|(name, value)| (name, Value::String(format!("{value:?}"))))
-        .collect();
+    let current: FxHashMap<String, Value> = if now {
+        shader_graph::codegen::plan_uniforms(plan, project)
+            .into_iter()
+            .map(|(name, value)| (name, Value::String(format!("{value:?}"))))
+            .collect()
+    } else {
+        plan.uniforms
+            .iter()
+            .map(|(name, value)| (name.clone(), Value::String(format!("{value:?}"))))
+            .collect()
+    };
     if let Some(Value::Object(entries)) = map.get("uniforms") {
         let sorted: std::collections::BTreeMap<String, Value> = entries
             .keys()
@@ -357,6 +368,21 @@ fn tally(model: &GraphModel, plan: &std::rc::Rc<shader_graph::graph::queries::Ca
     });
 }
 
+/// Whether no check or edit of this thread was given `plan` before.
+fn first_seen(plan: &std::rc::Rc<shader_graph::graph::queries::CachedPlan>) -> bool {
+    SEEN.with_borrow_mut(|seen| {
+        let new = !seen.iter().any(|p| std::rc::Rc::ptr_eq(p, plan));
+        if new {
+            seen.push(plan.clone());
+            // The cache keeps few plans, so only the latest can be given back.
+            if seen.len() > 64 {
+                seen.remove(0);
+            }
+        }
+        new
+    })
+}
+
 /// Compares the two plans; `false` when the graph has none.
 fn check(model: &GraphModel, what: &str) -> bool {
     // The analysis is asked before the plan is made, as the editor does.
@@ -387,6 +413,7 @@ fn check(model: &GraphModel, what: &str) -> bool {
         ),
     };
     tally(model, &warm);
+    let made_now = first_seen(&warm);
     given_out_is_fresh(model, &options, &warm, &cold, what);
     // Lowered in part from the plan before it, the program is the one a fresh lowering gives.
     let fresh = lower_frame(&warm.plan.frame, &loop_bodies(&warm.plan.frame));
@@ -409,8 +436,10 @@ fn check(model: &GraphModel, what: &str) -> bool {
         "{what}: the wire text, with passes' kept from earlier plans, is the plan's"
     );
     let (warm, cold) = (
-        comparable(&warm.plan, model.project()),
-        comparable(&cold, model.project()),
+        // A plan the cache gave back holds the values it was made with, which the changes
+        // `given_out_is_fresh` checks correct; one just made has the project's.
+        comparable(&warm.plan, model.project(), !made_now),
+        comparable(&cold, model.project(), false),
     );
     if warm != cold {
         let (w, c) = (warm.to_string(), cold.to_string());
@@ -437,6 +466,9 @@ type Held = (
 );
 
 thread_local! {
+    /// The plans the checks of this thread have seen.
+    static SEEN: std::cell::RefCell<Vec<std::rc::Rc<shader_graph::graph::queries::CachedPlan>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
     /// The values are those of the plan's JSON, then each change `uniform_changes` gave.
     static GIVEN: std::cell::RefCell<Option<Held>> = const { std::cell::RefCell::new(None) };
 }
@@ -660,19 +692,14 @@ fn random_session(path: &str, edits: usize) {
 /// items and zones, grouping, and the edits of a group the root shows. After each, the plan and
 /// the frame value analysis are compared with fresh ones.
 fn wide_session(path: &str, edits: usize, seed: u64) {
-    wide_session_in(path, edits, seed, false);
+    wide_session_with(path, edits, seed, false, 0, false);
 }
 
 /// `wide_session` of `edits` edits, whose plans are compared with fresh ones from the edit
 /// `from` on: the earlier ones are made (each reusing the one before it) and not compared, which
 /// is what a session that only shows its last edits needs of them.
 fn wide_session_from(path: &str, edits: usize, seed: u64, from: usize) {
-    wide_session_with(path, edits, seed, false, from);
-}
-
-/// `wide_session`, with every edit inside a group when `in_groups`.
-fn wide_session_in(path: &str, edits: usize, seed: u64, in_groups: bool) {
-    wide_session_with(path, edits, seed, in_groups, 0);
+    wide_session_with(path, edits, seed, false, from, false);
 }
 
 /// The plan the editor asks for after an edit, made and not compared with a fresh one; `false`
@@ -695,12 +722,62 @@ fn advance(model: &GraphModel, what: &str) -> bool {
     model.render_plan(&options).is_ok()
 }
 
-fn wide_session_with(path: &str, edits: usize, seed: u64, in_groups: bool, from: usize) {
+/// Changes, every other time, a number the plan reads as a uniform from one of the nodes `ids` of
+/// the open document. The edit after it often makes a plan that keeps the pass reading it.
+fn number_edited(model: &mut GraphModel, ids: &[String], random: &mut Random) {
+    use shader_graph::types::WgslType;
+    let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
+        glsl: false,
+        uniform_scopes: editable_scopes(model.project()),
+        interface_only: false,
+    };
+    if random.below(2) == 0 {
+        return;
+    }
+    let Ok(cached) = model.render_plan(&options) else {
+        return;
+    };
+    // It may be made here, after an undo, and then holds the values before this edit.
+    first_seen(&cached);
+    // A Curve's and a Color Ramp's own numbers aren't input values.
+    let inputs: Vec<(&str, &str)> = cached
+        .plan
+        .uniform_inputs
+        .iter()
+        .filter(|(_, input)| input.ty == WgslType::F32 && ids.contains(&input.node))
+        .filter(|(_, input)| {
+            model
+                .project()
+                .resolve_node(&input.node)
+                .is_some_and(|n| !["curve", "color-ramp"].contains(&n.node_type.as_str()))
+        })
+        .map(|(_, input)| (input.node.as_str(), input.input.as_str()))
+        .collect();
+    if let Some(&(node, input)) = inputs.get(random.below(inputs.len().max(1))) {
+        let value = random.below(100) as f64 / 100.0;
+        model.set_input_value(node, input, Some(InputValue::from(value)));
+    }
+}
+
+/// `wide_session_from`, in groups alone if `in_groups`, and `with_numbers` with numbers changed
+/// between the edits. The sessions named for a bug go without, their edits being those that showed it.
+fn wide_session_with(
+    path: &str,
+    edits: usize,
+    seed: u64,
+    in_groups: bool,
+    from: usize,
+    with_numbers: bool,
+) {
     use shader_graph::graph::GroupSide;
     use shader_graph::types::WgslType;
     use shader_graph::zones::ZoneKind;
     let mut model = fixture(path);
     let mut random = Random(seed);
+    // Of its own, so a seed's other edits don't depend on it.
+    let mut numbers = Random(seed ^ 0x6e75_6d62);
     let documents: Vec<Vec<String>> = model
         .project()
         .definitions
@@ -727,6 +804,9 @@ fn wide_session_with(path: &str, edits: usize, seed: u64, in_groups: bool, from:
             .iter()
             .map(|n| n.id.clone())
             .collect();
+        if with_numbers {
+            number_edited(&mut model, &ids, &mut numbers);
+        }
         let some_id = |random: &mut Random| ids.get(random.below(ids.len())).cloned();
         let zones: Vec<(String, String, String)> = model
             .zone_analysis(model.active_document())
@@ -1085,10 +1165,10 @@ fn wide_session_with(path: &str, edits: usize, seed: u64, in_groups: bool, from:
 #[test]
 fn every_kind_of_edit_leaves_plans_and_analyses_as_fresh_ones() {
     for seed in [1, 2, 3] {
-        wide_session("perf/demo.json", 80, seed);
+        wide_session_with("perf/demo.json", 80, seed, false, 0, true);
     }
     fn session(path: &str) {
-        wide_session(path, 14, 7);
+        wide_session_with(path, 14, 7, false, 0, true);
     }
     on_feature_projects(session);
 }
@@ -2018,7 +2098,7 @@ fn remade_in_group_edits(path: &str, links: bool) -> (usize, usize, usize) {
 #[test]
 fn random_edits_inside_groups_reusing_plans_match_fresh_ones() {
     for seed in [11, 12, 13, 14, 15] {
-        wide_session_in("perf/demo.json", 60, seed, true);
+        wide_session_with("perf/demo.json", 60, seed, true, 0, true);
     }
 }
 
@@ -2185,6 +2265,7 @@ fn sessions_named_by_the_environment_match_fresh_ones() {
             seed,
             scope == "groups",
             from,
+            true,
         );
     }
 }
@@ -2550,7 +2631,7 @@ fn a_color_ramps_stops_moved_there_and_back_are_given_out_as_a_fresh_one() {
 #[test]
 fn curves_and_ramp_stops_edited_at_random_are_given_out_as_fresh_ones() {
     use shader_graph::ramp::RampStop;
-    for seed in 1..=6u64 {
+    for seed in 1..=20u64 {
         let mut s = Scene::new();
         let mut random = Random(seed);
         let (uv, split) = (s.add("uv"), s.add("separate-vector"));
@@ -2561,14 +2642,18 @@ fn curves_and_ramp_stops_edited_at_random_are_given_out_as_fresh_ones() {
         let out = s.output();
         s.link((&split, "x"), (&curves[0], "value"));
         s.link((&time, "seconds"), (&curves[1], "value"));
-        s.link((&curves[0], "result"), (&ramp, "factor"));
+        // One curve is read per pixel and the other per frame, until an edit links them again.
+        let sum = s.add("add");
+        s.link((&curves[0], "result"), (&sum, "operands"));
+        s.link((&curves[1], "result"), (&sum, "operands"));
+        s.link((&sum, "result"), (&ramp, "factor"));
         s.link((&ramp, "color"), (&out, "color"));
         let pool: Vec<Vec<CurvePoint>> = (1..=4)
             .map(|i| bent(f64::from(i) / 10.0))
             .chain([linear_curve(), vec![linear_curve()[0]]])
             .collect();
         for edit in 0..40 {
-            let what = match random.below(4) {
+            let what = match random.below(5) {
                 0 | 1 => {
                     let curve = &curves[random.below(2)];
                     s.model
@@ -2581,6 +2666,14 @@ fn curves_and_ramp_stops_edited_at_random_are_given_out_as_fresh_ones() {
                     s.model
                         .set_input_value(curve, "factor", Some(factor.into()));
                     "factor"
+                }
+                3 => {
+                    let curve = &curves[random.below(2)];
+                    match random.below(2) {
+                        0 => s.link((&split, "x"), (curve, "value")),
+                        _ => s.link((&time, "seconds"), (curve, "value")),
+                    };
+                    "link"
                 }
                 _ => {
                     let middle = [0.3, 0.4, 0.5][random.below(3)];
@@ -2602,5 +2695,188 @@ fn curves_and_ramp_stops_edited_at_random_are_given_out_as_fresh_ones() {
             };
             s.check(&format!("seed {seed}, edit {edit} ({what})"));
         }
+    }
+}
+
+/// The hash a plan is found by, with the curve a segment longer or not.
+fn plan_hash(model: &GraphModel) -> String {
+    let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
+        glsl: false,
+        uniform_scopes: editable_scopes(model.project()),
+        interface_only: false,
+    };
+    model.plan_shader_hash(&options).expect("a hash")
+}
+
+#[test]
+fn a_curve_edited_to_as_many_segments_is_the_same_shader_and_one_more_is_not() {
+    let mut s = Scene::new();
+    let curve = curve_scene(&mut s);
+    s.model.set_curve(&curve, bent(0.1));
+    s.check("first");
+    let first = plan_hash(&s.model);
+    s.model.set_curve(&curve, bent(0.2));
+    s.check("same segments");
+    assert_eq!(plan_hash(&s.model), first);
+    let longer = move_curve_handle(&bent(0.2), 0, HandleSide::Right, Vec2::new(0.2, 0.2));
+    let mut longer = longer;
+    longer.insert(
+        1,
+        CurvePoint {
+            x: 0.5,
+            y: 0.7,
+            ..longer[0]
+        },
+    );
+    s.model.set_curve(&curve, longer);
+    s.check("one segment more");
+    assert_ne!(plan_hash(&s.model), first);
+}
+
+#[test]
+fn a_curve_a_frame_step_holds_makes_the_shader_again_when_edited() {
+    let mut s = Scene::new();
+    let (time, curve) = (s.add("time"), s.add("curve"));
+    let out = s.output();
+    s.link((&time, "seconds"), (&curve, "value"));
+    s.link((&curve, "result"), (&out, "color"));
+    s.model.set_curve(&curve, bent(0.1));
+    s.check("first");
+    let first = plan_hash(&s.model);
+    s.model.set_curve(&curve, bent(0.2));
+    s.check("edited");
+    assert_ne!(plan_hash(&s.model), first);
+}
+
+/// A group's curve read per pixel by one call and per frame by another.
+#[test]
+fn a_curve_in_a_group_called_per_pixel_and_per_frame_is_made_again_when_edited() {
+    let mut s = Scene::new();
+    let (group, definition, input, output) = new_group(&mut s, shader_graph::types::WgslType::F32);
+    let curve = inside(&mut s, &definition, |s| {
+        let (group_in, group_out) = (
+            node_of(s, shader_graph::graph::GROUP_INPUT),
+            node_of(s, shader_graph::graph::GROUP_OUTPUT),
+        );
+        let curve = s.add("curve");
+        s.link((&group_in, &input), (&curve, "value"));
+        s.link((&curve, "result"), (&group_out, &output));
+        curve
+    });
+    let (uv, split, time, again, sum) = (
+        s.add("uv"),
+        s.add("separate-vector"),
+        s.add("time"),
+        s.model
+            .add_group_instance(&definition, Point::default())
+            .expect("a second call"),
+        s.add("add"),
+    );
+    let out = s.output();
+    s.link((&uv, "uv"), (&split, "v"));
+    s.link((&split, "x"), (&group, &input));
+    s.link((&time, "seconds"), (&again, &input));
+    s.link((&group, &output), (&sum, "operands"));
+    s.link((&again, &output), (&sum, "operands"));
+    s.link((&sum, "result"), (&out, "color"));
+    s.check("first");
+    let first = plan_hash(&s.model);
+    for (step, x) in [0.2, 0.3, 0.2].into_iter().enumerate() {
+        inside(&mut s, &definition, |s| {
+            s.model.set_curve(&curve, bent(x));
+        });
+        s.check(&format!("edit {step}"));
+    }
+    let _ = first;
+}
+
+/// A number of a node edited, then another of its inputs linked again: the plan made after it
+/// holds the edited number in its own values, as a fresh plan does, wherever the node is read.
+/// `per` is the source of the linked input, read by the frame program (`time`) or by each pixel
+/// (`uv`), and the node a Power.
+fn number_edited_then_a_link_replaced(per: &str, handle: &str) {
+    let mut s = Scene::new();
+    let (source, power) = (s.add(per), s.add("pow"));
+    let out = s.output();
+    let value = if per == "uv" {
+        let split = s.add("separate-vector");
+        s.link((&source, handle), (&split, "v"));
+        (split, "x")
+    } else {
+        (source.clone(), handle)
+    };
+    s.link((&value.0, value.1), (&power, "e1"));
+    s.link((&power, "result"), (&out, "color"));
+    s.check("first");
+    s.model.set_input_value(&power, "e2", Some(0.5.into()));
+    s.check("the number edited");
+    s.link((&value.0, value.1), (&power, "e1"));
+    s.check("the link replaced");
+}
+
+#[test]
+fn a_number_edited_is_kept_by_a_plan_made_after_it_with_a_frame_step_reused() {
+    number_edited_then_a_link_replaced("time", "seconds");
+}
+
+#[test]
+fn a_number_edited_is_kept_by_a_plan_made_after_it_with_a_pass_reused() {
+    number_edited_then_a_link_replaced("uv", "uv");
+}
+
+/// A number of a node drawn in a pass of its own, edited before several plans that keep that pass
+/// as it was made: each has the edited number, not only the first.
+#[test]
+fn a_number_edited_is_kept_by_every_plan_that_keeps_its_pass() {
+    let mut s = Scene::new();
+    let (uv, split, power) = (s.add("uv"), s.add("separate-vector"), s.add("pow"));
+    s.link((&uv, "uv"), (&split, "v"));
+    s.link((&split, "x"), (&power, "e1"));
+    let texture = s.add("render-texture");
+    let item = s.model.render_items_of(&texture)[0].id.clone();
+    s.link((&power, "result"), (&texture, &item));
+    let sample = s.add("sample-texture");
+    s.link((&texture, &item), (&sample, "texture"));
+    let (kept, out) = (s.add("pow"), s.output());
+    s.link((&sample, "color"), (&kept, "e1"));
+    s.link((&kept, "result"), (&out, "color"));
+    s.check("first");
+    s.model.set_input_value(&power, "e2", Some(0.5.into()));
+    s.check("the number edited");
+    for round in 0..3 {
+        for node in ["sin", "cos"] {
+            let between = s.add(node);
+            s.link((&sample, "color"), (&between, "e"));
+            s.link((&between, "result"), (&kept, "e1"));
+            s.check(&format!("round {round}, through a {node}"));
+        }
+    }
+}
+
+/// A Curve read per frame, its factor changed, then linked again.
+#[test]
+fn a_curves_factor_changed_is_kept_by_a_plan_made_after_it() {
+    for (per, handle) in [("time", "seconds"), ("uv", "uv")] {
+        let mut s = Scene::new();
+        let (source, curve) = (s.add(per), s.add("curve"));
+        let out = s.output();
+        let value = if per == "uv" {
+            let split = s.add("separate-vector");
+            s.link((&source, handle), (&split, "v"));
+            (split, "x")
+        } else {
+            (source.clone(), handle)
+        };
+        s.link((&value.0, value.1), (&curve, "value"));
+        s.link((&curve, "result"), (&out, "color"));
+        s.check("first");
+        s.model.set_curve(&curve, bent(0.2));
+        s.check("the curve scrubbed");
+        s.model.set_input_value(&curve, "factor", Some(0.5.into()));
+        s.check("the factor changed");
+        s.link((&value.0, value.1), (&curve, "value"));
+        s.check("the link replaced");
     }
 }

@@ -2022,3 +2022,110 @@ describe("a curve's handle scrubbed there and back", () => {
 		expect(await takeConsoleErrors(scrubbed)).toEqual([]);
 	});
 });
+
+/** A number edited keeps its value through an edit elsewhere that makes the shader again. */
+describe("a number edited, then a link made again", () => {
+	const PREVIEW = '[aria-label="Preview"]';
+	const CENTRE_PIXEL = `(() => {
+		const canvas = document.querySelector(${JSON.stringify(`${PREVIEW} canvas`)});
+		const { data } = canvas.getContext("2d").getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1);
+		return [...data].join(",");
+	})()`;
+	const NUMBER = `${NODE}[data-id="power"] input[aria-label='Numeric value']`;
+
+	let edited: Bun.WebView;
+
+	beforeAll(async () => {
+		edited = await openEditor(preview?.origin ?? "", { renderer: "webgl2" });
+	});
+
+	afterAll(() => {
+		edited.close();
+	});
+
+	/** The pixel's x raised to a power, as the colour's red. */
+	function project(): string {
+		const node = (id: string, type: string, data: object, x: number, y: number) => ({
+			id,
+			type,
+			data,
+			position: { x, y },
+		});
+		const link = (
+			source: string,
+			sourceHandle: string,
+			target: string,
+			targetHandle: string,
+		) => ({
+			id: `${source}-${target}`,
+			source,
+			sourceHandle,
+			target,
+			targetHandle,
+		});
+		return JSON.stringify({
+			definitions: {
+				__root__: {
+					nodes: [
+						node("uv", "uv", {}, 0, 0),
+						node("split", "separate-vector", {}, 220, 0),
+						node("power", "pow", { values: { e2: 1 } }, 520, 0),
+						node(
+							"colour",
+							"declare",
+							{ types: { declare: "vec4f" }, values: { y: 0, z: 0, w: 1 } },
+							900,
+							0,
+						),
+						node("out", "frag-output", {}, 1160, 0),
+					],
+					edges: [
+						link("uv", "uv", "split", "v"),
+						link("split", "x", "power", "e1"),
+						link("power", "result", "colour", "x"),
+						link("colour", "value", "out", "color"),
+					],
+				},
+			},
+		});
+	}
+
+	const pixel = () => evaluateJson<string>(edited, `JSON.stringify(${CENTRE_PIXEL})`);
+
+	test("draws the edited number after a link is made again", async () => {
+		const bundle = packBundle({ kind: "project", json: project(), files: [] });
+		await uploadBundle(edited, Buffer.from(bundle).toString("base64"));
+		await waitFor(edited, `document.querySelector(${JSON.stringify(NUMBER)})`, "the power");
+		// Red alone: the picture of the project open before stays up until this one's is drawn.
+		await waitForPicture(
+			edited,
+			`/^[1-9]\\d*,0,0,255$/.test(${CENTRE_PIXEL})`,
+			"the power's picture",
+		);
+		await settleFrames(edited);
+		const before = await pixel();
+		await takeConsoleErrors(edited);
+
+		await edited.click(NUMBER);
+		await edited.evaluate(`document.querySelector(${JSON.stringify(NUMBER)}).select()`);
+		await edited.type("3");
+		await edited.press("Tab");
+		await waitForPicture(
+			edited,
+			`${CENTRE_PIXEL} !== ${JSON.stringify(before)}`,
+			"the edited number",
+		);
+		const after = await pixel();
+
+		// The same link made again, which makes the shader from the one before.
+		const from = await centerOf(edited, `${NODE}[data-id="split"] .svelte-flow__handle.source`);
+		const to = await centerOf(edited, `${NODE}[data-id="power"] .svelte-flow__handle.target`);
+		// A press on the canvas first: the number's own drag would otherwise take the next one.
+		await edited.click(".svelte-flow__pane");
+		await drag(edited, from, to);
+		await settleFrames(edited);
+		await settleFrames(edited);
+		expect(await pixel()).toBe(after);
+		expect(await takeConsoleErrors(edited)).toEqual([]);
+	});
+});

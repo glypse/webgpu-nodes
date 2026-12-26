@@ -225,7 +225,7 @@ pub(crate) struct IgnoredValues {
     by_node: FxHashMap<String, Vec<String>>,
     /// Tells sets apart for the memos: a digest of the set, 0 for the empty
     /// one, so the plans made after an edit that keeps the set share memos.
-    id: u64,
+    pub(crate) id: u64,
 }
 
 impl IgnoredValues {
@@ -270,11 +270,15 @@ impl IgnoredValues {
         let Some(names) = self.by_node.get(node.id.as_str()) else {
             return Vec::new();
         };
-        names
+        let mut removed: Vec<&str> = names
             .iter()
             .filter(|name| node.data.values.contains_key(name.as_str()))
             .map(String::as_str)
-            .collect()
+            .collect();
+        if node.node_type == CURVE && names.iter().any(|n| is_curve_number(n)) {
+            removed.push(CURVE_SHAPE);
+        }
+        removed
     }
 }
 
@@ -538,14 +542,7 @@ impl DocIdentities<'_> {
             revision,
             removed,
             || {
-                let mut data = Cow::Borrowed(&node.data);
-                if node.data.label.is_some() || !removed.is_empty() {
-                    let mut copy = node.data.clone();
-                    copy.label = None;
-                    copy.values
-                        .retain(|name, _| !removed.contains(&name.as_str()));
-                    data = Cow::Owned(copy);
-                }
+                let data = identity_data(node, removed);
                 let mut bytes = Vec::new();
                 serde_json::to_writer(
                     &mut bytes,
@@ -608,14 +605,7 @@ fn hash_content<'n, 'e>(
             revision,
             &removed,
             || {
-                let mut data = Cow::Borrowed(&node.data);
-                if node.data.label.is_some() || !removed.is_empty() {
-                    let mut copy = node.data.clone();
-                    copy.label = None;
-                    copy.values
-                        .retain(|name, _| !removed.contains(&name.as_str()));
-                    data = Cow::Owned(copy);
-                }
+                let data = identity_data(node, &removed);
                 let mut bytes = Vec::new();
                 serde_json::to_writer(
                     &mut bytes,
@@ -865,10 +855,78 @@ pub(crate) fn uniform_input_value(
     uniform_value(input.ty, stored)
 }
 
-/// The inputs whose values can change without the plan, by `uniform_input_key`.
+/// The inputs whose values can change without the plan, by `uniform_input_key`. A Curve's
+/// numbers are not among them where a frame step holds its points: an edit then needs the
+/// plan's frame program made again.
 pub fn plan_uniform_inputs(plan: &RenderPlan) -> BTreeSet<String> {
+    let held = curve_names_held_by_frame(plan);
     plan.uniform_inputs
         .iter()
+        .filter(|(name, input)| !(is_curve_number(&input.input) && held.contains(name.as_str())))
         .map(|(_, input)| uniform_input_key(&input.node, &input.input))
         .collect()
+}
+
+/// Whether a frame step of the plan is a Curve's.
+pub(crate) fn has_curve_step(plan: &RenderPlan) -> bool {
+    use crate::frame::StepKind;
+    plan.frame
+        .steps
+        .iter()
+        .any(|step| matches!(&step.kind, StepKind::Node(node) if node.node_type == CURVE))
+}
+
+/// The names of the uniforms the plan's frame steps of a Curve read.
+fn curve_names_held_by_frame(plan: &RenderPlan) -> FxHashSet<&str> {
+    use crate::frame::{FrameSource, InputFrom, StepKind};
+    let mut held = FxHashSet::default();
+    for step in &plan.frame.steps {
+        let StepKind::Node(node) = &step.kind else {
+            continue;
+        };
+        if node.node_type != CURVE {
+            continue;
+        }
+        for input in node.params.values() {
+            if let InputFrom::Source {
+                source: FrameSource::Uniform(name),
+            } = &input.from
+            {
+                held.insert(name.as_str());
+            }
+        }
+    }
+    held
+}
+
+/// The node type of a Curve, and whether an input name is one of its numbers.
+const CURVE: &str = "curve";
+
+fn is_curve_number(input: &str) -> bool {
+    input == "level" || input.starts_with("segment")
+}
+
+/// Marks a node whose curve the hash holds only the length of, as it is in `removed`.
+const CURVE_SHAPE: &str = "\u{0}curve";
+
+/// The data of a node as the shader identity sees it: without its label, the values `removed`
+/// names and, where `removed` says so, its curve's points, which the shader reads as uniforms.
+/// What the code is made from is the number of segments, which the count of points gives.
+pub(crate) fn identity_data<'a>(node: &'a GraphNode, removed: &[&str]) -> Cow<'a, NodeData> {
+    if node.data.label.is_none() && removed.is_empty() {
+        return Cow::Borrowed(&node.data);
+    }
+    let mut copy = node.data.clone();
+    copy.label = None;
+    copy.values
+        .retain(|name, _| !removed.contains(&name.as_str()));
+    if removed.contains(&CURVE_SHAPE) {
+        let count = copy.curve.as_ref().map_or(2, Vec::len).max(1);
+        copy.curve = Some(vec![linear_point(); count]);
+    }
+    Cow::Owned(copy)
+}
+
+fn linear_point() -> crate::curve::CurvePoint {
+    crate::curve::linear_curve()[0]
 }
