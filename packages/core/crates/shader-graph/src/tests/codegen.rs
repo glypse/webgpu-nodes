@@ -544,3 +544,34 @@ fn moves_change_neither_structure_nor_content_and_values_only_content() {
     assert!(model.project.structure_revision() > structure);
     assert!(model.project.content_revision() > content);
 }
+
+/// Which groups hold a Workgroup Share outside a compute zone depends on nodes and links of the
+/// root that nothing reads, and the code of a call of such a group is made for it.
+#[test]
+fn a_compute_zone_nothing_reads_changes_the_hash_when_it_takes_in_a_share() {
+    use crate::zones::ZoneKind;
+    let mut model = model_for(
+        vec![
+            node("time", "time"),
+            node("wave", "sin"),
+            node("share", "workgroup-share"),
+        ],
+        &[
+            ("time", "seconds", "wave", "e"),
+            ("wave", "result", "out", "color"),
+        ],
+    );
+    let zone = model
+        .create_zone(ZoneKind::Compute, AT)
+        .expect("a zone is made");
+    let items = model.zone_items_of(&zone);
+    let output = crate::zones::paired_output_id(model.root().node(&zone).expect("input"))
+        .expect("paired")
+        .to_owned();
+    let ignored = FxHashSet::default();
+    let before = reachable_shader_hash(&model.project, &[], &ignored);
+    let linked = model.connect(Connection::new(&zone, &items[0].id, "share", "value"))
+        && model.connect(Connection::new("share", "shared", &output, &items[0].id));
+    assert!(linked, "the share is put between the zone's boundaries");
+    assert_ne!(reachable_shader_hash(&model.project, &[], &ignored), before);
+}

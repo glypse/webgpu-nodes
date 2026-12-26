@@ -27,6 +27,7 @@ use crate::graph::{
 use crate::nodes::resolve_descriptor;
 use crate::passes::TextureSource;
 use crate::types::{NodeData, NodeDescriptor};
+use crate::zones::zone_options;
 
 /// The definitions whose values a user can edit: every unlocked one, the root
 /// included. Making them all uniform scopes keeps the shader independent of
@@ -73,6 +74,26 @@ pub(crate) fn reachable_shader_hash_of(
     let mut identity = Identity::default();
     serde_json::to_writer(&mut identity, assets).expect("assets serialise");
     identity.separate();
+    // Whether a group holds what only a compute zone can call depends on every document's
+    // zones, reached or not.
+    let options = zone_options(project);
+    for set in [
+        &options.simulating,
+        &options.looping,
+        &options.varying,
+        &options.computing,
+        &options.invoking,
+        &options.sharing,
+        &options.reading,
+    ] {
+        let mut keys: Vec<&String> = set.iter().collect();
+        keys.sort_unstable();
+        for key in keys {
+            identity.write_str(key);
+            identity.separate();
+        }
+        identity.write_str("\u{1e}");
+    }
     let root_nodes = reach.nodes.iter().filter_map(|&at| root.nodes().get(at));
     let root_edges = reach.edges.iter().filter_map(|&at| root.edges().get(at));
     hash_doc(

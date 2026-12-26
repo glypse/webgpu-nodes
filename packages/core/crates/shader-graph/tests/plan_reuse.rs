@@ -686,7 +686,11 @@ fn wide_session_with(path: &str, edits: usize, seed: u64, in_groups: bool, from:
             .map(|z| (z.id.clone(), z.input_id.clone(), z.output_id.clone()))
             .collect();
         let definition = model.active_definition_ref();
-        let kind = random.below(30);
+        let mut kind = random.below(30);
+        // Half the edits make, change and delete zones, and add nodes nothing reads.
+        if std::env::var_os("PLAN_REUSE_ZONES").is_some() && random.below(2) == 0 {
+            kind = [9, 16, 17, 18, 19][random.below(5)];
+        }
         let what = match kind {
             0..=3 => {
                 if let Some(link) = random_link(&model, &mut random) {
@@ -2387,4 +2391,12 @@ fn the_order_of_statements_does_not_depend_on_the_order_of_links() {
 #[test]
 fn calls_of_one_group_decide_whether_they_hoist_each_for_itself() {
     wide_session("gpu/noise-time-1080p-simplex-3d/project.json", 9, 12);
+}
+
+/// A plan the cache hands back is the plan a fresh one is, though the edit changed only what no
+/// output reads: removing a zone item moved the root into or out of the groups that hold a
+/// Workgroup Share outside a compute zone. (Seed 32 of the global motion fixture, from edit 109.)
+#[test]
+fn an_edit_of_what_nothing_reads_leaves_the_plan_of_what_is_read_as_a_fresh_one() {
+    wide_session_from("gpu/global-motion-black/project.json", 112, 32, 109);
 }
