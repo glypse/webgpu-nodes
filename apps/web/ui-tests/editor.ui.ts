@@ -1908,3 +1908,106 @@ describe("a link a node further on can't take", () => {
 		expect(await evaluateJson<string>(widened, `JSON.stringify(${CENTRE_PIXEL})`)).toBe(before);
 	});
 });
+
+/** A curve's handle scrubbed away and back draws what the curve drew before. */
+describe("a curve's handle scrubbed there and back", () => {
+	const PREVIEW = '[aria-label="Preview"]';
+	const CURVE = `${NODE}[data-id="curve"] svg[role='application']`;
+	const CENTRE_PIXEL = `(() => {
+		const canvas = document.querySelector(${JSON.stringify(`${PREVIEW} canvas`)});
+		const { data } = canvas.getContext("2d").getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1);
+		return [...data].join(",");
+	})()`;
+
+	let scrubbed: Bun.WebView;
+
+	beforeAll(async () => {
+		scrubbed = await openEditor(preview?.origin ?? "", { renderer: "webgl2" });
+	});
+
+	afterAll(() => {
+		scrubbed.close();
+	});
+
+	/** The pixel's x through a curve, as the colour's red. */
+	function project(): string {
+		const node = (id: string, type: string, data: object, x: number, y: number) => ({
+			id,
+			type,
+			data,
+			position: { x, y },
+		});
+		const link = (
+			source: string,
+			sourceHandle: string,
+			target: string,
+			targetHandle: string,
+		) => ({
+			id: `${source}-${target}`,
+			source,
+			sourceHandle,
+			target,
+			targetHandle,
+		});
+		return JSON.stringify({
+			definitions: {
+				__root__: {
+					nodes: [
+						node("uv", "uv", {}, 0, 0),
+						node("split", "separate-vector", {}, 240, 0),
+						node("curve", "curve", {}, 480, 0),
+						node(
+							"colour",
+							"declare",
+							{ types: { declare: "vec4f" }, values: { y: 0, z: 0, w: 1 } },
+							900,
+							0,
+						),
+						node("out", "frag-output", {}, 1160, 0),
+					],
+					edges: [
+						link("uv", "uv", "split", "v"),
+						link("split", "x", "curve", "value"),
+						link("curve", "result", "colour", "x"),
+						link("colour", "value", "out", "color"),
+					],
+				},
+			},
+		});
+	}
+
+	const pixel = () => evaluateJson<string>(scrubbed, `JSON.stringify(${CENTRE_PIXEL})`);
+
+	test("draws the preview as it was, as a curve set afresh does", async () => {
+		const bundle = packBundle({ kind: "project", json: project(), files: [] });
+		await uploadBundle(scrubbed, Buffer.from(bundle).toString("base64"));
+		await waitFor(scrubbed, `document.querySelector(${JSON.stringify(CURVE)})`, "the curve");
+		await settleFrames(scrubbed);
+		const before = await pixel();
+		await takeConsoleErrors(scrubbed);
+
+		// Selecting the first point shows its handles.
+		const start = await centerOf(scrubbed, `${CURVE} circle.stroke-card`);
+		await drag(scrubbed, start, start, 1);
+		const HANDLE = `${CURVE} circle.stroke-primary`;
+		const handle = await centerOf(scrubbed, HANDLE);
+		await drag(scrubbed, handle, { x: handle.x, y: handle.y - 40 }, 1);
+		await waitFor(scrubbed, `${CENTRE_PIXEL} !== ${JSON.stringify(before)}`, "the bent curve");
+		const bent = await pixel();
+
+		const moved = await centerOf(scrubbed, HANDLE);
+		await drag(scrubbed, moved, { x: moved.x, y: moved.y + 40 }, 1);
+		await settleFrames(scrubbed);
+		expect(await pixel()).toBe(before);
+
+		// And once more away and back, as a drag over round steps returns to a curve it had.
+		const again = await centerOf(scrubbed, HANDLE);
+		await drag(scrubbed, again, { x: again.x, y: again.y - 40 }, 1);
+		await waitFor(
+			scrubbed,
+			`${CENTRE_PIXEL} === ${JSON.stringify(bent)}`,
+			"the bent curve again",
+		);
+		expect(await takeConsoleErrors(scrubbed)).toEqual([]);
+	});
+});

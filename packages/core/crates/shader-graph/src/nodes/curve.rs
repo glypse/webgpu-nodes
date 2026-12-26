@@ -4,7 +4,8 @@ use crate::curve::{
     CurvePoint, DEGENERATE_COEFFICIENT, ROOT_TOLERANCE, curve_segments, linear_curve,
 };
 use crate::types::{
-    InputControl, NodeCategory, NodeDescriptor, NodeInputDef, NodeOutputDef, NodeWidget, WgslType,
+    InputControl, NodeCategory, NodeData, NodeDescriptor, NodeInputDef, NodeOutputDef, NodeParam,
+    NodeWidget, WgslCtx, WgslType,
 };
 
 use super::builders::{FLOATS, float_values};
@@ -164,9 +165,45 @@ fn curve_source(name: &str, count: usize) -> String {
     )
 }
 
+/// The numbers of the curve the shader reads: each segment's coordinates packed as in
+/// `param_source`, or a curve of one point's level. The descriptor lists them and the WGSL asks
+/// for each by its key, so what a uniform holds is what the node's data gives.
+fn curve_params(points: &[CurvePoint]) -> Vec<NodeParam> {
+    let param = |key: String, value: [f64; 4]| NodeParam {
+        key,
+        value: value.to_vec(),
+    };
+    let segments = curve_segments(points);
+    if segments.is_empty() {
+        return vec![NodeParam {
+            key: "level".to_owned(),
+            value: vec![points.first().map_or(0.0, |p| p.y)],
+        }];
+    }
+    segments
+        .iter()
+        .enumerate()
+        .flat_map(|(i, [p0, c0, c1, p1])| {
+            [
+                param(format!("segment{i}a"), [p0.x, p0.y, c0.x, c0.y]),
+                param(format!("segment{i}b"), [c1.x, c1.y, p1.x, p1.y]),
+            ]
+        })
+        .collect()
+}
+
+/// The curve a node draws: its own, or the identity before one is drawn.
+fn curve_of(data: &NodeData) -> Vec<CurvePoint> {
+    data.curve.clone().unwrap_or_else(linear_curve)
+}
+
+pub(super) fn curve_node() -> NodeDescriptor {
+    build_curve_descriptor(&NodeData::default())
+}
+
 /// Maps each component of a value through the curve drawn on the node, mixed
 /// with the value by a factor (past 1, the mapping is exaggerated).
-pub(super) fn curve_node() -> NodeDescriptor {
+pub(super) fn build_curve_descriptor(data: &NodeData) -> NodeDescriptor {
     let mut defaults = float_values([("factor", 1.0), ("value", 0.0)]);
     defaults.curve = Some(linear_curve());
     let mut d = NodeDescriptor::new("curve", "Curve", NodeCategory::Math)
@@ -192,9 +229,10 @@ pub(super) fn curve_node() -> NodeDescriptor {
         ])
         .outputs(vec![NodeOutputDef::new("result", "result", WgslType::F32)])
         .primary("value")
+        .params(curve_params(&curve_of(data)))
         .defaults(defaults)
         .cpu(|ctx| {
-            let points: Vec<CurvePoint> = ctx.data.curve.clone().unwrap_or_else(linear_curve);
+            let points = curve_of(ctx.data);
             let factor = ctx.input("factor").first().copied().unwrap_or(0.0);
             let value = ctx.input("value");
             super::cpu::result(frame_ir::curve_map(
@@ -205,12 +243,20 @@ pub(super) fn curve_node() -> NodeDescriptor {
             ))
         })
         .wgsl(|ctx| {
-            let points: Vec<CurvePoint> = ctx.data.curve.clone().unwrap_or_else(linear_curve);
+            let points = curve_of(ctx.data);
             let segments = curve_segments(&points);
+            let params = curve_params(&points);
+            let param = |ctx: &mut WgslCtx<'_>, key: &str| {
+                let value = params
+                    .iter()
+                    .find(|p| p.key == key)
+                    .map(|p| p.value.as_slice());
+                ctx.param(key, value.unwrap_or(&[0.0]))
+            };
             let value = format!("{}_value", ctx.var_name);
             let mut lines = vec![format!("let {value} = {};", ctx.promote_input("value"))];
             let map: Box<dyn Fn(&str) -> String> = if segments.is_empty() {
-                let level = ctx.param("level", &[points.first().map_or(0.0, |p| p.y)]);
+                let level = param(ctx, "level");
                 Box::new(move |_| level.clone())
             } else {
                 ctx.define_fn(PARAM_FN, &param_source());
@@ -218,9 +264,9 @@ pub(super) fn curve_node() -> NodeDescriptor {
                 let name = format!("curve{}", segments.len());
                 ctx.define_fn(&name, &curve_source(&name, segments.len()));
                 let mut packed = Vec::new();
-                for (i, [p0, c0, c1, p1]) in segments.iter().enumerate() {
-                    packed.push(ctx.param(&format!("segment{i}a"), &[p0.x, p0.y, c0.x, c0.y]));
-                    packed.push(ctx.param(&format!("segment{i}b"), &[c1.x, c1.y, p1.x, p1.y]));
+                for i in 0..segments.len() {
+                    packed.push(param(ctx, &format!("segment{i}a")));
+                    packed.push(param(ctx, &format!("segment{i}b")));
                 }
                 let array = format!("{}_segments", ctx.var_name);
                 lines.push(format!(

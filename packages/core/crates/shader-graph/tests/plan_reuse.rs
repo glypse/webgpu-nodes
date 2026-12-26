@@ -387,6 +387,7 @@ fn check(model: &GraphModel, what: &str) -> bool {
         ),
     };
     tally(model, &warm);
+    given_out_is_fresh(model, &options, &warm, &cold, what);
     // Lowered in part from the plan before it, the program is the one a fresh lowering gives.
     let fresh = lower_frame(&warm.plan.frame, &loop_bodies(&warm.plan.frame));
     match (warm.lowered_frame(), fresh) {
@@ -427,6 +428,54 @@ fn check(model: &GraphModel, what: &str) -> bool {
         );
     }
     true
+}
+
+/// The plan the editor holds, and the uniform values it was given.
+type Held = (
+    std::rc::Rc<shader_graph::graph::queries::CachedPlan>,
+    FxHashMap<String, shader_graph::UniformValue>,
+);
+
+thread_local! {
+    /// The values are those of the plan's JSON, then each change `uniform_changes` gave.
+    static GIVEN: std::cell::RefCell<Option<Held>> = const { std::cell::RefCell::new(None) };
+}
+
+/// What the editor is given of the plan, as `Editor.svelte` takes it (the plan's JSON when the
+/// plan is another one, then the changes since), has the values of a fresh plan's uniform inputs.
+fn given_out_is_fresh(
+    model: &GraphModel,
+    options: &ShaderOptions,
+    warm: &std::rc::Rc<shader_graph::graph::queries::CachedPlan>,
+    cold: &shader_graph::codegen::RenderPlan,
+    what: &str,
+) {
+    GIVEN.with(|held| {
+        let mut held = held.borrow_mut();
+        if !held
+            .as_ref()
+            .is_some_and(|(p, _)| std::rc::Rc::ptr_eq(p, warm))
+        {
+            model.render_plan_text(options).expect("the plan's text");
+            *held = Some((warm.clone(), warm.plan.uniforms.iter().cloned().collect()));
+        }
+        let (_, given) = held.as_mut().expect("a held plan");
+        for (name, value) in warm.uniform_changes(model.project()) {
+            given.insert(name, value);
+        }
+        for (name, _) in &cold.uniform_inputs {
+            let fresh = cold
+                .uniforms
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, v)| v);
+            assert_eq!(
+                given.get(name),
+                fresh,
+                "{what}: the uniform {name} the editor holds is not a fresh plan's"
+            );
+        }
+    });
 }
 
 /// Links into the operands of `add` and `mul` nodes of a document, from `declare` nodes.
@@ -2399,4 +2448,159 @@ fn calls_of_one_group_decide_whether_they_hoist_each_for_itself() {
 #[test]
 fn an_edit_of_what_nothing_reads_leaves_the_plan_of_what_is_read_as_a_fresh_one() {
     wide_session_from("gpu/global-motion-black/project.json", 112, 32, 109);
+}
+
+use shader_graph::curve::{CurvePoint, HandleSide, Vec2, linear_curve, move_curve_handle};
+
+/// The identity curve with its first point's right handle at `(x, 0.5)`.
+fn bent(x: f64) -> Vec<CurvePoint> {
+    move_curve_handle(&linear_curve(), 0, HandleSide::Right, Vec2::new(x, 0.5))
+}
+
+/// A curve node reading the pixel's uv, drawn.
+fn curve_scene(s: &mut Scene) -> String {
+    let (uv, curve) = (s.add("uv"), s.add("curve"));
+    let out = s.output();
+    s.link((&uv, "uv"), (&curve, "value"));
+    s.link((&curve, "result"), (&out, "color"));
+    curve
+}
+
+/// A curve set to `A`, `B`, then `A` again, and a factor changed after each: what the editor is
+/// given is what a fresh plan has, which scrubbing a handle through round steps often returns to.
+fn scrubbed_there_and_back(s: &mut Scene, curve: &str, curves: [Vec<CurvePoint>; 3]) {
+    let [a, b, c] = curves;
+    for (step, points) in [&a, &b, &a, &c, &b, &a].into_iter().enumerate() {
+        s.model.set_curve(curve, points.clone());
+        s.check(&format!("curve step {step}"));
+        s.model
+            .set_input_value(curve, "factor", Some((0.9 - step as f64 / 10.0).into()));
+        s.check(&format!("factor after curve step {step}"));
+    }
+}
+
+#[test]
+fn a_curve_scrubbed_there_and_back_is_given_out_as_a_fresh_one() {
+    let mut s = Scene::new();
+    let curve = curve_scene(&mut s);
+    scrubbed_there_and_back(&mut s, &curve, [bent(0.1), bent(0.2), bent(0.3)]);
+}
+
+#[test]
+fn a_curve_of_one_point_scrubbed_there_and_back_is_given_out_as_a_fresh_one() {
+    let mut s = Scene::new();
+    let curve = curve_scene(&mut s);
+    let level = |y: f64| {
+        vec![CurvePoint {
+            y,
+            ..linear_curve()[0]
+        }]
+    };
+    scrubbed_there_and_back(&mut s, &curve, [level(0.2), level(0.4), level(0.6)]);
+}
+
+#[test]
+fn a_curve_in_a_group_scrubbed_there_and_back_is_given_out_as_a_fresh_one() {
+    let mut s = Scene::new();
+    let (group, definition, input, output) =
+        new_group(&mut s, shader_graph::types::WgslType::Vec2f);
+    let curve = inside(&mut s, &definition, |s| {
+        let (group_in, group_out) = (
+            node_of(s, shader_graph::graph::GROUP_INPUT),
+            node_of(s, shader_graph::graph::GROUP_OUTPUT),
+        );
+        let (split, curve) = (s.add("separate-vector"), s.add("curve"));
+        s.link((&group_in, &input), (&split, "v"));
+        s.link((&split, "x"), (&curve, "value"));
+        s.link((&curve, "result"), (&group_out, &output));
+        curve
+    });
+    draw_group(&mut s, &group, &input, &output);
+    inside(&mut s, &definition, |s| {
+        scrubbed_there_and_back(s, &curve, [bent(0.1), bent(0.2), bent(0.3)]);
+    });
+}
+
+#[test]
+fn a_color_ramps_stops_moved_there_and_back_are_given_out_as_a_fresh_one() {
+    use shader_graph::ramp::RampStop;
+    let mut s = Scene::new();
+    let (uv, split, ramp) = (s.add("uv"), s.add("separate-vector"), s.add("color-ramp"));
+    let out = s.output();
+    s.link((&uv, "uv"), (&split, "v"));
+    s.link((&split, "x"), (&ramp, "factor"));
+    s.link((&ramp, "color"), (&out, "color"));
+    let stops = |middle: f64| {
+        [("stop-0", 0.0), ("stop-1", middle), ("stop-2", 1.0)]
+            .map(|(id, position)| RampStop {
+                id: id.into(),
+                position,
+            })
+            .to_vec()
+    };
+    for (step, middle) in [0.3, 0.4, 0.3, 0.5, 0.4, 0.3].into_iter().enumerate() {
+        s.model
+            .set_color_ramp(&ramp, &stops(middle), &std::collections::BTreeMap::new());
+        s.check(&format!("ramp step {step}"));
+    }
+}
+
+/// Curves and ramp stops edited at random, going back to earlier ones, with the pixel's value
+/// or a frame value read, and the uniforms the editor holds compared after each edit.
+#[test]
+fn curves_and_ramp_stops_edited_at_random_are_given_out_as_fresh_ones() {
+    use shader_graph::ramp::RampStop;
+    for seed in 1..=6u64 {
+        let mut s = Scene::new();
+        let mut random = Random(seed);
+        let (uv, split) = (s.add("uv"), s.add("separate-vector"));
+        s.link((&uv, "uv"), (&split, "v"));
+        let time = s.add("time");
+        let curves = [s.add("curve"), s.add("curve")];
+        let ramp = s.add("color-ramp");
+        let out = s.output();
+        s.link((&split, "x"), (&curves[0], "value"));
+        s.link((&time, "seconds"), (&curves[1], "value"));
+        s.link((&curves[0], "result"), (&ramp, "factor"));
+        s.link((&ramp, "color"), (&out, "color"));
+        let pool: Vec<Vec<CurvePoint>> = (1..=4)
+            .map(|i| bent(f64::from(i) / 10.0))
+            .chain([linear_curve(), vec![linear_curve()[0]]])
+            .collect();
+        for edit in 0..40 {
+            let what = match random.below(4) {
+                0 | 1 => {
+                    let curve = &curves[random.below(2)];
+                    s.model
+                        .set_curve(curve, pool[random.below(pool.len())].clone());
+                    "curve"
+                }
+                2 => {
+                    let curve = &curves[random.below(2)];
+                    let factor = random.below(11) as f64 / 10.0;
+                    s.model
+                        .set_input_value(curve, "factor", Some(factor.into()));
+                    "factor"
+                }
+                _ => {
+                    let middle = [0.3, 0.4, 0.5][random.below(3)];
+                    let count = 2 + random.below(2);
+                    let stops: Vec<RampStop> = (0..count)
+                        .map(|i| RampStop {
+                            id: format!("stop-{i}"),
+                            position: if i == 1 && count == 3 {
+                                middle
+                            } else {
+                                i as f64 / (count - 1) as f64
+                            },
+                        })
+                        .collect();
+                    s.model
+                        .set_color_ramp(&ramp, &stops, &std::collections::BTreeMap::new());
+                    "ramp"
+                }
+            };
+            s.check(&format!("seed {seed}, edit {edit} ({what})"));
+        }
+    }
 }

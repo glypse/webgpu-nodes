@@ -1815,6 +1815,14 @@ impl<'a> BodyEmitter<'a> {
         key: &str,
         value: &[f64],
     ) -> String {
+        debug_assert!(
+            resolve_descriptor(node, state.graph.project)
+                .params
+                .iter()
+                .any(|p| p.key == key && p.value == value),
+            "{} asks for the param {key:?} {value:?}, which its descriptor doesn't list",
+            node.node_type
+        );
         let ty = make_type(crate::types::ScalarKind::F32, value.len());
         let stored = param_value(value);
         if self.uniforms {

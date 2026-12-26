@@ -197,6 +197,7 @@ pub fn resolve_descriptor(node: &GraphNode, project: &GraphProject) -> Arc<NodeD
         dev::ARRAY_RAMP => Arc::new(dev::array_ramp_descriptor(&node.data)),
         dev::ARRAY_SUM => Arc::new(dev::array_sum_descriptor(&node.data)),
         COLOR_RAMP => Arc::new(build_color_ramp_descriptor(&node.data)),
+        "curve" => Arc::new(curve::build_curve_descriptor(&node.data)),
         INDEX_SWITCH => Arc::new(build_index_switch_descriptor(&node.data)),
         RENDER_TEXTURE => Arc::new(build_render_texture_descriptor(&node.data)),
         MATCH => {
