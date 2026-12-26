@@ -150,6 +150,7 @@ done
 const XVFB = `
 dir=$(mktemp -d)
 Xvfb -displayfd 5 -nolisten tcp -terminate -screen 0 1920x1080x24 5>"$dir/display" 3>&- 4>&- >/dev/null 2>&1 &
+xvfb=$!
 tries=0
 until [ -s "$dir/display" ]; do
 	tries=$((tries + 1))
@@ -163,20 +164,38 @@ rm -rf "$dir"
 `;
 
 /**
- * Deletes the profile Bun makes for each Chrome, tens of megabytes it leaves in the temporary
- * folder, once the Chrome that takes this shell's place is gone, however it ends.
+ * Ends what Chrome leaves behind, from a shell that outlives it: Bun's profile folder (tens of
+ * megabytes in the temporary folder), and on Linux the Xvfb display, which `-terminate` keeps
+ * while any client is left. Chrome forks a copy of itself that can stay stuck in a futex (a
+ * thread of its GTK image loader) and holds the display open, after the browser has exited, on
+ * every kind of run. It also ends Chrome when the Bun process that started it is gone and Chrome
+ * is still there ten seconds later.
  */
-const DELETE_PROFILE = `
+const CLEAN_UP = `
+parent=$PPID
+profile=
 for arg; do
-	case "$arg" in --user-data-dir=*.bun-chrome)
-		profile="\${arg#--user-data-dir=}"
-		(
-			while kill -0 $$ 2>/dev/null; do sleep 1; done
-			sleep 1
-			rm -rf "$profile"
-		) 3>&- 4>&- >/dev/null 2>&1 </dev/null &
-	;; esac
+	case "$arg" in --user-data-dir=*.bun-chrome) profile="\${arg#--user-data-dir=}" ;; esac
 done
+(
+	running() {
+		case "$(ps -o stat= -p "$1" 2>/dev/null)" in "" | Z*) return 1 ;; esac
+	}
+	orphaned=0
+	while running $$; do
+		if running "$parent"; then orphaned=0; else orphaned=$((orphaned + 1)); fi
+		if [ "$orphaned" -gt 10 ]; then kill -9 $$ 2>/dev/null; fi
+		sleep 1
+	done
+	if [ -n "\${xvfb:-}" ] && [ -n "$profile" ]; then
+		for pid in $(pgrep -f "chrome-linux64/chrome .*user-data-dir=$profile"); do
+			kill -9 "$pid" 2>/dev/null
+		done
+		kill "$xvfb" 2>/dev/null
+	fi
+	sleep 1
+	if [ -n "$profile" ]; then rm -rf "$profile"; fi
+) 3>&- 4>&- >/dev/null 2>&1 </dev/null &
 `;
 
 /**
@@ -209,7 +228,7 @@ export async function ensureChromiumLauncher(): Promise<string | null> {
 				: "--disable-gpu",
 		).trim(),
 		build.display === "xvfb" ? XVFB.trim() : "",
-		DELETE_PROFILE.trim(),
+		CLEAN_UP.trim(),
 		`exec '${chrome}' ${build.flags.join(" ")} "$@"`,
 		"",
 	];

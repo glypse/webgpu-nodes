@@ -78,11 +78,13 @@
 		);
 		const fixtureBlocks = Math.ceil(decoded.length / BLOCK);
 		let player: AudioBufferSourceNode | undefined;
+		let context: AudioContext | undefined;
 		const input = await LiveInput.open({
 			worklet: liveWorklet,
 			wasm: liveWasm,
-			source: (context) => {
-				player = context.createBufferSource();
+			source: (audio) => {
+				context = audio;
+				player = audio.createBufferSource();
 				player.buffer = decoded;
 				player.loop = soak > 0;
 				return player;
@@ -91,9 +93,26 @@
 		await input.setProgram(program, layout);
 		// The worklet writes nothing until the context runs, so the fixture starts with the first block.
 		while (!input.running) await new Promise((resolve) => setTimeout(resolve, 20));
-		const first = input.blocks;
+		// The fixture starts at a time on the context's clock, a while ahead, so the delay of a start
+		// message to the audio thread (long under load) doesn't move it. The block the worklet counts at
+		// that time is the context's block plus the offset between the two counts, which is read here.
+		const differences: number[] = [];
+		for (let i = 0; i < 40 && context; i++) {
+			differences.push(
+				input.blocks - Math.round((context.currentTime * SAMPLE_RATE) / BLOCK),
+			);
+			await new Promise((resolve) => setTimeout(resolve, 4));
+		}
+		const offset =
+			differences.toSorted(
+				(a, b) =>
+					differences.filter((d) => d === b).length -
+					differences.filter((d) => d === a).length,
+			)[0] ?? 0;
+		const startBlock = Math.round(((context?.currentTime ?? 0) * SAMPLE_RATE) / BLOCK) + 64;
+		const first = startBlock + offset;
 		const started = performance.now();
-		player?.start();
+		player?.start((startBlock * BLOCK) / SAMPLE_RATE);
 
 		const offline = Array.from({ length: fixtureBlocks }, (_, i) =>
 			track.arrayAt("s", "spectrum", ((i + 1) * BLOCK) / SAMPLE_RATE + NUDGE),

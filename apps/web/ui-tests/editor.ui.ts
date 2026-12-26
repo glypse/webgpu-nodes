@@ -17,6 +17,7 @@ import {
 	evaluateJson,
 	openEditor,
 	type Preview,
+	settledCenterOf,
 	settleFrames,
 	startPreview,
 	takeConsoleErrors,
@@ -1498,19 +1499,8 @@ describe("compute zones", () => {
 
 	/** Opens the type menu at `trigger` and picks `type`, through the submenu `group`. */
 	async function pickType(trigger: string, group: string, type: string, done: string) {
-		// A click can land before the trigger's handler is there, so the menu is asked for again
-		// while it isn't open; one that opens late isn't clicked closed.
-		const open = `!!document.querySelector('[role="menu"]')`;
-		for (let attempt = 1; ; attempt++) {
-			if (!(await evaluateJson<boolean>(view, `JSON.stringify(${open})`)))
-				await clickAt(trigger);
-			try {
-				await chooseMenuItem(view, group, 3_000);
-				break;
-			} catch (error) {
-				if (attempt === 5) throw error;
-			}
-		}
+		await clickAt(trigger);
+		await chooseMenuItem(view, group);
 		await chooseMenuItem(view, type);
 		await waitFor(view, done, `the ${type} picked`);
 		await waitFor(view, `!document.querySelector('[role="menu"]')`, "the type menu closed");
@@ -1520,18 +1510,10 @@ describe("compute zones", () => {
 	const showing = (buttons: string, text: string) =>
 		`[...document.querySelectorAll(${JSON.stringify(buttons)})].some((e) => (e.textContent ?? "").trim() === ${JSON.stringify(text)})`;
 
-	/** Opens the sockets popover of the Custom Compute node, clicking again while it isn't open. */
+	/** Opens the sockets popover of the Custom Compute node. */
 	async function openSockets() {
-		const open = `document.querySelector("${POPOVER}")`;
-		for (let attempt = 1; ; attempt++) {
-			await clickAt(`${CUSTOM_COMPUTE} button[title='Edit sockets']`);
-			try {
-				await waitFor(view, open, "the popover", 2_000);
-				return;
-			} catch (error) {
-				if (attempt === 5) throw error;
-			}
-		}
+		await clickAt(`${CUSTOM_COMPUTE} button[title='Edit sockets']`);
+		await waitFor(view, `document.querySelector("${POPOVER}")`, "the popover");
 	}
 
 	async function clickAt(selector: string) {
@@ -1539,7 +1521,7 @@ describe("compute zones", () => {
 		await view.evaluate(
 			`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: "center" })`,
 		);
-		const at = await centerOf(view, selector);
+		const at = await settledCenterOf(view, selector);
 		await view.click(at.x, at.y);
 	}
 

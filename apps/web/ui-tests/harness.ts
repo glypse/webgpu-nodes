@@ -398,6 +398,45 @@ export async function centerOf(
 }
 
 /**
+ * Like `centerOf`, once the element has stopped moving (a popover sliding in, a node
+ * still being laid out) and is the one a click there would reach, not one drawn over it.
+ * The test then clicks where a person could.
+ */
+export async function settledCenterOf(
+	view: Bun.WebView,
+	selector: string,
+	timeoutMs = 15_000,
+): Promise<{ x: number; y: number }> {
+	const found: unknown = await view.evaluate(`new Promise((resolve) => {
+		const end = performance.now() + ${String(timeoutMs)};
+		let last = "";
+		let still = 0;
+		const check = () => {
+			const el = document.querySelector(${JSON.stringify(selector)});
+			let at = null;
+			if (el) {
+				const r = el.getBoundingClientRect();
+				const key = [r.left, r.top, r.width, r.height].join();
+				still = key === last ? still + 1 : 0;
+				last = key;
+				const x = r.left + r.width / 2;
+				const y = r.top + r.height / 2;
+				const hit = document.elementFromPoint(x, y);
+				if (still >= 3 && r.width > 0 && hit && el.contains(hit)) at = { x, y };
+			} else {
+				still = 0;
+			}
+			if (at || performance.now() > end) resolve(JSON.stringify(at));
+			else requestAnimationFrame(check);
+		};
+		check();
+	})`);
+	const at = JSON.parse(String(found)) as { x: number; y: number } | null;
+	if (!at) throw new Error(`${selector} never stood still where a click reaches it`);
+	return at;
+}
+
+/**
  * A real pointer drag between two points, through the DevTools protocol so
  * the graph sees trusted pointer events.
  */

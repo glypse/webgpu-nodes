@@ -269,23 +269,26 @@ describe("the live bridge", () => {
 			`JSON.stringify(document.querySelector(".svelte-flow__pane").getBoundingClientRect())`,
 		);
 		const shown = await countNodes(view, SIN);
+		// The connect dialog is still open, and a click on the pane would only dismiss it, leaving
+		// the focus on the menu button the dialog was opened from.
+		await view.press("Escape");
+		await waitFor(
+			view,
+			`document.querySelector(${JSON.stringify(DIALOG)}) === null`,
+			"the connect dialog to close",
+		);
 		await view.click(pane.left + pane.width * 0.5, pane.top + 160);
-		await new Promise((done) => setTimeout(done, 300));
-		// A key pressed before the pane has the handler is lost, so it's pressed again until the menu opens.
-		for (let attempt = 1; ; attempt++) {
-			await view.press("A", { modifiers: ["Shift"] });
-			try {
-				await waitFor(
-					view,
-					`document.querySelector(${JSON.stringify(ADD_SEARCH)}) !== null`,
-					"the add menu",
-					2_000,
-				);
-				break;
-			} catch (error) {
-				if (attempt === 5) throw error;
-			}
-		}
+		await waitFor(
+			view,
+			`document.activeElement?.contains(document.querySelector(".svelte-flow__pane")) ?? false`,
+			"the pane to have the focus",
+		);
+		await view.press("A", { modifiers: ["Shift"] });
+		await waitFor(
+			view,
+			`document.querySelector(${JSON.stringify(ADD_SEARCH)}) !== null`,
+			"the add menu",
+		);
 		await view.click(ADD_SEARCH);
 		await view.type("sin");
 		await view.press("Enter");
