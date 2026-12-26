@@ -1107,3 +1107,62 @@ fn profile_layout() {
         std::hint::black_box(model.layout_graphs(&layout).expect("asks"));
     }
 }
+
+/// What lowering the frame program costs after a new link, as the editor asks for it: each run
+/// lowers the plan of a link not made in the runs just before, taking up from the plan before
+/// it (lowered too), then undoes it. Beside it the parts of lowering, timed on their own.
+#[test]
+#[ignore = "timing, run in release with --nocapture"]
+fn lowering_after_a_link_timings() {
+    for name in ["demo", "large"] {
+        let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
+        let mut model = GraphModel::with_ids(project, IdSource::sequential());
+        let options = ShaderOptions {
+            interface_only: false,
+            no_folding: false,
+            no_hoisting: false,
+            glsl: false,
+            uniform_scopes: editable_scopes(model.project()),
+        };
+        let first = model.render_plan(&options).expect("the plan generates");
+        first.lowered_frame().expect("lowers");
+        let links = links_to_make(&model);
+        let (mut lower, mut reuse, mut bodies, mut fresh) = (vec![], vec![], vec![], vec![]);
+        let mut steps = 0;
+        for i in 0..RUNS + WARM_UP {
+            assert!(model.connect(links[i % links.len()].clone()));
+            let plan = model.render_plan(&options).expect("the plan generates");
+            let start = Instant::now();
+            let lowered = plan.lowered_frame().expect("lowers");
+            let ms = start.elapsed().as_secs_f64() * 1000.0;
+            if i >= WARM_UP {
+                lower.push(ms);
+                let program = &plan.plan.frame;
+                steps = program.steps.len();
+                let start = Instant::now();
+                let b = std::hint::black_box(shader_graph::frame::loop_bodies(program));
+                bodies.push(start.elapsed().as_secs_f64() * 1000.0);
+                let start = Instant::now();
+                std::hint::black_box(shader_graph::frame::frame_reuse(program, &b));
+                reuse.push(start.elapsed().as_secs_f64() * 1000.0);
+                let start = Instant::now();
+                std::hint::black_box(
+                    shader_graph::frame::lower_frame(program, &b).expect("lowers"),
+                );
+                fresh.push(start.elapsed().as_secs_f64() * 1000.0);
+            }
+            drop(lowered);
+            model.undo();
+            model
+                .render_plan(&options)
+                .expect("the plan generates")
+                .lowered_frame()
+                .expect("lowers");
+        }
+        println!("{name}: {steps} steps");
+        report(&format!("{name}: lowered_frame after a link"), lower);
+        report(&format!("{name}: loop_bodies"), bodies);
+        report(&format!("{name}: frame_reuse"), reuse);
+        report(&format!("{name}: lower_frame, fresh"), fresh);
+    }
+}

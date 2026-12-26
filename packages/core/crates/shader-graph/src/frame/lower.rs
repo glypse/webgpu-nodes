@@ -9,7 +9,7 @@ use thiserror::Error;
 
 use super::program::{
     FrameEnv, FrameInput, FrameProgram, FrameRef, FrameSource, InputFrom, LoopBodies, NodeStep,
-    StepKind, frame_reuse, step_inputs,
+    StepKind, frame_reuse_after, step_inputs,
 };
 use crate::enums::{
     MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle, case_value,
@@ -74,13 +74,49 @@ fn source_of(source: &FrameSource) -> Source {
     }
 }
 
+/// A step's registers by output handle: shared with the program a step was taken from, until
+/// lowering reads another of the step's outputs.
+#[derive(Clone)]
+enum Outs {
+    Shared(Rc<[(String, u32)]>),
+    Own(Vec<(String, u32)>),
+}
+
+impl Outs {
+    fn find(&self, handle: &str) -> Option<u32> {
+        let list: &[(String, u32)] = match self {
+            Self::Shared(list) => list,
+            Self::Own(list) => list,
+        };
+        list.iter().find(|(h, _)| h == handle).map(|(_, reg)| *reg)
+    }
+
+    fn push(&mut self, output: (String, u32)) {
+        match self {
+            Self::Own(list) => list.push(output),
+            Self::Shared(list) => {
+                let mut own = list.to_vec();
+                own.push(output);
+                *self = Self::Own(own);
+            }
+        }
+    }
+
+    fn shared(self) -> Rc<[(String, u32)]> {
+        match self {
+            Self::Shared(list) => list,
+            Self::Own(list) => list.into(),
+        }
+    }
+}
+
 struct Builder<'p> {
     program: &'p FrameProgram,
     repeat_of: FxHashMap<&'p str, u32>,
     scopes: Vec<u32>,
     /// Each repeat's enclosing scope.
     parents: Vec<u32>,
-    outputs: Vec<Vec<(String, u32)>>,
+    outputs: Vec<Outs>,
     registers: usize,
     sources: Vec<Source>,
     source_index: FxHashMap<Source, u32>,
@@ -96,8 +132,8 @@ impl<'p> Builder<'p> {
 
     /// The register of an output of a step, made when first asked for.
     fn output(&mut self, step: usize, handle: &str) -> u32 {
-        if let Some((_, reg)) = self.outputs[step].iter().find(|(h, _)| h == handle) {
-            return *reg;
+        if let Some(reg) = self.outputs[step].find(handle) {
+            return reg;
         }
         let reg = self.reg();
         self.outputs[step].push((handle.to_owned(), reg));
@@ -455,7 +491,6 @@ pub fn lower_frame_after(
     bodies: &LoopBodies,
     earlier: Option<Lowered<'_>>,
 ) -> Result<(Program, Lowering), FrameProgramError> {
-    let reuse = frame_reuse(program, bodies);
     let mut repeat_of = FxHashMap::default();
     let mut loop_names = Vec::new();
     for step in &program.steps {
@@ -507,22 +542,35 @@ pub fn lower_frame_after(
     let count = program.steps.len();
     // The steps the two programs have in common, from the first.
     let kept = earlier.as_ref().map_or(0, |earlier| {
+        // Steps in loops, and the loops' own, are never kept: their registers and the reuse of
+        // the steps reading them depend on the steps that come after.
         let shared = program
             .steps
             .iter()
             .zip(&earlier.program.steps)
-            .take_while(|(a, b)| Rc::ptr_eq(a, b))
+            .take_while(|(a, b)| {
+                Rc::ptr_eq(a, b) && a.loop_id.is_none() && !matches!(a.kind, StepKind::Repeat(_))
+            })
             .count();
         shared
             .min(earlier.lowering.marks.len())
             .min(earlier.lowered.steps.len())
     });
+    // A step's reuse depends on the steps before it alone, and those it was lowered with are
+    // these: only the new steps' are worked out.
+    let kept_reuse: Vec<frame_ir::Reuse> = earlier.as_ref().map_or_else(Vec::new, |earlier| {
+        earlier.lowered.steps[..kept]
+            .iter()
+            .map(|s| s.reuse)
+            .collect()
+    });
+    let reuse = frame_reuse_after(program, bodies, &kept_reuse);
     let mut builder = Builder {
         program,
         repeat_of,
         scopes,
         parents,
-        outputs: vec![Vec::new(); count],
+        outputs: vec![Outs::Own(Vec::new()); count],
         registers: 0,
         sources: Vec::new(),
         source_index: FxHashMap::default(),
@@ -545,8 +593,13 @@ pub fn lower_frame_after(
         marks.extend_from_slice(&earlier.lowering.marks[..kept]);
         for (at, outputs) in earlier.lowered.outputs[..kept].iter().enumerate() {
             // Registers made after these steps, for what read them later, are not made here.
-            let made = outputs.partition_point(|(_, reg)| *reg < mark.registers);
-            builder.outputs[at] = outputs[..made].to_vec();
+            builder.outputs[at] = match outputs.last() {
+                Some((_, reg)) if *reg >= mark.registers => {
+                    let made = outputs.partition_point(|(_, reg)| *reg < mark.registers);
+                    Outs::Own(outputs[..made].to_vec())
+                }
+                _ => Outs::Shared(outputs.clone()),
+            };
         }
         builder.registers = mark.registers as usize;
         builder.sources = earlier.lowered.sources[..mark.sources as usize].to_vec();
@@ -555,10 +608,6 @@ pub fn lower_frame_after(
         }
         layout.extend_from_slice(&earlier.lowering.layout[..mark.layout as usize]);
         seen.extend(layout.iter().map(|(source, _)| source.clone()));
-        repeat = program.steps[..kept]
-            .iter()
-            .filter(|s| matches!(s.kind, StepKind::Repeat(_)))
-            .count() as u32;
     }
     for (index, step) in program.steps.iter().enumerate().skip(kept.min(steps.len())) {
         let scope = builder.scopes[index];
@@ -616,32 +665,35 @@ pub fn lower_frame_after(
                 layout.push((source.clone(), input.ty.components() as u8));
             }
         }
-        steps.push(Step {
-            kind,
+        steps.push(Step::new(
             scope,
             deps,
-            reuse: reuse.get(index).copied().unwrap_or_default(),
-        });
+            reuse.get(index - kept).copied().unwrap_or_default(),
+            kind,
+        ));
         marks.push(Mark {
             registers: builder.registers as u32,
             sources: builder.sources.len() as u32,
             layout: layout.len() as u32,
         });
     }
-    // What the steps kept were given when they were lowered holds as long as they are the same.
-    for (step, reuse) in steps.iter_mut().zip(&reuse).take(kept) {
-        step.reuse = *reuse;
-    }
     let (loops, textures, blocks, uniforms) = input_layout(&layout);
-    let mut lowered = Program::new(1, steps, Vec::new());
-    lowered.lens.resize(builder.registers, 1);
-    lowered.outputs = builder.outputs;
-    lowered.sources = builder.sources;
-    lowered.repeats = repeat;
-    lowered.loops = loops;
-    lowered.textures = textures;
-    lowered.blocks = blocks;
-    lowered.uniforms = uniforms;
+    // A frame program is a batch of one, so every register holds one value, and it keeps no state.
+    let lowered = Program {
+        batch: 1,
+        steps,
+        outputs: builder.outputs.into_iter().map(Outs::shared).collect(),
+        lens: vec![1; builder.registers],
+        sources: builder.sources,
+        repeats: repeat,
+        loops,
+        textures,
+        blocks,
+        uniforms,
+        state_keys: Vec::new(),
+        state_kinds: Vec::new(),
+        frame_outputs: 0,
+    };
     Ok((lowered, Lowering { layout, marks }))
 }
 

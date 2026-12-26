@@ -87,7 +87,7 @@ impl Program<FrameKind> {
         // Which step produces each register, to find the step a pick's case reads.
         let mut producer = vec![u32::MAX; self.lens.len()];
         for (step, outputs) in self.outputs.iter().enumerate() {
-            for (_, reg) in outputs {
+            for (_, reg) in outputs.iter() {
                 if let Some(slot) = producer.get_mut(*reg as usize) {
                     *slot = step as u32;
                 }
@@ -155,14 +155,14 @@ impl Program<FrameKind> {
                 if !needed[index] {
                     continue;
                 }
-                let is_pick = matches!(self.steps[index].kind, FrameKind::Pick(_));
+                let is_pick = matches!(*self.steps[index].kind, FrameKind::Pick(_));
                 if is_pick != pass {
                     continue;
                 }
                 let step = &self.steps[index];
                 let reuse = step.reuse;
                 let entry = if is_pick {
-                    let cases = match &step.kind {
+                    let cases = match &*step.kind {
                         FrameKind::Pick(p) => vec![Vec::new(); p.cases.len()],
                         _ => Vec::new(),
                     };
@@ -243,7 +243,7 @@ fn read_edges(
             .filter(|&step| step != u32::MAX),
         _ => None,
     };
-    let FrameKind::Pick(pick) = &program.steps[index].kind else {
+    let FrameKind::Pick(pick) = &*program.steps[index].kind else {
         return program.steps[index]
             .deps
             .iter()
@@ -311,11 +311,11 @@ mod tests {
     /// A step computing register `reg` (its step's index) from register `input`.
     fn kernel(input: u32, reg: u32, op: UnaryOp) -> Step<FrameKind> {
         let ty = Ty::F32;
-        Step {
-            scope: 0,
-            deps: vec![input],
-            reuse: Reuse::Frame,
-            kind: FrameKind::Kernel {
+        Step::new(
+            0,
+            vec![input],
+            Reuse::Frame,
+            FrameKind::Kernel {
                 kernel: Kernel::Unary(op),
                 ins: vec![(
                     In {
@@ -331,7 +331,7 @@ mod tests {
                 input: ty,
                 outs: vec![reg],
             },
-        }
+        )
     }
 
     /// A pick of `CASES` cases, each a chain of `CHAIN` kernels on the frame's
@@ -339,18 +339,20 @@ mod tests {
     /// numbers are the same, so the pick's reference is its step's index.
     fn switch_program() -> (Program<FrameKind>, Ref) {
         let ty = Ty::F32;
-        let read = |reg: u32, source: u32, reuse: Reuse| Step::<FrameKind> {
-            scope: 0,
-            deps: Vec::new(),
-            reuse,
-            kind: FrameKind::Read {
-                input: In {
-                    from: Operand::Source(source),
-                    ty,
+        let read = |reg: u32, source: u32, reuse: Reuse| {
+            Step::<FrameKind>::new(
+                0,
+                Vec::new(),
+                reuse,
+                FrameKind::Read {
+                    input: In {
+                        from: Operand::Source(source),
+                        ty,
+                    },
+                    ty: None,
+                    out: reg,
                 },
-                ty: None,
-                out: reg,
-            },
+            )
         };
         let mut steps: Vec<Step<FrameKind>> = vec![read(0, 0, Reuse::Varies)];
         let mut case_outputs = Vec::new();
@@ -387,11 +389,11 @@ mod tests {
         let pick_reg = steps.len() as u32;
         let mut deps = vec![0];
         deps.extend(case_outputs.iter().copied());
-        steps.push(Step {
-            scope: 0,
+        steps.push(Step::new(
+            0,
             deps,
-            reuse: Reuse::Varies,
-            kind: FrameKind::Pick(Box::new(Pick {
+            Reuse::Varies,
+            FrameKind::Pick(Box::new(Pick {
                 mode: PickMode::Index,
                 selector: Some(In {
                     from: Operand::Reg {
@@ -404,12 +406,12 @@ mod tests {
                 cases,
                 out: pick_reg,
             })),
-        });
+        ));
         let count = steps.len();
         let mut program = Program::new(1, steps, Vec::new());
         program.sources = vec![Source::Time, Source::Frame];
         program.outputs = (0..count)
-            .map(|i| vec![("value".to_owned(), i as u32)])
+            .map(|i| vec![("value".to_owned(), i as u32)].into())
             .collect();
         let reference = Ref {
             step: pick_reg,
@@ -430,41 +432,45 @@ mod tests {
             },
             ty,
         };
-        let pick = |reg: u32, cases: [u32; 2]| Step::<FrameKind> {
-            scope: 0,
-            deps: vec![cases[0], cases[1]],
-            reuse: Reuse::Frame,
-            kind: FrameKind::Pick(Box::new(Pick {
-                mode: PickMode::Index,
-                selector: Some(In {
-                    from: Operand::Const(Lanes::scalar(1.0)),
-                    ty,
-                }),
-                selector_ty: ty,
-                cases: cases
-                    .iter()
-                    .enumerate()
-                    .map(|(value, &reg)| PickCase {
-                        value: value as i64,
-                        input: Some(from(reg)),
+        let pick = |reg: u32, cases: [u32; 2]| {
+            Step::<FrameKind>::new(
+                0,
+                vec![cases[0], cases[1]],
+                Reuse::Frame,
+                FrameKind::Pick(Box::new(Pick {
+                    mode: PickMode::Index,
+                    selector: Some(In {
+                        from: Operand::Const(Lanes::scalar(1.0)),
                         ty,
-                    })
-                    .collect(),
-                out: reg,
-            })),
+                    }),
+                    selector_ty: ty,
+                    cases: cases
+                        .iter()
+                        .enumerate()
+                        .map(|(value, &reg)| PickCase {
+                            value: value as i64,
+                            input: Some(from(reg)),
+                            ty,
+                        })
+                        .collect(),
+                    out: reg,
+                })),
+            )
         };
-        let read = |reg: u32| Step::<FrameKind> {
-            scope: 0,
-            deps: Vec::new(),
-            reuse: Reuse::Frame,
-            kind: FrameKind::Read {
-                input: In {
-                    from: Operand::Source(0),
-                    ty,
+        let read = |reg: u32| {
+            Step::<FrameKind>::new(
+                0,
+                Vec::new(),
+                Reuse::Frame,
+                FrameKind::Read {
+                    input: In {
+                        from: Operand::Source(0),
+                        ty,
+                    },
+                    ty: None,
+                    out: reg,
                 },
-                ty: None,
-                out: reg,
-            },
+            )
         };
         // 5 picks 4, which rounds 3, which picks 2, which rounds 0.
         let steps = vec![
@@ -478,7 +484,9 @@ mod tests {
         let count = steps.len() as u32;
         let mut program = Program::new(1, steps, Vec::new());
         program.sources = vec![Source::Time];
-        program.outputs = (0..count).map(|i| vec![("value".to_owned(), i)]).collect();
+        program.outputs = (0..count)
+            .map(|i| vec![("value".to_owned(), i)].into())
+            .collect();
         let refs = [Ref {
             step: 5,
             reg: 5,

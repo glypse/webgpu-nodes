@@ -549,10 +549,61 @@ fn collect_body<'p>(
     all
 }
 
+/// How each step's value is kept between runs (see `frame_ir::Reuse`). A frame step that reads
+/// only the canvas, uniforms, literals and stable steps is `Stable`: it's the same for every frame
+/// until one of those changes, so the player keeps it across frames. A repeat is never stable.
+pub fn frame_reuse(program: &FrameProgram, bodies: &LoopBodies) -> Vec<frame_ir::Reuse> {
+    frame_reuse_after(program, bodies, &[])
+}
+
+/// `frame_reuse` of the steps after the first `prefix.len()`, whose `Reuse` is given: steps read
+/// only earlier ones, so it is theirs as long as none is in a loop or a repeat, which a loop's
+/// body (steps after it) can change. Gives the later steps' alone.
+pub fn frame_reuse_after(
+    program: &FrameProgram,
+    bodies: &LoopBodies,
+    prefix: &[frame_ir::Reuse],
+) -> Vec<frame_ir::Reuse> {
+    let count = program.steps.len();
+    let from = prefix.len().min(count);
+    let mut varies = vec![false; count];
+    let mut stable = vec![false; count];
+    for (at, reuse) in prefix.iter().enumerate().take(from) {
+        varies[at] = *reuse == frame_ir::Reuse::Varies;
+        stable[at] = *reuse == frame_ir::Reuse::Stable;
+    }
+    let mut out = Vec::with_capacity(count - from);
+    for (index, step) in program.steps.iter().enumerate().skip(from) {
+        varies[index] = varies_by(bodies, index, step, &varies);
+        let constant = step.loop_id.is_none() && !varies[index];
+        if constant && !matches!(step.kind, StepKind::Repeat(_)) {
+            stable[index] = step_inputs(step).all(|input| match &input.from {
+                InputFrom::Source { source } => {
+                    matches!(source, FrameSource::Canvas | FrameSource::Uniform(_))
+                }
+                InputFrom::Ref { reference } => {
+                    stable.get(reference.step).copied().unwrap_or(false)
+                }
+                InputFrom::Literal { .. } => true,
+                InputFrom::Loop { .. } => false,
+            });
+        }
+        out.push(match (stable[index], constant) {
+            (true, _) => frame_ir::Reuse::Stable,
+            (false, true) => frame_ir::Reuse::Frame,
+            (false, false) => frame_ir::Reuse::Varies,
+        });
+    }
+    out
+}
+
 /// Which steps are the same for a whole frame: those outside loops that
-/// don't vary (see `varying_steps`).
+/// don't vary (see `varies_by`).
 pub fn frame_constant_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<bool> {
-    let varies = varying_steps(program, bodies);
+    let mut varies = vec![false; program.steps.len()];
+    for (index, step) in program.steps.iter().enumerate() {
+        varies[index] = varies_by(bodies, index, step, &varies);
+    }
     program
         .steps
         .iter()
@@ -561,41 +612,11 @@ pub fn frame_constant_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<
         .collect()
 }
 
-/// How each step's value is kept between runs (see `frame_ir::Reuse`). A frame step that reads
-/// only the canvas, uniforms, literals and stable steps is `Stable`: it's the same for every frame
-/// until one of those changes, so the player keeps it across frames. A repeat is never stable.
-pub fn frame_reuse(program: &FrameProgram, bodies: &LoopBodies) -> Vec<frame_ir::Reuse> {
-    let constant = frame_constant_steps(program, bodies);
-    let mut stable = vec![false; program.steps.len()];
-    for (index, step) in program.steps.iter().enumerate() {
-        if !constant[index] || matches!(step.kind, StepKind::Repeat(_)) {
-            continue;
-        }
-        stable[index] = step_inputs(step).all(|input| match &input.from {
-            InputFrom::Source { source } => {
-                matches!(source, FrameSource::Canvas | FrameSource::Uniform(_))
-            }
-            InputFrom::Ref { reference } => stable.get(reference.step).copied().unwrap_or(false),
-            InputFrom::Literal { .. } => true,
-            InputFrom::Loop { .. } => false,
-        });
-    }
-    stable
-        .iter()
-        .zip(&constant)
-        .map(|(&stable, &constant)| match (stable, constant) {
-            (true, _) => frame_ir::Reuse::Stable,
-            (false, true) => frame_ir::Reuse::Frame,
-            (false, false) => frame_ir::Reuse::Varies,
-        })
-        .collect()
-}
-
-/// Which steps read, through the steps they read, what changes within a
-/// frame: the pass size, a loop's iteration or a texture's size. A repeat
-/// step varies if its body does. Steps read only earlier ones.
-fn varying_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<bool> {
-    let reads_varying = |input: &FrameInput, varies: &[bool]| match &input.from {
+/// Whether the step at `index` reads, through the steps it reads (`varies`, of the steps before
+/// it), what changes within a frame: the pass size, a loop's iteration or a texture's size. A
+/// repeat step varies if its body does. Steps read only earlier ones.
+fn varies_by(bodies: &LoopBodies, index: usize, step: &FrameStep, varies: &[bool]) -> bool {
+    let reads_varying = |input: &FrameInput| match &input.from {
         InputFrom::Source { source } => matches!(
             source,
             FrameSource::PassSize
@@ -606,18 +627,14 @@ fn varying_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<bool> {
         InputFrom::Ref { reference } => varies.get(reference.step).copied().unwrap_or(true),
         InputFrom::Literal { .. } | InputFrom::Loop { .. } => false,
     };
-    let mut varies = vec![false; program.steps.len()];
-    for (index, step) in program.steps.iter().enumerate() {
-        let mut found = step_inputs(step).any(|i| reads_varying(i, &varies));
-        if let StepKind::Repeat(repeat) = &step.kind {
-            found |= bodies.get(&repeat.id).into_iter().flatten().any(|&b| {
-                // A body step after its repeat step would read something not computed yet.
-                b >= index || varies[b]
-            });
-        }
-        varies[index] = found;
+    let mut found = step_inputs(step).any(reads_varying);
+    if let StepKind::Repeat(repeat) = &step.kind {
+        found |= bodies.get(&repeat.id).into_iter().flatten().any(|&b| {
+            // A body step after its repeat step would read something not computed yet.
+            b >= index || varies[b]
+        });
     }
-    varies
+    found
 }
 
 /// How many floats an output slot takes for each value: its length, then its

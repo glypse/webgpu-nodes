@@ -288,11 +288,12 @@ pub struct PickCase {
 pub struct Step<K> {
     /// The repeat whose body it's in, as an index of the program's repeats plus one; zero outside loops.
     pub scope: u32,
-    /// The steps it reads.
-    pub deps: Vec<u32>,
+    /// The steps it reads. Shared, as `kind` is, so a program lowered after another one takes up
+    /// its steps without copying them.
+    pub deps: std::rc::Rc<[u32]>,
     /// How its value is kept between runs: see `Reuse`.
     pub reuse: Reuse,
-    pub kind: K,
+    pub kind: std::rc::Rc<K>,
 }
 
 /// How a step's value is kept between runs of a program. `Stable` implies `Frame`: a stable step
@@ -311,15 +312,19 @@ pub enum Reuse {
 }
 
 impl<K> Step<K> {
+    pub fn new(scope: u32, deps: Vec<u32>, reuse: Reuse, kind: K) -> Self {
+        Self {
+            scope,
+            deps: deps.into(),
+            reuse,
+            kind: std::rc::Rc::new(kind),
+        }
+    }
+
     /// A step outside loops that reads no other step and varies.
     /// Block programs run every step each block, so their dependencies go unused.
     pub fn of(kind: K) -> Self {
-        Self {
-            scope: 0,
-            deps: Vec::new(),
-            reuse: Reuse::Varies,
-            kind,
-        }
+        Self::new(0, Vec::new(), Reuse::Varies, kind)
     }
 }
 
@@ -332,7 +337,7 @@ pub struct Program<K> {
     pub batch: u32,
     pub steps: Vec<Step<K>>,
     /// Each step's registers, by output handle.
-    pub outputs: Vec<Vec<(String, u32)>>,
+    pub outputs: Vec<std::rc::Rc<[(String, u32)]>>,
     /// Each register's length: `batch` for a column, one for a value of the whole batch.
     pub lens: Vec<u32>,
     /// The sources whose values `run` takes, in order.

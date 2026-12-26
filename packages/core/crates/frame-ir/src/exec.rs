@@ -579,12 +579,7 @@ mod tests {
     }
 
     fn step(scope: u32, kind: FrameKind) -> Step<FrameKind> {
-        Step {
-            scope,
-            deps: Vec::new(),
-            reuse: Reuse::Varies,
-            kind,
-        }
+        Step::new(scope, Vec::new(), Reuse::Varies, kind)
     }
 
     /// `out` is `a + b`, per element.
@@ -692,7 +687,7 @@ mod tests {
                 deps.sort_unstable();
                 deps.dedup();
                 Step {
-                    deps,
+                    deps: deps.into(),
                     ..step.clone()
                 }
             })
@@ -706,12 +701,13 @@ mod tests {
                     .into_iter()
                     .enumerate()
                     .map(|(k, reg)| (format!("out{k}"), reg))
-                    .collect()
+                    .collect::<Vec<_>>()
+                    .into()
             })
             .collect();
         program.repeats = steps
             .iter()
-            .filter(|step| matches!(step.kind, FrameKind::Repeat(_)))
+            .filter(|step| matches!(*step.kind, FrameKind::Repeat(_)))
             .count() as u32;
         program
     }
