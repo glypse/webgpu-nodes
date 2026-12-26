@@ -2102,8 +2102,6 @@ describe("a number edited, then a link made again", () => {
 		// The same link made again, which makes the shader from the one before.
 		const from = await centerOf(edited, `${NODE}[data-id="split"] .svelte-flow__handle.source`);
 		const to = await centerOf(edited, `${NODE}[data-id="power"] .svelte-flow__handle.target`);
-		// A press on the canvas first: the number's own drag would otherwise take the next one.
-		await edited.click(".svelte-flow__pane");
 		await drag(edited, from, to);
 		await settleFrames(edited);
 		await settleFrames(edited);

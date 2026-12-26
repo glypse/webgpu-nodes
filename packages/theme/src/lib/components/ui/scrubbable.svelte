@@ -48,7 +48,8 @@
 	let scrubbing = $state(false);
 	let scrubStartX = $state(0);
 	let scrubStartValue = $state(0);
-	let lockedMovementX = $state(0);
+	/** How far the press has moved, in pixels. */
+	let movedX = 0;
 	let localDisplay = $state(formatValue(0));
 	let isFocused = $state(false);
 	let pointerLocked = $state(false);
@@ -96,54 +97,59 @@
 	async function handleScrubStart(event: MouseEvent): Promise<void> {
 		event.stopPropagation();
 		if (isFocused) return;
+		handleScrubEnd();
 		pendingScrub = true;
 		scrubStartX = event.clientX;
 		scrubStartValue = value;
-		lockedMovementX = 0;
+		movedX = 0;
 
-		await ref?.requestPointerLock();
-		cleanupScrubMove = on(document, "mousemove", handleScrubMove);
-		cleanupScrubEnd = on(document, "mouseup", handleScrubEnd);
+		// Listening before the pointer lock is granted: a quick click can end first.
+		const stopMove = on(document, "mousemove", handleScrubMove);
+		const stopUp = on(document, "mouseup", handleScrubEnd);
+		const stopBlur = on(window, "blur", handleScrubEnd);
+		cleanupScrubMove = stopMove;
+		cleanupScrubEnd = () => {
+			stopUp();
+			stopBlur();
+		};
+
+		try {
+			await ref?.requestPointerLock();
+		} catch {
+			// Scrubbing then goes by the pointer's position.
+		}
+		// The press ended while the lock was being granted: let it go.
+		if (cleanupScrubMove !== stopMove && document.pointerLockElement === ref) {
+			document.exitPointerLock();
+		}
 	}
 
 	function handleScrubMove(event: MouseEvent): void {
+		// The release never reached the page: a button no longer held ends the press.
+		if (event.buttons === 0) {
+			handleScrubEnd();
+			return;
+		}
+		// The lock can be granted partway through a drag, which then goes on from where it was.
+		if (pointerLocked) movedX += event.movementX;
+		else movedX = event.clientX - scrubStartX;
 		if (pendingScrub && !scrubbing) {
-			if (pointerLocked) {
-				pendingScrub = false;
-				scrubbing = true;
-				(event.target as HTMLInputElement).blur();
-			} else {
-				const dx = Math.abs(event.clientX - scrubStartX);
-				if (dx > DRAG_THRESHOLD) {
-					pendingScrub = false;
-					scrubbing = true;
-					(event.target as HTMLInputElement).blur();
-				} else {
-					return;
-				}
-			}
+			if (!pointerLocked && Math.abs(movedX) <= DRAG_THRESHOLD) return;
+			pendingScrub = false;
+			scrubbing = true;
+			(event.target as HTMLInputElement).blur();
 		}
 		if (!scrubbing) return;
 
-		if (pointerLocked) {
-			lockedMovementX += event.movementX;
-			const step = getStep(event);
-			const increment =
-				Math.sign(lockedMovementX) * step * Math.ceil(Math.abs(lockedMovementX) / 2);
-			nudgeValue(scrubStartValue + increment, scrubStartValue);
-		} else {
-			const dx = event.clientX - scrubStartX;
-			const step = getStep(event);
-			const increment = Math.sign(dx) * step * Math.ceil(Math.abs(dx) / 2);
-			nudgeValue(scrubStartValue + increment, scrubStartValue);
-		}
+		const increment = Math.sign(movedX) * getStep(event) * Math.ceil(Math.abs(movedX) / 2);
+		nudgeValue(scrubStartValue + increment, scrubStartValue);
 		void emitInput();
 	}
 
 	function handleScrubEnd(): void {
 		pendingScrub = false;
 		scrubbing = false;
-		lockedMovementX = 0;
+		movedX = 0;
 
 		if (pointerLocked) {
 			document.exitPointerLock();
