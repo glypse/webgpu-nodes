@@ -16,7 +16,7 @@ type FxIndexMap<K, V> = IndexMap<K, V, rustc_hash::FxBuildHasher>;
 use super::dependencies::DepsCache;
 use super::generate::{
     CodegenError, CodegenGraph, CustomRefusal, PassReads, PlanMemo, ShaderOptions, ShaderSource,
-    UnrollRefusal, generate_shader_with,
+    TextureRead, UnrollRefusal, generate_shader_with,
 };
 use super::literals::{UniformInput, UniformValue};
 use super::program::{BufferAccess, ComputeProgram, PassProgram, build_program};
@@ -183,9 +183,9 @@ pub struct PassDecl {
     pub wire: WireText,
 }
 
-/// Text written once and shared. Derived, so it never makes two passes differ.
+/// Text written once and shared, and the steps of the frame program it names. Derived, so it never makes two passes differ.
 #[derive(Clone, Debug, Default)]
-pub struct WireText(pub Rc<OnceCell<String>>);
+pub struct WireText(pub Rc<OnceCell<String>>, pub Rc<OnceCell<Box<[usize]>>>);
 
 impl PartialEq for WireText {
     fn eq(&self, _: &Self) -> bool {
@@ -552,10 +552,6 @@ impl GeneratedPass {
     }
 }
 
-fn wire_error(error: serde_json::Error) -> CodegenError {
-    CodegenError::Unsupported(error.to_string())
-}
-
 fn generate_pass<'g>(
     graph: CodegenGraph<'g>,
     options: &ShaderOptions,
@@ -666,6 +662,12 @@ impl<'g> PlanBuilder<'_, 'g> {
                     .iter()
                     .chain(reads.fingerprints.iter().flat_map(|f| f.iter()))
                     .all(|read| {
+                        // A source with no step of the frame program in it is what it was when
+                        // nothing an edit reached its node can have changed it; one with steps
+                        // is asked again, which registers what they read.
+                        if self.texture_unchanged(read) {
+                            return true;
+                        }
                         let now = if read.input {
                             self.sources.input_rc(&read.path, &read.node, &read.handle)
                         } else {
@@ -691,16 +693,33 @@ impl<'g> PlanBuilder<'_, 'g> {
                     };
                     now.as_deref() == read.state.as_ref()
                 }));
-        let unchanged = states_ok && {
-            let mut instances = FxHashMap::default();
-            reads
+        let unchanged = states_ok
+            && reads
                 .frame
                 .iter()
-                .all(|read| read.holds(self.sources, self.frame, &mut instances))
-        };
+                .all(|read| read.holds(self.sources, self.frame, &self.memo.asked));
         let refs = cached.source.frame_refs();
         let refs: Vec<&FrameRef> = refs.iter().collect();
         (unchanged && self.frame.reuse_refs(&refs)).then(|| cached.clone())
+    }
+
+    /// Whether the texture socket `read` was of resolves as it did: nothing an edit since the
+    /// earlier plan reached its node, which the resolution is a function of. What the steps it
+    /// names read is registered as asking again would (`FrameCompiler::reuse_refs`), if this
+    /// program still has them.
+    fn texture_unchanged(&self, read: &TextureRead) -> bool {
+        let found = self
+            .memo
+            .asked
+            .instance(self.sources, self.frame, &read.path);
+        let Some(instance) = &found.instance else {
+            return false;
+        };
+        let unchanged = instance
+            .doc
+            .node_index(&read.node)
+            .is_some_and(|at| found.identical || self.frame.node_unchanged(instance, at));
+        unchanged && self.frame.reuse_refs(&wire::resolution_refs(&read.source))
     }
 
     fn set_resource(&mut self, resource: ResourceDecl) {
@@ -753,12 +772,12 @@ impl<'g> PlanBuilder<'_, 'g> {
     /// textures and buffers whose sizes, its steps read, and the textures `declare_sized` made
     /// that those name. A step nothing runs reads stays in the program, its numbers being part
     /// of the passes' text, but the plan holds nothing for it.
-    fn live_names(&mut self, passes: &[PlanNode]) -> Result<FxHashSet<String>, CodegenError> {
+    fn live_names(&mut self, passes: &[PlanNode]) -> FxHashSet<String> {
         let mut roots = Vec::new();
-        wire::steps_named_by_nodes(passes, &mut roots).map_err(wire_error)?;
+        wire::steps_named_by_nodes(passes, &mut roots);
         for (id, resource) in &self.resources {
             if !self.declared.contains(id) {
-                wire::steps_named_by_resource(resource, &mut roots).map_err(wire_error)?;
+                wire::steps_named_by_resource(resource, &mut roots);
             }
         }
         let mut names: FxHashSet<String> = FxHashSet::default();
@@ -799,7 +818,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                     continue;
                 }
                 if let Some(resource) = self.resources.get(&id) {
-                    wire::steps_named_by_resource(resource, &mut roots).map_err(wire_error)?;
+                    wire::steps_named_by_resource(resource, &mut roots);
                     if let Some(TextureSize::Scale {
                         of: SizeBase::Resource(base),
                         ..
@@ -816,7 +835,7 @@ impl<'g> PlanBuilder<'_, 'g> {
         }
         self.resources
             .retain(|id, _| !self.declared.contains(id) || kept.contains(id));
-        Ok(names)
+        names
     }
 
     fn fail(&mut self, error: CodegenError) {
@@ -2260,7 +2279,7 @@ pub fn generate_render_plan_reusing<'g>(
     }
     builder.declare_sized(frame.sized_textures());
     let passes = build_tree(&builder.nodes, &builder.top);
-    let live = builder.live_names(&passes)?;
+    let live = builder.live_names(&passes);
     for (name, value) in frame.uniforms() {
         if live.contains(&name) {
             builder.uniforms.insert(name, value);

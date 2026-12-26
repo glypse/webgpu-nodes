@@ -158,6 +158,10 @@ fn hash_text(hasher: &mut Xxh3, text: &str) {
 
 /// A digest of what deciding whether `instance` hoists looks at, as `hoists_own` does.
 pub(super) fn scan_digest(instance: &Instance<'_>) -> u64 {
+    instance.scan_digest(|| scan_digest_of(instance))
+}
+
+fn scan_digest_of(instance: &Instance<'_>) -> u64 {
     let doc = instance.doc;
     let mut hasher = Xxh3::new();
     let mut computes = vec![false; doc.nodes().len()];
@@ -212,13 +216,79 @@ pub(super) fn holds_frame_source(project: &GraphProject, key: &str) -> bool {
     walk(project, key, &mut FxHashSet::default())
 }
 
+/// What asking a kept pass's questions found, for the passes asked after it in the same plan.
+///
+/// The instance of a path, and whether its document is as the earlier plan had it: keyed by where
+/// the path is, which is the path (kept here, so the place is not another's), and so is the
+/// instance it names in this plan's `TextureSources`, which nothing replaces; and the earlier
+/// plan is the plan's own. Whether a definition holds a frame source: keyed by the definition, the
+/// answer being a function of the project's definitions, which don't change during a plan.
+#[derive(Default)]
+pub struct AskedMemo<'g> {
+    instances: RefCell<FxHashMap<usize, Rc<AskedInstance<'g>>>>,
+    /// The last path asked about, which the next question mostly is of too.
+    last: RefCell<Option<(usize, Rc<AskedInstance<'g>>)>>,
+    sourced: RefCell<FxHashMap<Rc<str>, bool>>,
+}
+
+/// An instance a kept pass asked about.
+pub(super) struct AskedInstance<'g> {
+    /// The path asked for, which keeps its place from being another's.
+    _path: Rc<[String]>,
+    pub(super) instance: Option<Rc<Instance<'g>>>,
+    /// Whether its document is as the earlier plan had it, and no edit reached it
+    /// (`FrameCompiler::doc_identical`): what the plan found of it holds.
+    pub(super) identical: bool,
+}
+
+impl<'g> AskedMemo<'g> {
+    pub(super) fn instance(
+        &self,
+        sources: &TextureSources<'g>,
+        frame: &FrameCompiler<'g>,
+        path: &Rc<[String]>,
+    ) -> Rc<AskedInstance<'g>> {
+        let at = Rc::as_ptr(path).cast::<String>() as usize;
+        if let Some((last, known)) = &*self.last.borrow()
+            && *last == at
+        {
+            return known.clone();
+        }
+        if let Some(known) = self.instances.borrow().get(&at) {
+            *self.last.borrow_mut() = Some((at, known.clone()));
+            return known.clone();
+        }
+        let instance = sources.instance(path);
+        let identical = instance
+            .as_ref()
+            .is_some_and(|instance| frame.doc_identical(instance));
+        let found = Rc::new(AskedInstance {
+            _path: path.clone(),
+            instance,
+            identical,
+        });
+        self.instances.borrow_mut().insert(at, found.clone());
+        *self.last.borrow_mut() = Some((at, found.clone()));
+        found
+    }
+
+    fn holds_frame_source(&self, project: &GraphProject, definition: &Rc<str>) -> bool {
+        if let Some(&known) = self.sourced.borrow().get(definition) {
+            return known;
+        }
+        let answer = holds_frame_source(project, definition);
+        self.sourced.borrow_mut().insert(definition.clone(), answer);
+        answer
+    }
+}
+
 impl FrameRead {
     /// Asks again, and whether the answer is the one recorded.
     pub(super) fn holds<'g>(
         &self,
         sources: &TextureSources<'g>,
         frame: &FrameCompiler<'g>,
-        found: &mut FxHashMap<usize, Option<Rc<Instance<'g>>>>,
+        asked: &AskedMemo<'g>,
     ) -> bool {
         let path = match self {
             Self::IsFrame { path, .. }
@@ -241,14 +311,18 @@ impl FrameRead {
             return true;
         }
         // The reads of one instance share its path, so the instance is found once for them all.
-        let at = Rc::as_ptr(path).cast::<String>() as usize;
-        let instance = found
-            .entry(at)
-            .or_insert_with(|| sources.instance(path))
-            .clone();
-        let Some(instance) = instance else {
+        let found = asked.instance(sources, frame, path);
+        let Some(instance) = found.instance.clone() else {
             return false;
         };
+        // Nothing the earlier plan found of an instance whose document is as it was, with
+        // nothing reached by an edit and the same context, can have changed: the answers of the
+        // analyses, what deciding whether it hoists looked at, and the values it compiled. The
+        // steps a hoisted value is read from are checked at the end, as the pass's references
+        // (`FrameCompiler::reuse_refs`), which also register what the steps read.
+        if found.identical {
+            return true;
+        }
         // What the earlier plan found of a node no edit has reached is what this would find.
         // Values are asked again whatever: asking registers the uniforms and sizes they read.
         let node = match self {
@@ -318,16 +392,11 @@ impl FrameRead {
                 handle,
                 answer,
                 ..
-            } => {
-                frame
-                    .compile_in(&instance, node, handle)
-                    .map(|value| value.dynamic)
-                    == *answer
-            }
+            } => frame.dynamic_in(&instance, node, handle) == *answer,
             Self::Scan { digest, .. } => scan_digest(&instance) == *digest,
             Self::Sources {
                 definition, answer, ..
-            } => holds_frame_source(sources.project(), definition) == *answer,
+            } => asked.holds_frame_source(sources.project(), definition) == *answer,
         }
     }
 }
@@ -357,10 +426,21 @@ impl FrameRead {
 
 /// What `log` asked of the instance at `from` and the instances below it, as asking the instance
 /// at `to` and the ones below it: the questions another call of the same group would have asked.
+/// Questions that shared a path share the path they are moved to.
 pub(super) fn retarget_log(
     log: &[FrameLogItem],
     from: &[String],
-    to: &[String],
+    to: &Rc<[String]>,
+) -> Rc<[FrameLogItem]> {
+    let mut moved: FxHashMap<*const String, Rc<[String]>> = FxHashMap::default();
+    retarget_items(log, from, to, &mut moved)
+}
+
+fn retarget_items(
+    log: &[FrameLogItem],
+    from: &[String],
+    to: &Rc<[String]>,
+    moved: &mut FxHashMap<*const String, Rc<[String]>>,
 ) -> Rc<[FrameLogItem]> {
     log.iter()
         .map(|item| match item {
@@ -368,16 +448,23 @@ pub(super) fn retarget_log(
                 let mut read = (**read).clone();
                 let path = read.path_mut();
                 if path.starts_with(from) {
-                    let moved: Vec<String> = to
-                        .iter()
-                        .chain(path[from.len()..].iter())
-                        .cloned()
-                        .collect();
-                    *path = moved.into();
+                    *path = moved
+                        .entry(Rc::as_ptr(path).cast::<String>())
+                        .or_insert_with(|| {
+                            if path.len() == from.len() {
+                                to.clone()
+                            } else {
+                                to.iter()
+                                    .chain(path[from.len()..].iter())
+                                    .cloned()
+                                    .collect()
+                            }
+                        })
+                        .clone();
                 }
                 FrameLogItem::One(Rc::new(read))
             }
-            FrameLogItem::Many(group) => FrameLogItem::Many(retarget_log(group, from, to)),
+            FrameLogItem::Many(group) => FrameLogItem::Many(retarget_items(group, from, to, moved)),
         })
         .collect()
 }
@@ -874,46 +961,62 @@ impl RootRead {
             return false;
         };
         if !(off(Check::Meta) || env.project.meta_revision(ROOT_ID) == self.meta)
-            || !(off(Check::Seeds) || seeds_of(&instance, &self.seed_type) == self.seeds)
+            || !(off(Check::Seeds) || seeds_are(&instance, &self.seed_type, &self.seeds))
         {
             return false;
         }
+        // A node no edit reached has the stamp it had: what reaches a node is its own content, its
+        // links, what is upstream of it, and the definitions it calls. Only the others are
+        // stamped again, and only for them are the definitions they call shaped.
+        let mut stale: Vec<(&NodeStamp, usize)> = Vec::new();
         for stamp in &self.nodes {
-            if let Some(node) = instance.doc.node(&stamp.id)
-                && let Some(definition) = node.definition_ref()
-            {
+            let Some(at) = instance.doc.node_index(&stamp.id) else {
+                return false;
+            };
+            if !env.frame.node_unchanged(&instance, at) {
+                stale.push((stamp, at));
+            }
+        }
+        // Shaped before the memo of identities is borrowed, which shaping definitions uses too.
+        for &(stamp, at) in &stale {
+            if let Some(definition) = instance.doc.nodes()[at].definition_ref() {
                 env.defs
                     .shape(env.project, env.sources, definition, stamp.reads.as_deref());
             }
         }
-        with_identities(env.project, ROOT_ID, |identities| {
-            self.nodes.iter().all(|stamp| {
-                let Some(at) = instance.doc.node_index(&stamp.id) else {
-                    return false;
-                };
-                // A node no edit reached has the stamp it had: what reaches a node is its own
-                // content, its links, what is upstream of it, and the definitions it calls.
-                if env.frame.node_unchanged(&instance, at) {
-                    return true;
-                }
-                let node = &instance.doc.nodes()[at];
-                let now = stamp_node(
-                    env,
-                    identities,
-                    &instance,
-                    node,
-                    stamp.hoisted,
-                    stamp.reads.as_ref(),
-                );
-                let same_types = if stamp.hoisted {
-                    same_outputs(&now.types, &stamp.types)
-                } else {
-                    Rc::ptr_eq(&now.types, &stamp.types) || *now.types == *stamp.types
-                };
-                now.digest == stamp.digest && (off(Check::Types) || same_types)
+        stale.is_empty()
+            || with_identities(env.project, ROOT_ID, |identities| {
+                stale.iter().all(|&(stamp, at)| {
+                    let node = &instance.doc.nodes()[at];
+                    let now = stamp_node(
+                        env,
+                        identities,
+                        &instance,
+                        node,
+                        stamp.hoisted,
+                        stamp.reads.as_ref(),
+                    );
+                    let same_types = if stamp.hoisted {
+                        same_outputs(&now.types, &stamp.types)
+                    } else {
+                        Rc::ptr_eq(&now.types, &stamp.types) || *now.types == *stamp.types
+                    };
+                    now.digest == stamp.digest && (off(Check::Types) || same_types)
+                })
             })
-        })
     }
+}
+
+/// Whether the nodes of a kind in the root are `seeds`, as `seeds_of` finds them.
+fn seeds_are(instance: &Instance<'_>, seed_type: &str, seeds: &[String]) -> bool {
+    if seed_type.is_empty() {
+        return seeds.is_empty();
+    }
+    let mut found = instance.doc.nodes().iter().filter(|n| n.is(seed_type));
+    seeds
+        .iter()
+        .all(|seed| found.next().is_some_and(|n| n.id == *seed))
+        && found.next().is_none()
 }
 
 /// The nodes of a kind in the root, in document order.
@@ -963,7 +1066,7 @@ mod tests {
             read(&["a"]),
             FrameLogItem::Many(Rc::from([read(&["a", "inner"]), read(&["other"])])),
         ];
-        let moved = retarget_log(&log, &["a".to_owned()], &["b".to_owned()]);
+        let moved = retarget_log(&log, &["a".to_owned()], &path(&["b"]));
         let paths: Vec<Vec<String>> = flatten_log(&moved)
             .iter()
             .map(|read| match &**read {

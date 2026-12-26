@@ -3966,6 +3966,8 @@ pub struct PlanMemo<'g> {
     fingerprints: FxHashMap<u32, Fingerprint>,
     /// What each definition and the ones it nests are at.
     pub(super) defs: super::reads::DefStamps,
+    /// What asking again the questions of kept passes found, for the passes after.
+    pub(super) asked: super::reads::AskedMemo<'g>,
     /// The names the plan's records share.
     pub(super) names: super::reads::Names,
 }

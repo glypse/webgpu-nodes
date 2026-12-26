@@ -61,9 +61,12 @@ fn pass_text(pass: &PassDecl) -> serde_json::Result<&str> {
     })
 }
 
-/// Adds the steps of the frame program that `text`, JSON of a plan or part of one, names.
-fn steps_in(text: &str, out: &mut Vec<usize>) {
+/// The steps of the frame program that `text`, JSON of a plan or part of one, names. Only the
+/// walks below are checked against it.
+#[cfg(test)]
+fn steps_in(text: &str) -> Vec<usize> {
     const KEY: &str = "\"step\":";
+    let mut out = Vec::new();
     let mut rest = text;
     while let Some(at) = rest.find(KEY) {
         rest = &rest[at + KEY.len()..];
@@ -72,36 +75,194 @@ fn steps_in(text: &str, out: &mut Vec<usize>) {
             out.push(step);
         }
     }
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
-/// The steps the passes and loops of `nodes` name. A string of JSON, in what is quoted, has no
-/// unescaped quote, so the scan finds the steps and nothing else.
-pub(super) fn steps_named_by_nodes(
-    nodes: &[PlanNode],
-    out: &mut Vec<usize>,
-) -> serde_json::Result<()> {
-    for node in nodes {
-        match node {
-            PlanNode::Pass(pass) => steps_in(pass_text(pass)?, out),
-            PlanNode::Loop(decl) => {
-                steps_in(&serde_json::to_string(&loop_head_json(decl))?, out);
-                for list in [&decl.start, &decl.body, &decl.next] {
-                    steps_named_by_nodes(list, out)?;
-                }
-            }
-            PlanNode::Copy(copy) => steps_in(&serde_json::to_string(&copy_json(copy))?, out),
+#[cfg(test)]
+fn same_steps(walked: &[usize], json: &Value) {
+    let mut walked = walked.to_vec();
+    walked.sort_unstable();
+    walked.dedup();
+    assert_eq!(walked, steps_in(&json.to_string()), "{json}");
+}
+
+fn arg_steps(arg: &FrameArg, out: &mut Vec<usize>) {
+    if let FrameArg::Frame(reference) = arg {
+        out.push(reference.step);
+    }
+}
+
+fn size_steps(size: &TextureSize, out: &mut Vec<usize>) {
+    match size {
+        TextureSize::Scale { scale, .. } => arg_steps(scale, out),
+        TextureSize::Pixels { width, height } => {
+            arg_steps(width, out);
+            arg_steps(height, out);
         }
     }
-    Ok(())
+}
+
+/// The steps of the frame program a texture resolution's source names, as references.
+pub(super) fn resolution_refs(resolution: &crate::passes::TextureResolution) -> Vec<&FrameRef> {
+    fn arg<'a>(arg: &'a FrameArg, out: &mut Vec<&'a FrameRef>) {
+        if let FrameArg::Frame(reference) = arg {
+            out.push(reference);
+        }
+    }
+    fn size<'a>(size: &'a TextureSize, out: &mut Vec<&'a FrameRef>) {
+        match size {
+            TextureSize::Scale { scale, .. } => arg(scale, out),
+            TextureSize::Pixels { width, height } => {
+                arg(width, out);
+                arg(height, out);
+            }
+        }
+    }
+    fn source<'a>(found: &'a TextureSource, out: &mut Vec<&'a FrameRef>) {
+        match found {
+            TextureSource::Media { time, .. } => {
+                if let Some(time) = time {
+                    arg(time, out);
+                }
+            }
+            TextureSource::Render { size: of, draw, .. } => {
+                size(of, out);
+                if let Some(like) = draw.as_ref().and_then(|d| d.like.as_deref()) {
+                    source(like, out);
+                }
+            }
+            TextureSource::State { size: of, .. } | TextureSource::Compute { size: of, .. } => {
+                size(of, out);
+            }
+            TextureSource::Loop(item) => size(&item.size, out),
+            TextureSource::Array { .. } | TextureSource::Empty => {}
+        }
+    }
+    let mut out = Vec::new();
+    source(resolution.source_ref(), &mut out);
+    out
+}
+
+fn source_steps(source: &TextureSource, out: &mut Vec<usize>) {
+    match source {
+        TextureSource::Media { time, .. } => {
+            if let Some(time) = time {
+                arg_steps(time, out);
+            }
+        }
+        TextureSource::Render { size, draw, .. } => {
+            size_steps(size, out);
+            if let Some(like) = draw.as_ref().and_then(|d| d.like.as_deref()) {
+                source_steps(like, out);
+            }
+        }
+        TextureSource::State { size, .. } | TextureSource::Compute { size, .. } => {
+            size_steps(size, out);
+        }
+        TextureSource::Loop(item) => size_steps(&item.size, out),
+        TextureSource::Array { .. } | TextureSource::Empty => {}
+    }
+}
+
+fn program_steps(
+    refs: &std::collections::BTreeMap<String, FrameRef>,
+    textures: &[ProgramTexture],
+    out: &mut Vec<usize>,
+) {
+    out.extend(refs.values().map(|r| r.step));
+    for texture in textures {
+        source_steps(&texture.source, out);
+    }
+}
+
+/// The steps a pass names, found once and kept with its wire text, which later plans reusing the
+/// pass share.
+fn pass_steps(pass: &PassDecl) -> &[usize] {
+    pass.wire.1.get_or_init(|| {
+        let mut out = Vec::new();
+        match &pass.program {
+            PassProgram::Render(program) => {
+                program_steps(&program.frame_value_refs, &program.textures, &mut out);
+            }
+            PassProgram::Compute(program) => {
+                program_steps(&program.frame_value_refs, &program.textures, &mut out);
+                if let DomainSource::Size(size) = &program.domain.of {
+                    size_steps(size, &mut out);
+                }
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        #[cfg(test)]
+        same_steps(&out, &pass_json(pass));
+        out.into()
+    })
+}
+
+fn loop_head_steps(decl: &LoopDecl, out: &mut Vec<usize>) {
+    let mut found = Vec::new();
+    arg_steps(&decl.iterations, &mut found);
+    for item in &decl.items {
+        size_steps(&item.size, &mut found);
+    }
+    for buffer in &decl.buffers {
+        arg_steps(&buffer.length, &mut found);
+    }
+    #[cfg(test)]
+    same_steps(&found, &loop_head_json(decl));
+    out.extend(found);
+}
+
+fn copy_steps(copy: &CopyDecl, out: &mut Vec<usize>) {
+    let mut found = Vec::new();
+    if let Some((_, skip)) = &copy.keep {
+        arg_steps(skip, &mut found);
+    }
+    #[cfg(test)]
+    same_steps(&found, &copy_json(copy));
+    out.extend(found);
+}
+
+/// The steps the passes and loops of `nodes` name.
+pub(super) fn steps_named_by_nodes(nodes: &[PlanNode], out: &mut Vec<usize>) {
+    for node in nodes {
+        match node {
+            PlanNode::Pass(pass) => out.extend_from_slice(pass_steps(pass)),
+            PlanNode::Loop(decl) => {
+                loop_head_steps(decl, out);
+                for list in [&decl.start, &decl.body, &decl.next] {
+                    steps_named_by_nodes(list, out);
+                }
+            }
+            PlanNode::Copy(copy) => copy_steps(copy, out),
+        }
+    }
 }
 
 /// The steps a resource's size names.
-pub(super) fn steps_named_by_resource(
-    resource: &ResourceDecl,
-    out: &mut Vec<usize>,
-) -> serde_json::Result<()> {
-    steps_in(&serde_json::to_string(&resource_json(resource))?, out);
-    Ok(())
+pub(super) fn steps_named_by_resource(resource: &ResourceDecl, out: &mut Vec<usize>) {
+    let mut found = Vec::new();
+    match resource {
+        ResourceDecl::Transient { size, .. }
+        | ResourceDecl::State { size, .. }
+        | ResourceDecl::Loop { size, .. } => size_steps(size, &mut found),
+        ResourceDecl::Media { time, .. } => {
+            if let Some(time) = time {
+                arg_steps(time, &mut found);
+            }
+        }
+        ResourceDecl::Buffer { length, .. } | ResourceDecl::StateBuffer { length, .. } => {
+            arg_steps(length, &mut found);
+        }
+        ResourceDecl::Array { .. }
+        | ResourceDecl::Empty { .. }
+        | ResourceDecl::LoopBuffer { .. } => {}
+    }
+    #[cfg(test)]
+    same_steps(&found, &resource_json(resource));
+    out.extend(found);
 }
 
 fn write_nodes(out: &mut String, nodes: &[PlanNode]) -> serde_json::Result<()> {

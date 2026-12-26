@@ -824,6 +824,14 @@ impl<'g> FrameCompiler<'g> {
         })
     }
 
+    /// Whether the document of `instance` is as the earlier plan had it and nothing reached it
+    /// (`Reusing::doc_identical`).
+    pub fn doc_identical(&self, instance: &Instance<'g>) -> bool {
+        self.reusing.as_deref().is_some_and(|reusing| {
+            reusing.doc_identical(self.graph.project, &self.sources, instance)
+        })
+    }
+
     /// Whether the steps of `refs`, an earlier plan's, are in this program,
     /// and if so registers the uniforms they read.
     pub fn reuse_refs(&self, refs: &[&FrameRef]) -> bool {
@@ -917,8 +925,41 @@ impl<'g> FrameCompiler<'g> {
         node: usize,
         handle: &str,
     ) -> Option<CompiledFrameValue> {
-        if let Some(known) = self.state.borrow().memo.get(instance.id, node, handle) {
-            return known.clone();
+        self.fill_at(instance, node, handle);
+        self.state
+            .borrow()
+            .memo
+            .get(instance.id, node, handle)
+            .and_then(Clone::clone)
+    }
+
+    /// Whether an output is compiled to a value that varies with what the runtime knows, as
+    /// `compile_in` finds, without copying the value.
+    pub fn dynamic_in(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: &str,
+        handle: &str,
+    ) -> Option<bool> {
+        let node = instance.doc.node_index(node)?;
+        self.fill_at(instance, node, handle);
+        self.state
+            .borrow()
+            .memo
+            .get(instance.id, node, handle)
+            .and_then(|value| value.as_ref().map(|value| value.dynamic))
+    }
+
+    /// Compiles an output, unless it is already: what it is is then in the memo.
+    fn fill_at(&self, instance: &Rc<Instance<'g>>, node: usize, handle: &str) {
+        if self
+            .state
+            .borrow()
+            .memo
+            .get(instance.id, node, handle)
+            .is_some()
+        {
+            return;
         }
         if let Some(reusing) = &self.reusing
             && let Some(value) =
@@ -931,7 +972,7 @@ impl<'g> FrameCompiler<'g> {
                 .borrow_mut()
                 .memo
                 .insert(instance.id, node, handle, value.clone());
-            return value.clone();
+            return;
         }
         let result = if self
             .analysis
@@ -946,8 +987,7 @@ impl<'g> FrameCompiler<'g> {
         self.state
             .borrow_mut()
             .memo
-            .insert(instance.id, node, handle, result.clone());
-        result
+            .insert(instance.id, node, handle, result);
     }
 
     /// Registers the uniforms an earlier plan's value reads, through the

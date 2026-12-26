@@ -585,6 +585,19 @@ impl<'g> Reusing<'g> {
             .is_some_and(|matched| !matched.dirty.has(node))
     }
 
+    /// Whether the document of `instance` is as the earlier plan had it, down to its revision, and
+    /// no edit reached any node of it, so that nothing the earlier plan found of the instance can
+    /// have changed, nodes that have gone included.
+    pub(crate) fn doc_identical(
+        &self,
+        project: &'g GraphProject,
+        sources: &TextureSources<'g>,
+        instance: &Instance<'g>,
+    ) -> bool {
+        self.matched(project, sources, instance)
+            .is_some_and(|matched| matched.same_order && matches!(*matched.dirty, Dirty::None))
+    }
+
     /// The earlier plan's value of an output, when nothing it's computed from changed.
     pub(super) fn value(
         &self,

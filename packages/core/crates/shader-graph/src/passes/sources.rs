@@ -409,13 +409,16 @@ struct DocInfo {
     zones: Rc<ZoneAnalysis>,
     /// By node index, built on first use.
     descriptors: RefCell<Vec<Option<Arc<NodeDescriptor>>>>,
+    /// See `Instance::scan_digest`.
+    scan: std::cell::Cell<Option<u64>>,
 }
 
 /// What the instances of one document entered with the same bindings share:
 /// the links codegen follows and the nodes' types.
-struct Shape<'g> {
+struct Shape {
     bindings: TypeBindings,
-    edges: Vec<&'g GraphEdge>,
+    /// The place in the document of each link codegen follows.
+    edges: Vec<u32>,
     /// Indices into `edges`, by target node index, in document order.
     by_target: Vec<Vec<u32>>,
     /// The node index of each edge's source, `u32::MAX` for a missing one.
@@ -429,9 +432,25 @@ struct Shape<'g> {
 trait GroupSettings {
     /// The values the group node at `node` of the instance with id `instance` sets.
     fn group_settings(&self, instance: u32, node: usize) -> BTreeMap<String, i64>;
+    /// The shape the instances of `doc` entered with `bindings` share.
+    fn shape_of(
+        &self,
+        doc: &GraphDocument,
+        zones: &ZoneAnalysis,
+        bindings: &TypeBindings,
+    ) -> Rc<Shape>;
 }
 
 impl<'g> GroupSettings for TextureSources<'g> {
+    fn shape_of(
+        &self,
+        doc: &GraphDocument,
+        zones: &ZoneAnalysis,
+        bindings: &TypeBindings,
+    ) -> Rc<Shape> {
+        self.shape(doc, zones, bindings)
+    }
+
     fn group_settings(&self, instance: u32, node: usize) -> BTreeMap<String, i64> {
         let parent = self.get(instance);
         match parent.doc.nodes().get(node) {
@@ -460,7 +479,10 @@ pub struct Instance<'g> {
     /// What made it, to resolve what its group nodes' settings come to.
     sources: Weak<dyn GroupSettings + 'g>,
     info: Rc<DocInfo>,
-    shape: Rc<Shape<'g>>,
+    /// Made at first use: an instance only asked whether its document is as it was has no need
+    /// of its links and types. What it is made of is the document and the bindings, as
+    /// `TextureSources::shape` keeps it.
+    shape: std::cell::OnceCell<Rc<Shape>>,
     /// The instances of its group nodes, by node index, once looked up.
     children: RefCell<FxHashMap<u32, Option<u32>>>,
     /// What its group nodes' settings come to here, by node index, once resolved.
@@ -472,9 +494,22 @@ pub struct Instance<'g> {
 }
 
 impl<'g> Instance<'g> {
+    fn shape(&self) -> &Shape {
+        self.shape.get_or_init(|| {
+            self.sources
+                .upgrade()
+                .expect("the sources outlive the instances they made")
+                .shape_of(self.doc, &self.zones, &self.bindings)
+        })
+    }
+
     /// The links codegen follows: the document's own unless some are dropped.
-    pub fn edges(&self) -> &[&'g GraphEdge] {
-        &self.shape.edges
+    pub fn edges(&self) -> Vec<&'g GraphEdge> {
+        self.shape()
+            .edges
+            .iter()
+            .map(|&i| &self.doc.edges()[i as usize])
+            .collect()
     }
 
     /// The links into a node, in document order.
@@ -484,13 +519,14 @@ impl<'g> Instance<'g> {
 
     /// The links into the node at `index` of the document, in document order.
     pub fn edges_into_at(&self, index: usize) -> impl Iterator<Item = &'g GraphEdge> + '_ {
-        let edges: &[&'g GraphEdge] = &self.shape.edges;
-        self.shape
+        let shape = self.shape();
+        let edges = self.doc.edges();
+        shape
             .by_target
             .get(index)
             .into_iter()
             .flatten()
-            .map(move |&i| edges[i as usize])
+            .map(move |&i| &edges[shape.edges[i as usize] as usize])
     }
 
     /// The types of a node of the document, as this instance binds them.
@@ -501,14 +537,15 @@ impl<'g> Instance<'g> {
                 .resolver
                 .resolve(self.graph.project, node, &self.bindings);
         };
-        if let Some(Some(known)) = self.shape.types.borrow().get(index) {
+        let shape = self.shape();
+        if let Some(Some(known)) = shape.types.borrow().get(index) {
             return known.clone();
         }
         let types = self
             .graph
             .resolver
-            .resolve(self.graph.project, node, &self.shape.bindings);
-        let mut cache = self.shape.types.borrow_mut();
+            .resolve(self.graph.project, node, &shape.bindings);
+        let mut cache = shape.types.borrow_mut();
         if cache.len() <= index {
             cache.resize(self.doc.nodes().len().max(index + 1), None);
         }
@@ -519,12 +556,12 @@ impl<'g> Instance<'g> {
     /// Identifies what instances of the same document entered with the same
     /// bindings share; equal for such instances of one `TextureSources`.
     pub fn shape_key(&self) -> usize {
-        Rc::as_ptr(&self.shape) as *const () as usize
+        std::ptr::from_ref(self.shape()) as usize
     }
 
     /// The position of a node's output among its resolved outputs.
     pub fn output_index(&self, node: usize, handle: &str) -> Option<usize> {
-        if let Some(Some(types)) = self.shape.types.borrow().get(node) {
+        if let Some(Some(types)) = self.shape().types.borrow().get(node) {
             return types.resolved_outputs.iter().position(|o| o.id == handle);
         }
         let types = self.types(self.doc.nodes().get(node)?);
@@ -543,7 +580,8 @@ impl<'g> Instance<'g> {
         &self,
         index: usize,
     ) -> impl Iterator<Item = (&'g GraphEdge, Option<usize>)> + '_ {
-        let shape: &Shape<'g> = &self.shape;
+        let shape = self.shape();
+        let edges = self.doc.edges();
         shape
             .by_target
             .get(index)
@@ -552,7 +590,7 @@ impl<'g> Instance<'g> {
             .map(move |&i| {
                 let source = shape.edge_sources[i as usize];
                 (
-                    shape.edges[i as usize],
+                    &edges[shape.edges[i as usize] as usize],
                     (source != u32::MAX).then_some(source as usize),
                 )
             })
@@ -573,13 +611,28 @@ impl<'g> Instance<'g> {
     /// values give it: before any of them is resolved for what varies per pixel.
     fn static_constants_of(&self, node: &GraphNode) -> BTreeMap<String, i64> {
         let bindings = self.types(node).bindings.clone().unwrap_or_default();
+        let edges = self.edges();
         let enums = EnumDocument {
             nodes: self.doc.nodes(),
-            edges: EdgeList::Refs(self.edges()),
+            edges: EdgeList::Refs(&edges),
             inputs: &self.doc.inputs,
             input_type: None,
         };
         group_constants(&enums, node, self.graph.project, &bindings, &self.constants)
+    }
+
+    /// The digest of what deciding whether this instance hoists looks at (`reads::scan_digest`),
+    /// made by `make` once for every instance of the document in the plan. Its key is the
+    /// document: the digest reads the document's nodes and links, the zones and the descriptors of
+    /// the nodes that call no group, which are all what `DocInfo` holds for it, and nothing an
+    /// instance's bindings, constants or place decide.
+    pub fn scan_digest(&self, make: impl FnOnce() -> u64) -> u64 {
+        if let Some(known) = self.info.scan.get() {
+            return known;
+        }
+        let digest = make();
+        self.info.scan.set(Some(digest));
+        digest
     }
 
     /// The descriptor of a node of the document. A group's depends on this
@@ -674,7 +727,7 @@ pub struct TextureSources<'g> {
     arena: RefCell<Vec<Rc<Instance<'g>>>>,
     /// By document address: they depend on the document alone, not on the instance.
     docs: RefCell<FxHashMap<usize, Rc<DocInfo>>>,
-    shapes: RefCell<FxHashMap<(usize, TypeBindings), Rc<Shape<'g>>>>,
+    shapes: RefCell<FxHashMap<(usize, TypeBindings), Rc<Shape>>>,
     /// What Texture inputs and outputs read, by instance, node and handle.
     resolved_inputs: RefCell<OutputTable<Rc<TextureResolution>>>,
     resolved_outputs: RefCell<OutputTable<Rc<TextureResolution>>>,
@@ -870,6 +923,7 @@ impl<'g> TextureSources<'g> {
                 &self.zone_options,
             ),
             descriptors: RefCell::default(),
+            scan: std::cell::Cell::default(),
         });
         self.docs.borrow_mut().insert(key, info.clone());
         info
@@ -877,10 +931,10 @@ impl<'g> TextureSources<'g> {
 
     fn shape(
         &self,
-        doc: &'g GraphDocument,
+        doc: &GraphDocument,
         zones: &ZoneAnalysis,
         bindings: &TypeBindings,
-    ) -> Rc<Shape<'g>> {
+    ) -> Rc<Shape> {
         let key = (std::ptr::from_ref(doc) as usize, bindings.clone());
         if let Some(known) = self.shapes.borrow().get(&key) {
             return known.clone();
@@ -918,10 +972,9 @@ impl<'g> TextureSources<'g> {
                     .map_or(u32::MAX, |s| s as u32)
             })
             .collect();
-        let edges: Vec<&'g GraphEdge> = kept.iter().map(|&i| &doc.edges()[i]).collect();
         let shape = Rc::new(Shape {
             bindings: bindings.clone(),
-            edges,
+            edges: kept.iter().map(|&i| i as u32).collect(),
             by_target,
             edge_sources,
             types,
@@ -939,7 +992,6 @@ impl<'g> TextureSources<'g> {
         constants: BTreeMap<String, i64>,
     ) -> Instance<'g> {
         let info = self.doc_info(doc);
-        let shape = self.shape(doc, &info.zones, &bindings);
         Instance {
             id: u32::MAX,
             path: path.to_vec(),
@@ -952,7 +1004,7 @@ impl<'g> TextureSources<'g> {
             graph: self.graph,
             sources: self.me.clone(),
             info,
-            shape,
+            shape: std::cell::OnceCell::new(),
             children: RefCell::default(),
             resolved: RefCell::default(),
             resolving: RefCell::default(),
@@ -978,7 +1030,7 @@ impl<'g> TextureSources<'g> {
         };
         f(&EnumDocument {
             nodes: instance.doc.nodes(),
-            edges: EdgeList::Refs(instance.edges()),
+            edges: EdgeList::Refs(&instance.edges()),
             inputs: &instance.doc.inputs,
             input_type: Some(&input_type),
         })
