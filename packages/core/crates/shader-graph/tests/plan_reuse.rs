@@ -87,154 +87,38 @@ impl Canonical<'_> {
     }
 }
 
-/// What a plan runs reads: its passes and loops, the resources those name, and the frame steps
-/// they read, through the steps and resources those read.
-struct Live {
-    /// Every string and every word of a string (shader code names its uniforms among other
-    /// words) that what runs holds.
-    words: std::collections::HashSet<String>,
-    /// By place in the plan's resources.
-    resources: Vec<bool>,
-}
-
-impl Live {
-    /// A fresh plan registers more than it runs, the uniforms and textures of values it compiled
-    /// that nothing ended up reading, and a plan reusing earlier ones can't know which: a step
-    /// in the program that nothing runs reads them, and the runtime gives a missing one a default.
-    /// What a plan runs is what is compared.
-    fn of(plan: &shader_graph::codegen::RenderPlan, json: &Value) -> Self {
-        fn walk(
-            value: &Value,
-            words: &mut std::collections::HashSet<String>,
-            steps: &mut Vec<usize>,
-        ) {
-            match value {
-                Value::String(text) => {
-                    words.insert(text.clone());
-                    words.extend(
-                        text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-                            .filter(|word| !word.is_empty())
-                            .map(str::to_owned),
-                    );
-                }
-                Value::Object(map) => {
-                    if let (Some(Value::Number(step)), true) =
-                        (map.get("step"), map.contains_key("output"))
-                        && let Some(step) = step.as_u64()
-                    {
-                        steps.push(step as usize);
-                    }
-                    map.values().for_each(|child| walk(child, words, steps));
-                }
-                Value::Array(items) => items.iter().for_each(|child| walk(child, words, steps)),
-                _ => {}
-            }
-        }
-        let resources: Vec<&Value> = json
-            .get("resources")
-            .and_then(Value::as_array)
-            .map(|resources| resources.iter().collect())
-            .unwrap_or_default();
-        let mut words = std::collections::HashSet::new();
-        let mut stack = Vec::new();
-        if let Value::Object(map) = json {
-            for (key, value) in map {
-                if !matches!(
-                    key.as_str(),
-                    "resources" | "uniforms" | "uniformInputs" | "frame"
-                ) {
-                    walk(value, &mut words, &mut stack);
-                }
-            }
-        }
-        let mut live = vec![false; resources.len()];
-        let mut seen = std::collections::HashSet::new();
-        loop {
-            while let Some(at) = stack.pop() {
-                if !seen.insert(at) {
-                    continue;
-                }
-                for input in shader_graph::frame::step_inputs(&plan.frame.steps[at]) {
-                    use shader_graph::frame::{FrameSource, InputFrom};
-                    match &input.from {
-                        InputFrom::Ref { reference } => stack.push(reference.step),
-                        InputFrom::Source {
-                            source:
-                                FrameSource::Uniform(name)
-                                | FrameSource::TextureSize(name)
-                                | FrameSource::BufferLength(name),
-                        } => {
-                            words.insert(name.clone());
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            let mut grew = false;
-            for (at, resource) in resources.iter().enumerate() {
-                let named = resource
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .is_some_and(|id| words.contains(id));
-                if named && !live[at] {
-                    live[at] = true;
-                    grew = true;
-                    walk(resource, &mut words, &mut stack);
-                }
-            }
-            if !grew && stack.is_empty() {
-                break;
-            }
-        }
-        Self {
-            words,
-            resources: live,
-        }
-    }
-}
-
-/// The plan as JSON, its frame references canonical, what it runs only (see `Live`), and its
-/// uniforms with the values they have in `project` now: a plan is kept through edits to those,
-/// and `plan_uniforms` gives the current ones.
+/// The plan as JSON, its frame references canonical, and its uniforms with the values they have
+/// in `project` now: a plan is kept through edits to those, and `plan_uniforms` gives the
+/// current ones.
 fn comparable(plan: &shader_graph::codegen::RenderPlan, project: &GraphProject) -> Value {
     let mut value = render_plan_json(plan);
-    let live = Live::of(plan, &value);
     let Value::Object(map) = &mut value else {
         panic!("a plan is an object");
     };
     map.remove("frame");
-    if let Some(Value::Array(resources)) = map.get_mut("resources") {
-        let mut at = 0;
-        resources.retain(|_| {
-            at += 1;
-            live.resources[at - 1]
-        });
-    }
     let current: FxHashMap<String, Value> = shader_graph::codegen::plan_uniforms(plan, project)
         .into_iter()
         .map(|(name, value)| (name, Value::String(format!("{value:?}"))))
         .collect();
-    for key in ["uniforms", "uniformInputs"] {
-        if let Some(Value::Object(entries)) = map.get(key) {
-            let sorted: std::collections::BTreeMap<String, Value> = entries
-                .iter()
-                .filter(|(k, _)| live.words.contains(*k))
-                .map(|(k, v)| {
-                    (
-                        k.clone(),
-                        if key == "uniforms" {
-                            current.get(k).cloned().unwrap_or(Value::Null)
-                        } else {
-                            v.clone()
-                        },
-                    )
-                })
-                .collect();
-            map.insert(
-                key.to_owned(),
-                Value::Object(sorted.into_iter().collect::<Map<_, _>>()),
-            );
-        }
+    if let Some(Value::Object(entries)) = map.get("uniforms") {
+        let sorted: std::collections::BTreeMap<String, Value> = entries
+            .keys()
+            .map(|k| (k.clone(), current.get(k).cloned().unwrap_or(Value::Null)))
+            .collect();
+        map.insert(
+            "uniforms".to_owned(),
+            Value::Object(sorted.into_iter().collect::<Map<_, _>>()),
+        );
+    }
+    if let Some(Value::Object(entries)) = map.get("uniformInputs") {
+        let sorted: std::collections::BTreeMap<String, Value> = entries
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        map.insert(
+            "uniformInputs".to_owned(),
+            Value::Object(sorted.into_iter().collect::<Map<_, _>>()),
+        );
     }
     let mut canonical = Canonical {
         program: &plan.frame,
@@ -730,8 +614,39 @@ fn wide_session(path: &str, edits: usize, seed: u64) {
     wide_session_in(path, edits, seed, false);
 }
 
+/// `wide_session` of `edits` edits, whose plans are compared with fresh ones from the edit
+/// `from` on: the earlier ones are made (each reusing the one before it) and not compared, which
+/// is what a session that only shows its last edits needs of them.
+fn wide_session_from(path: &str, edits: usize, seed: u64, from: usize) {
+    wide_session_with(path, edits, seed, false, from);
+}
+
 /// `wide_session`, with every edit inside a group when `in_groups`.
 fn wide_session_in(path: &str, edits: usize, seed: u64, in_groups: bool) {
+    wide_session_with(path, edits, seed, in_groups, 0);
+}
+
+/// The plan the editor asks for after an edit, made and not compared with a fresh one; `false`
+/// when the graph has none.
+fn advance(model: &GraphModel, what: &str) -> bool {
+    same_link_analysis(model, what);
+    let query: Query = serde_json::from_value(serde_json::json!({
+        "kind": "frameValueAnalysis",
+        "args": { "path": [] }
+    }))
+    .expect("a query");
+    model.query_text(&query).expect("answers");
+    let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
+        glsl: false,
+        uniform_scopes: editable_scopes(model.project()),
+        interface_only: false,
+    };
+    model.render_plan(&options).is_ok()
+}
+
+fn wide_session_with(path: &str, edits: usize, seed: u64, in_groups: bool, from: usize) {
     use shader_graph::graph::GroupSide;
     use shader_graph::types::WgslType;
     use shader_graph::zones::ZoneKind;
@@ -1103,7 +1018,12 @@ fn wide_session_in(path: &str, edits: usize, seed: u64, in_groups: bool) {
         if std::env::var_os("PLAN_REUSE_TRACE").is_some() {
             eprintln!("{label}");
         }
-        if !check(&model, &label) {
+        let planned = if edit < from {
+            advance(&model, &label)
+        } else {
+            check(&model, &label)
+        };
+        if !planned {
             model.undo();
         }
     }
@@ -1757,8 +1677,10 @@ fn sample_uv_given() {
 /// Where several checks are listed, each of them alone sees the edit and they are all needed to
 /// miss it: what one catches directly, another catches through what it changes. No test shows
 /// `Check::Seeds` (no edit through the model brings an output ahead of the one drawn, as an
-/// output can't be deleted), `Check::Buffers`, `Check::Refusals` or `Check::Varying` seeing
-/// an edit that the others miss; they answer questions generation asks, and stay.
+/// output can't be deleted), `Check::Buffers`, `Check::Refusals`, `Check::Varying` or
+/// `Check::Dynamics` (the digest of what a hoisting decision looks at sees what its answers
+/// depend on: 61 demo sessions and 304 of the fixtures' with it off made plans as fresh ones)
+/// seeing an edit that the others miss; they answer questions generation asks, and stay.
 struct Aimed {
     what: &'static str,
     off: &'static [shader_graph::codegen::Check],
@@ -1858,29 +1780,15 @@ fn an_edit_to_what_a_pass_was_made_from_remakes_it() {
 fn the_other_checks_of_a_reused_pass_are_needed_by_sessions() {
     use shader_graph::codegen::Check;
     type Session = (&'static [Check], fn());
-    let sessions: [Session; 6] = [
-        (&[Check::Dynamics], || {
-            wide_session("perf/demo.json", 57, 211)
-        }),
-        (&[Check::Links], || wide_session("perf/demo.json", 30, 0)),
-        (&[Check::Group], || wide_session("perf/demo.json", 30, 0)),
-        (&[Check::Textures], || wide_session("perf/demo.json", 30, 0)),
+    // Each session is the first edits of a seed, up to the one the check is needed for.
+    let sessions: [Session; 5] = [
+        (&[Check::Links], || wide_session("perf/demo.json", 2, 36)),
+        (&[Check::Group], || wide_session("perf/demo.json", 3, 15)),
+        (&[Check::Textures], || wide_session("perf/demo.json", 2, 13)),
         (&[Check::States], || {
-            // On this thread, which is where the checks are switched off.
-            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../fixtures/gpu");
-            let mut names: Vec<String> = std::fs::read_dir(&dir)
-                .expect("the fixtures are there")
-                .filter_map(|e| e.ok())
-                .filter(|e| e.path().join("project.json").exists())
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .filter(|name| name.contains("simulation") || name.contains("loop"))
-                .collect();
-            names.sort();
-            for name in names {
-                wide_session(&format!("gpu/{name}/project.json"), 14, 7);
-            }
+            wide_session("gpu/loop-value-0/project.json", 9, 7)
         }),
-        (&[Check::Hoists], || wide_session("perf/demo.json", 30, 0)),
+        (&[Check::Hoists], || wide_session("perf/demo.json", 2, 28)),
     ];
     for (off, run) in sessions {
         assert!(
@@ -1953,6 +1861,15 @@ fn remade_in_group_edits(path: &str, links: bool) -> (usize, usize, usize) {
     use shader_graph::types::WgslType;
     let mut model = fixture(path);
     assert!(check(&model, "the project"));
+    // With `links`, the edits before a link are made and not compared: the other variant
+    // compares them.
+    let step = |model: &GraphModel, what: &str| {
+        if links {
+            advance(model, what);
+        } else {
+            check(model, what);
+        }
+    };
     let documents: Vec<(String, Vec<String>)> = {
         let mut keys: Vec<&String> = model
             .project()
@@ -1969,20 +1886,20 @@ fn remade_in_group_edits(path: &str, links: bool) -> (usize, usize, usize) {
         model.jump_to_path(at.clone());
         let at = format!("{path}: {key}");
         model.add_node("add", Point { x: 0.0, y: 0.0 });
-        check(&model, &format!("{at}: a node dropped"));
+        step(&model, &format!("{at}: a node dropped"));
         let declare_node = model
             .add_node("declare", Point { x: 0.0, y: 0.0 })
             .expect("added");
         let mul = model
             .add_node("mul", Point { x: 0.0, y: 0.0 })
             .expect("added");
-        check(&model, &format!("{at}: two nodes added"));
+        step(&model, &format!("{at}: two nodes added"));
         let unread = Connection::new(&declare_node, "value", &mul, "operands");
         if model.connect(unread) {
-            check(&model, &format!("{at}: two nodes nothing reads linked"));
+            step(&model, &format!("{at}: two nodes nothing reads linked"));
         }
         model.set_input_value(&declare_node, "x", Some(InputValue::from(0.3)));
-        check(&model, &format!("{at}: an unread value edited"));
+        step(&model, &format!("{at}: an unread value edited"));
         // What feeds the output: the value of a declare node that something reads.
         let feeding: Vec<String> = model
             .active_document()
@@ -1999,7 +1916,7 @@ fn remade_in_group_edits(path: &str, links: bool) -> (usize, usize, usize) {
             .collect();
         for (i, node) in feeding.iter().enumerate() {
             model.set_input_value(node, "x", Some(InputValue::from(0.1 + i as f64 / 10.0)));
-            check(&model, &format!("{at}: a value upstream edited"));
+            step(&model, &format!("{at}: a value upstream edited"));
         }
         // A second output, linked from the new nodes, then edited.
         let output = model
@@ -2019,16 +1936,16 @@ fn remade_in_group_edits(path: &str, links: bool) -> (usize, usize, usize) {
                 None,
             ),
         ) {
-            check(&model, &format!("{at}: an output added"));
+            step(&model, &format!("{at}: an output added"));
             let link = Connection::new(&mul, "result", &output, &handle.id);
             if model.connect(link) {
-                check(&model, &format!("{at}: the second output linked"));
+                step(&model, &format!("{at}: the second output linked"));
             }
             let source = Connection::new(&declare_node, "value", &mul, "operands");
             model.connect(source);
-            check(&model, &format!("{at}: the second output fed"));
+            step(&model, &format!("{at}: the second output fed"));
             model.set_input_value(&declare_node, "x", Some(InputValue::from(0.9)));
-            check(
+            step(
                 &model,
                 &format!("{at}: what feeds the second output edited"),
             );
@@ -2158,7 +2075,8 @@ fn an_edit_that_changes_no_link_analysis_gives_an_empty_change() {
 }
 
 /// Sessions named by the environment, for sweeping many seeds:
-/// `PLAN_REUSE_SWEEP=<fixture>:<first seed>:<count>:<edits>:<groups|all>`.
+/// `PLAN_REUSE_SWEEP=<fixture>:<first seed>:<count>:<edits>:<groups|all>`; with
+/// `PLAN_REUSE_FROM=<edit>`, plans are compared from that edit on (see `wide_session_from`).
 #[test]
 fn sessions_named_by_the_environment_match_fresh_ones() {
     let Ok(sweep) = std::env::var("PLAN_REUSE_SWEEP") else {
@@ -2206,7 +2124,15 @@ fn sessions_named_by_the_environment_match_fresh_ones() {
         shader_graph::codegen::disable_checks(&off);
     }
     for seed in first..first + count {
-        wide_session_in(path, edits.parse().expect("edits"), seed, scope == "groups");
+        let from =
+            std::env::var("PLAN_REUSE_FROM").map_or(0, |from| from.parse().expect("an edit"));
+        wide_session_with(
+            path,
+            edits.parse().expect("edits"),
+            seed,
+            scope == "groups",
+            from,
+        );
     }
 }
 
@@ -2413,14 +2339,11 @@ fn nested_link_replaced() {
     s.check("y");
 }
 
-/// A step an earlier plan kept that no value read, found again by a value read from the same
-/// uniform, is read by a plan whose earlier plan doesn't hold the uniform: the plan registered it
-/// itself. (58 edits of the demo from seed 3, which stopped on the earlier plan's assertion.)
 /// A group added to a definition, which nothing it makes reaches, decides whether the call of
 /// the definition hoists its values to the frame block. (32 edits of the demo from seed 268.)
 #[test]
 fn a_node_nothing_reaches_can_make_a_group_call_hoist() {
-    wide_session("perf/demo.json", 32, 268);
+    wide_session_from("perf/demo.json", 32, 268, 29);
 }
 
 /// A link removed from a node in a zone changes what the zone's boundary answers, with no link
@@ -2432,10 +2355,36 @@ fn a_zone_boundary_is_asked_again_when_a_node_in_the_zone_is_reached() {
 
 #[test]
 fn a_value_read_twice_is_one_step_in_a_fresh_plan_too() {
-    wide_session("perf/demo.json", 51, 155);
+    wide_session_from("perf/demo.json", 51, 155, 48);
 }
 
+/// A step an earlier plan kept that no value read, found again by a value read from the same
+/// uniform, is read by a plan whose earlier plan doesn't hold the uniform: the plan registered it
+/// itself. (58 edits of the demo from seed 3, which stopped on the earlier plan's assertion.)
 #[test]
 fn a_uniform_read_again_by_a_step_nothing_read_is_registered() {
-    wide_session("perf/demo.json", 58, 3);
+    wide_session_from("perf/demo.json", 58, 3, 55);
+}
+
+/// What the analysis found of an output that needed its own result holds where the walk began,
+/// not for the output: a later analysis asks again. (110 edits of a components fixture from
+/// seed 46; the stabilize fixture's 79 from the same seed fail alike.)
+#[test]
+fn an_answer_that_needed_its_own_result_is_not_taken_by_a_later_analysis() {
+    wide_session("gpu/components-roundtrip-luma/project.json", 110, 46);
+}
+
+/// The order a pass writes its statements in doesn't depend on the order of the links, which its
+/// reads don't hold. (7 edits of the compute zone fixture from seed 13.)
+#[test]
+fn the_order_of_statements_does_not_depend_on_the_order_of_links() {
+    wide_session("gpu/feature-compute-zone-group-share/project.json", 7, 13);
+}
+
+/// Whether a call of a group hoists a value depends on what its inputs are linked to, not only
+/// on whether they vary with the frame: a call asked first doesn't decide for the others that
+/// call the same group. (9 edits of the simplex noise fixture from seed 12.)
+#[test]
+fn calls_of_one_group_decide_whether_they_hoist_each_for_itself() {
+    wide_session("gpu/noise-time-1080p-simplex-3d/project.json", 9, 12);
 }

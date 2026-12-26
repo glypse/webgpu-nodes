@@ -1,9 +1,9 @@
 case std-quadtree-pixelate, enums [0], types []
 pass 0 b2a767ae328c84b7 2360
-pass 1 6d64bb3ba3237be7 2966
-pass 2 62096464486ec4d7 2447
-pass 3 be2c1340ce51562f 6085
+pass 1 a08cbd59135245d4 2964
+pass 2 80b3117d087829e7 2447
+pass 3 9dbc18e4a90e6468 6085
 case std-quadtree-pixelate, enums [1], types []
 pass 0 b2a767ae328c84b7 2360
-pass 1 6d64bb3ba3237be7 2966
-pass 2 ecd2ff09794fe3dc 5921
+pass 1 a08cbd59135245d4 2964
+pass 2 aea295c02115f7e1 5921

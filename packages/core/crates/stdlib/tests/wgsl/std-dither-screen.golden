@@ -255,13 +255,13 @@ pass 0 81e8b383e6a3ccbe 1481
 case std-dither-screen, enums [1, 7, 1, 1, 1], types []
 pass 0 81e8b383e6a3ccbe 1481
 case std-dither-screen, enums [0, 8, 0, 0, 0], types []
-pass 0 67d1eee02dd579e8 3791
+pass 0 4e352164ff2bba08 3791
 case std-dither-screen, enums [0, 8, 0, 1, 0], types []
-pass 0 2b84b43dde7c7f37 3790
+pass 0 4180692f17fcafd7 3790
 case std-dither-screen, enums [0, 8, 1, 0, 0], types []
-pass 0 67d1eee02dd579e8 3791
+pass 0 4e352164ff2bba08 3791
 case std-dither-screen, enums [0, 8, 1, 1, 0], types []
-pass 0 2b84b43dde7c7f37 3790
+pass 0 4180692f17fcafd7 3790
 case std-dither-screen, enums [0, 8, 0, 0, 1], types []
 pass 0 096419d27696b11b 2945
 case std-dither-screen, enums [0, 8, 0, 1, 1], types []
@@ -271,13 +271,13 @@ pass 0 096419d27696b11b 2945
 case std-dither-screen, enums [0, 8, 1, 1, 1], types []
 pass 0 0e4fae7e47f5f24e 2944
 case std-dither-screen, enums [1, 8, 0, 0, 0], types []
-pass 0 67d1eee02dd579e8 3791
+pass 0 4e352164ff2bba08 3791
 case std-dither-screen, enums [1, 8, 0, 1, 0], types []
-pass 0 2b84b43dde7c7f37 3790
+pass 0 4180692f17fcafd7 3790
 case std-dither-screen, enums [1, 8, 1, 0, 0], types []
-pass 0 67d1eee02dd579e8 3791
+pass 0 4e352164ff2bba08 3791
 case std-dither-screen, enums [1, 8, 1, 1, 0], types []
-pass 0 2b84b43dde7c7f37 3790
+pass 0 4180692f17fcafd7 3790
 case std-dither-screen, enums [1, 8, 0, 0, 1], types []
 pass 0 096419d27696b11b 2945
 case std-dither-screen, enums [1, 8, 0, 1, 1], types []

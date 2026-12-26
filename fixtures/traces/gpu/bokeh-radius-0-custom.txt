@@ -42,9 +42,9 @@ generateMips texture=10
 generateMips texture=11
 generateMips texture=12
 generateMips texture=13
-draw program=8 width=24 height=20 frame=480 values=0 targetCount=2 textureCount=9 targets=[14 15] textures=[4 5 7 3 9 11 10 13 12]
+draw program=8 width=24 height=20 frame=480 values=0 targetCount=2 textureCount=9 targets=[14 15] textures=[4 5 7 3 9 10 11 12 13]
 draw program=9 width=24 height=20 frame=528 values=0 targetCount=1 textureCount=2 targets=[16] textures=[14 15]
-draw program=10 width=48 height=40 frame=576 values=624 targetCount=1 textureCount=5 targets=[2] textures=[1 5 3 15 16]
+draw program=10 width=48 height=40 frame=576 values=624 targetCount=1 textureCount=5 targets=[2] textures=[1 5 3 16 15]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]

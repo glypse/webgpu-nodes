@@ -2,7 +2,7 @@
 //! ones wrote (or, for a simulation's state, the previous frame's), the last
 //! drawing the frame. Repeat Passes zones are loops of passes.
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::Range;
@@ -25,9 +25,13 @@ use super::target::{
     ComputeBuffer, ComputeItem, ComputeZoneTarget, LoopStage, LoopTarget, RenderTextureTarget,
     ShaderTarget, SimulationStage, SimulationTarget,
 };
+use super::wire;
 use crate::assets::VideoPlayback;
 use crate::compatibility::NodePath;
-use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameProgram, FrameRef, FrameReuse};
+use crate::frame::{
+    FrameCompiler, FrameCompilerOptions, FrameProgram, FrameRef, FrameReuse, FrameSource,
+    InputFrom, step_inputs,
+};
 use crate::graph::GraphNode;
 use crate::nodes::CUSTOM_COMPUTE;
 use crate::passes::SimulationState;
@@ -548,6 +552,10 @@ impl GeneratedPass {
     }
 }
 
+fn wire_error(error: serde_json::Error) -> CodegenError {
+    CodegenError::Unsupported(error.to_string())
+}
+
 fn generate_pass<'g>(
     graph: CodegenGraph<'g>,
     options: &ShaderOptions,
@@ -595,6 +603,8 @@ struct PlanBuilder<'a, 'g> {
     nodes: Vec<Built>,
     top: Vec<usize>,
     resources: FxIndexMap<String, ResourceDecl>,
+    /// The resources `declare_sized` made, which nothing but a frame step may read.
+    declared: FxHashSet<String>,
     uniforms: FxIndexMap<String, UniformValue>,
     uniform_inputs: FxIndexMap<String, UniformInput>,
     /// The loops each pass key's pass is inside of; a key is visited once.
@@ -735,7 +745,78 @@ impl<'g> PlanBuilder<'_, 'g> {
             }
             _ => resource_of(source),
         };
+        self.declared.insert(source.id());
         self.resources.insert(source.id(), resource);
+    }
+
+    /// What the plan runs reads of the frame program: the names of the uniforms, and of the
+    /// textures and buffers whose sizes, its steps read, and the textures `declare_sized` made
+    /// that those name. A step nothing runs reads stays in the program, its numbers being part
+    /// of the passes' text, but the plan holds nothing for it.
+    fn live_names(&mut self, passes: &[PlanNode]) -> Result<FxHashSet<String>, CodegenError> {
+        let mut roots = Vec::new();
+        wire::steps_named_by_nodes(passes, &mut roots).map_err(wire_error)?;
+        for (id, resource) in &self.resources {
+            if !self.declared.contains(id) {
+                wire::steps_named_by_resource(resource, &mut roots).map_err(wire_error)?;
+            }
+        }
+        let mut names: FxHashSet<String> = FxHashSet::default();
+        let mut live: Vec<bool> = Vec::new();
+        let mut kept: FxHashSet<String> = FxHashSet::default();
+        loop {
+            let grew = self.frame.with_steps(|steps| {
+                live.resize(steps.len(), false);
+                let mut grew = false;
+                while let Some(at) = roots.pop() {
+                    if live.get(at).is_none_or(|&known| known) {
+                        continue;
+                    }
+                    live[at] = true;
+                    for input in step_inputs(&steps[at]) {
+                        match &input.from {
+                            InputFrom::Ref { reference } => roots.push(reference.step),
+                            InputFrom::Source {
+                                source:
+                                    FrameSource::Uniform(name)
+                                    | FrameSource::TextureSize(name)
+                                    | FrameSource::BufferLength(name),
+                            } => grew |= names.insert(name.clone()),
+                            _ => {}
+                        }
+                    }
+                }
+                grew
+            });
+            // A texture a live step reads the size of is declared with what it is sized from.
+            let mut declare: Vec<String> = names
+                .iter()
+                .filter(|id| self.declared.contains(*id) && !kept.contains(*id))
+                .cloned()
+                .collect();
+            while let Some(id) = declare.pop() {
+                if !kept.insert(id.clone()) {
+                    continue;
+                }
+                if let Some(resource) = self.resources.get(&id) {
+                    wire::steps_named_by_resource(resource, &mut roots).map_err(wire_error)?;
+                    if let Some(TextureSize::Scale {
+                        of: SizeBase::Resource(base),
+                        ..
+                    }) = resource.size()
+                        && self.declared.contains(base)
+                    {
+                        declare.push(base.clone());
+                    }
+                }
+            }
+            if !grew && roots.is_empty() {
+                break;
+            }
+        }
+        self.resources
+            .retain(|id, _| !self.declared.contains(id) || kept.contains(id));
+        Ok(names)
     }
 
     fn fail(&mut self, error: CodegenError) {
@@ -2156,6 +2237,7 @@ pub fn generate_render_plan_reusing<'g>(
         nodes: Vec::new(),
         top: Vec::new(),
         resources: FxIndexMap::default(),
+        declared: FxHashSet::default(),
         uniforms: FxIndexMap::default(),
         uniform_inputs: FxIndexMap::default(),
         visited: FxHashMap::default(),
@@ -2177,13 +2259,18 @@ pub fn generate_render_plan_reusing<'g>(
         return Err(error);
     }
     builder.declare_sized(frame.sized_textures());
+    let passes = build_tree(&builder.nodes, &builder.top);
+    let live = builder.live_names(&passes)?;
     for (name, value) in frame.uniforms() {
-        builder.uniforms.insert(name, value);
+        if live.contains(&name) {
+            builder.uniforms.insert(name, value);
+        }
     }
     for (name, input) in frame.uniform_inputs() {
-        builder.uniform_inputs.insert(name, input);
+        if live.contains(&name) {
+            builder.uniform_inputs.insert(name, input);
+        }
     }
-    let passes = build_tree(&builder.nodes, &builder.top);
     let program = frame.take_program();
     let mut frame_reuse = frame.take_reuse(&program);
     frame_reuse.deps = builder.deps.take();

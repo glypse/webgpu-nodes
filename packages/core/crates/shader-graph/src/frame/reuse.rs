@@ -18,7 +18,7 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHasher};
 
-use super::analysis::{FrameResult, Key, Table};
+use super::analysis::{CYCLE_REASON, FrameResult, Key, Table};
 use super::program::{
     CompiledFrameValue, FrameInput, FrameProgram, FrameSource, FrameStep, InputFrom, StepKind,
 };
@@ -640,6 +640,10 @@ impl<'g> Reusing<'g> {
             .analysis
             .get(matched.old as usize)?
             .output(old_node, key)?;
+        // An answer that needed its own result came from where the walk began, not from the output.
+        if matches!(&entry.result, FrameResult::PerPixel(reason) if &**reason == CYCLE_REASON) {
+            return None;
+        }
         Some(entry.result.clone())
     }
 

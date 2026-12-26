@@ -11,7 +11,7 @@ createTexture texture=3 width=1 height=1 format=0 levels=1 copySource=0 storage=
 requestMedia texture=1 asset=0 flags=0 time=NaN
 createTexture texture=4 width=1 height=1 format=0 levels=1 copySource=0 storage=0
 createTexture texture=5 width=1 height=1 format=0 levels=1 copySource=0 storage=0
-draw program=0 width=1 height=1 frame=64 values=0 targetCount=1 textureCount=2 targets=[3] textures=[1 0]
+draw program=0 width=1 height=1 frame=64 values=0 targetCount=1 textureCount=2 targets=[3] textures=[0 1]
 draw program=1 width=1 height=1 frame=112 values=0 targetCount=1 textureCount=2 targets=[5] textures=[1 3]
 draw program=2 width=1 height=1 frame=144 values=0 targetCount=1 textureCount=2 targets=[4] textures=[1 5]
 draw program=3 width=6 height=4 frame=176 values=0 targetCount=1 textureCount=1 targets=[2] textures=[4]

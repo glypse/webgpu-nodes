@@ -12,7 +12,7 @@ createTexture texture=5 width=1 height=1 format=3 levels=1 copySource=0 storage=
 requestMedia texture=1 asset=0 flags=0 time=NaN
 draw program=0 width=1 height=1 frame=48 values=0 targetCount=1 textureCount=1 targets=[4] textures=[2]
 draw program=1 width=1 height=1 frame=80 values=0 targetCount=1 textureCount=2 targets=[5] textures=[2 4]
-draw program=2 width=64 height=16 frame=128 values=176 targetCount=1 textureCount=3 targets=[3] textures=[1 5 4]
+draw program=2 width=64 height=16 frame=128 values=176 targetCount=1 textureCount=3 targets=[3] textures=[1 4 5]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]

@@ -44,12 +44,12 @@ generateMips texture=9
 generateMips texture=10
 generateMips texture=11
 generateMips texture=12
-draw program=7 width=96 height=60 frame=480 values=0 targetCount=2 textureCount=8 targets=[13 14] textures=[3 6 5 8 10 9 12 11]
+draw program=7 width=96 height=60 frame=480 values=0 targetCount=2 textureCount=8 targets=[13 14] textures=[3 6 5 8 9 10 11 12]
 draw program=8 width=96 height=60 frame=528 values=0 targetCount=1 textureCount=2 targets=[15] textures=[13 14]
 draw program=9 width=192 height=120 frame=576 values=0 targetCount=1 textureCount=1 targets=[16] textures=[1]
 draw program=10 width=192 height=120 frame=608 values=0 targetCount=1 textureCount=2 targets=[17] textures=[16 4]
 draw program=11 width=192 height=120 frame=640 values=0 targetCount=1 textureCount=3 targets=[18] textures=[17 16 1]
-draw program=12 width=192 height=120 frame=688 values=736 targetCount=1 textureCount=9 targets=[2] textures=[1 6 5 14 15 17 17 17 18]
+draw program=12 width=192 height=120 frame=688 values=736 targetCount=1 textureCount=9 targets=[2] textures=[1 6 5 15 14 17 18 17 17]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]

@@ -17,7 +17,7 @@ draw program=0 width=40 height=23 frame=80 values=0 targetCount=1 textureCount=1
 draw program=1 width=14 height=8 frame=112 values=144 targetCount=1 textureCount=1 targets=[4] textures=[3]
 draw program=2 width=4 height=1 frame=160 values=0 targetCount=1 textureCount=0 targets=[5] textures=[]
 draw program=3 width=4 height=1 frame=192 values=0 targetCount=1 textureCount=1 targets=[6] textures=[5]
-draw program=4 width=40 height=23 frame=224 values=272 targetCount=1 textureCount=3 targets=[2] textures=[4 6 5]
+draw program=4 width=40 height=23 frame=224 values=272 targetCount=1 textureCount=3 targets=[2] textures=[4 5 6]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]

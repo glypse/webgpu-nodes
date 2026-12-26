@@ -19,7 +19,7 @@ generateMips texture=4
 draw program=1 width=96 height=96 frame=112 values=0 targetCount=1 textureCount=0 targets=[5] textures=[]
 draw program=2 width=96 height=96 frame=144 values=0 targetCount=1 textureCount=1 targets=[6] textures=[1]
 draw program=3 width=96 height=96 frame=176 values=0 targetCount=1 textureCount=3 targets=[7] textures=[5 6 1]
-draw program=4 width=96 height=96 frame=224 values=256 targetCount=1 textureCount=6 targets=[3] textures=[1 4 5 5 5 7]
+draw program=4 width=96 height=96 frame=224 values=256 targetCount=1 textureCount=6 targets=[3] textures=[1 4 5 7 5 5]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]

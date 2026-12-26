@@ -59,6 +59,10 @@ const TEXTURE_REASON: &str = "A texture isn't a value.";
 /// Nodes whose outputs the runtime knows before drawing, with no inputs of their own to check.
 const FRAME_SOURCES: [&str; 3] = ["time", "delta", "resolution"];
 
+/// What an output that needs its own result is answered with: it holds where it was asked,
+/// not for the output in general.
+pub(super) const CYCLE_REASON: &str = "It depends on its own result.";
+
 fn no(reason: impl Into<String>) -> FrameResult {
     FrameResult::PerPixel(Rc::from(reason.into()))
 }
@@ -681,7 +685,7 @@ impl<'g> FrameValueAnalysis<'g> {
         }
         if self.visiting.borrow().contains(id, node as u32, key) {
             self.cyclic.set(true);
-            return no("It depends on its own result.");
+            return no(CYCLE_REASON);
         }
         self.visiting.borrow_mut().insert(id, node as u32, key);
         *self.computing.borrow_mut().entry(id).or_default() += 1;
@@ -1069,7 +1073,7 @@ impl<'g> FrameValueAnalysis<'g> {
         // Its own final value read from inside it can never be known first.
         if self.assuming.borrow().contains_key(&key) {
             self.cyclic.set(true);
-            return no("It depends on its own result.");
+            return no(CYCLE_REASON);
         }
         let assumption = self.next_assumption.get();
         self.next_assumption.set(assumption + 1);

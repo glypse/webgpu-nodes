@@ -23,7 +23,7 @@ createTexture texture=5 width=16 height=16 format=3 levels=1 copySource=0 storag
 createTexture texture=6 width=16 height=16 format=3 levels=1 copySource=0 storage=0
 createTexture texture=7 width=16 height=16 format=3 levels=1 copySource=0 storage=0
 createTexture texture=8 width=16 height=16 format=3 levels=1 copySource=0 storage=1
-draw program=0 width=1 height=1 frame=208 values=0 targetCount=1 textureCount=2 targets=[3] textures=[1 0]
+draw program=0 width=1 height=1 frame=208 values=0 targetCount=1 textureCount=2 targets=[3] textures=[0 1]
 dispatch program=3 groupsX=1 groupsY=1 frame=256 values=304 storageCount=1 textureCount=3 storage=[4] textures=[1 0 3]
 dispatch program=4 groupsX=1 groupsY=1 frame=336 values=0 storageCount=1 textureCount=1 storage=[5] textures=[4]
 draw program=5 width=16 height=16 frame=368 values=0 targetCount=1 textureCount=1 targets=[6] textures=[5]

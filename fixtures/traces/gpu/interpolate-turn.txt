@@ -14,21 +14,21 @@ createTexture texture=3 width=192 height=128 format=0 levels=1 copySource=1 stor
 createTexture texture=4 width=1 height=1 format=3 levels=1 copySource=0 storage=0
 createTexture texture=5 width=1 height=1 format=3 levels=1 copySource=0 storage=0
 createTexture texture=6 width=192 height=128 format=0 levels=1 copySource=0 storage=0
-createTexture texture=7 width=192 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=7 width=15 height=10 format=3 levels=1 copySource=0 storage=0
 createTexture texture=8 width=15 height=10 format=3 levels=1 copySource=0 storage=0
-createTexture texture=9 width=15 height=10 format=3 levels=1 copySource=0 storage=0
+createTexture texture=9 width=192 height=128 format=0 levels=1 copySource=0 storage=0
 createTexture texture=10 width=15 height=10 format=3 levels=1 copySource=0 storage=0
 createTexture texture=11 width=15 height=10 format=3 levels=1 copySource=0 storage=0
-requestMedia texture=2 asset=1 flags=0 time=NaN
 requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN
 draw program=0 width=1 height=1 frame=128 values=0 targetCount=2 textureCount=0 targets=[4 5] textures=[]
 draw program=1 width=192 height=128 frame=160 values=0 targetCount=1 textureCount=1 targets=[6] textures=[4]
-draw program=2 width=192 height=128 frame=192 values=0 targetCount=1 textureCount=1 targets=[7] textures=[5]
-draw program=3 width=15 height=10 frame=224 values=0 targetCount=1 textureCount=1 targets=[8] textures=[6]
-draw program=4 width=15 height=10 frame=256 values=0 targetCount=1 textureCount=2 targets=[9] textures=[6 8]
-draw program=5 width=15 height=10 frame=304 values=0 targetCount=1 textureCount=1 targets=[10] textures=[7]
-draw program=6 width=15 height=10 frame=336 values=0 targetCount=1 textureCount=2 targets=[11] textures=[7 10]
-draw program=7 width=192 height=128 frame=384 values=432 targetCount=1 textureCount=6 targets=[3] textures=[6 7 9 11 2 1]
+draw program=2 width=15 height=10 frame=192 values=0 targetCount=1 textureCount=1 targets=[7] textures=[6]
+draw program=3 width=15 height=10 frame=224 values=0 targetCount=1 textureCount=2 targets=[8] textures=[6 7]
+draw program=4 width=192 height=128 frame=272 values=0 targetCount=1 textureCount=1 targets=[9] textures=[5]
+draw program=5 width=15 height=10 frame=304 values=0 targetCount=1 textureCount=1 targets=[10] textures=[9]
+draw program=6 width=15 height=10 frame=336 values=0 targetCount=1 textureCount=2 targets=[11] textures=[9 10]
+draw program=7 width=192 height=128 frame=384 values=432 targetCount=1 textureCount=6 targets=[3] textures=[1 2 8 6 11 9]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
@@ -37,20 +37,20 @@ draw program=7 width=192 height=128 frame=384 values=432 targetCount=1 textureCo
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
-  frame block: 
   frame block: 
   frame block: 
   frame block: runtime_texture_0_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: 
   frame block: runtime_texture_0_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
-  frame block: runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
+  frame block: runtime_texture_2_levels=[1] runtime_texture_4_levels=[1]
   frame values: f_test__e4e2e783_6fe1_46ed_aecd_1fd15e645413__095512e8_792f_4a15_8279_c4cb4bf5e1b3_out=[1 1] f_test__e4e2e783_6fe1_46ed_aecd_1fd15e645413__536b1066_70a9_4807_ab98_c351dcd8cd4c_value=[0.05 0] f_test__e4e2e783_6fe1_46ed_aecd_1fd15e645413__dea41b59_a856_479e_a726_54ced643cb3e_value=[0.05 0] f_test__e4e2e783_6fe1_46ed_aecd_1fd15e645413__0999d278_0ee6_4079_a1a7_d7f4ab4a2dd8_value=[0 0.05] f_test__e4e2e783_6fe1_46ed_aecd_1fd15e645413__5d348754_bbeb_42a7_bb8a_89f661a8fb4f_value=[0 0.05] f_test__e4e2e783_6fe1_46ed_aecd_1fd15e645413__a3e93897_bf0f_4d21_b4ec_91c0ed71e260_out=[2 0] f_test__e4e2e783_6fe1_46ed_aecd_1fd15e645413__7efe8d36_727a_420b_8660_1778add8ee36_out=[0 2]
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
-requestMedia texture=2 asset=1 flags=0 time=NaN
 requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN
 
 frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
-requestMedia texture=2 asset=1 flags=0 time=NaN
 requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN

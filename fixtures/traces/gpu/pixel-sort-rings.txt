@@ -244,7 +244,7 @@ fillBuffer buffer=24 value=0
 fillBuffer buffer=25 value=0
 bindBuffers count=3 buffers=[4 24 25]
 dispatch program=11 groupsX=16 groupsY=1 frame=2256 values=2288 storageCount=0 textureCount=1 storage=[] textures=[1]
-draw program=12 width=1 height=1 frame=2304 values=0 targetCount=1 textureCount=2 targets=[26] textures=[1 0]
+draw program=12 width=1 height=1 frame=2304 values=0 targetCount=1 textureCount=2 targets=[26] textures=[0 1]
 fillBuffer buffer=27 value=0
 fillBuffer buffer=28 value=0
 bindBuffers count=3 buffers=[24 27 28]
@@ -341,7 +341,7 @@ fillBuffer buffer=35 value=0
 bindBuffers count=3 buffers=[33 34 35]
 dispatch program=28 groupsX=16 groupsY=1 frame=3248 values=0 storageCount=0 textureCount=1 storage=[] textures=[1]
 fillBuffer buffer=36 value=0
-bindBuffers count=5 buffers=[5 30 32 34 36]
+bindBuffers count=5 buffers=[5 30 34 32 36]
 dispatch program=29 groupsX=16 groupsY=1 frame=3280 values=3312 storageCount=0 textureCount=1 storage=[] textures=[1]
 copyBuffer source=36 target=14 size=8
 fillBuffer buffer=6 value=0

@@ -25,10 +25,10 @@ writeUniforms program=19 offset=304 length=16
 writeUniforms program=20 offset=320 length=16
 createTexture texture=3 width=192 height=128 format=0 levels=1 copySource=1 storage=0
 createTexture texture=4 width=1 height=1 format=0 levels=1 copySource=0 storage=0
-requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN
 createTexture texture=5 width=1 height=1 format=2 levels=1 copySource=0 storage=0
 createTexture texture=6 width=1 height=1 format=0 levels=1 copySource=0 storage=0
-requestMedia texture=2 asset=1 flags=0 time=NaN
+requestMedia texture=1 asset=0 flags=0 time=NaN
 createTexture texture=7 width=1 height=1 format=2 levels=1 copySource=0 storage=0
 createTexture texture=8 width=1 height=1 format=2 levels=1 copySource=0 storage=0
 createTexture texture=9 width=1 height=1 format=2 levels=1 copySource=0 storage=0
@@ -36,39 +36,39 @@ createTexture texture=10 width=1 height=1 format=3 levels=1 copySource=0 storage
 createTexture texture=11 width=1 height=1 format=3 levels=1 copySource=0 storage=1
 createTexture texture=12 width=1 height=1 format=3 levels=1 copySource=0 storage=0
 createTexture texture=13 width=192 height=128 format=0 levels=1 copySource=0 storage=0
-createTexture texture=14 width=1 height=1 format=2 levels=1 copySource=0 storage=0
-createTexture texture=15 width=1 height=1 format=2 levels=1 copySource=0 storage=0
+createTexture texture=14 width=15 height=10 format=3 levels=1 copySource=0 storage=0
+createTexture texture=15 width=15 height=10 format=3 levels=1 copySource=0 storage=0
 createTexture texture=16 width=1 height=1 format=2 levels=1 copySource=0 storage=0
 createTexture texture=17 width=1 height=1 format=2 levels=1 copySource=0 storage=0
-createTexture texture=18 width=1 height=1 format=3 levels=1 copySource=0 storage=1
-createTexture texture=19 width=1 height=1 format=3 levels=1 copySource=0 storage=1
-createTexture texture=20 width=1 height=1 format=3 levels=1 copySource=0 storage=0
-createTexture texture=21 width=192 height=128 format=0 levels=1 copySource=0 storage=0
-createTexture texture=22 width=15 height=10 format=3 levels=1 copySource=0 storage=0
-createTexture texture=23 width=15 height=10 format=3 levels=1 copySource=0 storage=0
+createTexture texture=18 width=1 height=1 format=2 levels=1 copySource=0 storage=0
+createTexture texture=19 width=1 height=1 format=2 levels=1 copySource=0 storage=0
+createTexture texture=20 width=1 height=1 format=3 levels=1 copySource=0 storage=1
+createTexture texture=21 width=1 height=1 format=3 levels=1 copySource=0 storage=1
+createTexture texture=22 width=1 height=1 format=3 levels=1 copySource=0 storage=0
+createTexture texture=23 width=192 height=128 format=0 levels=1 copySource=0 storage=0
 createTexture texture=24 width=15 height=10 format=3 levels=1 copySource=0 storage=0
 createTexture texture=25 width=15 height=10 format=3 levels=1 copySource=0 storage=0
-draw program=0 width=1 height=1 frame=336 values=0 targetCount=1 textureCount=1 targets=[4] textures=[1]
+draw program=0 width=1 height=1 frame=336 values=0 targetCount=1 textureCount=1 targets=[4] textures=[2]
 draw program=1 width=1 height=1 frame=368 values=0 targetCount=1 textureCount=1 targets=[5] textures=[4]
-draw program=2 width=1 height=1 frame=400 values=0 targetCount=1 textureCount=1 targets=[6] textures=[2]
+draw program=2 width=1 height=1 frame=400 values=0 targetCount=1 textureCount=1 targets=[6] textures=[1]
 draw program=3 width=1 height=1 frame=432 values=0 targetCount=1 textureCount=1 targets=[7] textures=[6]
 draw program=4 width=1 height=1 frame=464 values=0 targetCount=2 textureCount=4 targets=[8 9] textures=[4 6 5 7]
 dispatch program=5 groupsX=1 groupsY=1 frame=512 values=0 storageCount=1 textureCount=3 storage=[10] textures=[8 0 9]
 dispatch program=6 groupsX=1 groupsY=1 frame=560 values=0 storageCount=1 textureCount=3 storage=[11] textures=[5 10 7]
 draw program=7 width=1 height=1 frame=608 values=0 targetCount=1 textureCount=1 targets=[12] textures=[11]
 draw program=8 width=192 height=128 frame=640 values=0 targetCount=1 textureCount=1 targets=[13] textures=[12]
-draw program=9 width=1 height=1 frame=672 values=0 targetCount=1 textureCount=1 targets=[14] textures=[6]
-draw program=10 width=1 height=1 frame=704 values=0 targetCount=1 textureCount=1 targets=[15] textures=[4]
-draw program=11 width=1 height=1 frame=736 values=0 targetCount=2 textureCount=4 targets=[16 17] textures=[6 4 14 15]
-dispatch program=12 groupsX=1 groupsY=1 frame=784 values=0 storageCount=1 textureCount=3 storage=[18] textures=[16 0 17]
-dispatch program=13 groupsX=1 groupsY=1 frame=832 values=0 storageCount=1 textureCount=3 storage=[19] textures=[14 18 15]
-draw program=14 width=1 height=1 frame=880 values=0 targetCount=1 textureCount=1 targets=[20] textures=[19]
-draw program=15 width=192 height=128 frame=912 values=0 targetCount=1 textureCount=1 targets=[21] textures=[20]
-draw program=16 width=15 height=10 frame=944 values=0 targetCount=1 textureCount=1 targets=[22] textures=[13]
-draw program=17 width=15 height=10 frame=976 values=0 targetCount=1 textureCount=2 targets=[23] textures=[13 22]
-draw program=18 width=15 height=10 frame=1024 values=0 targetCount=1 textureCount=1 targets=[24] textures=[21]
-draw program=19 width=15 height=10 frame=1056 values=0 targetCount=1 textureCount=2 targets=[25] textures=[21 24]
-draw program=20 width=192 height=128 frame=1104 values=1152 targetCount=1 textureCount=6 targets=[3] textures=[13 21 23 25 2 1]
+draw program=9 width=15 height=10 frame=672 values=0 targetCount=1 textureCount=1 targets=[14] textures=[13]
+draw program=10 width=15 height=10 frame=704 values=0 targetCount=1 textureCount=2 targets=[15] textures=[13 14]
+draw program=11 width=1 height=1 frame=752 values=0 targetCount=1 textureCount=1 targets=[16] textures=[6]
+draw program=12 width=1 height=1 frame=784 values=0 targetCount=1 textureCount=1 targets=[17] textures=[4]
+draw program=13 width=1 height=1 frame=816 values=0 targetCount=2 textureCount=4 targets=[18 19] textures=[6 4 16 17]
+dispatch program=14 groupsX=1 groupsY=1 frame=864 values=0 storageCount=1 textureCount=3 storage=[20] textures=[18 0 19]
+dispatch program=15 groupsX=1 groupsY=1 frame=912 values=0 storageCount=1 textureCount=3 storage=[21] textures=[16 20 17]
+draw program=16 width=1 height=1 frame=960 values=0 targetCount=1 textureCount=1 targets=[22] textures=[21]
+draw program=17 width=192 height=128 frame=992 values=0 targetCount=1 textureCount=1 targets=[23] textures=[22]
+draw program=18 width=15 height=10 frame=1024 values=0 targetCount=1 textureCount=1 targets=[24] textures=[23]
+draw program=19 width=15 height=10 frame=1056 values=0 targetCount=1 textureCount=2 targets=[25] textures=[23 24]
+draw program=20 width=192 height=128 frame=1104 values=1152 targetCount=1 textureCount=6 targets=[3] textures=[1 2 15 13 25 23]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
@@ -97,6 +97,8 @@ draw program=20 width=192 height=128 frame=1104 values=1152 targetCount=1 textur
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
   frame block: runtime_texture_0_levels=[1]
   frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
   frame block: 
   frame block: 
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
@@ -104,15 +106,13 @@ draw program=20 width=192 height=128 frame=1104 values=1152 targetCount=1 textur
   frame block: runtime_texture_0_levels=[1]
   frame block: runtime_texture_0_levels=[1]
   frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
-  frame block: runtime_texture_0_levels=[1]
-  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
-  frame block: runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
+  frame block: runtime_texture_2_levels=[1] runtime_texture_4_levels=[1]
   frame values: f_test__f2e63417_c984_411b_91d6_38e525872bc4__095512e8_792f_4a15_8279_c4cb4bf5e1b3_out=[1 1] f_test__f2e63417_c984_411b_91d6_38e525872bc4__536b1066_70a9_4807_ab98_c351dcd8cd4c_value=[0.05 0] f_test__f2e63417_c984_411b_91d6_38e525872bc4__dea41b59_a856_479e_a726_54ced643cb3e_value=[0.05 0] f_test__f2e63417_c984_411b_91d6_38e525872bc4__0999d278_0ee6_4079_a1a7_d7f4ab4a2dd8_value=[0 0.05] f_test__f2e63417_c984_411b_91d6_38e525872bc4__5d348754_bbeb_42a7_bb8a_89f661a8fb4f_value=[0 0.05] f_test__f2e63417_c984_411b_91d6_38e525872bc4__a3e93897_bf0f_4d21_b4ec_91c0ed71e260_out=[2 0] f_test__f2e63417_c984_411b_91d6_38e525872bc4__7efe8d36_727a_420b_8660_1778add8ee36_out=[0 2]
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
-requestMedia texture=1 asset=0 flags=0 time=NaN
 requestMedia texture=2 asset=1 flags=0 time=NaN
+requestMedia texture=1 asset=0 flags=0 time=NaN
 
 frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
-requestMedia texture=1 asset=0 flags=0 time=NaN
 requestMedia texture=2 asset=1 flags=0 time=NaN
+requestMedia texture=1 asset=0 flags=0 time=NaN

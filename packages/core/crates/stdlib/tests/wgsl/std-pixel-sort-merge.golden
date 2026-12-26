@@ -1,6 +1,6 @@
 case std-pixel-sort-merge, enums [], types []
 pass 0 bce21906dde4c3ea 1712
-pass 1 e35ccd5b1d71e585 6791
-pass 2 1bf0b6044d102138 9517
+pass 1 a5632c962bed4076 6791
+pass 2 a5d5f4a0cabc7ca0 9517
 pass 3 c8b6aed1b500fd36 2764
 pass 4 6f722f5dff71e6a2 2436

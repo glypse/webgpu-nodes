@@ -14,7 +14,7 @@ requestMedia texture=1 asset=0 flags=0 time=NaN
 draw program=0 width=5 height=1 frame=64 values=0 targetCount=1 textureCount=0 targets=[3] textures=[]
 draw program=1 width=5 height=1 frame=96 values=0 targetCount=1 textureCount=1 targets=[4] textures=[3]
 draw program=2 width=5 height=1 frame=128 values=0 targetCount=1 textureCount=2 targets=[5] textures=[3 4]
-draw program=3 width=64 height=4 frame=176 values=224 targetCount=1 textureCount=3 targets=[2] textures=[1 5 4]
+draw program=3 width=64 height=4 frame=176 values=224 targetCount=1 textureCount=3 targets=[2] textures=[1 4 5]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]

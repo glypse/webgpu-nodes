@@ -50,6 +50,60 @@ pub fn render_plan_wire_text(plan: &RenderPlan) -> serde_json::Result<String> {
     Ok(out)
 }
 
+/// A pass's JSON, written once.
+fn pass_text(pass: &PassDecl) -> serde_json::Result<&str> {
+    Ok(match pass.wire.0.get() {
+        Some(text) => text,
+        None => {
+            let text = serde_json::to_string(&pass_json(pass))?;
+            pass.wire.0.get_or_init(|| text)
+        }
+    })
+}
+
+/// Adds the steps of the frame program that `text`, JSON of a plan or part of one, names.
+fn steps_in(text: &str, out: &mut Vec<usize>) {
+    const KEY: &str = "\"step\":";
+    let mut rest = text;
+    while let Some(at) = rest.find(KEY) {
+        rest = &rest[at + KEY.len()..];
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        if let Ok(step) = rest[..digits].parse() {
+            out.push(step);
+        }
+    }
+}
+
+/// The steps the passes and loops of `nodes` name. A string of JSON, in what is quoted, has no
+/// unescaped quote, so the scan finds the steps and nothing else.
+pub(super) fn steps_named_by_nodes(
+    nodes: &[PlanNode],
+    out: &mut Vec<usize>,
+) -> serde_json::Result<()> {
+    for node in nodes {
+        match node {
+            PlanNode::Pass(pass) => steps_in(pass_text(pass)?, out),
+            PlanNode::Loop(decl) => {
+                steps_in(&serde_json::to_string(&loop_head_json(decl))?, out);
+                for list in [&decl.start, &decl.body, &decl.next] {
+                    steps_named_by_nodes(list, out)?;
+                }
+            }
+            PlanNode::Copy(copy) => steps_in(&serde_json::to_string(&copy_json(copy))?, out),
+        }
+    }
+    Ok(())
+}
+
+/// The steps a resource's size names.
+pub(super) fn steps_named_by_resource(
+    resource: &ResourceDecl,
+    out: &mut Vec<usize>,
+) -> serde_json::Result<()> {
+    steps_in(&serde_json::to_string(&resource_json(resource))?, out);
+    Ok(())
+}
+
 fn write_nodes(out: &mut String, nodes: &[PlanNode]) -> serde_json::Result<()> {
     out.push('[');
     for (i, node) in nodes.iter().enumerate() {
@@ -58,14 +112,7 @@ fn write_nodes(out: &mut String, nodes: &[PlanNode]) -> serde_json::Result<()> {
         }
         match node {
             PlanNode::Pass(pass) => {
-                let text = match pass.wire.0.get() {
-                    Some(text) => text,
-                    None => {
-                        let text = serde_json::to_string(&pass_json(pass))?;
-                        pass.wire.0.get_or_init(|| text)
-                    }
-                };
-                out.push_str(text);
+                out.push_str(pass_text(pass)?);
             }
             PlanNode::Loop(decl) => {
                 let mut head = serde_json::to_string(&loop_head_json(decl))?;

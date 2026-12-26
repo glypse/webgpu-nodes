@@ -150,6 +150,12 @@ pub enum FrameRead {
     },
 }
 
+/// A text in a digest, with its length first, so what follows can't be read as part of it.
+fn hash_text(hasher: &mut Xxh3, text: &str) {
+    hasher.update(&(text.len() as u32).to_le_bytes());
+    hasher.update(text.as_bytes());
+}
+
 /// A digest of what deciding whether `instance` hoists looks at, as `hoists_own` does.
 pub(super) fn scan_digest(instance: &Instance<'_>) -> u64 {
     let doc = instance.doc;
@@ -160,15 +166,15 @@ pub(super) fn scan_digest(instance: &Instance<'_>) -> u64 {
         let cpu = nested.is_none() && instance.descriptor(node).cpu.is_some();
         computes[at] = cpu;
         if nested.is_some() || cpu {
-            hasher.update(node.id.as_bytes());
-            hasher.update(node.node_type.as_bytes());
-            hasher.update(nested.unwrap_or("").as_bytes());
+            hash_text(&mut hasher, &node.id);
+            hash_text(&mut hasher, &node.node_type);
+            hash_text(&mut hasher, nested.unwrap_or(""));
             let zone = instance
                 .zones
                 .node_zone
                 .get(&node.id)
                 .and_then(|z| z.as_deref());
-            hasher.update(zone.unwrap_or("\u{0}").as_bytes());
+            hash_text(&mut hasher, zone.unwrap_or("\u{0}"));
             hasher.update(b"|");
         }
     }
@@ -181,10 +187,9 @@ pub(super) fn scan_digest(instance: &Instance<'_>) -> u64 {
                 &edge.target,
                 &edge.target_handle,
             ] {
-                hasher.update(part.as_bytes());
-                hasher.update(b"\0");
+                hash_text(&mut hasher, part);
             }
-            hasher.update(target.as_bytes());
+            hash_text(&mut hasher, target);
         }
     }
     hasher.digest()
@@ -537,9 +542,10 @@ impl DefShape {
         if !off(Check::GroupInterface) {
             // A uniform input keeps its default as the value it falls back to.
             for (handle, value) in &doc.defaults {
-                hasher.update(handle.as_bytes());
+                hash_text(hasher, handle);
                 serde_json::to_writer(&mut XxhWriter(hasher), value).expect("a value serialises");
             }
+            hasher.update(b"|");
         }
         if !off(Check::Group) {
             for &at in &self.nodes {
@@ -549,11 +555,12 @@ impl DefShape {
                 let held = removed.of(node);
                 for (name, value) in &node.data.values {
                     if !held.contains(&name.as_str()) {
-                        hasher.update(name.as_bytes());
+                        hash_text(hasher, name);
                         serde_json::to_writer(&mut XxhWriter(hasher), value)
                             .expect("a value serialises");
                     }
                 }
+                hasher.update(b"|");
             }
         }
         for shape in &self.nested {
@@ -714,8 +721,8 @@ fn stamp_node<'g>(
     }
     hasher.update(b"|");
     let mut zone = |name: &str, found: Option<&str>| {
-        hasher.update(name.as_bytes());
-        hasher.update(found.unwrap_or("\u{0}").as_bytes());
+        hash_text(&mut hasher, name);
+        hash_text(&mut hasher, found.unwrap_or("\u{0}"));
     };
     // A node no zone holds is in none, whether or not the analysis lists it.
     let node_zone = zones
@@ -740,8 +747,8 @@ fn stamp_node<'g>(
         let mut fx = FxHasher::default();
         found.kind.hash(&mut fx);
         hasher.update(&fx.finish().to_le_bytes());
-        hasher.update(found.input_id.as_bytes());
-        hasher.update(found.output_id.as_bytes());
+        hash_text(&mut hasher, &found.input_id);
+        hash_text(&mut hasher, &found.output_id);
     }
     if let Some(definition) = node.definition_ref().filter(|_| !off(Check::Group)) {
         let shape = defs.shape(project, env.sources, definition, reads.map(|r| &**r));
@@ -879,4 +886,22 @@ fn seeds_of(instance: &Instance<'_>, seed_type: &str) -> Vec<String> {
         .filter(|n| n.is(seed_type))
         .map(|n| n.id.clone())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn texts_that_meet_in_a_digest_are_told_apart() {
+        let digest = |parts: &[&str]| {
+            let mut hasher = Xxh3::new();
+            for part in parts {
+                hash_text(&mut hasher, part);
+            }
+            hasher.digest()
+        };
+        assert_ne!(digest(&["a1", "2"]), digest(&["a", "12"]));
+        assert_ne!(digest(&["ab", ""]), digest(&["a", "b"]));
+    }
 }

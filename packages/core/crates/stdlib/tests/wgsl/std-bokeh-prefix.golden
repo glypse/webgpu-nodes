@@ -1,20 +1,20 @@
 case std-bokeh-prefix, enums [0], types []
-pass 0 bbfdfb48841a88fc 3349
+pass 0 3a78d581e2bbac0a 3349
 pass 1 aa7f8a1aa02b7517 2713
-pass 2 6480c819ebae6b20 3788
+pass 2 88485069971293ee 3788
 pass 3 6f722f5dff71e6a2 2436
 case std-bokeh-prefix, enums [1], types []
-pass 0 e80a21ddea87efd8 3351
+pass 0 4e46a4c896a6c36a 3351
 pass 1 aa7f8a1aa02b7517 2713
-pass 2 6480c819ebae6b20 3788
+pass 2 88485069971293ee 3788
 pass 3 6f722f5dff71e6a2 2436
 case std-bokeh-prefix, enums [2], types []
-pass 0 9971c2a3c79f89d4 3351
+pass 0 7b81c8c4f2f716d2 3351
 pass 1 aa7f8a1aa02b7517 2713
-pass 2 6480c819ebae6b20 3788
+pass 2 88485069971293ee 3788
 pass 3 6f722f5dff71e6a2 2436
 case std-bokeh-prefix, enums [3], types []
-pass 0 a1cdc2f13ea20f1d 3515
+pass 0 dbd55dabaecd325f 3515
 pass 1 aa7f8a1aa02b7517 2713
-pass 2 6480c819ebae6b20 3788
+pass 2 88485069971293ee 3788
 pass 3 6f722f5dff71e6a2 2436
