@@ -223,6 +223,8 @@ pub struct GraphModel {
     saved: ProjectSnapshot,
     /// The last render plan, reused by queries while nothing it reads changes.
     pub(crate) plans: super::queries::PlanCache,
+    /// The link analyses last given out, to answer with what changed since.
+    pub(crate) links: super::link_analysis::LinkStore,
     /// The groups whose library versions stay out of the project, by id.
     replaced: Vec<String>,
     /// Whether the project holds the whole library, or only what its documents reach.
@@ -298,6 +300,7 @@ impl GraphModel {
             gesture_pending: false,
             saved: ProjectSnapshot::default(),
             plans: super::queries::PlanCache::default(),
+            links: super::link_analysis::LinkStore::default(),
             replaced: replaced.iter().map(|id| (*id).to_owned()).collect(),
             whole_library: whole,
         };

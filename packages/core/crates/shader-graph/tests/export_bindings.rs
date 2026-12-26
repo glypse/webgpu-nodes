@@ -12,9 +12,9 @@ use shader_graph::export::{
 use shader_graph::graph::GroupsExport;
 use shader_graph::graph::query_results::{
     EntryWire, FrameAnalysisWire, FrameLinkWire, FrameValueAnalysisWire, InputDefWire,
-    OutdatedLibraryWire, OutputDefWire, PathLabelWire, PrunableGroupWire, SearchResultWire,
-    SocketRefWire, SocketsWire, TextureLinkWire, TypeChoiceWire, TypesWire, UniformValueWire,
-    VariableChoiceWire, ZoneAnalysisWire, ZoneItemWire,
+    LinkAnalysisWire, OutdatedLibraryWire, OutputDefWire, PathLabelWire, PrunableGroupWire,
+    SearchResultWire, SocketRefWire, SocketsWire, TextureLinkWire, TypeChoiceWire, TypesWire,
+    UniformValueWire, VariableChoiceWire, ZoneAnalysisWire, ZoneItemWire,
 };
 use shader_graph::graph::{
     AppliedWire, BatchResult, Command, GraphDocument, GraphEdge, GraphNode, GraphProject,
@@ -57,6 +57,7 @@ fn export_bindings() {
     FrameLinkWire::export_all(&config).expect("FrameLinkWire exports");
     SocketRefWire::export_all(&config).expect("SocketRefWire exports");
     FrameValueAnalysisWire::export_all(&config).expect("FrameValueAnalysisWire exports");
+    LinkAnalysisWire::export_all(&config).expect("LinkAnalysisWire exports");
     UniformValueWire::export_all(&config).expect("UniformValueWire exports");
     OutdatedLibraryWire::export_all(&config).expect("OutdatedLibraryWire exports");
     GroupsExport::export_all(&config).expect("GroupsExport exports");

@@ -178,6 +178,15 @@ pub enum Query {
     PassLinks(Option<PathArgs>),
     /// The render targets of the pass list, by node id.
     PassRenders,
+    /// The texture links and frame values of the document at a path (`passLinks` and
+    /// `frameValueAnalysis` in one): what changed since the answer with version `since`, or all of
+    /// it when that isn't the last one given out for the path.
+    LinkAnalysis {
+        #[serde(default)]
+        path: Option<Vec<String>>,
+        #[serde(default)]
+        since: Option<u64>,
+    },
     /// Which outputs of a document carry a frame value, and which links carry one.
     FrameValueAnalysis(Option<PathArgs>),
     /// The edges of the document at a path that the current targets can't run.
@@ -519,6 +528,10 @@ impl GraphModel {
                 let path = self.path_arg(optional_path(args));
                 ser(&self.pass_links(&path))?
             }
+            Query::LinkAnalysis { path, since } => {
+                let path = self.path_arg(path.as_deref());
+                ser(&self.link_analysis(&path, *since))?
+            }
             Query::PassRenders => {
                 let renders: ById<SocketRefWire> = self
                     .pass_analysis()
@@ -827,6 +840,11 @@ impl GraphModel {
 pub struct PlanCache(RefCell<Vec<CachedPlanEntry>>);
 
 impl PlanCache {
+    /// The latest plan made.
+    pub(crate) fn last(&self) -> Option<Rc<CachedPlan>> {
+        self.0.borrow().first().map(|entry| entry.plan.clone())
+    }
+
     /// Moves the plan whose graph is the project's now to the front, if one is kept: an edit
     /// after an undo then starts from the state the undo returned to, not the one it left.
     pub(crate) fn returned_to(
@@ -865,10 +883,24 @@ fn find_plan(
     project: &super::GraphProject,
     assets: &[crate::assets::Asset],
 ) -> Option<Rc<CachedPlan>> {
+    // Plans made with the same ignored values hash the project to the same text: once for them all.
+    let mut hashed: Vec<(Rc<IgnoredValues>, String)> = Vec::new();
     let at = entries.iter_mut().position(|entry| {
         entry.context == context && {
-            let hash = entry.hash.clone();
-            entry.current_hash(project, assets) == hash
+            let revision = project.content_revision();
+            if entry.current.0 != revision
+                && let Some((_, hash)) = hashed
+                    .iter()
+                    .find(|(ignored, _)| Rc::ptr_eq(ignored, &entry.plan.ignored))
+            {
+                entry.current = (revision, hash.clone());
+            }
+            let known = entry.current.0 == revision;
+            let current = entry.current_hash(project, assets).to_owned();
+            if !known {
+                hashed.push((entry.plan.ignored.clone(), current.clone()));
+            }
+            current == entry.hash
         }
     })?;
     let entry = entries.remove(at);
@@ -908,7 +940,7 @@ impl CachedPlanEntry {
 pub struct CachedPlan {
     pub plan: RenderPlan,
     /// What the next plan can reuse of this one's frame values.
-    reuse: crate::codegen::PlanReuse,
+    pub(crate) reuse: crate::codegen::PlanReuse,
     /// The uniform inputs the plan's hash ignores.
     ignored: Rc<IgnoredValues>,
     json: OnceCell<String>,

@@ -338,10 +338,24 @@ impl<'g> FrameValueAnalysis<'g> {
         graph: CodegenGraph<'g>,
         previous: Option<(&'g FrameReuse, &'g FrameProgram)>,
     ) -> Self {
+        Self::after_with(graph, TextureSources::new(graph), previous)
+    }
+
+    /// `after`, with texture sources another analysis shares.
+    pub fn after_with(
+        graph: CodegenGraph<'g>,
+        sources: Rc<TextureSources<'g>>,
+        previous: Option<(&'g FrameReuse, &'g FrameProgram)>,
+    ) -> Self {
         let reusing = previous
             .filter(|(reuse, _)| reuse.holds_assets_of(graph.project))
             .map(|(reuse, program)| Rc::new(Reusing::new(reuse, program)));
-        Self::reusing(graph, TextureSources::new(graph), reusing)
+        Self::reusing(graph, sources, reusing)
+    }
+
+    /// What `edge`, of the document of `instance`, does with frame values, if anything.
+    pub fn link_in(&self, instance: &Rc<Instance<'g>>, edge: &GraphEdge) -> Option<FrameLink> {
+        self.link_of(instance, edge)
     }
 
     /// Whether an output of a node of the document computed at `path` is a frame value.
@@ -413,14 +427,18 @@ impl<'g> FrameValueAnalysis<'g> {
     /// What `edge`, of the document computed at `path`, does with frame values, if anything.
     pub fn link(&self, path: &[String], edge: &GraphEdge) -> Option<FrameLink> {
         let instance = self.sources.instance(path)?;
+        self.link_of(&instance, edge)
+    }
+
+    fn link_of(&self, instance: &Rc<Instance<'g>>, edge: &GraphEdge) -> Option<FrameLink> {
         let target = instance.doc.node(&edge.target)?;
-        match self.output_in(&instance, &edge.source, &edge.source_handle) {
+        match self.output_in(instance, &edge.source, &edge.source_handle) {
             FrameResult::Frame => Some(FrameLink::Frame),
             FrameResult::Texture => None,
-            FrameResult::PerPixel(_) if self.unpicked(&instance).contains(&edge.target) => None,
+            FrameResult::PerPixel(_) if self.unpicked(instance).contains(&edge.target) => None,
             FrameResult::PerPixel(_) if enters_compute_zone(&instance.zones, edge) => {
                 let source = instance.doc.node_index(&edge.source);
-                self.varies_by_pixel(&instance, source, &edge.source_handle)
+                self.varies_by_pixel(instance, source, &edge.source_handle)
                     .then(|| FrameLink::Invalid {
                         reason: COMPUTE_PIXEL_REASON.to_owned(),
                     })

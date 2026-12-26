@@ -4,7 +4,7 @@ use rustc_hash::FxHashSet;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::sources::{SocketRef, TextureResolution, TextureSource, TextureSources};
+use super::sources::{Instance, SocketRef, TextureResolution, TextureSource, TextureSources};
 use crate::codegen::CodegenGraph;
 use crate::graph::{FRAG_OUTPUT, GROUP_OUTPUT, GraphEdge};
 use crate::zones::OrderedMap;
@@ -30,8 +30,13 @@ pub struct PassAnalysis<'g> {
 
 impl<'g> PassAnalysis<'g> {
     pub fn new(graph: CodegenGraph<'g>) -> Self {
+        Self::with_sources(graph, TextureSources::new(graph))
+    }
+
+    /// Reads textures through `sources`, which another analysis may share.
+    pub fn with_sources(graph: CodegenGraph<'g>, sources: Rc<TextureSources<'g>>) -> Self {
         Self {
-            sources: TextureSources::new(graph),
+            sources,
             graph,
             renders: RefCell::new(None),
         }
@@ -40,11 +45,18 @@ impl<'g> PassAnalysis<'g> {
     /// What `edge`, of the document computed at `path`, does with a texture, if anything.
     pub fn link(&self, path: &[String], edge: &GraphEdge) -> Option<TextureLink> {
         let instance = self.sources.instance(path)?;
+        self.link_in(path, &instance, edge)
+    }
+
+    /// `link`, for an instance already looked up: the types come from its per-node cache.
+    pub fn link_in(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        edge: &GraphEdge,
+    ) -> Option<TextureLink> {
         let target = instance.doc.node(&edge.target)?;
-        let resolver = self.graph.resolver;
-        let target_type = resolver
-            .resolve(self.graph.project, target, &instance.bindings)
-            .input_type(&edge.target_handle);
+        let target_type = instance.types(target).input_type(&edge.target_handle);
         if target_type.is_some_and(|t| t.is_buffer()) {
             return self
                 .sources
@@ -76,12 +88,7 @@ impl<'g> PassAnalysis<'g> {
                 _ => None,
             };
         }
-        let source_type = resolver.infer_handle_type(
-            self.graph.project,
-            &edge.source,
-            &edge.source_handle,
-            &instance.bindings,
-        );
+        let source_type = instance.output_type(&edge.source, &edge.source_handle);
         if !source_type.is_texture() {
             return None;
         }

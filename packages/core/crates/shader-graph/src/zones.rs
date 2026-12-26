@@ -715,10 +715,11 @@ pub fn cached_zone_analysis(
 }
 
 fn zone_fingerprint(doc: &GraphDocument, options: &ZoneOptions, root: bool) -> u128 {
-    let mut hasher = xxhash_rust::xxh3::Xxh3::new();
+    // Written to one buffer and hashed once: a call per piece costs more than the hashing.
+    let mut bytes: Vec<u8> = Vec::with_capacity(64 * (doc.nodes().len() + doc.edges().len()) + 256);
     let mut text = |s: &str| {
-        hasher.update(&(s.len() as u64).to_le_bytes());
-        hasher.update(s.as_bytes());
+        bytes.extend_from_slice(&(s.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(s.as_bytes());
     };
     text(if root { "|root" } else { "|definition" });
     for set in [
@@ -752,7 +753,7 @@ fn zone_fingerprint(doc: &GraphDocument, options: &ZoneOptions, root: bool) -> u
         text(&edge.target);
         text(&edge.target_handle);
     }
-    hasher.digest128()
+    xxhash_rust::xxh3::xxh3_128(&bytes)
 }
 
 /// What a document's own nodes hold of what `ZoneOptions` lists.

@@ -798,6 +798,37 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "The texture links and frame values of the document at a path (`passLinks` and\n`frameValueAnalysis` in one): what changed since the answer with version `since`, or all of\nit when that isn't the last one given out for the path.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "linkAnalysis"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": ["array", "null"],
+							"items": {
+								"type": "string"
+							},
+							"default": null
+						},
+						"since": {
+							"type": ["integer", "null"],
+							"format": "uint64",
+							"minimum": 0,
+							"default": null
+						}
+					},
+					"additionalProperties": false
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Which outputs of a document carry a frame value, and which links carry one.",
 			"type": "object",
 			"properties": {

@@ -654,6 +654,33 @@ pub struct FrameValueAnalysisWire {
     pub links: IndexMap<String, Option<FrameLinkWire>>,
 }
 
+/// What `linkAnalysis` answers: the texture links and the frame values of the document at a
+/// path, as what changed since the answer the caller holds (`version`), or the whole answer
+/// when `full`. An entry in `pass` or `frame` that is `null` is a link doing nothing.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkAnalysisWire {
+    /// The version the caller holds once it applies this, and sends back as `since`.
+    pub version: u64,
+    /// Whether this replaces what the caller holds, not changes it.
+    pub full: bool,
+    /// Links (by edge id) whose texture link is new or changed.
+    #[ts(as = "BTreeMap<String, Option<TextureLinkWire>>")]
+    pub pass: IndexMap<String, Option<TextureLinkWire>>,
+    /// Edges gone.
+    pub pass_removed: Vec<String>,
+    /// Nodes (by id) whose outputs' frame values are new or changed, by output handle.
+    #[ts(type = "Record<string, Record<string, boolean>>")]
+    pub outputs: IndexMap<String, IndexMap<String, bool>>,
+    /// Nodes gone.
+    pub outputs_removed: Vec<String>,
+    /// Links (by edge id) whose frame link is new or changed.
+    #[ts(as = "BTreeMap<String, Option<FrameLinkWire>>")]
+    pub frame: IndexMap<String, Option<FrameLinkWire>>,
+    /// Edges gone.
+    pub frame_removed: Vec<String>,
+}
+
 /// A uniform's value: one number, or its components.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema, TS)]
 #[serde(untagged)]
@@ -789,6 +816,10 @@ pub fn result_schemas(generator: &mut SchemaGenerator) -> BTreeMap<&'static str,
     put(
         "frameValueAnalysis",
         generator.subschema_for::<FrameValueAnalysisWire>(),
+    );
+    put(
+        "linkAnalysis",
+        generator.subschema_for::<LinkAnalysisWire>(),
     );
     put(
         "unavailableLinks",

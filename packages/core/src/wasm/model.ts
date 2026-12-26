@@ -6,6 +6,7 @@ import type { GroupsExport } from "../generated/GroupsExport";
 import type { Incompatibility } from "../generated/Incompatibility";
 import type { LayoutGraph } from "../generated/LayoutGraph";
 import type { LayoutPlacement } from "../generated/LayoutPlacement";
+import type { LinkAnalysisWire } from "../generated/LinkAnalysisWire";
 import type { OutdatedLibraryWire } from "../generated/OutdatedLibraryWire";
 import type { PathLabelWire } from "../generated/PathLabelWire";
 import type { PropsSchema } from "../generated/PropsSchema";
@@ -231,9 +232,14 @@ export type NodeSockets = {
 	outputTypes: Record<string, SocketType>;
 };
 
-type FrameValueWire = {
+/** What the core's `linkAnalysis` answers added up for a document, with the version the core knows it by. */
+type LinkAnalysisHeld = {
+	version: number;
+	/** The analysis revision it holds at. */
+	revision: number;
+	pass: Record<string, TextureLink | null>;
 	outputs: Record<string, Record<string, boolean>>;
-	links: Record<string, FrameLink | null>;
+	frame: Record<string, FrameLink | null>;
 };
 
 /** Texture links and render targets of the document at a path. */
@@ -338,6 +344,9 @@ export class GraphModel {
 	 */
 	private readonly analysis = this.createVersion();
 	private readonly memos = new Map<string, Memo>();
+	/** The link analyses of each document, by path, kept up with the changes the core sends. */
+	private readonly linkHeld = new Map<string, LinkAnalysisHeld>();
+	private recentLinks: { path: readonly string[]; held: LinkAnalysisHeld } | undefined;
 	/**
 	 * The standard library documents the project holds that no one has read yet: they stay out of
 	 * `project.definitions` until `definition` copies one in.
@@ -607,6 +616,8 @@ export class GraphModel {
 		}
 		this.loadMirror();
 		this.memos.clear();
+		this.linkHeld.clear();
+		this.recentLinks = undefined;
 		this.structure.value++;
 		this.content.value++;
 		this.analysis.value++;
@@ -1274,11 +1285,43 @@ export class GraphModel {
 	}
 
 	private passLinks(path: readonly string[]): Record<string, TextureLink | null> {
-		return this.memo(
-			`passLinks:${keyOf(path)}`,
-			() => this.read<Record<string, TextureLink | null>>("passLinks", { path }),
-			this.analysis.value,
-		);
+		return this.linkAnalysis(path).pass;
+	}
+
+	/**
+	 * The texture links and frame values of the document at `path`: the core sends what changed
+	 * since the version this holds, and the rest stays as it was.
+	 */
+	private linkAnalysis(path: readonly string[]): LinkAnalysisHeld {
+		const revision = this.analysis.value;
+		// Every link of a graph asks for the same path's, which is not worth a key each.
+		const recent = this.recentLinks;
+		if (recent?.path === path && recent.held.revision === revision) return recent.held;
+		const key = keyOf(path);
+		const held = this.linkHeld.get(key);
+		if (held?.revision === revision) {
+			this.recentLinks = { path, held };
+			return held;
+		}
+		const answer = this.read<LinkAnalysisWire>("linkAnalysis", {
+			path,
+			since: held?.version ?? null,
+		});
+		const next: LinkAnalysisHeld =
+			held && !answer.full
+				? held
+				: { version: 0, revision, pass: {}, outputs: {}, frame: {} };
+		Object.assign(next.pass, answer.pass);
+		Object.assign(next.outputs, answer.outputs);
+		Object.assign(next.frame, answer.frame);
+		for (const id of answer.passRemoved) Reflect.deleteProperty(next.pass, id);
+		for (const id of answer.outputsRemoved) Reflect.deleteProperty(next.outputs, id);
+		for (const id of answer.frameRemoved) Reflect.deleteProperty(next.frame, id);
+		next.version = answer.version;
+		next.revision = revision;
+		this.linkHeld.set(key, next);
+		this.recentLinks = { path, held: next };
+		return next;
 	}
 
 	/** The renders walk the whole graph from its outputs, so only a caller that needs them asks. */
@@ -1293,17 +1336,9 @@ export class GraphModel {
 	frameValueAnalysis(): FrameValueView {
 		return {
 			isFrameValue: (path, node, handle) =>
-				this.frameWire(path).outputs[node]?.[handle] === true,
-			link: (path, edge) => this.frameWire(path).links[edge.id] ?? undefined,
+				this.linkAnalysis(path).outputs[node]?.[handle] === true,
+			link: (path, edge) => this.linkAnalysis(path).frame[edge.id] ?? undefined,
 		};
-	}
-
-	private frameWire(path: readonly string[]): FrameValueWire {
-		return this.memo(
-			`frameValues:${keyOf(path)}`,
-			() => this.read<FrameValueWire>("frameValueAnalysis", { path }),
-			this.analysis.value,
-		);
 	}
 
 	// ── Codegen ─────────────────────────────────────────────────────────────

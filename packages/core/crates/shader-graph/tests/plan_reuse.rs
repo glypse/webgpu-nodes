@@ -132,12 +132,93 @@ fn same_analysis(model: &GraphModel, what: &str) {
         "args": { "path": [] }
     }))
     .expect("a query");
+    same_link_analysis(model, what);
     let fresh = GraphModel::with_ids(model.project().clone(), IdSource::sequential());
     assert_eq!(
         model.query_text(&query).expect("answers"),
         fresh.query_text(&query).expect("answers"),
         "{what}: the frame value analysis after a plan differs from a fresh one"
     );
+}
+
+/// What a front end holds of `linkAnalysis`, as the facade keeps it.
+#[derive(Default)]
+struct Mirror {
+    version: Option<u64>,
+    pass: std::collections::BTreeMap<String, Value>,
+    outputs: std::collections::BTreeMap<String, Value>,
+    frame: std::collections::BTreeMap<String, Value>,
+}
+
+thread_local! {
+    static MIRRORS: std::cell::RefCell<std::collections::BTreeMap<String, Mirror>> =
+        std::cell::RefCell::default();
+}
+
+/// `linkAnalysis`, asked with the version the last answer for the path gave, and its changes
+/// applied to what was held, is `passLinks` and `frameValueAnalysis`, which answer whole.
+fn same_link_analysis(model: &GraphModel, what: &str) {
+    let ask = |kind: &str, args: Value| -> Value {
+        let query: Query =
+            serde_json::from_value(serde_json::json!({ "kind": kind, "args": args }))
+                .expect("a query");
+        serde_json::from_str(&model.query_text(&query).expect("answers")).expect("JSON")
+    };
+    let mut paths: Vec<Vec<String>> = vec![Vec::new()];
+    paths.extend(
+        model
+            .root()
+            .nodes()
+            .iter()
+            .filter(|n| n.definition_ref().is_some())
+            .take(2)
+            .map(|n| vec![n.id.clone()]),
+    );
+    for path in paths {
+        let key = format!("{path:?}");
+        let held = MIRRORS
+            .with(|m| m.borrow_mut().remove(&key))
+            .unwrap_or_default();
+        let mut mirror = held;
+        let answer = ask(
+            "linkAnalysis",
+            serde_json::json!({ "path": path, "since": mirror.version }),
+        );
+        if answer["full"] == true {
+            mirror = Mirror::default();
+        }
+        let apply =
+            |held: &mut std::collections::BTreeMap<String, Value>, set: &str, gone: &str| {
+                for (id, value) in answer[set].as_object().expect("an object") {
+                    held.insert(id.clone(), value.clone());
+                }
+                for id in answer[gone].as_array().expect("an array") {
+                    held.remove(id.as_str().expect("an id"));
+                }
+            };
+        apply(&mut mirror.pass, "pass", "passRemoved");
+        apply(&mut mirror.outputs, "outputs", "outputsRemoved");
+        apply(&mut mirror.frame, "frame", "frameRemoved");
+        mirror.version = answer["version"].as_u64();
+        let whole_pass = ask("passLinks", serde_json::json!({ "path": path }));
+        let whole_frame = ask("frameValueAnalysis", serde_json::json!({ "path": path }));
+        let same = |held: &std::collections::BTreeMap<String, Value>, whole: &Value, name: &str| {
+            let whole: std::collections::BTreeMap<String, Value> = whole
+                .as_object()
+                .expect("an object")
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            assert_eq!(
+                held, &whole,
+                "{what}: the held {name} of {path:?} differ from a whole answer"
+            );
+        };
+        same(&mirror.pass, &whole_pass, "texture links");
+        same(&mirror.outputs, &whole_frame["outputs"], "frame outputs");
+        same(&mirror.frame, &whole_frame["links"], "frame links");
+        MIRRORS.with(|m| m.borrow_mut().insert(key, mirror));
+    }
 }
 
 /// Which parts of two plans' JSON differ: the plan's keys, and the passes by id.
@@ -1606,4 +1687,46 @@ fn an_edit_after_an_undo_starts_from_the_state_the_undo_returned_to() {
         before.plan.frame.steps.len()
     );
     assert!(check(&model, "after an undo and an edit"));
+}
+
+#[test]
+fn an_edit_that_changes_no_link_analysis_gives_an_empty_change() {
+    let mut model = fixture("perf/demo.json");
+    let ask = |model: &GraphModel, since: Value| -> Value {
+        let query: Query = serde_json::from_value(
+            serde_json::json!({ "kind": "linkAnalysis", "args": { "path": [], "since": since } }),
+        )
+        .expect("a query");
+        serde_json::from_str(&model.query_text(&query).expect("answers")).expect("JSON")
+    };
+    let first = ask(&model, Value::Null);
+    assert_eq!(first["full"], true);
+    assert!(!first["pass"].as_object().expect("an object").is_empty());
+    let node = model.root().nodes()[0].id.clone();
+    model
+        .apply(
+            &serde_json::from_value(serde_json::json!({
+                "kind": "moveNodes",
+                "args": { "from": { node.clone(): { "x": 0.0, "y": 0.0 } }, "offset": { "x": 5.0, "y": 0.0 } }
+            }))
+            .expect("a command"),
+        )
+        .expect("applies");
+    let second = ask(&model, first["version"].clone());
+    assert_eq!(second["full"], false);
+    for key in ["pass", "outputs", "frame"] {
+        assert!(
+            second[key].as_object().expect("an object").is_empty(),
+            "{key}"
+        );
+    }
+    assert_eq!(second["version"], first["version"]);
+    // Asked with a version it doesn't hold, it answers whole.
+    assert_eq!(
+        ask(
+            &model,
+            serde_json::json!(first["version"].as_u64().unwrap_or(0) + 1000)
+        )["full"],
+        true
+    );
 }

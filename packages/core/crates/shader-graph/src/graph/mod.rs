@@ -15,6 +15,7 @@ pub use hydrate::normalise_document;
 mod import_groups;
 pub use import_groups::GroupsExport;
 mod limits;
+mod link_analysis;
 mod model;
 mod model_assets;
 mod model_custom;

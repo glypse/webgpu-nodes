@@ -1,7 +1,6 @@
 //! The player's state: the loaded plan, its textures, uniform blocks and frame
 //! values, and what a frame is drawn from. `walk.rs` records a frame's commands.
 
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use frame_ir::{Env, Lanes, Program, Ref, Run, Schedule, Source, source_value};
@@ -836,7 +835,12 @@ impl Player {
         // A large plan has thousands of uniforms, and as many fields and sources reading
         // them. The values are pairs so the map is of a type the player's binary already
         // has: a type of its own would add a kilobyte to it.
-        let mut places = BTreeMap::<&str, (usize, usize)>::new();
+        let mut places = std::collections::HashMap::<
+            &str,
+            (usize, usize),
+            std::hash::BuildHasherDefault<NameHasher>,
+        >::default();
+        places.reserve(self.uniforms.len());
         for (at, (name, values)) in self.uniforms.iter().enumerate() {
             places.insert(name.as_str(), (at, values.len()));
         }
@@ -1314,4 +1318,26 @@ pub(crate) fn visit(
         }
     }
     Ok(())
+}
+
+/// Hashes uniform names (FNV-1a): short keys, nothing adversarial, and no random state to seed.
+#[derive(Default)]
+struct NameHasher(u64);
+
+impl std::hash::Hasher for NameHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let mut hash = if self.0 == 0 {
+            0xcbf2_9ce4_8422_2325
+        } else {
+            self.0
+        };
+        for &byte in bytes {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+        self.0 = hash;
+    }
 }

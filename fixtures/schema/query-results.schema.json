@@ -158,6 +158,9 @@
 				"$ref": "#/$defs/LayoutGraph"
 			}
 		},
+		"linkAnalysis": {
+			"$ref": "#/$defs/LinkAnalysisWire"
+		},
 		"missingAsset": {
 			"type": "boolean"
 		},
@@ -339,6 +342,7 @@
 		"isLockedAt",
 		"isValidConnection",
 		"layoutGraphs",
+		"linkAnalysis",
 		"missingAsset",
 		"nodeLabels",
 		"nodeSockets",
@@ -2326,6 +2330,91 @@
 				}
 			],
 			"description": "How a link carries a frame value, as `frameValueAnalysis` answers it."
+		},
+		"LinkAnalysisWire": {
+			"type": "object",
+			"properties": {
+				"version": {
+					"type": "integer",
+					"format": "uint64",
+					"minimum": 0,
+					"description": "The version the caller holds once it applies this, and sends back as `since`."
+				},
+				"full": {
+					"type": "boolean",
+					"description": "Whether this replaces what the caller holds, not changes it."
+				},
+				"pass": {
+					"type": "object",
+					"additionalProperties": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/TextureLinkWire"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"description": "Links (by edge id) whose texture link is new or changed."
+				},
+				"passRemoved": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"description": "Edges gone."
+				},
+				"outputs": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "boolean"
+						}
+					},
+					"description": "Nodes (by id) whose outputs' frame values are new or changed, by output handle."
+				},
+				"outputsRemoved": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"description": "Nodes gone."
+				},
+				"frame": {
+					"type": "object",
+					"additionalProperties": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/FrameLinkWire"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"description": "Links (by edge id) whose frame link is new or changed."
+				},
+				"frameRemoved": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"description": "Edges gone."
+				}
+			},
+			"required": [
+				"version",
+				"full",
+				"pass",
+				"passRemoved",
+				"outputs",
+				"outputsRemoved",
+				"frame",
+				"frameRemoved"
+			],
+			"description": "What `linkAnalysis` answers: the texture links and the frame values of the document at a\npath, as what changed since the answer the caller holds (`version`), or the whole answer\nwhen `full`. An entry in `pass` or `frame` that is `null` is a link doing nothing."
 		},
 		"GroupsExport": {
 			"type": "object",
