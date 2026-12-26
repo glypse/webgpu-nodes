@@ -575,3 +575,30 @@ fn a_compute_zone_nothing_reads_changes_the_hash_when_it_takes_in_a_share() {
     assert!(linked, "the share is put between the zone's boundaries");
     assert_ne!(reachable_shader_hash(&model.project, &[], &ignored), before);
 }
+
+/// A reached zone input is unpaired when its output, which nothing reads, is gone from the file:
+/// what the zone analysis says of the reached part changes with a node nothing reads.
+#[test]
+fn removing_the_unread_output_of_a_reached_zone_input_changes_the_hash() {
+    use crate::zones::ZoneKind;
+    let mut model = model_for(
+        vec![node("time", "time"), node("wave", "sin")],
+        &[
+            ("time", "seconds", "wave", "e"),
+            ("wave", "result", "out", "color"),
+        ],
+    );
+    let zone = model
+        .create_zone(ZoneKind::Repeat, AT)
+        .expect("a zone is made");
+    let item = model.zone_items_of(&zone)[0].id.clone();
+    let output = crate::zones::paired_output_id(model.root().node(&zone).expect("input"))
+        .expect("paired")
+        .to_owned();
+    assert!(model.connect(Connection::new(&zone, &item, "wave", "e")));
+    let ignored = FxHashSet::default();
+    let before = reachable_shader_hash(&model.project, &[], &ignored);
+    model.project.root_mut().remove_nodes([output.as_str()]);
+    model.project.reindex();
+    assert_ne!(reachable_shader_hash(&model.project, &[], &ignored), before);
+}

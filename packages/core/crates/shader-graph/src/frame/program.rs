@@ -1178,6 +1178,28 @@ impl<'g> FrameCompiler<'g> {
         Some(self.as_arg(&value, component))
     }
 
+    /// Whether the value an input of a node reads is dynamic, and the node and output that give
+    /// it when it's a link that isn't refused.
+    pub fn input_dynamic_in(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: usize,
+        input: &str,
+    ) -> (Option<(String, String)>, Option<bool>) {
+        let origin = match instance
+            .feeds_at(node)
+            .find(|(e, _)| e.target_handle == input)
+        {
+            Some((edge, source)) if !self.analysis.is_refused_at(instance, edge, source, node) => {
+                source
+                    .and_then(|at| instance.doc.nodes().get(at))
+                    .map(|found| (found.id.clone(), edge.source_handle.clone()))
+            }
+            _ => None,
+        };
+        (origin, self.input(instance, node, input).map(|v| v.dynamic))
+    }
+
     /// Whether an input may be a value that varies with what the runtime knows,
     /// found without compiling it: what's compiled for an input that no pass
     /// ends up reading would stay in the plan.

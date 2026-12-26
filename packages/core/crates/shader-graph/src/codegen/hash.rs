@@ -27,7 +27,7 @@ use crate::graph::{
 use crate::nodes::resolve_descriptor;
 use crate::passes::TextureSource;
 use crate::types::{NodeData, NodeDescriptor};
-use crate::zones::zone_options;
+use crate::zones::{analyze_zones, is_zone_node_type, zone_options};
 
 /// The definitions whose values a user can edit: every unlocked one, the root
 /// included. Making them all uniform scopes keeps the shader independent of
@@ -74,26 +74,7 @@ pub(crate) fn reachable_shader_hash_of(
     let mut identity = Identity::default();
     serde_json::to_writer(&mut identity, assets).expect("assets serialise");
     identity.separate();
-    // Whether a group holds what only a compute zone can call depends on every document's
-    // zones, reached or not.
-    let options = zone_options(project);
-    for set in [
-        &options.simulating,
-        &options.looping,
-        &options.varying,
-        &options.computing,
-        &options.invoking,
-        &options.sharing,
-        &options.reading,
-    ] {
-        let mut keys: Vec<&String> = set.iter().collect();
-        keys.sort_unstable();
-        for key in keys {
-            identity.write_str(key);
-            identity.separate();
-        }
-        identity.write_str("\u{1e}");
-    }
+    identity.write_bytes(&reach.zones.to_le_bytes());
     let root_nodes = reach.nodes.iter().filter_map(|&at| root.nodes().get(at));
     let root_edges = reach.edges.iter().filter_map(|&at| root.edges().get(at));
     hash_doc(
@@ -131,6 +112,11 @@ pub(crate) fn reachable_shader_hash_of(
 /// fragment output and the links between them, by place, and the definitions
 /// they nest, recursively. It depends on the structure alone.
 struct Reach {
+    /// What the zones say that the reached part is made from: the sets of groups holding what
+    /// only a compute zone can call, which are found over every document, and, in the root, each
+    /// reached node's zone and whether each reached link breaks a zone's rules, which are found
+    /// over all its nodes and links, reached or not.
+    zones: u128,
     nodes: Vec<usize>,
     edges: Vec<usize>,
     definitions: Vec<String>,
@@ -168,16 +154,66 @@ impl Reach {
                 queue.extend(doc.nodes().iter());
             }
         }
+        let nodes: Vec<usize> = (0..root.nodes().len())
+            .filter(|&at| reachable.contains(root.nodes()[at].id.as_str()))
+            .collect();
+        let edges: Vec<usize> = (0..root.edges().len())
+            .filter(|&at| {
+                let e = &root.edges()[at];
+                reachable.contains(e.source.as_str()) && reachable.contains(e.target.as_str())
+            })
+            .collect();
+        let options = zone_options(project);
+        let mut zones = Identity::default();
+        for set in [
+            &options.simulating,
+            &options.looping,
+            &options.varying,
+            &options.computing,
+            &options.invoking,
+            &options.sharing,
+            &options.reading,
+        ] {
+            let mut keys: Vec<&String> = set.iter().collect();
+            keys.sort_unstable();
+            for key in keys {
+                zones.write_str(key);
+                zones.separate();
+            }
+            zones.write_str("\u{1e}");
+        }
+        if root.nodes().iter().any(|n| is_zone_node_type(&n.node_type)) {
+            let analysis = analyze_zones(root.nodes(), root.edges(), &options, true);
+            for &at in &nodes {
+                let id = root.nodes()[at].id.as_str();
+                let zone = analysis.node_zone.get(id).and_then(|z| z.as_deref());
+                for text in [
+                    zone.unwrap_or(""),
+                    analysis.zone_of_boundary.get(id).map_or("", String::as_str),
+                ] {
+                    zones.write_str(text);
+                    zones.separate();
+                }
+                zones.write_str(if analysis.unpaired.contains(id) {
+                    "u"
+                } else {
+                    "p"
+                });
+                zones.write_str(if analysis.uniform_reads.contains(id) {
+                    "r"
+                } else {
+                    "w"
+                });
+            }
+            for &at in &edges {
+                let invalid = analysis.invalid_edges.contains(&root.edges()[at].id);
+                zones.write_str(if invalid { "i" } else { "v" });
+            }
+        }
         Self {
-            nodes: (0..root.nodes().len())
-                .filter(|&at| reachable.contains(root.nodes()[at].id.as_str()))
-                .collect(),
-            edges: (0..root.edges().len())
-                .filter(|&at| {
-                    let e = &root.edges()[at];
-                    reachable.contains(e.source.as_str()) && reachable.contains(e.target.as_str())
-                })
-                .collect(),
+            zones: zones.0.digest128(),
+            nodes,
+            edges,
             definitions,
         }
     }

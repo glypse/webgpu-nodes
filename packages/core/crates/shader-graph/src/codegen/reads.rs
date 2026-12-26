@@ -340,6 +340,48 @@ pub enum FrameLogItem {
     Many(Rc<[FrameLogItem]>),
 }
 
+impl FrameRead {
+    fn path_mut(&mut self) -> &mut Rc<[String]> {
+        match self {
+            Self::IsFrame { path, .. }
+            | Self::AllFrame { path, .. }
+            | Self::Refused { path, .. }
+            | Self::MayVary { path, .. }
+            | Self::Hoist { path, .. }
+            | Self::Dynamic { path, .. }
+            | Self::Scan { path, .. }
+            | Self::Sources { path, .. } => path,
+        }
+    }
+}
+
+/// What `log` asked of the instance at `from` and the instances below it, as asking the instance
+/// at `to` and the ones below it: the questions another call of the same group would have asked.
+pub(super) fn retarget_log(
+    log: &[FrameLogItem],
+    from: &[String],
+    to: &[String],
+) -> Rc<[FrameLogItem]> {
+    log.iter()
+        .map(|item| match item {
+            FrameLogItem::One(read) => {
+                let mut read = (**read).clone();
+                let path = read.path_mut();
+                if path.starts_with(from) {
+                    let moved: Vec<String> = to
+                        .iter()
+                        .chain(path[from.len()..].iter())
+                        .cloned()
+                        .collect();
+                    *path = moved.into();
+                }
+                FrameLogItem::One(Rc::new(read))
+            }
+            FrameLogItem::Many(group) => FrameLogItem::Many(retarget_log(group, from, to)),
+        })
+        .collect()
+}
+
 /// The questions of a log, each once.
 pub(super) fn flatten_log(log: &[FrameLogItem]) -> Vec<Rc<FrameRead>> {
     let mut out = Vec::new();
@@ -903,5 +945,32 @@ mod tests {
         };
         assert_ne!(digest(&["a1", "2"]), digest(&["a", "12"]));
         assert_ne!(digest(&["ab", ""]), digest(&["a", "b"]));
+    }
+
+    #[test]
+    fn what_one_call_asked_is_asked_again_of_another_calls_own_path() {
+        let path =
+            |parts: &[&str]| -> Rc<[String]> { parts.iter().map(|p| (*p).to_owned()).collect() };
+        let read = |at: &[&str]| {
+            FrameLogItem::One(Rc::new(FrameRead::IsFrame {
+                path: path(at),
+                node: Rc::from("n"),
+                handle: Rc::from("h"),
+                answer: true,
+            }))
+        };
+        let log = [
+            read(&["a"]),
+            FrameLogItem::Many(Rc::from([read(&["a", "inner"]), read(&["other"])])),
+        ];
+        let moved = retarget_log(&log, &["a".to_owned()], &["b".to_owned()]);
+        let paths: Vec<Vec<String>> = flatten_log(&moved)
+            .iter()
+            .map(|read| match &**read {
+                FrameRead::IsFrame { path, .. } => path.to_vec(),
+                _ => unreachable!("only IsFrame reads"),
+            })
+            .collect();
+        assert_eq!(paths, [vec!["b"], vec!["b", "inner"], vec!["other"]]);
     }
 }

@@ -3943,6 +3943,9 @@ type LiveInputsFound = (Rc<FxHashSet<String>>, Rc<[super::reads::FrameLogItem]>)
 
 type ConstantEdges<'g> = (BTreeMap<String, i64>, Rc<[&'g GraphEdge]>, Refusals);
 
+/// Whether an instance hoists, what deciding asked the frame compiler, and the path it asked for.
+type SharedHoist = (bool, Rc<[super::reads::FrameLogItem]>, Rc<[String]>);
+
 /// What a plan's shaders decide alike, kept from one to the next: the frame
 /// values of its group instances (whether a definition holds a frame source,
 /// and whether an instance hoists), the links each instance's bodies may
@@ -3950,6 +3953,8 @@ type ConstantEdges<'g> = (BTreeMap<String, i64>, Rc<[&'g GraphEdge]>, Refusals);
 #[derive(Default)]
 pub struct PlanMemo<'g> {
     sources: FxHashMap<String, bool>,
+    /// Whether instances hoist that are given the same inputs, by what they are given.
+    instances: FxHashMap<String, SharedHoist>,
     /// Whether each instance hoists, by `Instance::id`.
     hoists: FxHashMap<u32, (bool, Rc<[super::reads::FrameLogItem]>)>,
     /// See `base_edges`, by `Instance::id`, then for each set of constants.
@@ -4036,9 +4041,8 @@ fn holds_frame_source(state: &mut ShaderState, definition_ref: &str) -> bool {
 /// zones hoist nothing, the value there varying with the zone. Conservative: it
 /// may say yes for a value nothing ends up reading from the block.
 ///
-/// Each instance is decided for itself: whether a value computed from an input is dynamic
-/// depends on what the input is linked to, which instances given the same kinds of inputs
-/// don't share.
+/// Instances given the same kinds of inputs, dynamic or not, share the answer. What it was
+/// decided from is recorded for each of them: the inputs that vary and what they are given.
 fn hoists_in(state: &mut ShaderState, definition_ref: &str, path: &[String]) -> bool {
     if !state.hoisting {
         return false;
@@ -4112,7 +4116,42 @@ fn hoists_in_decided<'g>(
     if varying.is_empty() && !sourced {
         return false;
     }
-    hoists_own(state, definition, instance)
+    // Whether a value computed from an input is dynamic depends on what the input is given, so
+    // that is part of what instances share an answer by.
+    let mut given: Vec<Option<bool>> = Vec::new();
+    if let (Some(caller), Some((_, node))) = (&caller, instance.parent) {
+        for input in &varying {
+            let (origin, dynamic) = frame.input_dynamic_in(caller, node as usize, input);
+            if let Some((source, handle)) = origin {
+                state.note_frame(super::reads::FrameRead::Dynamic {
+                    path: caller.shared_path.clone(),
+                    node: state.memo.names.get(&source),
+                    handle: state.memo.names.get(&handle),
+                    answer: dynamic,
+                });
+            }
+            given.push(dynamic);
+        }
+    }
+    let key = format!(
+        "{definition_ref}|{varying:?}|{given:?}|{sourced}|{:?}|{:?}",
+        instance.constants, instance.bindings
+    );
+    // What deciding asked is recorded for each instance, as asked of its own path: the content of
+    // the nodes it looked at is behind those questions.
+    if let Some((known, asked, origin)) = state.memo.instances.get(&key).cloned() {
+        let own = super::reads::retarget_log(&asked, &origin, &instance.shared_path);
+        state.note_frame_all(&own);
+        return known;
+    }
+    let from = state.frame_reads_now();
+    let found = hoists_own(state, definition, instance);
+    let asked = state.frame_reads_since(from);
+    state
+        .memo
+        .instances
+        .insert(key, (found, asked, instance.shared_path.clone()));
+    found
 }
 
 /// Whether a definition's own nodes, or those of the groups it nests at

@@ -639,11 +639,12 @@ async function openMenuWith(view: Bun.WebView, selector: string, text: string, i
  * A menu takes the focus for itself more than once while it opens, so a key
  * press or a click sent afterwards can reach another item, or none.
  */
-async function chooseMenuItem(view: Bun.WebView, text: string) {
+async function chooseMenuItem(view: Bun.WebView, text: string, timeoutMs?: number) {
 	await waitFor(
 		view,
 		`((item) => (item?.click(), item))([...document.querySelectorAll('[role="menuitem"]')].find((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(text)})))`,
 		`"${text}" in the menu`,
+		timeoutMs,
 	);
 }
 
@@ -1496,8 +1497,19 @@ describe("compute zones", () => {
 
 	/** Opens the type menu at `trigger` and picks `type`, through the submenu `group`. */
 	async function pickType(trigger: string, group: string, type: string, done: string) {
-		await clickAt(trigger);
-		await chooseMenuItem(view, group);
+		// A click can land before the trigger's handler is there, so the menu is asked for again
+		// while it isn't open; one that opens late isn't clicked closed.
+		const open = `!!document.querySelector('[role="menu"]')`;
+		for (let attempt = 1; ; attempt++) {
+			if (!(await evaluateJson<boolean>(view, `JSON.stringify(${open})`)))
+				await clickAt(trigger);
+			try {
+				await chooseMenuItem(view, group, 3_000);
+				break;
+			} catch (error) {
+				if (attempt === 5) throw error;
+			}
+		}
 		await chooseMenuItem(view, type);
 		await waitFor(view, done, `the ${type} picked`);
 		await waitFor(view, `!document.querySelector('[role="menu"]')`, "the type menu closed");
@@ -1506,6 +1518,20 @@ describe("compute zones", () => {
 	/** Whether a button of `buttons` shows `text`. */
 	const showing = (buttons: string, text: string) =>
 		`[...document.querySelectorAll(${JSON.stringify(buttons)})].some((e) => (e.textContent ?? "").trim() === ${JSON.stringify(text)})`;
+
+	/** Opens the sockets popover of the Custom Compute node, clicking again while it isn't open. */
+	async function openSockets() {
+		const open = `document.querySelector("${POPOVER}")`;
+		for (let attempt = 1; ; attempt++) {
+			await clickAt(`${CUSTOM_COMPUTE} button[title='Edit sockets']`);
+			try {
+				await waitFor(view, open, "the popover", 2_000);
+				return;
+			} catch (error) {
+				if (attempt === 5) throw error;
+			}
+		}
+	}
 
 	async function clickAt(selector: string) {
 		// A control scrolled out of its popover would be clicked outside it, which closes the popover.
@@ -1603,8 +1629,7 @@ describe("compute zones", () => {
 		const before = await addNode("Custom Compute", CUSTOM_COMPUTE);
 		await view.press("Escape");
 		await waitFor(view, `!document.querySelector(${JSON.stringify(ADD_SEARCH)})`, "no menu");
-		await clickAt(`${CUSTOM_COMPUTE} button[title='Edit sockets']`);
-		await waitFor(view, `document.querySelector("${POPOVER}")`, "the popover");
+		await openSockets();
 
 		const type = `${POPOVER} button[title='Item type']`;
 		const mode = `${POPOVER} button[title='How writes to an element combine']`;
@@ -1705,8 +1730,7 @@ describe("compute zones", () => {
 			),
 		).toBe(0);
 
-		await clickAt(`${CUSTOM_COMPUTE} button[title='Edit sockets']`);
-		await waitFor(view, `document.querySelector("${POPOVER}")`, "the popover");
+		await openSockets();
 
 		const itemName = `${POPOVER} input[aria-label='Item name']`;
 		const outputsBefore = await countNodes(view, itemName);

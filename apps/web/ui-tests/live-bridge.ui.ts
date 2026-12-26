@@ -271,12 +271,21 @@ describe("the live bridge", () => {
 		const shown = await countNodes(view, SIN);
 		await view.click(pane.left + pane.width * 0.5, pane.top + 160);
 		await new Promise((done) => setTimeout(done, 300));
-		await view.press("A", { modifiers: ["Shift"] });
-		await waitFor(
-			view,
-			`document.querySelector(${JSON.stringify(ADD_SEARCH)}) !== null`,
-			"the add menu",
-		);
+		// A key pressed before the pane has the handler is lost, so it's pressed again until the menu opens.
+		for (let attempt = 1; ; attempt++) {
+			await view.press("A", { modifiers: ["Shift"] });
+			try {
+				await waitFor(
+					view,
+					`document.querySelector(${JSON.stringify(ADD_SEARCH)}) !== null`,
+					"the add menu",
+					2_000,
+				);
+				break;
+			} catch (error) {
+				if (attempt === 5) throw error;
+			}
+		}
 		await view.click(ADD_SEARCH);
 		await view.type("sin");
 		await view.press("Enter");
