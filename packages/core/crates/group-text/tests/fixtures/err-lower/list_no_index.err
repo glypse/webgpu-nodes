@@ -1,0 +1,1 @@
+3:11 syntax: a list is only valid as a curve's `points` or a color ramp's `stops`; for an index switch, give it an index: `[a, b, c][i]`

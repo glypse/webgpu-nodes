@@ -80,15 +80,18 @@ pub fn set_whole_library_checks(whole: bool) {
 /// The diagnostics the core reports for an entry placed in a project, except
 /// those of its instance (an input it leaves unlinked is its user's to decide).
 pub fn check_entry(entry: &GroupEntry) -> Result<Vec<DiagnosticWire>, String> {
-    check_entry_with(entry, &[])
+    check_entry_with(entry, &[], &[])
 }
 
-/// `check_entry`, with the groups it calls that aren't in the library: `deps`.
+/// `check_entry`, with the groups it calls that aren't in the library, `deps`, and the
+/// project's assets, which the nodes of the entry may read.
 pub fn check_entry_with(
     entry: &GroupEntry,
     deps: &[GroupEntry],
+    assets: &[shader_graph::assets::Asset],
 ) -> Result<Vec<DiagnosticWire>, String> {
     let mut project = GraphProject::default();
+    project.assets = assets.to_vec();
     let mut replaced: Vec<&str> = Vec::new();
     let mut held = vec![entry];
     // Only the deps it reaches: the others can't change what it reports.

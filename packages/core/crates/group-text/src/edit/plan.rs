@@ -8,17 +8,22 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde_json::{Value, json};
+use shader_graph::assets::DEFAULT_PLAYBACK;
+use shader_graph::curve::linear_curve;
 use shader_graph::graph::{
-    GraphDocument, GraphEdge, GraphModel, GraphNode, LAYOUT_FRAME, Point, REROUTE,
+    BatchOp, Command, GraphDocument, GraphEdge, GraphModel, GraphNode, LAYOUT_FRAME, Point, REROUTE,
 };
 use shader_graph::nodes::{
-    CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_CASES, RENDER_TEXTURE, render_item_format,
+    COLOR_RAMP, CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_CASES, MEDIA_NODE_TYPES, RENDER_TEXTURE,
+    VIDEO, color_ramp_stops, render_item_format,
 };
+use shader_graph::ramp::{RampStop, is_ramp_stop_id};
 use shader_graph::types::{
     CustomSockets, HandleDef, HandleType, InputValue, NodeData, ZoneItem, is_connection_compatible,
 };
 use shader_graph::zones::{
-    COMPUTE_OUTPUT, DOMAIN_SETTING, REPEAT_INPUT, is_zone_output, zone_max_iterations,
+    COMPUTE_FROM_HANDLE, COMPUTE_INPUT, COMPUTE_OUTPUT, DOMAIN_SETTING, REPEAT_INPUT,
+    is_zone_output, zone_max_iterations,
 };
 
 use super::Report;
@@ -226,6 +231,10 @@ pub(super) fn plan(
             .collect()
     };
     let signature = |node: &GraphNode, inputs: &BTreeMap<String, Vec<(String, String)>>| {
+        let inputs: BTreeMap<String, &Vec<(String, String)>> = inputs
+            .iter()
+            .map(|(handle, sources)| (stop_place(node, handle), sources))
+            .collect();
         format!(
             "{}|{}|{:?}|{:?}",
             node.node_type,
@@ -241,10 +250,10 @@ pub(super) fn plan(
             .values
             .iter()
             .filter(|(h, v)| Some(*v) != descriptor.default_value(h))
-            .map(|(h, v)| (h.clone(), format!("{v:?}")))
+            .map(|(h, v)| (stop_place(node, h), format!("{v:?}")))
             .collect();
         values.sort();
-        format!("{values:?}")
+        format!("{values:?}|{}", held_of(node))
     };
     let mut existing_inputs: HashMap<String, InputEdges> = HashMap::new();
     for edge in doc.edges() {
@@ -484,6 +493,22 @@ pub(super) fn plan(
     // the links made to it, and the links its existing ones carry, name the sockets it
     // has. A new socket takes another id when a socket it isn't has the builder's.
     let mut renamed: HashMap<(String, String), String> = HashMap::new();
+    // A ramp's stops keep the ids of the stops they stay: by position first, then in order.
+    for want in &wants {
+        let (Some(existing), true) = (
+            matched.get(&want.id).and_then(|id| doc.node(id)),
+            want.node.is(COLOR_RAMP),
+        ) else {
+            continue;
+        };
+        let wanted = color_ramp_stops(&want.node.data);
+        let ids = kept_stop_ids(&wanted, &color_ramp_stops(&existing.data));
+        for (stop, id) in wanted.iter().zip(ids) {
+            if stop.id != id {
+                renamed.insert((want.id.clone(), stop.id.clone()), id);
+            }
+        }
+    }
     for want in &wants {
         let (Some(existing_id), true) = (
             matched.get(&want.id),
@@ -526,6 +551,15 @@ pub(super) fn plan(
                 })
                 .collect();
             let kept = |handle: &str| renamed.get(&(id.clone(), handle.to_owned())).cloned();
+            if want.node.is(COLOR_RAMP) {
+                let mut ramp = color_ramp_stops(&want.node.data);
+                for stop in &mut ramp {
+                    if let Some(kept) = kept(&stop.id) {
+                        stop.id = kept;
+                    }
+                }
+                want.node.data.ramp = Some(ramp);
+            }
             if let Some(sockets) = want.node.data.sockets.as_mut() {
                 for socket in sockets.inputs.iter_mut().chain(&mut sockets.outputs) {
                     if let Some(kept) = kept(&socket.id) {
@@ -751,12 +785,41 @@ pub(super) fn plan(
             // How the editor shows the node, which an edit leaves alone.
             hide_links: _,
             hide_unlinked: _,
-            // Text writes none of these, so an edit keeps them.
-            curve: _,
+            // Set below, each through its own command.
+            curve,
             ramp: _,
-            asset: _,
-            playback: _,
+            asset,
+            playback,
         } = &want.node.data;
+        // What a text doesn't state is the default: the node's curve, ramp and playback return to it.
+        if want.node.is("curve") {
+            let wanted = curve.clone().unwrap_or_else(linear_curve);
+            if wanted != existing.data.curve.clone().unwrap_or_else(linear_curve) {
+                ops.push(json!({ "kind": "setCurve", "args": { "nodeId": existing_id, "curve": wanted } }));
+            }
+        }
+        if want.node.is(COLOR_RAMP) {
+            let wanted = color_ramp_stops(&want.node.data);
+            if wanted != color_ramp_stops(&existing.data) {
+                ops.push(json!({ "kind": "setColorRamp", "args": { "nodeId": existing_id, "stops": wanted } }));
+            }
+        }
+        if MEDIA_NODE_TYPES.contains(&want.node.node_type.as_str()) && *asset != existing.data.asset
+        {
+            ops.push(json!({ "kind": "setNodeAsset", "args": { "nodeId": existing_id, "assetId": asset } }));
+        }
+        if want.node.is(VIDEO) {
+            let wanted = playback.unwrap_or(DEFAULT_PLAYBACK);
+            if wanted != existing.data.playback.unwrap_or(DEFAULT_PLAYBACK) {
+                ops.push(
+                    json!({ "kind": "setVideoPlayback", "args": { "nodeId": existing_id, "change": {
+                        "start": wanted.start,
+                        "speed": wanted.speed,
+                        "end": wanted.end,
+                    }}}),
+                );
+            }
+        }
         // Only a `let` of the node's own can state its label, so only that one
         // removes it: an expression written inline says nothing about it.
         if *label != existing.data.label && (label.is_some() || want.target.is_some()) {
@@ -919,7 +982,15 @@ pub(super) fn plan(
                     existing.data.values.get(&handle),
                     existing_descriptor.default_value(&handle).copied(),
                 );
-                if wanted_value != existing_value {
+                // A Declare keeps the components its type doesn't have, which nothing reads.
+                let unused = want.node.node_type == "declare"
+                    && existing.data.types.get("declare").is_some_and(|ty| {
+                        ["x", "y", "z", "w"]
+                            .iter()
+                            .position(|c| *c == handle)
+                            .is_some_and(|at| at >= ty.components())
+                    });
+                if wanted_value != existing_value && !unused {
                     ops.push(json!({ "kind": "setInputValue", "args": {
                         "nodeId": existing_id,
                         "input": handle,
@@ -1083,7 +1154,147 @@ pub(super) fn plan(
         }
     }
     report.removed = removed;
+    keep_nesting_links(model, doc, path, &mut commands);
     Ok(Planned { commands, report })
+}
+
+/// The place of a ramp's stop among its stops, in place of its id: the ids of two ramps
+/// that read alike differ, and a link into one stop is a link into the stop at that place.
+fn stop_place(node: &GraphNode, handle: &str) -> String {
+    if node.is(COLOR_RAMP)
+        && is_ramp_stop_id(handle)
+        && let Some(place) = color_ramp_stops(&node.data)
+            .iter()
+            .position(|stop| stop.id == handle)
+    {
+        return format!("stop#{place}");
+    }
+    handle.to_owned()
+}
+
+/// What a node holds besides its inputs, as text to tell two nodes apart by.
+fn held_of(node: &GraphNode) -> String {
+    let data = &node.data;
+    let curve = node
+        .is("curve")
+        .then(|| data.curve.clone().unwrap_or_else(linear_curve));
+    let stops: Option<Vec<f64>> = node
+        .is(COLOR_RAMP)
+        .then(|| color_ramp_stops(data).iter().map(|s| s.position).collect());
+    let playback = node
+        .is(VIDEO)
+        .then(|| data.playback.unwrap_or(DEFAULT_PLAYBACK));
+    format!("{curve:?}|{stops:?}|{:?}|{playback:?}", data.asset)
+}
+
+/// The id each stop of `wanted` has once it is set on a ramp with the stops `had`: that of
+/// the stop at the same position, else that of the next stop left over, else a new one.
+fn kept_stop_ids(wanted: &[RampStop], had: &[RampStop]) -> Vec<String> {
+    let mut ids: Vec<Option<String>> = vec![None; wanted.len()];
+    let mut taken = vec![false; had.len()];
+    for (stop, id) in wanted.iter().zip(&mut ids) {
+        if let Some(k) = (0..had.len()).find(|&k| !taken[k] && had[k].position == stop.position) {
+            taken[k] = true;
+            *id = Some(had[k].id.clone());
+        }
+    }
+    let mut left = (0..had.len()).filter(|&k| !taken[k]);
+    for id in ids.iter_mut().filter(|id| id.is_none()) {
+        if let Some(k) = left.next() {
+            *id = Some(had[k].id.clone());
+        }
+    }
+    // A new stop never takes the id of one that goes, which would keep its link and colour.
+    let mut used: HashSet<String> = had.iter().map(|s| s.id.clone()).collect();
+    let mut next = 0;
+    ids.into_iter()
+        .map(|id| {
+            id.unwrap_or_else(|| {
+                loop {
+                    let fresh = format!("stop-{next}");
+                    next += 1;
+                    if used.insert(fresh.clone()) {
+                        break fresh;
+                    }
+                }
+            })
+        })
+        .collect()
+}
+
+/// A compute zone's `from` link only nests it in the zone the link comes from, and a text
+/// nests a zone by its block, so it doesn't write the link. A deletion of such a link
+/// that leaves the zone where it was is dropped: the text says the same without it, and
+/// applying a text must not change what it states.
+fn keep_nesting_links(
+    model: &GraphModel,
+    doc: &GraphDocument,
+    path: &[String],
+    commands: &mut Vec<Value>,
+) {
+    let nesting: HashMap<&str, &GraphNode> = doc
+        .edges()
+        .iter()
+        .filter(|e| e.target_handle == COMPUTE_FROM_HANDLE)
+        .filter_map(|e| {
+            Some((
+                e.id.as_str(),
+                doc.node(&e.target).filter(|n| n.is(COMPUTE_INPUT))?,
+            ))
+        })
+        .collect();
+    let doomed = |command: &Value| -> Vec<String> {
+        if command["kind"] != "deleteNodes" {
+            return Vec::new();
+        }
+        command["args"]["edgeIds"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|id| nesting.contains_key(id))
+            .map(str::to_owned)
+            .collect()
+    };
+    let links: Vec<String> = commands.iter().flat_map(doomed).collect();
+    if links.is_empty() {
+        return;
+    }
+    let Ok(ops) = serde_json::from_value::<Vec<BatchOp>>(Value::Array(commands.clone())) else {
+        return;
+    };
+    let mut probe = model.clone();
+    if probe.apply(&Command::Batch { ops, dry_run: None }).is_err() {
+        return;
+    }
+    let key = model.definition_ref_at(path);
+    let Some(after) = probe.project().document(&key) else {
+        return;
+    };
+    let (before_zones, after_zones) = (model.zone_analysis(doc), probe.zone_analysis(after));
+    let parent = |zones: &shader_graph::zones::ZoneAnalysis, id: &str| {
+        zones.zones.get(id).map(|zone| zone.parent.clone())
+    };
+    let moved = |link: &String| {
+        let zin = &nesting[link.as_str()].id;
+        parent(&before_zones, zin) != parent(&after_zones, zin)
+    };
+    let keep: HashSet<&String> = links.iter().filter(|link| !moved(link)).collect();
+    for command in commands.iter_mut() {
+        if command["kind"] == "deleteNodes"
+            && let Some(ids) = command["args"]["edgeIds"].as_array_mut()
+        {
+            ids.retain(|id| {
+                id.as_str()
+                    .is_none_or(|id| !keep.iter().any(|k| k.as_str() == id))
+            });
+        }
+    }
+    commands.retain(|c| {
+        !(c["kind"] == "deleteNodes"
+            && c["args"]["nodeIds"].as_array().is_some_and(Vec::is_empty)
+            && c["args"]["edgeIds"].as_array().is_some_and(Vec::is_empty))
+    });
 }
 
 /// Gives the zone items a text describes the ids of the document's items they

@@ -11,6 +11,8 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 
+use crate::assets::{Asset, AssetKind, DEFAULT_PLAYBACK, VideoEnd, VideoPlayback};
+use crate::curve::{CurvePointKind, linear_curve, smooth_handles};
 use crate::enums::{
     CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
 };
@@ -24,11 +26,13 @@ use crate::graph::{
 use crate::graph::{GraphModel, GraphProject, IdSource, Point};
 use crate::library;
 use crate::nodes::{
-    CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX,
-    RENDER_LIKE, RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, compute_items, registered,
+    COLOR_RAMP, CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH,
+    INDEX_SWITCH_INDEX, MEDIA_NODE_TYPES, RENDER_LIKE, RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE,
+    VIDEO, build_color_ramp_descriptor, color_ramp_stops, compute_items, media_node_of, registered,
     registered_nodes, resolve_descriptor,
 };
 use crate::passes::item_size_handles;
+use crate::ramp::{default_ramp, is_ramp_stop_id};
 use crate::types::{
     BufferMode, ColorDisplay, EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue,
     NodeData, NodeDescriptor, NodeOutputDef, ScalarKind, ScalarValue, TypeBindings, TypeResolver,
@@ -66,14 +70,10 @@ pub(crate) fn extra_fields(data: &NodeData) -> Vec<(&'static str, bool)> {
         ("paired output", data.paired_output.is_some()),
         ("max iterations", data.max_iterations.is_some()),
         ("cases", data.cases.is_some()),
-        ("curve", data.curve.is_some()),
-        ("ramp", data.ramp.is_some()),
         ("note", data.note.is_some()),
         ("tint", data.tint.is_some()),
         ("hide links", data.hide_links.is_some()),
         ("hide unlinked", data.hide_unlinked.is_some()),
-        ("asset", data.asset.is_some()),
-        ("playback", data.playback.is_some()),
     ]
 }
 
@@ -102,11 +102,13 @@ pub fn group_as_text<'a>(
     doc: &'a GraphDocument,
     lookup: Lookup<'a>,
     names: HashMap<String, String>,
+    assets: &'a [Asset],
 ) -> Result<String, String> {
     let mut context = Context {
         lookup,
         defined: HashSet::new(),
         names,
+        assets,
         preamble: String::new(),
     };
     let text = write_group(&mut context, meta, doc)?;
@@ -119,6 +121,8 @@ struct Context<'a> {
     defined: HashSet<String>,
     /// The text name of each project group, by definition key (see `project_group_names`).
     names: HashMap<String, String>,
+    /// The project's assets, which an Image, Video or Audio In node is written by the name of.
+    assets: &'a [Asset],
     preamble: String,
 }
 
@@ -145,6 +149,7 @@ fn write_group<'a>(
         lookup: &lookup,
         defined: std::mem::take(&mut context.defined),
         names: context.names.clone(),
+        assets: context.assets,
         preamble: std::mem::take(&mut context.preamble),
     };
     let text = write_in_order(&mut arranged, meta, doc, &nodes, Some(layout.zone_ends));
@@ -233,6 +238,10 @@ enum Plan {
         type_arg: Option<WgslType>,
         args: Vec<Arg>,
         settings: Vec<(String, String)>,
+        /// Items written before the arguments: the asset of an Image or Video, by name.
+        pre: Vec<String>,
+        /// Items written after the settings: a curve's points, a ramp's stops, a video's playback.
+        post: Vec<Post>,
         outputs: Vec<(String, String)>,
     },
     /// `vec3f(a, b, c)`, or the swizzle `v.xyz` of a vector's components.
@@ -284,6 +293,14 @@ enum Plan {
     },
 }
 
+/// An item a call writes after its arguments and settings.
+#[derive(Clone, Debug)]
+enum Post {
+    Text(String),
+    /// `stops = [stop(position, colour)]`: a ramp's stops, each with the colour it takes.
+    Stops(Vec<(f64, Feed)>),
+}
+
 /// A Render Texture's size: its pixels, or a scale of `like` (or of the canvas).
 #[derive(Clone, Debug)]
 enum SizeFeed {
@@ -311,7 +328,13 @@ impl Plan {
         match self {
             Plan::Infix { operands, .. } => operands.iter().collect(),
             Plan::Prefix { operand, .. } => vec![operand],
-            Plan::Call { args, .. } => args.iter().map(|a| &a.feed).collect(),
+            Plan::Call { args, post, .. } => {
+                let stops = post.iter().flat_map(|p| match p {
+                    Post::Stops(stops) => stops.iter().map(|(_, feed)| feed).collect(),
+                    Post::Text(_) => Vec::new(),
+                });
+                args.iter().map(|a| &a.feed).chain(stops).collect()
+            }
             Plan::Vector { parts, .. } => parts.iter().collect(),
             Plan::Wireless { source } => vec![source],
             Plan::Separate { base } => vec![base],
@@ -668,11 +691,34 @@ fn variant_feeds(feeds: Vec<Feed>, variants: Option<&[EnumVariant]>) -> Vec<Feed
         .collect()
 }
 
+/// A string as the lexer reads it: `\\ \" \n \t \r \0` escaped, other control characters
+/// as `\u{…}`, everything else as it is.
+pub(crate) fn quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            '\0' => out.push_str("\\0"),
+            c if c.is_control() => {
+                let _ = write!(out, "\\u{{{:x}}}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 fn setting_text(value: &str) -> String {
     if !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         value.to_owned()
     } else {
-        format!("{value:?}")
+        quoted(value)
     }
 }
 
@@ -1161,6 +1207,8 @@ impl<'a, 'c> Printer<'a, 'c> {
             type_arg: None,
             args,
             settings: Vec::new(),
+            pre: Vec::new(),
+            post: Vec::new(),
             outputs,
         })
     }
@@ -1209,6 +1257,10 @@ impl<'a, 'c> Printer<'a, 'c> {
             registered(ty).ok_or_else(|| format!("a {ty} node can't be written yet"))?;
         let mut inputs: Vec<(String, bool, Vec<Feed>)> = Vec::new();
         for input in &descriptor.inputs {
+            // A ramp's stops are written in its `stops`, with their colours.
+            if ty == COLOR_RAMP && is_ramp_stop_id(&input.id) {
+                continue;
+            }
             let feeds = self.feeds_into(i, &input.id);
             inputs.push((input.id.clone(), input.variadic, feeds));
         }
@@ -1310,13 +1362,160 @@ impl<'a, 'c> Printer<'a, 'c> {
                             feed: feeds_in_order[0].clone(),
                         }],
                         settings: Vec::new(),
+                        pre: Vec::new(),
+                        post: Vec::new(),
                         outputs,
                     });
                 }
                 _ => {}
             }
         }
-        self.call_args(i, &descriptor, inputs, outputs)
+        let named_only = MEDIA_NODE_TYPES.contains(&ty) && node.data.asset.is_some();
+        let mut plan = self.call_args(i, &descriptor, inputs, outputs, named_only)?;
+        let (extra_pre, extra_post) = match ty {
+            "curve" => (Vec::new(), self.curve_post(i)?),
+            COLOR_RAMP => (Vec::new(), self.ramp_post(i)?),
+            _ if MEDIA_NODE_TYPES.contains(&ty) => self.media_parts(i)?,
+            _ => (Vec::new(), Vec::new()),
+        };
+        if let Plan::Call { pre, post, .. } = &mut plan {
+            *pre = extra_pre;
+            *post = extra_post;
+        }
+        Ok(plan)
+    }
+
+    /// `points = [point(x, y), …]`, unless the node has the default curve. A point
+    /// says its kind when it isn't aligned, and each handle that isn't the one a new
+    /// point gets, so a vector point's hidden handles are kept.
+    fn curve_post(&self, i: usize) -> Result<Vec<Post>, String> {
+        let Some(points) = self.order.nodes[i]
+            .data
+            .curve
+            .as_deref()
+            .filter(|p| *p != linear_curve().as_slice())
+        else {
+            return Ok(Vec::new());
+        };
+        let mut items = Vec::new();
+        for (k, point) in points.iter().enumerate() {
+            let (default_left, default_right) = smooth_handles(points, k);
+            let (left, right) = (point.left != default_left, point.right != default_right);
+            let mut parts = vec![number(point.x)?, number(point.y)?];
+            if point.kind != CurvePointKind::Aligned || left || right {
+                parts.push(curve_kind_name(point.kind).to_owned());
+            }
+            for (name, differs, handle) in
+                [("left", left, point.left), ("right", right, point.right)]
+            {
+                if differs {
+                    parts.push(format!(
+                        "{name} = vec2f({}, {})",
+                        number(handle.x)?,
+                        number(handle.y)?
+                    ));
+                }
+            }
+            items.push(format!("point({})", parts.join(", ")));
+        }
+        Ok(vec![Post::Text(format!("points = [{}]", items.join(", ")))])
+    }
+
+    /// `stops = [stop(position, colour), …]`, unless the ramp is the default one: black to white.
+    fn ramp_post(&mut self, i: usize) -> Result<Vec<Post>, String> {
+        let nodes: &'a [GraphNode] = self.order.nodes;
+        let data = &nodes[i].data;
+        let stops = color_ramp_stops(data);
+        let descriptor = build_color_ramp_descriptor(data);
+        let mut plain = stops.len() == default_ramp().len()
+            && stops
+                .iter()
+                .zip(default_ramp())
+                .all(|(stop, default)| stop.position == default.position);
+        let mut written = Vec::new();
+        for stop in &stops {
+            let default = descriptor.default_value(&stop.id).copied();
+            let feeds: Vec<&'a GraphEdge> = self.order.incoming[i]
+                .iter()
+                .copied()
+                .filter(|e| e.target_handle == stop.id)
+                .collect();
+            let feed = match feeds.as_slice() {
+                [] => {
+                    let value = data
+                        .values
+                        .get(&stop.id)
+                        .copied()
+                        .or(default)
+                        .unwrap_or_else(|| InputValue::vector(&[0.0, 0.0, 0.0, 0.0]));
+                    self.stored_feed(i, &stop.id, value)
+                }
+                [edge] => self.feed_of(edge),
+                _ => return Err("a color ramp's stop takes one link".to_owned()),
+            };
+            if !matches!(&feed, Feed::Literal(value) if Some(*value) == default) {
+                plain = false;
+            }
+            written.push((stop.position, feed));
+        }
+        Ok(if plain {
+            Vec::new()
+        } else {
+            vec![Post::Stops(written)]
+        })
+    }
+
+    /// The asset of an Image, Video or Audio In node, by its name when one asset of its
+    /// kind has it and by its id otherwise, and a video's playback where it isn't the default.
+    fn media_parts(&self, i: usize) -> Result<(Vec<String>, Vec<Post>), String> {
+        let data = &self.order.nodes[i].data;
+        let mut pre = Vec::new();
+        let mut post = Vec::new();
+        if let Some(id) = &data.asset {
+            let kind = [AssetKind::Image, AssetKind::Video, AssetKind::Audio]
+                .into_iter()
+                .find(|k| media_node_of(*k) == self.order.nodes[i].node_type);
+            let of_kind = |a: &&Asset| Some(a.kind()) == kind;
+            let named = self
+                .context
+                .assets
+                .iter()
+                .filter(of_kind)
+                .find(|a| a.id() == id)
+                .filter(|a| {
+                    self.context
+                        .assets
+                        .iter()
+                        .filter(of_kind)
+                        .filter(|other| other.name() == a.name())
+                        .count()
+                        == 1
+                });
+            match named {
+                Some(asset) => pre.push(quoted(asset.name())),
+                None => post.push(Post::Text(format!("asset = {}", quoted(id)))),
+            }
+        }
+        if let Some(playback) = data.playback.filter(|p| *p != DEFAULT_PLAYBACK) {
+            let VideoPlayback { start, speed, end } = playback;
+            if start != DEFAULT_PLAYBACK.start {
+                post.push(Post::Text(format!("start = {}", number(start)?)));
+            }
+            if speed != DEFAULT_PLAYBACK.speed {
+                post.push(Post::Text(format!("speed = {}", number(speed)?)));
+            }
+            if end != DEFAULT_PLAYBACK.end {
+                post.push(Post::Text(format!(
+                    "end = {}",
+                    match end {
+                        VideoEnd::Loop => "loop",
+                        VideoEnd::Hold => "hold",
+                        VideoEnd::Transparent => "transparent",
+                    }
+                )));
+            }
+        }
+        Ok((pre, post))
     }
 
     /// A registry node as a call: positional arguments in socket order, then named
@@ -1327,11 +1526,12 @@ impl<'a, 'c> Printer<'a, 'c> {
         descriptor: &crate::types::NodeDescriptor,
         inputs: Vec<(String, bool, Vec<Feed>)>,
         outputs: Vec<(String, String)>,
+        named_only: bool,
     ) -> Result<Plan, String> {
         let nodes: &'a [GraphNode] = self.order.nodes;
         let node = &nodes[i];
         let mut args = Vec::new();
-        let mut positional = true;
+        let mut positional = !named_only;
         for (id, variadic, feeds) in inputs {
             let variants =
                 descriptor
@@ -1396,6 +1596,8 @@ impl<'a, 'c> Printer<'a, 'c> {
             type_arg,
             args,
             settings,
+            pre: Vec::new(),
+            post: Vec::new(),
             outputs,
         })
     }
@@ -1730,6 +1932,15 @@ fn plan_is_not_separate(plan: &Plan) -> bool {
     !matches!(plan, Plan::Separate { .. })
 }
 
+fn curve_kind_name(kind: CurvePointKind) -> &'static str {
+    match kind {
+        CurvePointKind::Vector => "vector",
+        CurvePointKind::Free => "free",
+        CurvePointKind::Aligned => "aligned",
+        CurvePointKind::Mirrored => "mirrored",
+    }
+}
+
 fn static_op(op: &str) -> &'static str {
     match op {
         "&" => "&",
@@ -2007,7 +2218,7 @@ impl<'a, 'c> Printer<'a, 'c> {
         }
         let default = self.doc.defaults.get(&input.id);
         let label = if input.label != key {
-            format!(" {:?}", input.label)
+            format!(" {}", quoted(&input.label))
         } else {
             String::new()
         };
@@ -2045,7 +2256,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                         let _ = write!(item, " = {}", variant.value);
                     }
                     if default_label(&variant_name(variant)?) != variant.label {
-                        let _ = write!(item, " {:?}", variant.label);
+                        let _ = write!(item, " {}", quoted(&variant.label));
                     }
                     items.push(item);
                     expected = variant.value + 1;
@@ -2460,7 +2671,7 @@ impl<'a, 'c> Printer<'a, 'c> {
         };
         let mut line = String::new();
         if name != item.label {
-            let _ = write!(line, "@label({:?}) ", item.label);
+            let _ = write!(line, "@label({}) ", quoted(&item.label));
         }
         if let Some(length) = &feeds.length {
             let _ = write!(line, "@length({}) ", self.feed_text(length, None)?);
@@ -2540,7 +2751,7 @@ impl<'a, 'c> Printer<'a, 'c> {
         out.push_str("frame");
         match &node.data.label {
             Some(label) => {
-                let _ = write!(out, " {label:?}");
+                let _ = write!(out, " {}", quoted(label));
             }
             None if node.data.note.is_some() => {
                 return Err(format!("frame {} has a note but no label", node.id));
@@ -2548,7 +2759,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             None => {}
         }
         if let Some(note) = &node.data.note {
-            let _ = write!(out, " {note:?}");
+            let _ = write!(out, " {}", quoted(note));
         }
         out.push_str(" {\n");
         Ok(())
@@ -2587,7 +2798,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 HandleType::Inferred => String::new(),
             };
             let label = if output.label != key {
-                format!(" {:?}", output.label)
+                format!(" {}", quoted(&output.label))
             } else {
                 String::new()
             };
@@ -2635,7 +2846,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             .ok_or_else(|| format!("node {k} has no name"))?;
         self.check_frame(k)?;
         if let Plan::Render { size, mips, items } = plan {
-            self.render_statement(out, depth, &name, size.as_ref(), *mips, items)?;
+            self.render_statement(out, depth, k, size.as_ref(), *mips, items)?;
             self.state_node(k);
             return Ok(());
         }
@@ -2645,10 +2856,10 @@ impl<'a, 'c> Printer<'a, 'c> {
                 if default_label(&name) == label {
                     "@wireless ".to_owned()
                 } else {
-                    format!("@wireless({label:?}) ")
+                    format!("@wireless({}) ", quoted(label))
                 }
             }
-            (_, Some(label)) => format!("@label({label:?}) "),
+            (_, Some(label)) => format!("@label({}) ", quoted(label)),
             _ => String::new(),
         };
         let rhs = match plan {
@@ -2720,9 +2931,11 @@ impl<'a, 'c> Printer<'a, 'c> {
                 type_arg,
                 args,
                 settings,
+                pre,
+                post,
                 ..
             } => {
-                let mut items = Vec::new();
+                let mut items = pre.clone();
                 for arg in args {
                     let value = self.feed_text(&arg.feed, None)?;
                     items.push(match &arg.name {
@@ -2732,6 +2945,22 @@ impl<'a, 'c> Printer<'a, 'c> {
                 }
                 for (key, value) in settings {
                     items.push(format!("{key} = {}", setting_text(value)));
+                }
+                for item in post {
+                    items.push(match item {
+                        Post::Text(text) => text.clone(),
+                        Post::Stops(stops) => {
+                            let mut parts = Vec::new();
+                            for (position, feed) in stops {
+                                parts.push(format!(
+                                    "stop({}, {})",
+                                    number(*position)?,
+                                    self.feed_text(feed, None)?
+                                ));
+                            }
+                            format!("stops = [{}]", parts.join(", "))
+                        }
+                    });
                 }
                 let targ = match type_arg {
                     Some(ty) => format!("<{}>", ty.id()),
@@ -3111,25 +3340,25 @@ fn header(meta: &GroupMeta<'_>, widget: Option<String>) -> Result<String, String
         attrs.push(format!("@category({})", setting_text(meta.category)));
     }
     if !meta.aliases.is_empty() {
-        let names: Vec<String> = meta.aliases.iter().map(|a| format!("{a:?}")).collect();
+        let names: Vec<String> = meta.aliases.iter().map(|a| quoted(a)).collect();
         attrs.push(format!("@aliases({})", names.join(", ")));
     }
     let helper = meta.section.len() > 1
         && meta.section.first().map(String::as_str) == Some("Helpers")
         && meta.search_section == Some("Helpers");
     if helper {
-        attrs.push(format!("@helper({:?})", meta.section[1..].join("/")));
+        attrs.push(format!("@helper({})", quoted(&meta.section[1..].join("/"))));
     } else {
         if !meta.section.is_empty() {
-            attrs.push(format!("@section({:?})", meta.section.join("/")));
+            attrs.push(format!("@section({})", quoted(&meta.section.join("/"))));
         }
         if let Some(search) = meta.search_section {
-            attrs.push(format!("@search({search:?})"));
+            attrs.push(format!("@search({})", quoted(search)));
         }
     }
     let default = default_label(&meta.id.trim_start_matches("std-").replace('-', "_"));
     let label = if meta.label != default {
-        format!(" {:?}", meta.label)
+        format!(" {}", quoted(meta.label))
     } else {
         String::new()
     };
@@ -3333,7 +3562,13 @@ fn node_signature(descriptor: &NodeDescriptor) -> String {
     let generic = !family_types.is_empty() && in_family.iter().any(|f| *f);
 
     let mut params = Vec::new();
+    if MEDIA_NODE_TYPES.contains(&descriptor.type_id.as_str()) {
+        params.push(parameter("asset", "string", Some("none".to_owned())));
+    }
     for (input, in_family) in descriptor.inputs.iter().zip(in_family) {
+        if descriptor.type_id == COLOR_RAMP && is_ramp_stop_id(&input.id) {
+            continue;
+        }
         let value = descriptor.default_value(&input.id);
         let (ty, default) = match &input.control {
             Some(InputControl::Enum { variants }) => (
@@ -3358,6 +3593,28 @@ fn node_signature(descriptor: &NodeDescriptor) -> String {
         let options = union(setting.options.iter().map(|(value, _)| *value));
         let default = descriptor.default_data.settings.get(setting.key).cloned();
         params.push(parameter(setting.key, &options, default));
+    }
+    match descriptor.type_id.as_str() {
+        "curve" => params.push(parameter(
+            "points",
+            "[point(x, y, kind, left, right)]",
+            Some("[point(0, 0), point(1, 1)]".to_owned()),
+        )),
+        COLOR_RAMP => params.push(parameter(
+            "stops",
+            "[stop(position, color)]",
+            Some("[stop(0, vec4f(0, 0, 0, 1)), stop(1, vec4f(1, 1, 1, 1))]".to_owned()),
+        )),
+        VIDEO => {
+            params.push(parameter("start", "f32", Some("0".to_owned())));
+            params.push(parameter("speed", "f32", Some("1".to_owned())));
+            params.push(parameter(
+                "end",
+                "loop | hold | transparent",
+                Some("loop".to_owned()),
+            ));
+        }
+        _ => {}
     }
     let header = if generic {
         format!("<T: {}>", union(family_types.iter().map(|t| t.id())))
@@ -3635,9 +3892,6 @@ impl<'a, 'c> Printer<'a, 'c> {
     fn render_plan(&mut self, i: usize) -> Result<Plan, String> {
         let nodes: &'a [GraphNode] = self.order.nodes;
         let node = &nodes[i];
-        if node.data.label.is_some() {
-            return Err("a labelled render can't be written yet".to_owned());
-        }
         let mode = node
             .data
             .settings
@@ -3787,11 +4041,16 @@ impl<'a, 'c> Printer<'a, 'c> {
         &self,
         out: &mut String,
         depth: usize,
-        name: &str,
+        k: usize,
         size: Option<&SizeFeed>,
         mips: bool,
         items: &[RenderPart],
     ) -> Result<(), String> {
+        let name = self
+            .names
+            .get(&k)
+            .ok_or_else(|| format!("node {k} has no name"))?;
+        let label = self.order.nodes[k].data.label.as_deref();
         let mut head = String::from("render");
         if let Some(size) = size {
             let _ = write!(head, " @size({})", self.render_size_text(size)?);
@@ -3800,7 +4059,8 @@ impl<'a, 'c> Printer<'a, 'c> {
             head.push_str(" @mips");
         }
         indent(out, depth);
-        let _ = writeln!(out, "let {name} = {head} {{");
+        let attr = label.map_or_else(String::new, |label| format!("@label({}) ", quoted(label)));
+        let _ = writeln!(out, "{attr}let {name} = {head} {{");
         for part in items {
             check_text_name(&part.name)?;
             indent(out, depth + 1);
@@ -3813,7 +4073,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 format!(": {}", part.ty.id())
             };
             let label = if part.label != part.name {
-                format!(" {:?}", part.label)
+                format!(" {}", quoted(&part.label))
             } else {
                 String::new()
             };
@@ -4269,6 +4529,7 @@ pub fn document_as_text<'a>(
     layout: DocumentLayout,
     lookup: Lookup<'a>,
     names: HashMap<String, String>,
+    assets: &'a [Asset],
 ) -> Result<String, String> {
     if !doc.inputs.is_empty() || !doc.outputs.is_empty() {
         return Err(
@@ -4279,6 +4540,7 @@ pub fn document_as_text<'a>(
         lookup,
         defined: HashSet::new(),
         names,
+        assets,
         preamble: String::new(),
     };
     let text = {

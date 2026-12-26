@@ -202,6 +202,8 @@ pub enum ExprKind {
         base: Box<Expr>,
         member: Ident,
     },
+    /// `[a, b, c]` without an index: the items of a node's `points` or `stops`.
+    List(Vec<Expr>),
     /// `[a, b, c][i]`.
     IndexSwitch {
         cases: Vec<Expr>,

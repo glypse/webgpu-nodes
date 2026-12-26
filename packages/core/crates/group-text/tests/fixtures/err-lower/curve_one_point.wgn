@@ -1,0 +1,4 @@
+group g {
+  in a: f32
+  out y = curve(value = a, points = [point(0, 0)])
+}

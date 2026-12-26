@@ -7,6 +7,7 @@ mod attrs;
 mod calls;
 pub(crate) mod existing;
 mod expr;
+mod held;
 mod interface;
 mod literal;
 pub(crate) mod names;
@@ -20,12 +21,15 @@ use group_builder::{
     EnumRef, ErrorKind, GroupBuilder, Operand, Output, Ref, ResolvedGroup, TypeVar,
 };
 use group_builder::{Menu, check_entry_with, entry_of};
+use shader_graph::assets::Asset;
 use shader_graph::graph::group_text::handle_key;
 use shader_graph::graph::query_results::Severity;
 use shader_graph::graph::{GraphDocument, GroupEntry, ROOT_ID};
 use shader_graph::library;
 use shader_graph::types::{EnumVariant, toggle_variants};
 use std::sync::Arc;
+
+pub(crate) use held::is_list_item;
 
 use crate::ast::{File, Group, Ident, Item, Pos, Type};
 use crate::error::{Code, Error, Note};
@@ -142,6 +146,7 @@ pub(crate) fn lower_block(
     group: &Group,
     known: &[(String, Callee)],
     definitions: &[(String, Arc<GraphDocument>)],
+    assets: &[Asset],
     reads: &mut VariantReads,
 ) -> Result<(GroupEntry, Vec<Note>), Vec<Error>> {
     // The block's diagnostics check it in a project of these definitions, so each
@@ -162,6 +167,7 @@ pub(crate) fn lower_block(
         })
         .collect();
     let mut lowerer = Lowerer::new(group, known, &deps);
+    lowerer.assets = assets;
     // The group's current definition isn't the one being built: types read through
     // it would be the old group's.
     for dep in deps.iter().filter(|dep| dep.id != group.id) {
@@ -282,6 +288,8 @@ pub(super) struct Lowerer<'a> {
     widget: Option<attrs::WidgetSpec>,
     /// Set for an edit: the existing document its names read, and what its statements act on.
     edit: Option<Box<existing::Existing<'a>>>,
+    /// The project's assets, which an Image, Video or Audio In node names.
+    assets: &'a [Asset],
 }
 
 fn no_groups(id: &str) -> Result<ResolvedGroup, ErrorKind> {
@@ -318,6 +326,7 @@ impl<'a> Lowerer<'a> {
             variant_reads: Vec::new(),
             widget: None,
             edit: None,
+            assets: &[],
         };
         for attr in &group.attrs {
             lowerer.group_attr(attr);
@@ -401,6 +410,7 @@ impl<'a> Lowerer<'a> {
             owners,
             deps,
             notes,
+            assets,
             ..
         } = self;
         let input_refs: Vec<&str> = inputs.iter().map(String::as_str).collect();
@@ -430,7 +440,7 @@ impl<'a> Lowerer<'a> {
                 return Err(errors);
             }
         };
-        match check_entry_with(&entry, deps) {
+        match check_entry_with(&entry, deps, assets) {
             Ok(found) => {
                 for diagnostic in found.iter().filter(|d| d.severity == Severity::Error) {
                     let at = diagnostic
@@ -532,6 +542,7 @@ pub(crate) fn lower_edit(
     for (id, doc) in definitions {
         lowerer.g.know(id, Arc::clone(doc));
     }
+    lowerer.assets = existing.model.assets();
     lowerer.edit = Some(Box::new(existing));
     lowerer.statements(&group.body);
     reads.append(&mut lowerer.variant_reads);

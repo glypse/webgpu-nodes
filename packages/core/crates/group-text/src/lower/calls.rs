@@ -70,6 +70,28 @@ impl Lowerer<'_> {
         if name == "select" {
             return self.select(e, args, label);
         }
+        if super::is_list_item(name) && self.group_named(name).is_none() {
+            let (list, owner, example) = if name == "point" {
+                (
+                    "points",
+                    "curve",
+                    "curve(value = x, points = [point(0, 0), point(1, 1)])",
+                )
+            } else {
+                (
+                    "stops",
+                    "color ramp",
+                    "color_ramp(factor = x, stops = [stop(0, vec4f(0, 0, 0, 1)), stop(1, vec4f(1))])",
+                )
+            };
+            self.fail(
+                callee.pos,
+                Code::UnknownNode,
+                format!("{name}(…) is only valid inside the `{list}` list of a {owner}"),
+                format!("write `{example}`"),
+            );
+            return None;
+        }
         // A sink is a node of the document: edits make and set them.
         let sink_in_edit = self.edit.is_some() && name == "frag_output";
         if NOT_YET.contains(&name) && !sink_in_edit {
@@ -310,6 +332,8 @@ impl Lowerer<'_> {
         args: &[Arg],
         label: Option<&str>,
     ) -> Option<Val> {
+        let (kept, held) = self.split_held(desc, args);
+        let args = kept.as_slice();
         let mut spec = NodeSpec::new(&desc.type_id);
         spec.label = label.map(str::to_owned);
         let input_ids: Vec<String> = desc.inputs.iter().map(|i| i.id.clone()).collect();
@@ -451,6 +475,11 @@ impl Lowerer<'_> {
                 }
                 Route::Setting(key, value) => spec.settings.push((key, value)),
             }
+        }
+        if !held.is_empty() {
+            let (held_spec, stops) = self.held_spec(desc, &held)?;
+            spec.held = held_spec;
+            spec.named.extend(stops);
         }
         self.add_node(e.pos, spec)
     }

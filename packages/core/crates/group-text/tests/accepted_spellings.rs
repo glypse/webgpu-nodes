@@ -36,6 +36,7 @@ fn printed(entry: &GroupEntry) -> String {
         &entry.definition,
         &|r: &str| library::entry_for_ref(r).map(|e| &e.definition),
         Default::default(),
+        &[],
     )
     .expect("the group prints")
 }

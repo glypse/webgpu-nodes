@@ -23,10 +23,10 @@ impl Lowerer<'_> {
         body: &[Stmt],
         label: Option<&str>,
     ) -> Option<Val> {
-        if label.is_some() {
-            return self.not_yet(pos, "a label on a render");
-        }
-        let mut options = RenderOptions::default();
+        let mut options = RenderOptions {
+            label: label.map(str::to_owned),
+            ..RenderOptions::default()
+        };
         let mut failed = false;
         for attr in attrs {
             match (attr.name.text.as_str(), attr.args.as_deref()) {

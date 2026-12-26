@@ -337,6 +337,29 @@ impl<'a> Walker<'a> {
                 self.expr(base);
                 self.push_ref(ident_span(member), RefKind::Member, None);
             }
+            ExprKind::List(items) => {
+                for item in items {
+                    match &item.kind {
+                        // `point(…)` and `stop(…)` name no node or group: they are the list's items.
+                        ExprKind::Call { callee, args, .. }
+                            if crate::lower::is_list_item(&callee.text) =>
+                        {
+                            self.push_ref(
+                                ident_span(callee),
+                                RefKind::Call,
+                                Some(Target::Node(callee.text.clone())),
+                            );
+                            for arg in args {
+                                if let Some(name) = &arg.name {
+                                    self.push_ref(ident_span(name), RefKind::Socket, None);
+                                }
+                                self.expr(&arg.value);
+                            }
+                        }
+                        _ => self.expr(item),
+                    }
+                }
+            }
             ExprKind::IndexSwitch { cases, index } => {
                 for case in cases {
                     self.expr(case);

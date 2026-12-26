@@ -1,0 +1,5 @@
+group shaped "Shaped" {
+  in x: f32
+  out y = curve(x, points = [point(0, 0, vector), point(0.5, 0.8, aligned, left = vec2f(-0.2, 0), right = vec2f(0.2, 0)), point(1, 1)])
+  out c = color_ramp(x, stops = [stop(0, vec4f(0, 0, 0, 1)), stop(1, vec4f(1, 1, 1, 1))])
+}

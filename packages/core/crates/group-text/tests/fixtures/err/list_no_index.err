@@ -1,1 +1,0 @@
-1:9 syntax: a list needs an index; write `[a, b, c][i]`

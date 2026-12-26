@@ -39,6 +39,10 @@
           "named": true
         },
         {
+          "type": "list",
+          "named": true
+        },
+        {
           "type": "match",
           "named": true
         },
@@ -138,6 +142,10 @@
           },
           {
             "type": "index_switch",
+            "named": true
+          },
+          {
+            "type": "list",
             "named": true
           },
           {
@@ -270,6 +278,10 @@
           "named": true
         },
         {
+          "type": "list",
+          "named": true
+        },
+        {
           "type": "match",
           "named": true
         },
@@ -345,6 +357,10 @@
         },
         {
           "type": "index_switch",
+          "named": true
+        },
+        {
+          "type": "list",
           "named": true
         },
         {
@@ -434,6 +450,10 @@
           "named": true
         },
         {
+          "type": "list",
+          "named": true
+        },
+        {
           "type": "match",
           "named": true
         },
@@ -506,6 +526,10 @@
         },
         {
           "type": "index_switch",
+          "named": true
+        },
+        {
+          "type": "list",
           "named": true
         },
         {
@@ -668,6 +692,10 @@
         },
         {
           "type": "index_switch",
+          "named": true
+        },
+        {
+          "type": "list",
           "named": true
         },
         {
@@ -923,6 +951,10 @@
           "named": true
         },
         {
+          "type": "list",
+          "named": true
+        },
+        {
           "type": "match",
           "named": true
         },
@@ -1006,6 +1038,10 @@
         },
         {
           "type": "index_switch",
+          "named": true
+        },
+        {
+          "type": "list",
           "named": true
         },
         {
@@ -1095,6 +1131,77 @@
           "named": true
         },
         {
+          "type": "list",
+          "named": true
+        },
+        {
+          "type": "match",
+          "named": true
+        },
+        {
+          "type": "member",
+          "named": true
+        },
+        {
+          "type": "number",
+          "named": true
+        },
+        {
+          "type": "parenthesized",
+          "named": true
+        },
+        {
+          "type": "render",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        },
+        {
+          "type": "unary_expression",
+          "named": true
+        },
+        {
+          "type": "wgsl",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "list",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "binary_expression",
+          "named": true
+        },
+        {
+          "type": "boolean",
+          "named": true
+        },
+        {
+          "type": "call",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "index_switch",
+          "named": true
+        },
+        {
+          "type": "list",
+          "named": true
+        },
+        {
           "type": "match",
           "named": true
         },
@@ -1167,6 +1274,10 @@
         },
         {
           "type": "index_switch",
+          "named": true
+        },
+        {
+          "type": "list",
           "named": true
         },
         {
@@ -1249,6 +1360,10 @@
           "named": true
         },
         {
+          "type": "list",
+          "named": true
+        },
+        {
           "type": "match",
           "named": true
         },
@@ -1316,6 +1431,10 @@
         },
         {
           "type": "index_switch",
+          "named": true
+        },
+        {
+          "type": "list",
           "named": true
         },
         {
@@ -1401,6 +1520,10 @@
           "named": true
         },
         {
+          "type": "list",
+          "named": true
+        },
+        {
           "type": "match",
           "named": true
         },
@@ -1473,6 +1596,10 @@
         },
         {
           "type": "index_switch",
+          "named": true
+        },
+        {
+          "type": "list",
           "named": true
         },
         {
@@ -1694,6 +1821,10 @@
           "named": true
         },
         {
+          "type": "list",
+          "named": true
+        },
+        {
           "type": "match",
           "named": true
         },
@@ -1865,6 +1996,10 @@
           "named": true
         },
         {
+          "type": "list",
+          "named": true
+        },
+        {
           "type": "match",
           "named": true
         },
@@ -1975,6 +2110,10 @@
           "named": true
         },
         {
+          "type": "list",
+          "named": true
+        },
+        {
           "type": "match",
           "named": true
         },
@@ -2070,6 +2209,10 @@
           "named": true
         },
         {
+          "type": "list",
+          "named": true
+        },
+        {
           "type": "match",
           "named": true
         },
@@ -2156,6 +2299,10 @@
           },
           {
             "type": "index_switch",
+            "named": true
+          },
+          {
+            "type": "list",
             "named": true
           },
           {

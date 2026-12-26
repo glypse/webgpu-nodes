@@ -106,36 +106,10 @@ fn document_text(model: &GraphModel) -> Result<String, String> {
 
 /// Projects and groups that don't round-trip yet, by the start of their failure
 /// line, with why. Each is a gap to close, not an accepted difference.
-const KNOWN: &[(&str, &str)] = &[
-    (
-        "scenario passes-zone-in-repeat-invalid:",
-        "a passes zone's count reads a repeat zone's start from outside its block, an invalid link; the text names it as the zone's end",
-    ),
-    (
-        "gpu fixture feature-compute-zone-block-average:",
-        "an image node's asset can't be written yet",
-    ),
-    (
-        "gpu fixture feature-compute-zone-in-repeat:",
-        "an image node's asset can't be written yet",
-    ),
-    (
-        "gpu fixture feature-compute-zone-invert:",
-        "an image node's asset can't be written yet",
-    ),
-    (
-        "gpu fixture feature-compute-zone-video-invert:",
-        "a video node's asset can't be written yet",
-    ),
-    (
-        "gpu fixture feature-compute-zone-share:",
-        "a scalar Declare's unused components are kept in the project, and `u32(1)` sets them to their defaults",
-    ),
-    (
-        "gpu fixture feature-compute-zone-group-share:",
-        "a scalar Declare's unused components are kept in the project, and `u32(1)` sets them to their defaults",
-    ),
-];
+const KNOWN: &[(&str, &str)] = &[(
+    "scenario passes-zone-in-repeat-invalid:",
+    "a passes zone's count reads a repeat zone's start from outside its block, a link the editor draws red as invalid; the text names the zone's end, a valid link, so applying it repairs the link",
+)];
 
 fn unknown(failures: Vec<String>) -> Vec<String> {
     failures

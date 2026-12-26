@@ -1,0 +1,4 @@
+group g {
+  in a: f32
+  out y = color_ramp(factor = a, stops = [stop(0, vec4f(0)), stop(1.5, vec4f(1))])
+}

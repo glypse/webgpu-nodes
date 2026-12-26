@@ -2,6 +2,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+use shader_graph::assets::VideoPlayback;
+use shader_graph::curve::CurvePoint;
 use shader_graph::enums::{
     CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
 };
@@ -13,12 +15,13 @@ use shader_graph::graph::{
 use shader_graph::layout::reroute_branches;
 use shader_graph::library;
 use shader_graph::nodes::{
-    CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX,
-    RENDER_LIKE, RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, build_index_switch_descriptor,
-    build_match_descriptor, build_render_texture_descriptor, fallback_handle_ids,
-    has_valid_compute_names, registered,
+    COLOR_RAMP, CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH,
+    INDEX_SWITCH_INDEX, MEDIA_NODE_TYPES, RENDER_LIKE, RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE,
+    VIDEO, build_color_ramp_descriptor, build_index_switch_descriptor, build_match_descriptor,
+    build_render_texture_descriptor, fallback_handle_ids, has_valid_compute_names, registered,
 };
 use shader_graph::passes::{ItemSizeMode, TextureFormat, item_size_handles, size_inputs};
+use shader_graph::ramp::RampStop;
 use shader_graph::types::{
     BufferElement, BufferMode, CustomSockets, FeedType, GroupHandleDef, HandleDef, HandleType,
     InputValue, NodeData, NodeDescriptor, ScalarKind, ScalarValue, Slot, TypeVariable, WgslType,
@@ -212,11 +215,10 @@ impl State {
         group: &str,
         node_type: &str,
         data: NodeData,
+        descriptor: &NodeDescriptor,
     ) -> Result<u32, ErrorKind> {
-        let descriptor = registered(node_type)
-            .ok_or_else(|| ErrorKind::UnknownNodeType(node_type.to_owned()))?;
         let frame = self.frames.last().cloned();
-        Ok(self.add_node(group, node_type, data, None, frame, sockets_of(&descriptor)))
+        Ok(self.add_node(group, node_type, data, None, frame, sockets_of(descriptor)))
     }
 
     /// The Group Input or Group Output node of the top-level frame being
@@ -361,7 +363,8 @@ impl State {
             .into_iter()
             .filter_map(|(k, v)| Some((k.to_owned(), InputValue::Scalar(v?)))),
         );
-        match self.add_registered(group, "declare", data) {
+        let declare = registered("declare").expect("the declare node");
+        match self.add_registered(group, "declare", data, &declare) {
             Ok(node) => self.primary(node),
             Err(e) => {
                 self.errors.push(e);
@@ -540,8 +543,19 @@ pub struct NodeBuilder<'g> {
     settings: Vec<(String, String)>,
     types: Vec<(String, WgslType)>,
     label: Option<String>,
+    /// What a Curve, Color Ramp, Image, Video or Audio In node holds besides its inputs.
+    held: NodeHeld,
     /// The group a call runs, when the caller knows it (instead of the builder's resolver).
     resolved: Option<ResolvedGroup>,
+}
+
+/// The data of a node that isn't an input or a setting.
+#[derive(Default)]
+struct NodeHeld {
+    curve: Option<Vec<CurvePoint>>,
+    ramp: Option<Vec<RampStop>>,
+    asset: Option<String>,
+    playback: Option<VideoPlayback>,
 }
 
 impl<'g> NodeBuilder<'g> {
@@ -556,8 +570,33 @@ impl<'g> NodeBuilder<'g> {
             settings: Vec::new(),
             types: Vec::new(),
             label: None,
+            held: NodeHeld::default(),
             resolved: None,
         }
+    }
+
+    /// A Curve node's points, in order of x.
+    pub fn curve(mut self, points: Vec<CurvePoint>) -> Self {
+        self.held.curve = Some(points);
+        self
+    }
+
+    /// A Color Ramp's stops, sorted by position; each stop's colour is the input named by its id.
+    pub fn ramp(mut self, stops: Vec<RampStop>) -> Self {
+        self.held.ramp = Some(stops);
+        self
+    }
+
+    /// The id of the asset an Image, Video or Audio In node reads.
+    pub fn asset(mut self, id: &str) -> Self {
+        self.held.asset = Some(id.to_owned());
+        self
+    }
+
+    /// How a Video node plays its asset.
+    pub fn playback(mut self, playback: VideoPlayback) -> Self {
+        self.held.playback = Some(playback);
+        self
     }
 
     /// Feed the inputs in the order the node declares them; a variadic last one takes the rest.
@@ -912,6 +951,8 @@ pub struct RenderOptions {
     pub scale: Option<Operand>,
     pub like: Option<Operand>,
     pub mips: bool,
+    /// The node's own label.
+    pub label: Option<String>,
 }
 
 /// A zone being described between `start_zone` and `close_zone`.
@@ -1692,6 +1733,7 @@ impl<'r> GroupBuilder<'r> {
         };
         let mut data = NodeData {
             items: Some(zone_items.clone()),
+            label: options.label.clone(),
             ..Default::default()
         };
         data.settings.insert("mode".to_owned(), mode.to_owned());
@@ -2190,7 +2232,7 @@ impl<'r> GroupBuilder<'r> {
                 instead,
             });
         }
-        let descriptor = registered(node_type)
+        let mut descriptor = registered(node_type)
             .ok_or_else(|| ErrorKind::UnknownNodeType(node_type.to_owned()))?;
         if descriptor.dev {
             return Err(ErrorKind::OwnMethod {
@@ -2200,8 +2242,33 @@ impl<'r> GroupBuilder<'r> {
         }
         let mut data = NodeData {
             label: b.label.clone(),
+            curve: b.held.curve.clone(),
+            ramp: b.held.ramp.clone(),
+            asset: b.held.asset.clone(),
+            playback: b.held.playback,
             ..Default::default()
         };
+        let holds = |kind: &str, fits: bool, given: bool| {
+            if given && !fits {
+                Err(ErrorKind::Invalid(format!(
+                    "a {node_type} node has no {kind}"
+                )))
+            } else {
+                Ok(())
+            }
+        };
+        holds("curve", node_type == "curve", data.curve.is_some())?;
+        holds("ramp", node_type == COLOR_RAMP, data.ramp.is_some())?;
+        holds(
+            "asset",
+            MEDIA_NODE_TYPES.contains(&node_type),
+            data.asset.is_some(),
+        )?;
+        holds("playback", node_type == VIDEO, data.playback.is_some())?;
+        // A ramp's stops are inputs, so a node with its own has the descriptor they make.
+        if node_type == COLOR_RAMP && data.ramp.is_some() {
+            descriptor = Arc::new(build_color_ramp_descriptor(&data));
+        }
         for (key, value) in &b.settings {
             let setting = descriptor
                 .setting(key)
@@ -2252,7 +2319,7 @@ impl<'r> GroupBuilder<'r> {
         let feeds = Self::feeds(node_type, &descriptor, b.positional, b.named)?;
         let feeds = self.settle(&descriptor, &data.types, feeds)?;
         let mut state = self.state.borrow_mut();
-        let index = state.add_registered(&self.id, node_type, data)?;
+        let index = state.add_registered(&self.id, node_type, data, &descriptor)?;
         for (name, operand) in feeds {
             state.feed(&self.id, index, &name, operand);
         }

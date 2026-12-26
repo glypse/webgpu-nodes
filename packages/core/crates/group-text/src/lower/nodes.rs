@@ -5,6 +5,7 @@ use group_builder::{Operand, Ref};
 use shader_graph::nodes::registered;
 use shader_graph::types::{InputValue, WgslType};
 
+use super::held::HeldSpec;
 use super::{Lowerer, Val};
 use crate::ast::Pos;
 use crate::error::Code;
@@ -19,6 +20,7 @@ pub(super) struct NodeSpec {
     pub settings: Vec<(String, String)>,
     pub types: Vec<(String, WgslType)>,
     pub label: Option<String>,
+    pub held: HeldSpec,
 }
 
 impl NodeSpec {
@@ -30,6 +32,7 @@ impl NodeSpec {
             settings: Vec::new(),
             types: Vec::new(),
             label: None,
+            held: HeldSpec::default(),
         }
     }
 }
@@ -78,6 +81,18 @@ impl Lowerer<'_> {
             }
             if let Some(label) = &spec.label {
                 builder = builder.label(label);
+            }
+            if let Some(points) = spec.held.curve.clone() {
+                builder = builder.curve(points);
+            }
+            if let Some(stops) = spec.held.ramp.clone() {
+                builder = builder.ramp(stops);
+            }
+            if let Some(asset) = &spec.held.asset {
+                builder = builder.asset(asset);
+            }
+            if let Some(playback) = spec.held.playback {
+                builder = builder.playback(playback);
             }
             builder.add().out(&first)
         });

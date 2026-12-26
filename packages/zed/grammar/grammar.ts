@@ -247,6 +247,7 @@ module.exports = grammar({
 				$.call,
 				$.member,
 				$.index_switch,
+				$.list,
 				$.match,
 				$.render,
 				$.wgsl,
@@ -272,6 +273,9 @@ module.exports = grammar({
 		argument: ($) => seq(field("name", $.identifier), "=", $._expression),
 
 		member: ($) => prec.left(PREC.postfix, seq($._primary, ".", field("member", $.identifier))),
+
+		// A curve's `points` or a color ramp's `stops`: a list with no index.
+		list: ($) => seq("[", commaSep($._expression), "]"),
 
 		index_switch: ($) =>
 			prec(PREC.postfix, seq("[", commaSep($._expression), "]", "[", $._expression, "]")),

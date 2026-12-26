@@ -135,59 +135,62 @@ pub(crate) fn compile_reading(
     for item in file.items {
         match item {
             Item::Stmt(stmt) => statements.push(stmt),
-            Item::Group(group) => match group_block(&group, &known, &definitions, reads) {
-                Ok((entry, group_notes)) => {
-                    notes.extend(group_notes);
-                    match library_block(&group, &entry.definition, model, &names) {
-                        Some(Ok(())) => {}
-                        Some(Err(error)) => errors.push(error),
-                        None if report.created.contains(&group.id) => errors.push(Error::new(
-                            group.pos,
-                            Code::Unsupported,
-                            format!(
-                                "\"{}\" is defined twice in this text; keep one block",
-                                group.id
-                            ),
-                        )),
-                        None if names.values().any(|name| *name == group.id) => {
-                            // Rebuilt groups are kept only while no group of this text has been
-                            // created: the project the rebuild sees is then the one in the memo.
-                            let memo = rebuilds.filter(|_| report.created.is_empty());
-                            match replace_group(
-                                &group.id,
+            Item::Group(group) => {
+                match group_block(&group, &known, &definitions, model.assets(), reads) {
+                    Ok((entry, group_notes)) => {
+                        notes.extend(group_notes);
+                        match library_block(&group, &entry.definition, model, &names) {
+                            Some(Ok(())) => {}
+                            Some(Err(error)) => errors.push(error),
+                            None if report.created.contains(&group.id) => errors.push(Error::new(
                                 group.pos,
-                                Arc::unwrap_or_clone(entry.definition),
-                                &known,
-                                &definitions,
-                                model,
-                                &names,
-                                memo,
-                            ) {
-                                Ok(Some((command, dropped))) => {
-                                    commands.push(command);
-                                    report.groups.push(group.id.clone());
-                                    report.dropped.extend(dropped);
+                                Code::Unsupported,
+                                format!(
+                                    "\"{}\" is defined twice in this text; keep one block",
+                                    group.id
+                                ),
+                            )),
+                            None if names.values().any(|name| *name == group.id) => {
+                                // Rebuilt groups are kept only while no group of this text has been
+                                // created: the project the rebuild sees is then the one in the memo.
+                                let memo = rebuilds.filter(|_| report.created.is_empty());
+                                match replace_group(
+                                    &group.id,
+                                    group.pos,
+                                    Arc::unwrap_or_clone(entry.definition),
+                                    &known,
+                                    &definitions,
+                                    model,
+                                    &names,
+                                    memo,
+                                ) {
+                                    Ok(Some((command, dropped))) => {
+                                        commands.push(command);
+                                        report.groups.push(group.id.clone());
+                                        report.dropped.extend(dropped);
+                                    }
+                                    Ok(None) => {}
+                                    Err(error) => errors.push(error),
                                 }
-                                Ok(None) => {}
-                                Err(error) => errors.push(error),
                             }
-                        }
-                        None => {
-                            match create_group(&group.id, group.pos, entry, &definitions, model) {
-                                Ok((command, definition)) => {
-                                    commands.push(command);
-                                    report.created.push(group.id.clone());
-                                    names.insert(group.id.clone(), group.id.clone());
-                                    definitions.push((group.id.clone(), Arc::new(definition)));
-                                    known = project_callees(&definitions, &names);
+                            None => {
+                                match create_group(&group.id, group.pos, entry, &definitions, model)
+                                {
+                                    Ok((command, definition)) => {
+                                        commands.push(command);
+                                        report.created.push(group.id.clone());
+                                        names.insert(group.id.clone(), group.id.clone());
+                                        definitions.push((group.id.clone(), Arc::new(definition)));
+                                        known = project_callees(&definitions, &names);
+                                    }
+                                    Err(error) => errors.push(error),
                                 }
-                                Err(error) => errors.push(error),
                             }
                         }
                     }
+                    Err(found) => errors.extend(found),
                 }
-                Err(found) => errors.extend(found),
-            },
+            }
         }
     }
 
@@ -314,9 +317,10 @@ fn group_block(
     group: &crate::ast::Group,
     known: &[(String, Callee)],
     definitions: &[(String, Arc<GraphDocument>)],
+    assets: &[shader_graph::assets::Asset],
     reads: &mut VariantReads,
 ) -> Result<(GroupEntry, Vec<Note>), Vec<Error>> {
-    crate::lower::lower_block(group, known, definitions, reads)
+    crate::lower::lower_block(group, known, definitions, assets, reads)
 }
 
 /// The group text a definition is written as under the block `id`: two definitions
@@ -341,7 +345,7 @@ fn printed_group(
             .map(|e| &e.definition)
             .or_else(|| model.project().document(r))
     };
-    group_as_text(&meta, doc, &lookup, names.clone())
+    group_as_text(&meta, doc, &lookup, names.clone(), model.assets())
 }
 
 /// A definition as its own printed text builds it. Text fixes what a definition
@@ -365,7 +369,9 @@ fn rebuilt(
                 _ => None,
             })
         })
-        .and_then(|group| group_block(&group, known, definitions, &mut Vec::new()).ok());
+        .and_then(|group| {
+            group_block(&group, known, definitions, model.assets(), &mut Vec::new()).ok()
+        });
     built.map_or_else(|| Arc::new(existing.clone()), |(entry, _)| entry.definition)
 }
 

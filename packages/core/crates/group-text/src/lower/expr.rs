@@ -116,6 +116,14 @@ impl Lowerer<'_> {
                 None
             }
             ExprKind::Number(_) | ExprKind::Bool(_) => None,
+            ExprKind::List(_) => {
+                self.error(
+                    e.pos,
+                    Code::Syntax,
+                    "a list is only valid as a curve's `points` or a color ramp's `stops`; for an index switch, give it an index: `[a, b, c][i]`",
+                );
+                None
+            }
             ExprKind::IndexSwitch { cases, index } => {
                 self.index_switch(e.pos, cases, index, label.map(str::to_owned))
             }

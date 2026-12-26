@@ -1,0 +1,4 @@
+group g {
+  in a: f32
+  out y = [a, a, a]
+}

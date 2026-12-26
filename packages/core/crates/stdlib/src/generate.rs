@@ -35,6 +35,7 @@ pub fn text(spec: &GroupSpec) -> Result<String> {
         &definition,
         &|r: &str| library::entry_for_ref(r).map(|e| &e.definition),
         Default::default(),
+        &[],
     )
     .map_err(|message| anyhow::anyhow!("{}: {message}", spec.id))?;
     Ok(format!("{HEADER}{body}"))

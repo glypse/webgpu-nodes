@@ -186,6 +186,7 @@ fn printed(definition: &GraphDocument, meta: Meta<'_>) -> Result<String, String>
         definition,
         &|r: &str| library::entry_for_ref(r).map(|entry| &entry.definition),
         Default::default(),
+        &[],
     )
 }
 

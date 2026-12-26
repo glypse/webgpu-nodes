@@ -1212,6 +1212,7 @@ impl GraphModel {
                     .or_else(|| self.project.document(r))
             },
             crate::graph::group_text::project_group_names(&self.project),
+            &self.project.assets,
         )
         .map_err(QueryError::Invalid)?;
         Ok(DocumentTextWire { text })
@@ -1220,7 +1221,7 @@ impl GraphModel {
     fn group_as_text(&self, reference: &str) -> Result<Value, QueryError> {
         let names = crate::graph::group_text::project_group_names(&self.project);
         let own_name = names.get(reference).cloned();
-        self.print_group(reference, move |meta, doc, lookup| {
+        self.print_group(reference, move |meta, doc, lookup, assets| {
             let meta = crate::graph::group_text::GroupMeta {
                 id: own_name.as_deref().unwrap_or(meta.id),
                 label: meta.label,
@@ -1229,7 +1230,7 @@ impl GraphModel {
                 section: meta.section,
                 search_section: meta.search_section,
             };
-            crate::graph::group_text::group_as_text(&meta, doc, lookup, names)
+            crate::graph::group_text::group_as_text(&meta, doc, lookup, names, assets)
         })
     }
 
@@ -1240,6 +1241,7 @@ impl GraphModel {
             &crate::graph::group_text::GroupMeta<'_>,
             &'d GraphDocument,
             crate::graph::group_text::Lookup<'d>,
+            &'d [crate::assets::Asset],
         ) -> Result<String, String>,
     {
         let entry = crate::library::entry_for_ref(reference);
@@ -1267,11 +1269,16 @@ impl GraphModel {
             section: entry.map_or(&no_aliases[..], |e| e.section.as_slice()),
             search_section: entry.and_then(|e| e.search_section.as_deref()),
         };
-        let source = print(&meta, doc, &|r: &str| {
-            crate::library::entry_for_ref(r)
-                .map(|entry| &entry.definition)
-                .or_else(|| self.project.document(r))
-        })
+        let source = print(
+            &meta,
+            doc,
+            &|r: &str| {
+                crate::library::entry_for_ref(r)
+                    .map(|entry| &entry.definition)
+                    .or_else(|| self.project.document(r))
+            },
+            &self.project.assets,
+        )
         .map_err(QueryError::Invalid)?;
         Ok(serde_json::json!({ "source": source }))
     }

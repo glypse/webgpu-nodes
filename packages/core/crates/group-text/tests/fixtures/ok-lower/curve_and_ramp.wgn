@@ -1,0 +1,6 @@
+group shaped "Shaped" {
+  in x: f32
+  in tint: vec4f
+  out y = curve(value = x, points = [point(0, 0, vector), point(0.5, 0.8, aligned, left = vec2f(-0.2, 0), right = vec2f(0.2, 0)), point(1, 1)])
+  out c = color_ramp(factor = x, space = oklch, stops = [stop(0, vec4f(0, 0, 0, 1)), stop(0.4, tint), stop(1, vec4f(1, 1, 1, 1))])
+}

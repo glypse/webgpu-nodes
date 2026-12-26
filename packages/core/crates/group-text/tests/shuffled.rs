@@ -104,7 +104,7 @@ fn printed(definition: &GraphDocument) -> Result<String, String> {
         search_section: None,
     };
     let lookup = |r: &str| library::entry_for_ref(r).map(|e| &e.definition);
-    group_as_text(&meta, definition, &lookup, HashMap::new())
+    group_as_text(&meta, definition, &lookup, HashMap::new(), &[])
 }
 
 fn built(source: &str) -> GraphDocument {

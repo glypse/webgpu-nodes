@@ -65,7 +65,8 @@ fn an_unrolled_zone_prints_its_attribute_and_builds_back_the_same() {
         search_section: None,
     };
     let no_library = |_: &str| None::<&GraphDocument>;
-    let text = group_as_text(&meta, &definition, &no_library, Default::default()).expect("prints");
+    let text =
+        group_as_text(&meta, &definition, &no_library, Default::default(), &[]).expect("prints");
     assert!(text.contains("@unroll repeat 4 as i {"), "{text}");
     let rebuilt = definition_of(&text);
     assert_eq!(unrolled_zones(&rebuilt), vec![true], "{text}");

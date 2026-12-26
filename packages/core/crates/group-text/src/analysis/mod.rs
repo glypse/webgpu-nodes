@@ -627,6 +627,12 @@ fn node_signatures() -> &'static HashMap<String, String> {
 }
 
 fn node_signature(name: &str) -> Option<String> {
+    // The items of a curve's `points` and a ramp's `stops` are no nodes.
+    match name {
+        "point" => return Some("point(x, y, kind, left, right)".to_owned()),
+        "stop" => return Some("stop(position, color)".to_owned()),
+        _ => {}
+    }
     let snake = names::snake(name);
     registered(&names::kebab(&snake))?;
     node_signatures().get(&snake).cloned()

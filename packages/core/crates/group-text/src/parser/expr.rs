@@ -513,7 +513,10 @@ impl Parser<'_> {
         }
         self.nl_ignore_pop();
         if !self.is_op("[") {
-            return Err(syntax(pos, "a list needs an index; write `[a, b, c][i]`"));
+            return Ok(Expr {
+                pos,
+                kind: ExprKind::List(cases),
+            });
         }
         self.next();
         self.nl_ignore_push();

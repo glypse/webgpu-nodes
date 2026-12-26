@@ -266,10 +266,11 @@ impl Lexer<'_> {
                         b't' => text.push('\t'),
                         b'r' => text.push('\r'),
                         b'0' => text.push('\0'),
+                        b'u' => self.unicode_escape(escape_pos, &mut text),
                         _ => self.error(
                             escape_pos,
                             format!(
-                                "unknown escape \"\\{}\"; use \\\\, \\\", \\n, \\t, \\r or \\0",
+                                "unknown escape \"\\{}\"; use \\\\, \\\", \\n, \\t, \\r, \\0 or \\u{{…}}",
                                 c as char
                             ),
                         ),
@@ -286,6 +287,29 @@ impl Lexer<'_> {
             }
         }
         self.push(Tok::Str(text), pos, start);
+    }
+
+    /// The `{…}` after `\u`: a character by its hexadecimal code point.
+    fn unicode_escape(&mut self, escape_pos: Pos, text: &mut String) {
+        let mut digits = String::new();
+        let closed = self.peek(0) == b'{' && {
+            self.bump();
+            while self.peek(0).is_ascii_hexdigit() && digits.len() < 6 {
+                digits.push(self.peek(0) as char);
+                self.bump();
+            }
+            self.peek(0) == b'}' && {
+                self.bump();
+                true
+            }
+        };
+        match u32::from_str_radix(&digits, 16).ok().and_then(char::from_u32) {
+            Some(c) if closed => text.push(c),
+            _ => self.error(
+                escape_pos,
+                "a \\u escape is a character's code in hexadecimal between braces, such as \\u{301}",
+            ),
+        }
     }
 
     fn raw_string(&mut self, pos: Pos, start: usize) {

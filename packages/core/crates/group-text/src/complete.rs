@@ -14,6 +14,7 @@ use shader_graph::graph::group_text::{
 };
 use shader_graph::library;
 use shader_graph::nodes::registered;
+use shader_graph::ramp::is_ramp_stop_id;
 use shader_graph::types::{EnumVariant, InputControl, toggle_variants};
 
 use crate::lexer::{Tok, Token, lex};
@@ -126,8 +127,47 @@ pub fn complete(text: &str, offset: usize, model: &GraphModel, path: &[String]) 
             out.extend(sockets(&callee, model));
             out.extend(names_in_scope(&significant, model, path));
         }
+        Context::Items { item } => out.push(Completion {
+            label: item.to_owned(),
+            kind: Kind::Node,
+            detail: Some(item_signature(item).to_owned()),
+        }),
+        Context::Words(words) => out.extend(words.iter().map(|word| Completion {
+            label: (*word).to_owned(),
+            kind: Kind::Variant,
+            detail: None,
+        })),
     }
     out
+}
+
+/// What a curve's `points` and a ramp's `stops` list.
+fn item_signature(item: &str) -> &'static str {
+    if item == "point" {
+        "point(x, y, kind, left, right)"
+    } else {
+        "stop(position, color)"
+    }
+}
+
+/// The kinds of a curve's point, and the ends of a video, as names.
+const POINT_KINDS: &[&str] = &["vector", "free", "aligned", "mirrored"];
+const VIDEO_ENDS: &[&str] = &["loop", "hold", "transparent"];
+
+/// The arguments a node takes besides its inputs and settings: what it holds.
+fn held_arguments(callee: &str) -> &'static [(&'static str, &'static str)] {
+    match callee {
+        "curve" => &[("points", "the curve's points")],
+        "color_ramp" => &[("stops", "the ramp's stops")],
+        "image" | "audio_in" => &[("asset", "the asset, by id")],
+        "video" => &[
+            ("asset", "the asset, by id"),
+            ("start", "project seconds at which the video starts"),
+            ("speed", "video seconds per project second"),
+            ("end", "what shows past its end"),
+        ],
+        _ => &[],
+    }
 }
 
 enum Context {
@@ -142,6 +182,12 @@ enum Context {
     },
     /// After `socket =` for an enum socket.
     Variants(Vec<EnumVariant>),
+    /// In a curve's `points` or a ramp's `stops`: the item that goes there.
+    Items {
+        item: &'static str,
+    },
+    /// Names that are not a node's variants: a point's kind, a video's end.
+    Words(&'static [&'static str]),
 }
 
 fn context(raw: &[Token], significant: &[&Token], model: &GraphModel) -> Context {
@@ -154,10 +200,24 @@ fn context(raw: &[Token], significant: &[&Token], model: &GraphModel) -> Context
         if n >= 2
             && let (Tok::Ident(socket), Tok::Op("=")) = (&args[n - 2].tok, &args[n - 1].tok)
         {
+            if callee == "video" && socket == "end" {
+                return Context::Words(VIDEO_ENDS);
+            }
             return match enum_variants(callee, socket, model) {
                 Some(variants) => Context::Variants(variants),
                 None => Context::Expression,
             };
+        }
+        // A point's third argument is its kind.
+        let commas = args
+            .iter()
+            .filter(|t| matches!(t.tok, Tok::Op(",")))
+            .count();
+        if callee == "point"
+            && commas == 2
+            && matches!(args.last().map(|t| &t.tok), Some(Tok::Op(",")))
+        {
+            return Context::Words(POINT_KINDS);
         }
         return match args.last().map(|t| &t.tok) {
             None | Some(Tok::Op("(" | ",")) => Context::Arguments {
@@ -165,6 +225,9 @@ fn context(raw: &[Token], significant: &[&Token], model: &GraphModel) -> Context
             },
             _ => Context::Expression,
         };
+    }
+    if let Some(item) = open_list(significant) {
+        return Context::Items { item };
     }
     match raw.last().map(|t| &t.tok) {
         None | Some(Tok::Newline | Tok::Op("{" | "}" | ";")) => Context::Statement,
@@ -175,6 +238,29 @@ fn context(raw: &[Token], significant: &[&Token], model: &GraphModel) -> Context
         }
         _ => Context::None,
     }
+}
+
+/// The item a list the tokens end inside holds, when it is `points = [` or `stops = [`.
+fn open_list(significant: &[&Token]) -> Option<&'static str> {
+    let mut depth = 0usize;
+    for (i, token) in significant.iter().enumerate().rev() {
+        match token.tok {
+            Tok::Op(")" | "]") => depth += 1,
+            Tok::Op("[") if depth == 0 => {
+                let named = i >= 2 && significant[i - 1].tok == Tok::Op("=");
+                return match &significant[i.checked_sub(2)?].tok {
+                    Tok::Ident(name) if named && name == "points" => Some("point"),
+                    Tok::Ident(name) if named && name == "stops" => Some("stop"),
+                    _ => None,
+                };
+            }
+            Tok::Op("(" | "[") if depth == 0 => return None,
+            Tok::Op("(" | "[") => depth -= 1,
+            Tok::Op("{" | "}") => return None,
+            _ => {}
+        }
+    }
+    None
 }
 
 /// The index of the unclosed `(` the tokens end inside, when a name precedes it.
@@ -280,15 +366,24 @@ fn sockets(callee: &str, model: &GraphModel) -> Vec<Completion> {
             .collect();
     }
     if let Some(desc) = registered(&names::kebab(callee)).filter(|d| !d.dev) {
-        return desc
+        // A ramp's stops are written in `stops`.
+        let inputs = desc
             .inputs
             .iter()
+            .filter(|input| !(desc.type_id == "color-ramp" && is_ramp_stop_id(&input.id)))
             .map(|input| Completion {
                 label: input.id.clone(),
                 kind: Kind::Socket,
                 detail: Some(input.label.clone()),
-            })
-            .collect();
+            });
+        let held = held_arguments(callee)
+            .iter()
+            .map(|(name, detail)| Completion {
+                label: (*name).to_owned(),
+                kind: Kind::Socket,
+                detail: Some((*detail).to_owned()),
+            });
+        return inputs.chain(held).collect();
     }
     library_definition(callee)
         .map(|doc| {

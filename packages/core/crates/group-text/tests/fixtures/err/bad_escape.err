@@ -1,1 +1,1 @@
-1:14 syntax: unknown escape "\q"; use \\, \", \n, \t, \r or \0
+1:14 syntax: unknown escape "\q"; use \\, \", \n, \t, \r, \0 or \u{…}

@@ -252,6 +252,10 @@ fn expr(e: &Expr) -> String {
             format!("{}{targs}({})", callee.text, args_text(args))
         }
         ExprKind::Member { base, member } => format!("(. {} {})", expr(base), member.text),
+        ExprKind::List(items) => {
+            let parts: Vec<String> = items.iter().map(expr).collect();
+            format!("[{}]", parts.join(", "))
+        }
         ExprKind::IndexSwitch { cases, index } => {
             let parts: Vec<String> = cases.iter().map(expr).collect();
             format!("[{}][{}]", parts.join(", "), expr(index))
