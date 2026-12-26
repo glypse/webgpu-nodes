@@ -22,6 +22,7 @@ import {
 	takeConsoleErrors,
 	waitFor,
 	waitForJson,
+	waitForPicture,
 } from "./harness";
 
 // A browser start and the editor's first render take longer than Bun's 5 s default.
@@ -845,7 +846,7 @@ describe("project inputs", () => {
 			"the edited alpha",
 		);
 
-		await waitFor(
+		await waitForPicture(
 			inputs,
 			`${CENTRE_PIXEL} !== ${JSON.stringify(before)}`,
 			"the preview to change",
@@ -877,7 +878,7 @@ describe("project inputs", () => {
 		);
 		await inputs.press("Delete");
 		await waitFor(inputs, `!(${outputLink})`, "the link to be deleted");
-		await waitFor(
+		await waitForPicture(
 			inputs,
 			`${CENTRE_PIXEL} !== ${JSON.stringify(edited)}`,
 			"the preview without the link",
@@ -885,7 +886,7 @@ describe("project inputs", () => {
 		const from = await centerOf(inputs, `${GROUP_INPUT} .svelte-flow__handle.source`);
 		const to = await centerOf(inputs, `${FRAG_OUTPUT} .svelte-flow__handle.target`);
 		await drag(inputs, from, to);
-		await waitFor(
+		await waitForPicture(
 			inputs,
 			`${CENTRE_PIXEL} === ${JSON.stringify(edited)}`,
 			"the edited colour again",
@@ -1868,7 +1869,7 @@ describe("a link a node further on can't take", () => {
 		const bundle = packBundle({ kind: "project", json: project(), files: [] });
 		await uploadBundle(widened, Buffer.from(bundle).toString("base64"));
 		// Half as red as it gets.
-		await waitFor(
+		await waitForPicture(
 			widened,
 			`(([r, g, b]) => r > 0 && r < 255 && g === 0 && b === 0)(${CENTRE_PIXEL}.split(",").map(Number))`,
 			"the loaded project's picture",
@@ -1982,6 +1983,12 @@ describe("a curve's handle scrubbed there and back", () => {
 		const bundle = packBundle({ kind: "project", json: project(), files: [] });
 		await uploadBundle(scrubbed, Buffer.from(bundle).toString("base64"));
 		await waitFor(scrubbed, `document.querySelector(${JSON.stringify(CURVE)})`, "the curve");
+		// Red alone: the picture of the project open before stays up until this one's is drawn.
+		await waitForPicture(
+			scrubbed,
+			`/^[1-9]\\d*,0,0,255$/.test(${CENTRE_PIXEL})`,
+			"the curve's picture",
+		);
 		await settleFrames(scrubbed);
 		const before = await pixel();
 		await takeConsoleErrors(scrubbed);
@@ -1992,7 +1999,11 @@ describe("a curve's handle scrubbed there and back", () => {
 		const HANDLE = `${CURVE} circle.stroke-primary`;
 		const handle = await centerOf(scrubbed, HANDLE);
 		await drag(scrubbed, handle, { x: handle.x, y: handle.y - 40 }, 1);
-		await waitFor(scrubbed, `${CENTRE_PIXEL} !== ${JSON.stringify(before)}`, "the bent curve");
+		await waitForPicture(
+			scrubbed,
+			`${CENTRE_PIXEL} !== ${JSON.stringify(before)}`,
+			"the bent curve",
+		);
 		const bent = await pixel();
 
 		const moved = await centerOf(scrubbed, HANDLE);
@@ -2003,7 +2014,7 @@ describe("a curve's handle scrubbed there and back", () => {
 		// And once more away and back, as a drag over round steps returns to a curve it had.
 		const again = await centerOf(scrubbed, HANDLE);
 		await drag(scrubbed, again, { x: again.x, y: again.y - 40 }, 1);
-		await waitFor(
+		await waitForPicture(
 			scrubbed,
 			`${CENTRE_PIXEL} === ${JSON.stringify(bent)}`,
 			"the bent curve again",

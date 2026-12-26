@@ -9,6 +9,16 @@ import { PLAYER_VERSION } from "./version";
 export type RendererChoice = "auto" | RendererKind;
 
 /**
+ * After a renderer is lost, the host makes one more, of whichever kind; a loss of that one within
+ * this long, of any kind, is not answered with another. Each GPU process crash counts against the browser, and enough of
+ * them make it turn the GPU off until it restarts.
+ */
+export const RETRY_AFTER_LOSS_MS = 5 * 60_000;
+
+/** Losses this close together are one: a crash of the GPU process loses every device and context. */
+export const SAME_LOSS_MS = 2000;
+
+/**
  * The backends a page host can make, by renderer kind. An element entry passes the ones it
  * bundles, so the others aren't in its module graph.
  */
@@ -38,6 +48,10 @@ export class PageHost {
 	private fetching = new Map<string, Promise<void>>();
 	private drawn = 0;
 	private disposed = false;
+	/** When the last loss event began, by `Date.now()`. */
+	private lostAt: number | undefined;
+	/** Until when no renderer is made, by `Date.now()`. */
+	private blockedUntil: number | undefined;
 
 	/**
 	 * `makers` are the backends the host can draw with. `onEmpty` is told when the last member
@@ -90,16 +104,19 @@ export class PageHost {
 			this.makers[kind] !== undefined &&
 			offered.includes(kind) &&
 			(choice === "auto" || choice === kind);
+		let failure: Error | undefined;
 		if (wanted("webgpu")) {
 			try {
 				return { renderer: await this.rendererOf("webgpu"), kind: "webgpu" };
 			} catch (error) {
 				if (choice === "webgpu") throw error;
+				failure = error instanceof Error ? error : new Error(String(error));
 			}
 		}
 		if (wanted("webgl2")) {
 			return { renderer: await this.rendererOf("webgl2"), kind: "webgl2" };
 		}
+		if (failure) throw failure;
 		const available = Object.keys(this.makers).join(" and ");
 		throw new Error(
 			`This project was exported for ${offered.join(" and ")}, and this element draws with ${available}.`,
@@ -157,6 +174,17 @@ export class PageHost {
 	private rendererOf(kind: RendererKind): Promise<Renderer> {
 		const known = this.renderers.get(kind);
 		if (known) return known;
+		const blocked = this.blockedUntil;
+		if (blocked !== undefined) {
+			if (Date.now() < blocked) {
+				return Promise.reject(
+					new Error(
+						`The GPU was lost again soon after being made again, so it isn't made a third time: that could make the browser turn the GPU off. Reload the page to try again.`,
+					),
+				);
+			}
+			this.blockedUntil = undefined;
+		}
 		const make = this.makers[kind];
 		if (!make) return Promise.reject(new Error(`This element has no ${kind} renderer.`));
 		const made: Promise<Renderer> = make().then((backend) => {
@@ -183,6 +211,17 @@ export class PageHost {
 	private lose(kind: RendererKind, made: Promise<Renderer>, renderer: Renderer) {
 		if (this.renderers.get(kind) !== made) return;
 		this.renderers.delete(kind);
+		const now = Date.now();
+		const before = this.lostAt;
+		// One crash of the GPU process takes the page's GPU device and its WebGL 2 context together.
+		if (before === undefined || now - before >= SAME_LOSS_MS) this.lostAt = now;
+		if (
+			before !== undefined &&
+			now - before >= SAME_LOSS_MS &&
+			now - before < RETRY_AFTER_LOSS_MS
+		) {
+			this.blockedUntil = before + RETRY_AFTER_LOSS_MS;
+		}
 		this.live.delete(renderer);
 		renderer.destroy();
 		for (const member of this.members) member.rendererLost(renderer);

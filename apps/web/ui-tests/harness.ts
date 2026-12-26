@@ -351,6 +351,26 @@ export async function waitForJson<T>(
 	return JSON.parse(json) as T;
 }
 
+/** Like `waitFor`, for what a canvas shows, which changes without the DOM: checked every frame. */
+export async function waitForPicture(
+	view: Bun.WebView,
+	condition: string,
+	what: string,
+	timeoutMs = 15_000,
+): Promise<void> {
+	const seen: unknown = await view.evaluate(`new Promise((resolve) => {
+		const end = performance.now() + ${String(timeoutMs)};
+		const check = () => {
+			let holds = false;
+			try { holds = !!(${condition}); } catch { /* No canvas yet. */ }
+			if (holds || performance.now() > end) resolve(holds);
+			else requestAnimationFrame(check);
+		};
+		check();
+	})`);
+	if (seen !== true) throw new Error(`timed out waiting for ${what}`);
+}
+
 /** Resolves after two animation frames, so the frame that follows an edit has been drawn. */
 export async function settleFrames(view: Bun.WebView): Promise<void> {
 	await view.evaluate(

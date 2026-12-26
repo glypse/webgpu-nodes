@@ -32,6 +32,7 @@ import { AfterPaint } from "./after-paint";
 import { AudioAnalysis, type AudioSource } from "./audio/analysis";
 import { LiveSession } from "./audio/live";
 import { AudioPlayback } from "./audio/playback";
+import { forgetLoss, lossRecorded, recordLoss } from "./gpu-loss";
 import type { RendererChoice } from "./preferences.svelte";
 import type { PreviewView } from "./preview-view.svelte";
 
@@ -40,6 +41,8 @@ export type PreviewError = {
 	message: string;
 	/** Lines of the program around the error. */
 	snippet?: { number: number; code: string; highlight: boolean }[];
+	/** Whether the preview offers to run the program again (`Preview.runAgain`). */
+	runAgain?: boolean;
 };
 
 /** Lines of context shown around an error. */
@@ -49,6 +52,10 @@ const SNIPPET_RADIUS = 2;
 const LOSS_WINDOW_MS = 60_000;
 /** Losses in a window after which a program isn't run again, each one resetting the GPU. */
 const MAX_LOSSES = 3;
+/** The message of the error `WebGpuBackend.create` throws when the browser gives no adapter. */
+const NO_ADAPTER = "No WebGPU adapter is available.";
+/** A frame that finishes this soon before a loss is counted as cut short by it. */
+const FINISHED_BEFORE_LOSS_MS = 50;
 /** How long the first recovery waits; each loss in a window doubles it. */
 const RECOVERY_DELAY_MS = 1000;
 /** While playing, the GPU time of one frame in this many is measured: the shown mean needs few. */
@@ -189,6 +196,19 @@ export class Preview {
 	/** The plan that kept losing the device, as `programCode`: it won't run until it changes. */
 	private blockedCode: string | undefined;
 	private recovery: ReturnType<typeof setTimeout> | undefined;
+	/**
+	 * Whether the program isn't run until `runAgain`: the device was lost with one of its frames
+	 * unfinished, so it is the likely cause, and running it again could take the GPU from the whole browser.
+	 */
+	private halted = false;
+	/** Whether a loss is recorded in storage, to forget it once a frame finishes. */
+	private lossRecorded = false;
+	/** Frames submitted to the renderer and not yet finished. */
+	private inFlight = {
+		renderer: undefined as Renderer | undefined,
+		count: 0,
+		finishedAt: -Infinity,
+	};
 	private mediaFiles: MediaFiles = () => undefined;
 	private destroyed = false;
 	private measuringRefreshRate = false;
@@ -276,7 +296,19 @@ export class Preview {
 		this.error = null;
 		this.losses = [];
 		this.blockedCode = undefined;
+		this.halted = false;
 		clearTimeout(this.recovery);
+	}
+
+	/** Run the program again after a device loss it was halted by. */
+	runAgain() {
+		forgetLoss();
+		this.lossRecorded = false;
+		this.halted = false;
+		this.losses = [];
+		this.blockedCode = undefined;
+		this.error = null;
+		if (this.source) this.setSource(this.source, this.sourceKey, this.report);
 	}
 
 	/** Make the renderer, if there isn't one yet; the preview then has a `backend`. */
@@ -366,6 +398,11 @@ export class Preview {
 			this.player.invalidate();
 			return;
 		}
+		if (!this.halted && key !== this.programCode && lossRecorded(key)) {
+			this.lossRecorded = true;
+			this.halt("The GPU was reset the last time this program was drawn");
+		}
+		if (this.halted) return;
 		if (key === this.blockedCode) return;
 		if (this.blockedCode !== undefined) {
 			this.blockedCode = undefined;
@@ -581,6 +618,7 @@ export class Preview {
 					throw SUPERSEDED;
 				}
 				this.renderer = renderer;
+				this.inFlight = { renderer, count: 0, finishedAt: -Infinity };
 				this.backend = kind;
 				this.connectCanvases();
 				void renderer.framesInFlight.then((frames) => {
@@ -618,8 +656,19 @@ export class Preview {
 		if (this.destroyed || info.reason === "destroyed") return;
 		console.warn("[preview] GPU device lost, recreating it:", info.message);
 		const now = performance.now();
+		// A loss can report the frame it cut short as finished before it reports itself.
+		const unfinished =
+			(this.inFlight.count > 0 || now - this.inFlight.finishedAt < FINISHED_BEFORE_LOSS_MS) &&
+			this.program !== undefined;
 		this.losses = [...this.losses.filter((t) => now - t < LOSS_WINDOW_MS), now];
-		if (this.losses.length >= MAX_LOSSES) {
+		if (unfinished) {
+			// Each reset counts against the browser, which stops giving out the GPU after a few,
+			// so the program that was running isn't run again until the user says so.
+			// The program that was drawing, which a newer source still waiting to compile isn't.
+			recordLoss(this.programCode ?? this.sourceKey);
+			this.lossRecorded = true;
+			this.halt("The GPU was reset while this program was being drawn");
+		} else if (this.losses.length >= MAX_LOSSES) {
 			this.blockedCode = this.programCode;
 			this.error = {
 				title: "The GPU keeps resetting",
@@ -638,13 +687,31 @@ export class Preview {
 				this.ensureRenderer().then(
 					() => {
 						this.connectCanvases();
-						if (this.source) this.setSource(this.source, this.sourceKey);
+						if (this.source) this.setSource(this.source, this.sourceKey, this.report);
 					},
-					() => undefined,
+					(error: unknown) => {
+						if (error instanceof Error && error.message === NO_ADAPTER) {
+							this.error = {
+								title: "The browser gives no GPU any more",
+								message:
+									"After the GPU was reset, the browser gives this page no WebGPU adapter. Save the project first (File, Save): the editor keeps nothing that isn't saved. Then reload the page, which lifts a block on this site; if the GPU is still not back, restart the browser.",
+							};
+						}
+					},
 				);
 			},
 			RECOVERY_DELAY_MS * 2 ** (this.losses.length - 1),
 		);
+	}
+
+	/** Stops running the program until `runAgain`, and says why. */
+	private halt(reason: string) {
+		this.halted = true;
+		this.error = {
+			title: "Drawing stopped",
+			message: `${reason}, so it isn't drawn again by itself: each reset counts against the browser, which turns the GPU off for good after a few. The editor works as before, and changing the graph doesn't run it either.`,
+			runAgain: true,
+		};
 	}
 
 	private connectCanvases() {
@@ -684,8 +751,20 @@ export class Preview {
 				this.player.meter.recordGpuTime(seconds);
 			}
 		});
+		const inFlight = this.inFlight;
 		return rendering.then(async (submitted) => {
-			if (submitted.includes(true)) await this.renderer?.backend.done();
+			if (!submitted.includes(true)) return;
+			inFlight.count += 1;
+			try {
+				await this.renderer?.backend.done();
+				if (this.lossRecorded && this.renderer === inFlight.renderer) {
+					forgetLoss();
+					this.lossRecorded = false;
+				}
+			} finally {
+				inFlight.count -= 1;
+				inFlight.finishedAt = performance.now();
+			}
 		});
 	}
 

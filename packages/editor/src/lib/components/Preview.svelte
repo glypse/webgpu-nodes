@@ -249,6 +249,17 @@
 			>
 				<p class="mb-1 text-sm font-semibold text-red-500">{error.title}</p>
 				<p class="text-xs">{error.message}</p>
+				{#if error.runAgain}
+					<button
+						type="button"
+						class="bg-muted hover:bg-muted/70 mt-2 rounded px-2 py-0.5 text-xs"
+						onclick={() => {
+							preview.runAgain();
+						}}
+					>
+						Run again
+					</button>
+				{/if}
 				{#if error.snippet}
 					<pre
 						class="bg-muted/70 mt-2 max-h-32 overflow-auto rounded p-2 text-[11px] leading-tight">{error.snippet
