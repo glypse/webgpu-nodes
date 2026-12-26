@@ -686,10 +686,7 @@ mod tests {
                 });
                 deps.sort_unstable();
                 deps.dedup();
-                Step {
-                    deps: deps.into(),
-                    ..step.clone()
-                }
+                step.with_deps(deps)
             })
             .collect();
         let mut program = Program::new(batch, steps.clone(), Vec::new());
@@ -707,7 +704,7 @@ mod tests {
             .collect();
         program.repeats = steps
             .iter()
-            .filter(|step| matches!(*step.kind, FrameKind::Repeat(_)))
+            .filter(|step| matches!(step.kind, FrameKind::Repeat(_)))
             .count() as u32;
         program
     }

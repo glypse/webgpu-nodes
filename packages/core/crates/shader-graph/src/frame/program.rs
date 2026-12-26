@@ -572,9 +572,11 @@ pub fn frame_reuse_after(
         varies[at] = *reuse == frame_ir::Reuse::Varies;
         stable[at] = *reuse == frame_ir::Reuse::Stable;
     }
-    let mut out = Vec::with_capacity(count - from);
     for (index, step) in program.steps.iter().enumerate().skip(from) {
         varies[index] = varies_by(bodies, index, step, &varies);
+    }
+    let mut out = Vec::with_capacity(count - from);
+    for (index, step) in program.steps.iter().enumerate().skip(from) {
         let constant = step.loop_id.is_none() && !varies[index];
         if constant && !matches!(step.kind, StepKind::Repeat(_)) {
             stable[index] = step_inputs(step).all(|input| match &input.from {
@@ -615,6 +617,7 @@ pub fn frame_constant_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<
 /// Whether the step at `index` reads, through the steps it reads (`varies`, of the steps before
 /// it), what changes within a frame: the pass size, a loop's iteration or a texture's size. A
 /// repeat step varies if its body does. Steps read only earlier ones.
+#[inline(always)]
 fn varies_by(bodies: &LoopBodies, index: usize, step: &FrameStep, varies: &[bool]) -> bool {
     let reads_varying = |input: &FrameInput| match &input.from {
         InputFrom::Source { source } => matches!(
@@ -673,6 +676,9 @@ pub struct FrameCompilerOptions {
 struct State {
     steps: Vec<Rc<FrameStep>>,
     dynamics: Vec<bool>,
+    /// The steps that read a value of the runtime outside every loop, by what they read: a
+    /// value read again is the step that read it.
+    runtime_reads: FxHashMap<(FrameSource, WgslType, Option<WgslType>), usize>,
     memo: OutputTable<Option<CompiledFrameValue>>,
     zones: FxHashMap<String, usize>,
     iterations: FxHashMap<String, FrameRef>,
@@ -1043,28 +1049,23 @@ impl<'g> FrameCompiler<'g> {
 
     /// Registers a uniform an earlier plan's value reads, as that plan did.
     fn import_uniform(&self, reusing: &Reusing<'g>, name: &str) {
+        // One this plan registered itself holds the value now, and the earlier plan may not hold
+        // it: a step it kept that nothing read is found again by a value read from the same
+        // place.
+        if self.state.borrow().uniform_inputs.contains_key(name) {
+            return;
+        }
         let previous = reusing.previous;
-        let Some((at, _, input)) = previous.uniform_inputs.get_full(name) else {
+        let Some(input) = previous.uniform_inputs.get(name) else {
             debug_assert!(
                 false,
                 "the earlier plan reads a uniform it doesn't hold: {name}"
             );
             return;
         };
-        if std::mem::replace(&mut reusing.uniforms_imported.borrow_mut()[at], true) {
-            return;
-        }
         let mut state = self.state.borrow_mut();
-        // One this plan registered itself holds the value now.
-        let indexmap::map::Entry::Vacant(vacant) = state.uniform_inputs.entry(name.to_owned())
-        else {
-            return;
-        };
-        vacant.insert(input.clone());
-        // Registered together, so the two maps have their names in the same places.
-        if let Some((key, value)) = previous.uniforms.get_index(at)
-            && key == name
-        {
+        state.uniform_inputs.insert(name.to_owned(), input.clone());
+        if let Some(value) = previous.uniforms.get(name) {
             state.uniforms.insert(name.to_owned(), value.clone());
         }
     }
@@ -1344,14 +1345,39 @@ impl<'g> FrameCompiler<'g> {
                 component: None,
             };
         }
-        self.push(
+        let key = match &input.from {
+            InputFrom::Source { source }
+                if loop_id.is_none()
+                    && !matches!(source, FrameSource::Iteration(_) | FrameSource::PassSize) =>
+            {
+                Some((source.clone(), input.ty, ty))
+            }
+            _ => None,
+        };
+        if let Some(key) = &key
+            && let Some(&step) = self.state.borrow().runtime_reads.get(key)
+        {
+            return FrameRef {
+                step,
+                output: "value".to_owned(),
+                component: None,
+            };
+        }
+        let reference = self.push(
             FrameStep {
                 loop_id,
                 kind: StepKind::Read { input, ty },
             },
             true,
             "value",
-        )
+        );
+        if let Some(key) = key {
+            self.state
+                .borrow_mut()
+                .runtime_reads
+                .insert(key, reference.step);
+        }
+        reference
     }
 
     /// `value` as `ty`, through a step when it's not known now.

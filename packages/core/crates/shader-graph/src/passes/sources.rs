@@ -791,6 +791,11 @@ impl<'g> TextureSources<'g> {
         id.map(|id| self.get(id))
     }
 
+    /// The project the instances are of.
+    pub fn project(&self) -> &'g crate::graph::GraphProject {
+        self.graph.project
+    }
+
     /// Every instance made, by id.
     pub fn instances(&self) -> Vec<Rc<Instance<'g>>> {
         self.arena.borrow().clone()
@@ -845,6 +850,11 @@ impl<'g> TextureSources<'g> {
         let bindings = parent.types(node).bindings.clone().unwrap_or_default();
         let constants = self.constants_of(&parent, node);
         Some(self.document_instance(path, Some((parent.id, index)), doc, bindings, constants))
+    }
+
+    /// The zones of a document, as the instances of it have them.
+    pub fn zone_analysis(&self, doc: &GraphDocument) -> Rc<ZoneAnalysis> {
+        self.doc_info(doc).zones.clone()
     }
 
     fn doc_info(&self, doc: &GraphDocument) -> Rc<DocInfo> {

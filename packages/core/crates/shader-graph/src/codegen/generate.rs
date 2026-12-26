@@ -611,7 +611,7 @@ struct ShaderState<'s, 'g> {
     /// What it asked the frame compiler, as asked (see `FrameLogItem`).
     frame_log: RefCell<Vec<super::reads::FrameLogItem>>,
     /// The kind of node the root's reachable ones are found from, and their ids.
-    root_read: Option<(String, Vec<String>, FxHashSet<String>)>,
+    root_read: Option<RootReadInput>,
     custom_nodes: Vec<NodePath>,
     dev_nodes: Vec<NodePath>,
     unroll_refused: Vec<UnrollRefusal>,
@@ -3626,10 +3626,32 @@ fn emit_document_body<'a, 'g: 'a>(
             nodes.extend(reroutes.map(|e| e.target.clone()));
         }
         let hoisted_ids: FxHashSet<String> = hoisted.values.keys().cloned().collect();
+        // The outputs of the groups the code reads: by the links it follows, and all of them
+        // where it goes through the group or views its sockets.
+        let probed = probe.map(Probe::seed_node);
+        let mut group_reads: FxHashMap<String, Vec<String>> = FxHashMap::default();
+        for e in &needed.edges {
+            if nodes.contains(e.source.as_str())
+                && probed != Some(e.source.as_str())
+                && !needed.live_items.contains_key(e.source.as_str())
+                && doc
+                    .node(&e.source)
+                    .is_some_and(|n| n.definition_ref().is_some())
+            {
+                let handles = group_reads.entry(e.source.clone()).or_default();
+                if !handles.contains(&e.source_handle) {
+                    handles.push(e.source_handle.clone());
+                }
+            }
+        }
+        for handles in group_reads.values_mut() {
+            handles.sort_unstable();
+        }
         state.root_read = Some((
             seed_type.to_owned(),
             nodes.into_iter().collect(),
             hoisted_ids,
+            group_reads,
         ));
     }
     if let Some(zone) = computed_simulation {
@@ -3939,8 +3961,18 @@ pub struct PlanMemo<'g> {
     pub(super) names: super::reads::Names,
 }
 
+/// What a pass's code was made from in the root: the kind of node the reachable ones are found
+/// from, their ids, those whose values come from the frame block, and the outputs of the group
+/// nodes among them that were read (a node left out reads them all).
+type RootReadInput = (
+    String,
+    Vec<String>,
+    FxHashSet<String>,
+    FxHashMap<String, Vec<String>>,
+);
+
 /// Node types whose outputs vary with the frame whatever their inputs.
-const FRAME_SOURCE_TYPES: [&str; 6] = [
+pub(super) const FRAME_SOURCE_TYPES: [&str; 6] = [
     BUFFER_LENGTH,
     "time",
     "delta",
@@ -4043,6 +4075,10 @@ fn hoists_in_decided<'g>(
     if enclosed_by_zone(state, instance) {
         return false;
     }
+    state.note_frame(super::reads::FrameRead::Scan {
+        path: instance.shared_path.clone(),
+        digest: super::reads::scan_digest(instance),
+    });
     let caller = state.sources.parent(instance);
     let varying: Vec<String> = match (&caller, instance.parent) {
         (Some(caller), Some((_, node))) => definition
@@ -4062,7 +4098,13 @@ fn hoists_in_decided<'g>(
             .collect(),
         _ => Vec::new(),
     };
-    if varying.is_empty() && !holds_frame_source(state, definition_ref) {
+    let sourced = holds_frame_source(state, definition_ref);
+    state.note_frame(super::reads::FrameRead::Sources {
+        path: instance.shared_path.clone(),
+        definition: state.memo.names.get(definition_ref),
+        answer: sourced,
+    });
+    if varying.is_empty() && !sourced {
         return false;
     }
     let key = format!(
@@ -4735,7 +4777,7 @@ pub fn generate_shader_with<'g>(
     let fragment = replace_group_names(&lines.join("\n"), &names);
     let mut reads = std::mem::take(&mut *state.reads.borrow_mut());
     reads.frame = super::reads::flatten_log(&state.frame_log.borrow());
-    if let Some((seed_type, ids, hoisted)) = state.root_read.take()
+    if let Some((seed_type, ids, hoisted, group_reads)) = state.root_read.take()
         && let Some(instance) = sources.instance(&[])
     {
         let removed = super::reads::Removed::new(
@@ -4747,12 +4789,18 @@ pub fn generate_shader_with<'g>(
         let env = super::reads::StampEnv {
             project: graph.project,
             defs: &state.memo.defs,
+            sources,
             frame: state.frame,
             removed: &removed,
             names: &state.memo.names,
         };
         reads.root = Some(super::reads::RootRead::of(
-            &env, &instance, &seed_type, &ids, &hoisted,
+            &env,
+            &instance,
+            &seed_type,
+            &ids,
+            &hoisted,
+            &group_reads,
         ));
     }
     Ok(ShaderSource {

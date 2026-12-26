@@ -155,14 +155,14 @@ impl Program<FrameKind> {
                 if !needed[index] {
                     continue;
                 }
-                let is_pick = matches!(*self.steps[index].kind, FrameKind::Pick(_));
+                let is_pick = matches!(self.steps[index].kind, FrameKind::Pick(_));
                 if is_pick != pass {
                     continue;
                 }
                 let step = &self.steps[index];
                 let reuse = step.reuse;
                 let entry = if is_pick {
-                    let cases = match &*step.kind {
+                    let cases = match &step.kind {
                         FrameKind::Pick(p) => vec![Vec::new(); p.cases.len()],
                         _ => Vec::new(),
                     };
@@ -243,7 +243,7 @@ fn read_edges(
             .filter(|&step| step != u32::MAX),
         _ => None,
     };
-    let FrameKind::Pick(pick) = &*program.steps[index].kind else {
+    let FrameKind::Pick(pick) = &program.steps[index].kind else {
         return program.steps[index]
             .deps
             .iter()

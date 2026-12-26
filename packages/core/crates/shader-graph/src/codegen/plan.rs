@@ -640,6 +640,7 @@ impl<'g> PlanBuilder<'_, 'g> {
         let env = StampEnv {
             project,
             defs: &self.memo.defs,
+            sources: self.sources,
             frame: self.frame,
             removed: &removed,
             names: &self.memo.names,

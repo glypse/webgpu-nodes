@@ -408,14 +408,19 @@ fn hash_doc<'n, 'e>(
     }
     let mut part = Identity::default();
     if let Some(doc) = definition {
-        // Defaults the plan reads as uniforms are left out, as their values are.
+        // The root's defaults the plan reads as uniforms are left out, as their values are. A
+        // group's are the value a call without one falls back on, which the plan's uniform
+        // inputs hold as it was made.
         let defaults: BTreeMap<&String, &crate::types::InputValue> = doc
             .defaults
             .iter()
-            .filter(|(handle, _)| !ignored.holds_input(handle))
+            .filter(|(handle, _)| key != ROOT_ID || !ignored.holds_input(handle))
             .collect();
-        serde_json::to_writer(&mut part, &(&doc.inputs, &doc.outputs, &defaults))
-            .expect("interface serialises");
+        serde_json::to_writer(
+            &mut part,
+            &(&doc.inputs, &doc.outputs, &doc.type_variables, &defaults),
+        )
+        .expect("interface serialises");
     }
     part.separate();
     hash_content(&mut part, record, memo, nodes, edges, ignored);
@@ -428,27 +433,6 @@ fn hash_doc<'n, 'e>(
         }
         memo.digests.push((revision, ignored.id, digest));
     }
-}
-
-/// A digest of a document's content: its interface, nodes and links, as the shader identity sees
-/// them (no positions or labels), from the memo while its revision is the same.
-pub(crate) fn doc_digest(project: &GraphProject, key: &str) -> u128 {
-    let Some(doc) = project.document(key) else {
-        return 0;
-    };
-    let mut memos = project.identities.0.borrow_mut();
-    let mut identity = Identity::default();
-    hash_doc(
-        &mut identity,
-        project,
-        &mut memos,
-        key,
-        Some(doc),
-        doc.nodes().iter(),
-        doc.edges().iter(),
-        &IgnoredValues::default(),
-    );
-    identity.0.digest128()
 }
 
 /// A document's node and link identities, from the memo while unchanged.

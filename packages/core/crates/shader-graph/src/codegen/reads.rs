@@ -15,13 +15,14 @@ use std::rc::Rc;
 use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 use xxhash_rust::xxh3::Xxh3;
 
-use super::hash::{DocIdentities, doc_digest, with_identities};
+use super::generate::find_reachable;
+use super::hash::{DocIdentities, with_identities};
 use crate::frame::{FrameCompiler, FrameRef};
-use crate::graph::{GraphNode, GraphProject, NODE_GROUP, ROOT_ID};
-use crate::nodes::CUSTOM_COMPUTE;
+use crate::graph::{GROUP_OUTPUT, GraphDocument, GraphNode, GraphProject, NODE_GROUP, ROOT_ID};
+use crate::nodes::{CUSTOM_COMPUTE, RENDER_TEXTURE};
 use crate::passes::{Instance, TextureSources};
 use crate::types::ResolvedNodeTypes;
-use crate::zones::enters_compute_zone;
+use crate::zones::{enters_compute_zone, is_zone_node_type};
 
 thread_local! {
     static DISABLED_CHECKS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
@@ -44,8 +45,16 @@ pub enum Check {
     Types = 4,
     /// The zone it is in.
     Zone = 8,
-    /// The definition a group node is of, and those it nests.
+    /// The nodes of the definition a group node is of that reach what it makes: their content.
     Group = 16,
+    /// The links into those nodes, and whether the zones' rules leave them out. The zones the
+    /// nodes are in follow from the nodes and these links: a node the zones give a place that
+    /// its links can't leave is a link the rules leave out.
+    GroupLinks = 65536,
+    /// The definitions those nodes nest.
+    GroupNested = 131072,
+    /// The definition's inputs, outputs and their defaults.
+    GroupInterface = 262144,
     /// The root's interface.
     Meta = 32,
     /// The nodes the root's reachable ones are found from.
@@ -129,6 +138,73 @@ pub enum FrameRead {
         handle: Rc<str>,
         answer: Option<bool>,
     },
+    /// What deciding whether an instance hoists looked at, outside the nodes whose values it
+    /// asked about: its nodes that compute on the CPU or call a group, and the links out of the
+    /// first, so a node added or linked in the definition is seen.
+    Scan { path: Rc<[String]>, digest: u64 },
+    /// Whether a definition or one it nests holds a node that reads what changes with the frame.
+    Sources {
+        path: Rc<[String]>,
+        definition: Rc<str>,
+        answer: bool,
+    },
+}
+
+/// A digest of what deciding whether `instance` hoists looks at, as `hoists_own` does.
+pub(super) fn scan_digest(instance: &Instance<'_>) -> u64 {
+    let doc = instance.doc;
+    let mut hasher = Xxh3::new();
+    let mut computes = vec![false; doc.nodes().len()];
+    for (at, node) in doc.nodes().iter().enumerate() {
+        let nested = node.definition_ref();
+        let cpu = nested.is_none() && instance.descriptor(node).cpu.is_some();
+        computes[at] = cpu;
+        if nested.is_some() || cpu {
+            hasher.update(node.id.as_bytes());
+            hasher.update(node.node_type.as_bytes());
+            hasher.update(nested.unwrap_or("").as_bytes());
+            let zone = instance
+                .zones
+                .node_zone
+                .get(&node.id)
+                .and_then(|z| z.as_deref());
+            hasher.update(zone.unwrap_or("\u{0}").as_bytes());
+            hasher.update(b"|");
+        }
+    }
+    for edge in doc.edges() {
+        if doc.node_index(&edge.source).is_some_and(|at| computes[at]) {
+            let target = doc.node(&edge.target).map_or("", |n| n.node_type.as_str());
+            for part in [
+                &edge.source,
+                &edge.source_handle,
+                &edge.target,
+                &edge.target_handle,
+            ] {
+                hasher.update(part.as_bytes());
+                hasher.update(b"\0");
+            }
+            hasher.update(target.as_bytes());
+        }
+    }
+    hasher.digest()
+}
+
+/// Whether a definition or one it nests holds a node that reads what changes with the frame.
+pub(super) fn holds_frame_source(project: &GraphProject, key: &str) -> bool {
+    fn walk(project: &GraphProject, key: &str, seen: &mut FxHashSet<String>) -> bool {
+        if !seen.insert(key.to_owned()) {
+            return false;
+        }
+        project.document(key).is_some_and(|doc| {
+            doc.nodes().iter().any(|n| {
+                super::generate::FRAME_SOURCE_TYPES.contains(&n.node_type.as_str())
+                    || n.definition_ref()
+                        .is_some_and(|nested| walk(project, nested, seen))
+            })
+        })
+    }
+    walk(project, key, &mut FxHashSet::default())
 }
 
 impl FrameRead {
@@ -145,13 +221,15 @@ impl FrameRead {
             | Self::Refused { path, .. }
             | Self::MayVary { path, .. }
             | Self::Hoist { path, .. }
-            | Self::Dynamic { path, .. } => path,
+            | Self::Dynamic { path, .. }
+            | Self::Scan { path, .. }
+            | Self::Sources { path, .. } => path,
         };
         let check = match self {
             Self::IsFrame { .. } | Self::AllFrame { .. } => Check::FrameValues,
             Self::Refused { .. } => Check::Refusals,
             Self::MayVary { .. } => Check::Varying,
-            Self::Hoist { .. } => Check::Hoists,
+            Self::Hoist { .. } | Self::Scan { .. } | Self::Sources { .. } => Check::Hoists,
             Self::Dynamic { .. } => Check::Dynamics,
         };
         if off(check) {
@@ -176,7 +254,10 @@ impl FrameRead {
                 .doc
                 .edge(edge)
                 .and_then(|edge| instance.doc.node_index(&edge.target)),
-            Self::Hoist { .. } | Self::Dynamic { .. } => None,
+            Self::Hoist { .. }
+            | Self::Dynamic { .. }
+            | Self::Scan { .. }
+            | Self::Sources { .. } => None,
         };
         if node.is_some_and(|node| frame.node_unchanged(&instance, node)) {
             return true;
@@ -238,6 +319,10 @@ impl FrameRead {
                     .map(|value| value.dynamic)
                     == *answer
             }
+            Self::Scan { digest, .. } => scan_digest(&instance) == *digest,
+            Self::Sources {
+                definition, answer, ..
+            } => holds_frame_source(sources.project(), definition) == *answer,
         }
     }
 }
@@ -284,6 +369,8 @@ pub struct NodeStamp {
     /// is then made from the node's id and output types, and from what the frame compiler says.
     pub hoisted: bool,
     pub digest: u64,
+    /// For a group node, the outputs the pass read of it; every one when `None`.
+    pub reads: Option<Rc<[Rc<str>]>>,
     pub types: Rc<ResolvedNodeTypes>,
 }
 
@@ -298,43 +385,243 @@ pub struct RootRead {
     pub nodes: Vec<NodeStamp>,
 }
 
-/// The stamps of definitions, which a group node's content is part of: a
-/// definition changes with the ones it nests.
+/// What a pass made from a call of a definition can be made from: the nodes of the definition
+/// that reach what the call reads, the links into them, the zones they are in, the definitions
+/// they call and the interface. A node nothing the call reads reaches, and the links between
+/// such nodes, are not part of it. A call that reads some outputs reads the nodes reaching
+/// those; one that goes through to a node of its own (a render texture, a zone) reads
+/// everything that makes a pass.
+pub struct DefShape {
+    key: String,
+    /// A digest of all of it but the values the nodes hold.
+    structure: u64,
+    /// The nodes it covers, by place in the definition.
+    nodes: Vec<usize>,
+    /// The shapes of the definitions those nodes call.
+    nested: Vec<Rc<DefShape>>,
+}
+
+/// The shapes of definitions, by definition and the outputs read.
 #[derive(Default)]
-pub struct DefStamps(RefCell<FxHashMap<String, u64>>);
+pub struct DefStamps(RefCell<FxHashMap<String, Rc<DefShape>>>);
 
 impl DefStamps {
-    /// A digest of a definition's and its nested definitions' revisions.
-    pub(super) fn of(&self, project: &GraphProject, key: &str) -> u64 {
-        if let Some(&known) = self.0.borrow().get(key) {
-            return known;
-        }
-        let mut seen: FxHashSet<&str> = FxHashSet::default();
-        let mut keys: Vec<&str> = vec![key];
-        let mut order: Vec<&str> = Vec::new();
-        while let Some(next) = keys.pop() {
-            if !seen.insert(next) {
-                continue;
+    /// The shape of what a call of `key` reading `reads` (every output when `None`) is made from.
+    pub(super) fn shape(
+        &self,
+        project: &GraphProject,
+        sources: &TextureSources<'_>,
+        key: &str,
+        reads: Option<&[Rc<str>]>,
+    ) -> Rc<DefShape> {
+        let at = match reads {
+            Some(reads) => {
+                let mut at = format!("{key}|");
+                for read in reads {
+                    at.push_str(read);
+                    at.push(',');
+                }
+                at
             }
-            order.push(next);
-            if let Some(doc) = project.document(next) {
-                keys.extend(doc.nodes().iter().filter_map(GraphNode::definition_ref));
-            }
+            None => format!("{key}|*"),
+        };
+        if let Some(known) = self.0.borrow().get(&at) {
+            return known.clone();
         }
-        order.sort_unstable();
+        // A definition that calls itself is left out of its own shape.
+        let empty = Rc::new(DefShape {
+            key: key.to_owned(),
+            structure: 0,
+            nodes: Vec::new(),
+            nested: Vec::new(),
+        });
+        self.0.borrow_mut().insert(at.clone(), empty.clone());
+        let shape = Rc::new(self.make(project, sources, key, reads));
+        self.0.borrow_mut().insert(at, shape.clone());
+        shape
+    }
+
+    fn make(
+        &self,
+        project: &GraphProject,
+        sources: &TextureSources<'_>,
+        key: &str,
+        reads: Option<&[Rc<str>]>,
+    ) -> DefShape {
+        let Some(doc) = project.document(key) else {
+            return DefShape {
+                key: key.to_owned(),
+                structure: 0,
+                nodes: Vec::new(),
+                nested: Vec::new(),
+            };
+        };
+        let zones = sources.zone_analysis(doc);
+        let (covered, linked) = made_from(doc, reads);
+        let nodes: Vec<usize> = (0..covered.len()).filter(|&at| covered[at]).collect();
+        let nested: Vec<Rc<DefShape>> = if off(Check::GroupNested) {
+            Vec::new()
+        } else {
+            nodes
+                .iter()
+                .filter_map(|&at| {
+                    let node = &doc.nodes()[at];
+                    let reference = node.definition_ref()?;
+                    // The outputs of a call the covered links read; all of them where the
+                    // outputs are asked for everything.
+                    let read: Option<Vec<Rc<str>>> = reads.map(|_| {
+                        let mut read: Vec<Rc<str>> = doc
+                            .edges()
+                            .iter()
+                            .zip(&linked)
+                            .filter(|(e, linked)| **linked && e.source == node.id)
+                            .map(|(e, _)| Rc::from(e.source_handle.as_str()))
+                            .collect();
+                        read.sort_unstable();
+                        read.dedup();
+                        read
+                    });
+                    let read = read.filter(|read| !read.is_empty());
+                    Some(self.shape(project, sources, reference, read.as_deref()))
+                })
+                .collect()
+        };
         let mut hasher = Xxh3::new();
-        for key in order {
-            hasher.update(key.as_bytes());
-            hasher.update(&doc_digest(project, key).to_le_bytes());
+        if !off(Check::GroupInterface) {
+            serde_json::to_writer(&mut XxhWriter(&mut hasher), &(&doc.inputs, &doc.outputs))
+                .expect("interface serialises");
         }
-        let stamp = hasher.digest();
-        self.0.borrow_mut().insert(key.to_owned(), stamp);
-        stamp
+        hasher.update(b"|");
+        with_identities(project, key, |identities| {
+            for &at in &nodes {
+                let node = &doc.nodes()[at];
+                if !off(Check::Group) {
+                    let values: Vec<&str> = node.data.values.keys().map(String::as_str).collect();
+                    hasher.update(&identities.node(node, &values).to_le_bytes());
+                }
+            }
+            hasher.update(b"|");
+            if !off(Check::GroupLinks) {
+                for (edge, _) in doc.edges().iter().zip(&linked).filter(|(_, r)| **r) {
+                    hasher.update(&identities.edge(edge).to_le_bytes());
+                    hasher.update(&[u8::from(zones.invalid_edges.contains(&edge.id))]);
+                }
+            }
+        });
+        for shape in &nested {
+            hasher.update(&shape.structure.to_le_bytes());
+        }
+        DefShape {
+            key: key.to_owned(),
+            structure: hasher.digest(),
+            nodes,
+            nested,
+        }
+    }
+
+    /// A digest of what a pass made from a call of the definition `shape` is of, with the values
+    /// of the inputs the pass holds as uniforms (`removed`) left out.
+    pub(super) fn stamp(project: &GraphProject, shape: &DefShape, removed: &Removed<'_>) -> u64 {
+        let mut hasher = Xxh3::new();
+        shape.hash_values(project, removed, &mut hasher);
+        hasher.digest()
     }
 }
 
+impl DefShape {
+    fn hash_values(&self, project: &GraphProject, removed: &Removed<'_>, hasher: &mut Xxh3) {
+        hasher.update(&self.structure.to_le_bytes());
+        let Some(doc) = project.document(&self.key) else {
+            return;
+        };
+        if !off(Check::GroupInterface) {
+            // A uniform input keeps its default as the value it falls back to.
+            for (handle, value) in &doc.defaults {
+                hasher.update(handle.as_bytes());
+                serde_json::to_writer(&mut XxhWriter(hasher), value).expect("a value serialises");
+            }
+        }
+        if !off(Check::Group) {
+            for &at in &self.nodes {
+                let Some(node) = doc.nodes().get(at) else {
+                    continue;
+                };
+                let held = removed.of(node);
+                for (name, value) in &node.data.values {
+                    if !held.contains(&name.as_str()) {
+                        hasher.update(name.as_bytes());
+                        serde_json::to_writer(&mut XxhWriter(hasher), value)
+                            .expect("a value serialises");
+                    }
+                }
+            }
+        }
+        for shape in &self.nested {
+            shape.hash_values(project, removed, hasher);
+        }
+    }
+}
+
+/// Feeds a hasher what `io::Write` is given.
+struct XxhWriter<'a>(&'a mut Xxh3);
+
+impl std::io::Write for XxhWriter<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.update(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The nodes and links of a definition a call can be made from, by place: the nodes that reach
+/// the outputs it reads (every one, and what makes a pass of its own, when `reads` is `None`), and
+/// the links into them.
+fn made_from(doc: &GraphDocument, reads: Option<&[Rc<str>]>) -> (Vec<bool>, Vec<bool>) {
+    let seeds: FxHashSet<&str> = if reads.is_some() {
+        FxHashSet::default()
+    } else {
+        doc.nodes()
+            .iter()
+            .filter(|n| {
+                n.is(RENDER_TEXTURE) || n.is(CUSTOM_COMPUTE) || is_zone_node_type(&n.node_type)
+            })
+            .map(|n| n.id.as_str())
+            .collect()
+    };
+    let read_edge = |e: &&crate::graph::GraphEdge| {
+        reads.is_none_or(|reads| {
+            !doc.node(&e.target).is_some_and(|n| n.is(GROUP_OUTPUT))
+                || reads.iter().any(|r| **r == *e.target_handle)
+        })
+    };
+    let reached: FxHashSet<&str> = find_reachable(
+        doc.nodes(),
+        doc.edges().iter().filter(read_edge),
+        GROUP_OUTPUT,
+        &seeds,
+        &|_| true,
+    )
+    .into_iter()
+    .collect();
+    (
+        doc.nodes()
+            .iter()
+            .map(|n| reached.contains(n.id.as_str()))
+            .collect(),
+        doc.edges()
+            .iter()
+            .map(|e| reached.contains(e.target.as_str()) && read_edge(&e))
+            .collect(),
+    )
+}
+
 /// The values of a pass's uniform inputs, which its shader doesn't hold: by node, the names.
-pub(super) struct Removed<'a>(FxHashMap<&'a str, Vec<&'a str>>);
+pub(super) struct Removed<'a> {
+    by_node: FxHashMap<&'a str, Vec<&'a str>>,
+}
 
 impl<'a> Removed<'a> {
     pub(super) fn new<I>(inputs: I) -> Self
@@ -349,11 +636,11 @@ impl<'a> Removed<'a> {
             names.sort_unstable();
             names.dedup();
         }
-        Self(by_node)
+        Self { by_node }
     }
 
     fn of(&self, node: &GraphNode) -> Vec<&str> {
-        let Some(names) = self.0.get(node.id.as_str()) else {
+        let Some(names) = self.by_node.get(node.id.as_str()) else {
             return Vec::new();
         };
         names
@@ -368,6 +655,7 @@ impl<'a> Removed<'a> {
 pub(super) struct StampEnv<'a, 'g> {
     pub(super) project: &'a GraphProject,
     pub(super) defs: &'a DefStamps,
+    pub(super) sources: &'a TextureSources<'g>,
     pub(super) frame: &'a FrameCompiler<'g>,
     pub(super) removed: &'a Removed<'a>,
     pub(super) names: &'a Names,
@@ -382,10 +670,12 @@ fn stamp_node<'g>(
     instance: &Rc<Instance<'g>>,
     node: &GraphNode,
     hoisted: bool,
+    reads: Option<&Rc<[Rc<str>]>>,
 ) -> NodeStamp {
     let StampEnv {
         project,
         defs,
+        sources: _,
         frame,
         removed,
         names,
@@ -396,6 +686,7 @@ fn stamp_node<'g>(
             id: names.get(&node.id),
             hoisted,
             digest: hasher.digest(),
+            reads: None,
             types: instance.types(node),
         };
     }
@@ -453,12 +744,14 @@ fn stamp_node<'g>(
         hasher.update(found.output_id.as_bytes());
     }
     if let Some(definition) = node.definition_ref().filter(|_| !off(Check::Group)) {
-        hasher.update(&defs.of(project, definition).to_le_bytes());
+        let shape = defs.shape(project, env.sources, definition, reads.map(|r| &**r));
+        hasher.update(&DefStamps::stamp(project, &shape, removed).to_le_bytes());
     }
     NodeStamp {
         id: names.get(&node.id),
         hoisted,
         digest: hasher.digest(),
+        reads: reads.cloned(),
         types: instance.types(node),
     }
 }
@@ -482,21 +775,39 @@ impl RootRead {
         seed_type: &str,
         ids: &[String],
         hoisted: &FxHashSet<String>,
+        reads: &FxHashMap<String, Vec<String>>,
     ) -> Self {
-        // Stamped before the memo of identities is borrowed, which stamping definitions uses too.
-        for definition in ids
+        let reads: FxHashMap<&str, Rc<[Rc<str>]>> = reads
             .iter()
-            .filter_map(|id| instance.doc.node(id))
-            .filter_map(GraphNode::definition_ref)
-        {
-            env.defs.of(env.project, definition);
+            .map(|(id, handles)| {
+                let handles: Vec<Rc<str>> = handles.iter().map(|h| env.names.get(h)).collect();
+                (id.as_str(), handles.into())
+            })
+            .collect();
+        // Shaped before the memo of identities is borrowed, which shaping definitions uses too.
+        for node in ids.iter().filter_map(|id| instance.doc.node(id)) {
+            if let Some(definition) = node.definition_ref() {
+                env.defs.shape(
+                    env.project,
+                    env.sources,
+                    definition,
+                    reads.get(node.id.as_str()).map(|r| &**r),
+                );
+            }
         }
         let nodes = with_identities(env.project, ROOT_ID, |identities| {
             ids.iter()
                 .filter_map(|id| instance.doc.node(id))
                 .map(|node| {
                     let hoisted = hoisted.contains(&node.id);
-                    stamp_node(env, identities, instance, node, hoisted)
+                    stamp_node(
+                        env,
+                        identities,
+                        instance,
+                        node,
+                        hoisted,
+                        reads.get(node.id.as_str()),
+                    )
                 })
                 .collect()
         });
@@ -518,13 +829,13 @@ impl RootRead {
         {
             return false;
         }
-        for definition in self
-            .nodes
-            .iter()
-            .filter_map(|stamp| instance.doc.node(&stamp.id))
-            .filter_map(GraphNode::definition_ref)
-        {
-            env.defs.of(env.project, definition);
+        for stamp in &self.nodes {
+            if let Some(node) = instance.doc.node(&stamp.id)
+                && let Some(definition) = node.definition_ref()
+            {
+                env.defs
+                    .shape(env.project, env.sources, definition, stamp.reads.as_deref());
+            }
         }
         with_identities(env.project, ROOT_ID, |identities| {
             self.nodes.iter().all(|stamp| {
@@ -537,7 +848,14 @@ impl RootRead {
                     return true;
                 }
                 let node = &instance.doc.nodes()[at];
-                let now = stamp_node(env, identities, &instance, node, stamp.hoisted);
+                let now = stamp_node(
+                    env,
+                    identities,
+                    &instance,
+                    node,
+                    stamp.hoisted,
+                    stamp.reads.as_ref(),
+                );
                 let same_types = if stamp.hoisted {
                     same_outputs(&now.types, &stamp.types)
                 } else {

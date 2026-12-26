@@ -283,17 +283,92 @@ pub struct PickCase {
     pub ty: Ty,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Step<K> {
     /// The repeat whose body it's in, as an index of the program's repeats plus one; zero outside loops.
     pub scope: u32,
-    /// The steps it reads. Shared, as `kind` is, so a program lowered after another one takes up
-    /// its steps without copying them.
-    pub deps: std::rc::Rc<[u32]>,
     /// How its value is kept between runs: see `Reuse`.
     pub reuse: Reuse,
-    pub kind: std::rc::Rc<K>,
+    /// What it does and the steps it reads, shared so a program lowered after another one takes
+    /// up its steps without copying them. `kind` and `deps` are read through it.
+    body: std::rc::Rc<StepBody<K>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct StepBody<K> {
+    /// The steps it reads.
+    pub deps: Deps,
+    pub kind: K,
+}
+
+/// The steps a step reads, held in the step's own allocation when there are few.
+#[derive(Clone, Debug)]
+pub enum Deps {
+    Inline(u8, [u32; 3]),
+    Heap(Box<[u32]>),
+}
+
+impl std::ops::Deref for Deps {
+    type Target = [u32];
+
+    fn deref(&self) -> &[u32] {
+        match self {
+            Self::Inline(len, items) => &items[..usize::from(*len)],
+            Self::Heap(items) => items,
+        }
+    }
+}
+
+impl PartialEq for Deps {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
+impl From<Vec<u32>> for Deps {
+    fn from(deps: Vec<u32>) -> Self {
+        if deps.len() <= 3 {
+            let mut items = [0; 3];
+            items[..deps.len()].copy_from_slice(&deps);
+            Self::Inline(deps.len() as u8, items)
+        } else {
+            Self::Heap(deps.into())
+        }
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for Deps {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        (**self).serialize(serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for Deps {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Vec::<u32>::deserialize(deserializer).map(Self::from)
+    }
+}
+
+impl<K> Clone for Step<K> {
+    fn clone(&self) -> Self {
+        Self {
+            scope: self.scope,
+            reuse: self.reuse,
+            body: self.body.clone(),
+        }
+    }
+}
+
+impl<K> std::ops::Deref for Step<K> {
+    type Target = StepBody<K>;
+
+    fn deref(&self) -> &StepBody<K> {
+        &self.body
+    }
 }
 
 /// How a step's value is kept between runs of a program. `Stable` implies `Frame`: a stable step
@@ -315,9 +390,29 @@ impl<K> Step<K> {
     pub fn new(scope: u32, deps: Vec<u32>, reuse: Reuse, kind: K) -> Self {
         Self {
             scope,
-            deps: deps.into(),
             reuse,
-            kind: std::rc::Rc::new(kind),
+            body: std::rc::Rc::new(StepBody {
+                deps: deps.into(),
+                kind,
+            }),
+        }
+    }
+
+    /// The step with other dependencies.
+    #[must_use]
+    pub fn with_deps(&self, deps: Vec<u32>) -> Self
+    where
+        K: Clone,
+    {
+        Self::new(self.scope, deps, self.reuse, self.kind.clone())
+    }
+
+    /// The step with another reuse, sharing what it does.
+    #[must_use]
+    pub fn with_reuse(&self, reuse: Reuse) -> Self {
+        Self {
+            reuse,
+            ..Self::clone(self)
         }
     }
 

@@ -87,23 +87,143 @@ impl Canonical<'_> {
     }
 }
 
-/// The plan as JSON, its frame references canonical, and its uniforms by
-/// name, without their values: a plan is kept through edits to those.
-fn comparable(plan: &shader_graph::codegen::RenderPlan) -> Value {
+/// What a plan runs reads: its passes and loops, the resources those name, and the frame steps
+/// they read, through the steps and resources those read.
+struct Live {
+    /// Every string and every word of a string (shader code names its uniforms among other
+    /// words) that what runs holds.
+    words: std::collections::HashSet<String>,
+    /// By place in the plan's resources.
+    resources: Vec<bool>,
+}
+
+impl Live {
+    /// A fresh plan registers more than it runs, the uniforms and textures of values it compiled
+    /// that nothing ended up reading, and a plan reusing earlier ones can't know which: a step
+    /// in the program that nothing runs reads them, and the runtime gives a missing one a default.
+    /// What a plan runs is what is compared.
+    fn of(plan: &shader_graph::codegen::RenderPlan, json: &Value) -> Self {
+        fn walk(
+            value: &Value,
+            words: &mut std::collections::HashSet<String>,
+            steps: &mut Vec<usize>,
+        ) {
+            match value {
+                Value::String(text) => {
+                    words.insert(text.clone());
+                    words.extend(
+                        text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                            .filter(|word| !word.is_empty())
+                            .map(str::to_owned),
+                    );
+                }
+                Value::Object(map) => {
+                    if let (Some(Value::Number(step)), true) =
+                        (map.get("step"), map.contains_key("output"))
+                        && let Some(step) = step.as_u64()
+                    {
+                        steps.push(step as usize);
+                    }
+                    map.values().for_each(|child| walk(child, words, steps));
+                }
+                Value::Array(items) => items.iter().for_each(|child| walk(child, words, steps)),
+                _ => {}
+            }
+        }
+        let resources: Vec<&Value> = json
+            .get("resources")
+            .and_then(Value::as_array)
+            .map(|resources| resources.iter().collect())
+            .unwrap_or_default();
+        let mut words = std::collections::HashSet::new();
+        let mut stack = Vec::new();
+        if let Value::Object(map) = json {
+            for (key, value) in map {
+                if !matches!(
+                    key.as_str(),
+                    "resources" | "uniforms" | "uniformInputs" | "frame"
+                ) {
+                    walk(value, &mut words, &mut stack);
+                }
+            }
+        }
+        let mut live = vec![false; resources.len()];
+        let mut seen = std::collections::HashSet::new();
+        loop {
+            while let Some(at) = stack.pop() {
+                if !seen.insert(at) {
+                    continue;
+                }
+                for input in shader_graph::frame::step_inputs(&plan.frame.steps[at]) {
+                    use shader_graph::frame::{FrameSource, InputFrom};
+                    match &input.from {
+                        InputFrom::Ref { reference } => stack.push(reference.step),
+                        InputFrom::Source {
+                            source:
+                                FrameSource::Uniform(name)
+                                | FrameSource::TextureSize(name)
+                                | FrameSource::BufferLength(name),
+                        } => {
+                            words.insert(name.clone());
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            let mut grew = false;
+            for (at, resource) in resources.iter().enumerate() {
+                let named = resource
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| words.contains(id));
+                if named && !live[at] {
+                    live[at] = true;
+                    grew = true;
+                    walk(resource, &mut words, &mut stack);
+                }
+            }
+            if !grew && stack.is_empty() {
+                break;
+            }
+        }
+        Self {
+            words,
+            resources: live,
+        }
+    }
+}
+
+/// The plan as JSON, its frame references canonical, what it runs only (see `Live`), and its
+/// uniforms with the values they have in `project` now: a plan is kept through edits to those,
+/// and `plan_uniforms` gives the current ones.
+fn comparable(plan: &shader_graph::codegen::RenderPlan, project: &GraphProject) -> Value {
     let mut value = render_plan_json(plan);
+    let live = Live::of(plan, &value);
     let Value::Object(map) = &mut value else {
         panic!("a plan is an object");
     };
     map.remove("frame");
+    if let Some(Value::Array(resources)) = map.get_mut("resources") {
+        let mut at = 0;
+        resources.retain(|_| {
+            at += 1;
+            live.resources[at - 1]
+        });
+    }
+    let current: FxHashMap<String, Value> = shader_graph::codegen::plan_uniforms(plan, project)
+        .into_iter()
+        .map(|(name, value)| (name, Value::String(format!("{value:?}"))))
+        .collect();
     for key in ["uniforms", "uniformInputs"] {
         if let Some(Value::Object(entries)) = map.get(key) {
             let sorted: std::collections::BTreeMap<String, Value> = entries
                 .iter()
+                .filter(|(k, _)| live.words.contains(*k))
                 .map(|(k, v)| {
                     (
                         k.clone(),
                         if key == "uniforms" {
-                            Value::Null
+                            current.get(k).cloned().unwrap_or(Value::Null)
                         } else {
                             v.clone()
                         },
@@ -403,7 +523,10 @@ fn check(model: &GraphModel, what: &str) -> bool {
         render_plan_wire_json(&warm.plan),
         "{what}: the wire text, with passes' kept from earlier plans, is the plan's"
     );
-    let (warm, cold) = (comparable(&warm.plan), comparable(&cold));
+    let (warm, cold) = (
+        comparable(&warm.plan, model.project()),
+        comparable(&cold, model.project()),
+    );
     if warm != cold {
         let (w, c) = (warm.to_string(), cold.to_string());
         let at = w
@@ -415,8 +538,8 @@ fn check(model: &GraphModel, what: &str) -> bool {
         panic!(
             "{what}: the reusing plan differs in {}\n warm: {}\n cold: {}",
             differences(&warm, &cold),
-            &w[from..(at + 300).min(w.len())],
-            &c[from..(at + 300).min(c.len())]
+            &w[from..(at + 3000).min(w.len())],
+            &c[from..(at + 3000).min(c.len())]
         );
     }
     true
@@ -604,6 +727,11 @@ fn random_session(path: &str, edits: usize) {
 /// items and zones, grouping, and the edits of a group the root shows. After each, the plan and
 /// the frame value analysis are compared with fresh ones.
 fn wide_session(path: &str, edits: usize, seed: u64) {
+    wide_session_in(path, edits, seed, false);
+}
+
+/// `wide_session`, with every edit inside a group when `in_groups`.
+fn wide_session_in(path: &str, edits: usize, seed: u64, in_groups: bool) {
     use shader_graph::graph::GroupSide;
     use shader_graph::types::WgslType;
     use shader_graph::zones::ZoneKind;
@@ -623,7 +751,7 @@ fn wide_session(path: &str, edits: usize, seed: u64) {
         WgslType::Vec4f,
     ];
     for edit in 0..edits {
-        let at = if random.below(3) == 0 && !documents.is_empty() {
+        let at = if (in_groups || random.below(3) == 0) && !documents.is_empty() {
             documents[random.below(documents.len())].clone()
         } else {
             Vec::new()
@@ -643,7 +771,7 @@ fn wide_session(path: &str, edits: usize, seed: u64) {
             .map(|z| (z.id.clone(), z.input_id.clone(), z.output_id.clone()))
             .collect();
         let definition = model.active_definition_ref();
-        let kind = random.below(22);
+        let kind = random.below(30);
         let what = match kind {
             0..=3 => {
                 if let Some(link) = random_link(&model, &mut random) {
@@ -765,6 +893,161 @@ fn wide_session(path: &str, edits: usize, seed: u64) {
                     "ungroup"
                 }
             }
+            // Names: a handle's label, a group node's.
+            22 | 23 => {
+                if kind == 22 {
+                    let side = if random.below(2) == 0 {
+                        GroupSide::Input
+                    } else {
+                        GroupSide::Output
+                    };
+                    let handles: Vec<String> = match side {
+                        GroupSide::Input => model.active_document().inputs.iter(),
+                        GroupSide::Output => model.active_document().outputs.iter(),
+                    }
+                    .map(|h| h.id.clone())
+                    .collect();
+                    if !handles.is_empty() {
+                        model.set_handle_label(
+                            &definition,
+                            side,
+                            &handles[random.below(handles.len())],
+                            &format!("name {edit}"),
+                        );
+                    }
+                } else {
+                    let groups: Vec<String> = model
+                        .active_document()
+                        .nodes()
+                        .iter()
+                        .filter(|n| n.definition_ref().is_some())
+                        .map(|n| n.id.clone())
+                        .collect();
+                    if !groups.is_empty() {
+                        model.set_group_label(
+                            &groups[random.below(groups.len())],
+                            &format!("Name {edit}"),
+                        );
+                    }
+                }
+                "name"
+            }
+            // An input made an enum or a toggle, or a plain input again, or compiled in or out.
+            24 | 25 => {
+                let inputs: Vec<String> = model
+                    .active_document()
+                    .inputs
+                    .iter()
+                    .map(|h| h.id.clone())
+                    .collect();
+                if !inputs.is_empty() {
+                    let handle = &inputs[random.below(inputs.len())];
+                    if kind == 24 {
+                        let variants = (random.below(3) > 0).then(GraphModel::toggle_variants);
+                        model.set_handle_variants(&definition, handle, variants);
+                    } else {
+                        model.set_handle_compiled(&definition, handle, random.below(2) == 0);
+                    }
+                }
+                "enum"
+            }
+            // Type variables of the open group, and the types its nodes give them.
+            26 | 27 => {
+                let variables: Vec<String> = model
+                    .active_document()
+                    .type_variables
+                    .iter()
+                    .map(|v| v.id.clone())
+                    .collect();
+                let mut what = "type variable";
+                match random.below(4) {
+                    0 => {
+                        what = "type variable added";
+                        model.add_type_variable(&definition, &types[..2 + random.below(3)]);
+                    }
+                    1 if !variables.is_empty() => {
+                        what = "type variable retyped";
+                        model.set_type_variable(
+                            &definition,
+                            &variables[random.below(variables.len())],
+                            None,
+                            Some(&types[..1 + random.below(4)]),
+                        );
+                    }
+                    2 if !variables.is_empty() => {
+                        what = "type variable removed";
+                        model.remove_type_variable(
+                            &definition,
+                            &variables[random.below(variables.len())],
+                        );
+                    }
+                    _ => {
+                        // A handle typed by a variable, or a node that gives it a type.
+                        let inputs: Vec<String> = model
+                            .active_document()
+                            .inputs
+                            .iter()
+                            .map(|h| h.id.clone())
+                            .collect();
+                        if !variables.is_empty() && !inputs.is_empty() {
+                            what = "input typed by a variable";
+                            model.set_handle_type(
+                                &definition,
+                                GroupSide::Input,
+                                &inputs[random.below(inputs.len())],
+                                shader_graph::types::HandleType::Variable {
+                                    variable: variables[random.below(variables.len())].clone(),
+                                },
+                            );
+                        }
+                    }
+                }
+                what
+            }
+            // A value given to an input of a group node, a value, or the group made local, or
+            // another instance of a library group.
+            28 | 29 => {
+                let groups: Vec<(String, String)> = model
+                    .active_document()
+                    .nodes()
+                    .iter()
+                    .filter_map(|n| n.definition_ref().map(|d| (n.id.clone(), d.to_owned())))
+                    .collect();
+                if kind == 28 && !groups.is_empty() {
+                    let (node, definition) = &groups[random.below(groups.len())];
+                    let inputs: Vec<String> = model
+                        .project()
+                        .document(definition)
+                        .map(|d| d.inputs.iter().map(|h| h.id.clone()).collect())
+                        .unwrap_or_default();
+                    if !inputs.is_empty() {
+                        let value = random.below(100) as f64 / 100.0;
+                        model.set_input_value(
+                            node,
+                            &inputs[random.below(inputs.len())],
+                            Some(InputValue::from(value)),
+                        );
+                    }
+                    "group value"
+                } else if random.below(2) == 0 {
+                    let library = shader_graph::library::entries();
+                    if !library.is_empty() {
+                        let entry = &library[random.below(library.len())];
+                        model.add_group_instance(&entry.reference, Point { x: 0.0, y: 0.0 });
+                    }
+                    "library group"
+                } else {
+                    let library: Vec<String> = groups
+                        .iter()
+                        .filter(|(_, d)| shader_graph::library::is_library_ref(d))
+                        .map(|(n, _)| n.clone())
+                        .collect();
+                    if !library.is_empty() {
+                        model.deep_clone_group(&library[random.below(library.len())]);
+                    }
+                    "made local"
+                }
+            }
             _ => {
                 // The interface of the open document, a group the root may show.
                 let side = if random.below(2) == 0 {
@@ -816,10 +1099,11 @@ fn wide_session(path: &str, edits: usize, seed: u64) {
                 "interface"
             }
         };
-        if !check(
-            &model,
-            &format!("{path}, seed {seed}, edit {edit} ({what} in {at:?})"),
-        ) {
+        let label = format!("{path}, seed {seed}, edit {edit} ({what} in {at:?})");
+        if std::env::var_os("PLAN_REUSE_TRACE").is_some() {
+            eprintln!("{label}");
+        }
+        if !check(&model, &label) {
             model.undo();
         }
     }
@@ -1515,6 +1799,21 @@ fn aimed() -> Vec<Aimed> {
             run: type_forced_upstream,
         },
         Aimed {
+            what: "a link inside a group replaced",
+            off: &[Check::GroupLinks, Check::Hoists],
+            run: group_link_replaced,
+        },
+        Aimed {
+            what: "a link inside a group the group calls replaced",
+            off: &[Check::GroupNested, Check::Hoists],
+            run: nested_link_replaced,
+        },
+        Aimed {
+            what: "the default of a group's input",
+            off: &[Check::GroupInterface],
+            run: default_edited,
+        },
+        Aimed {
             what: "a hoisted value that goes per pixel",
             off: &[Check::FrameValues, Check::Hoists, Check::Dynamics],
             run: frame_value_lost,
@@ -1560,9 +1859,12 @@ fn the_other_checks_of_a_reused_pass_are_needed_by_sessions() {
     use shader_graph::codegen::Check;
     type Session = (&'static [Check], fn());
     let sessions: [Session; 6] = [
-        (&[Check::Links], || wide_session("perf/demo.json", 80, 1)),
-        (&[Check::Group], || wide_session("perf/demo.json", 80, 2)),
-        (&[Check::Textures], || wide_session("perf/demo.json", 80, 1)),
+        (&[Check::Dynamics], || {
+            wide_session("perf/demo.json", 57, 211)
+        }),
+        (&[Check::Links], || wide_session("perf/demo.json", 30, 0)),
+        (&[Check::Group], || wide_session("perf/demo.json", 30, 0)),
+        (&[Check::Textures], || wide_session("perf/demo.json", 30, 0)),
         (&[Check::States], || {
             // On this thread, which is where the checks are switched off.
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../fixtures/gpu");
@@ -1578,8 +1880,7 @@ fn the_other_checks_of_a_reused_pass_are_needed_by_sessions() {
                 wide_session(&format!("gpu/{name}/project.json"), 14, 7);
             }
         }),
-        (&[Check::Hoists], || wide_session("perf/demo.json", 80, 1)),
-        (&[Check::Dynamics], || wide_session("perf/demo.json", 80, 1)),
+        (&[Check::Hoists], || wide_session("perf/demo.json", 30, 0)),
     ];
     for (off, run) in sessions {
         assert!(
@@ -1642,6 +1943,131 @@ fn remade_in_sequence(path: &str, edits: usize) -> (usize, usize, usize) {
         }
     }
     TALLY.with_borrow(|tally| (tally.passes, tally.remade, tally.identical))
+}
+
+/// What the plans of edits inside groups made again, and of that what came out as it was: a node
+/// dropped in, two nodes linked that nothing reads, a value edited upstream of one of several
+/// outputs, and a second output linked.
+fn remade_in_group_edits(path: &str, links: bool) -> (usize, usize, usize) {
+    use shader_graph::graph::GroupSide;
+    use shader_graph::types::WgslType;
+    let mut model = fixture(path);
+    assert!(check(&model, "the project"));
+    let documents: Vec<(String, Vec<String>)> = {
+        let mut keys: Vec<&String> = model
+            .project()
+            .definitions
+            .keys()
+            .filter(|k| !shader_graph::library::is_library_ref(k))
+            .collect();
+        keys.sort();
+        keys.into_iter()
+            .filter_map(|k| model.path_to_definition(k).map(|p| (k.clone(), p)))
+            .collect()
+    };
+    for (key, at) in documents {
+        model.jump_to_path(at.clone());
+        let at = format!("{path}: {key}");
+        model.add_node("add", Point { x: 0.0, y: 0.0 });
+        check(&model, &format!("{at}: a node dropped"));
+        let declare_node = model
+            .add_node("declare", Point { x: 0.0, y: 0.0 })
+            .expect("added");
+        let mul = model
+            .add_node("mul", Point { x: 0.0, y: 0.0 })
+            .expect("added");
+        check(&model, &format!("{at}: two nodes added"));
+        let unread = Connection::new(&declare_node, "value", &mul, "operands");
+        if model.connect(unread) {
+            check(&model, &format!("{at}: two nodes nothing reads linked"));
+        }
+        model.set_input_value(&declare_node, "x", Some(InputValue::from(0.3)));
+        check(&model, &format!("{at}: an unread value edited"));
+        // What feeds the output: the value of a declare node that something reads.
+        let feeding: Vec<String> = model
+            .active_document()
+            .edges()
+            .iter()
+            .filter(|e| {
+                model
+                    .active_document()
+                    .node(&e.source)
+                    .is_some_and(|n| n.node_type == "declare")
+            })
+            .map(|e| e.source.clone())
+            .take(3)
+            .collect();
+        for (i, node) in feeding.iter().enumerate() {
+            model.set_input_value(node, "x", Some(InputValue::from(0.1 + i as f64 / 10.0)));
+            check(&model, &format!("{at}: a value upstream edited"));
+        }
+        // A second output, linked from the new nodes, then edited.
+        let output = model
+            .active_document()
+            .nodes()
+            .iter()
+            .find(|n| n.node_type == "group-output")
+            .map(|n| n.id.clone());
+        let definition = model.active_definition_ref();
+        if let (Some(output), Some(handle)) = (
+            output,
+            model.add_handle(
+                &definition,
+                GroupSide::Output,
+                WgslType::F32.into(),
+                None,
+                None,
+            ),
+        ) {
+            check(&model, &format!("{at}: an output added"));
+            let link = Connection::new(&mul, "result", &output, &handle.id);
+            if model.connect(link) {
+                check(&model, &format!("{at}: the second output linked"));
+            }
+            let source = Connection::new(&declare_node, "value", &mul, "operands");
+            model.connect(source);
+            check(&model, &format!("{at}: the second output fed"));
+            model.set_input_value(&declare_node, "x", Some(InputValue::from(0.9)));
+            check(
+                &model,
+                &format!("{at}: what feeds the second output edited"),
+            );
+        }
+        // A link between nodes the first output reads, and its removal.
+        if links
+            && let Some(link) = random_link(&model, &mut Random(7))
+            && model.connect(link)
+        {
+            check(&model, &format!("{at}: a link made"));
+        }
+    }
+    TALLY.with_borrow(|tally| (tally.passes, tally.remade, tally.identical))
+}
+
+/// Random edits of every kind inside groups leave plans as fresh ones.
+#[test]
+fn random_edits_inside_groups_reusing_plans_match_fresh_ones() {
+    for seed in [11, 12, 13, 14, 15] {
+        wide_session_in("perf/demo.json", 60, seed, true);
+    }
+}
+
+/// Edits inside groups make again the passes calling them, and almost none of them as they were.
+#[test]
+fn edits_inside_groups_leave_the_passes_they_did_not_change_as_they_were() {
+    let (path, most_remade, most_identical) = ("perf/demo.json", 135, 45);
+    let (passes, remade, identical) = remade_in_group_edits(path, false);
+    eprintln!(
+        "GROUPS {path}: of {passes} passes, {remade} were made again, {identical} of them as they were"
+    );
+    assert!(remade <= most_remade && identical <= most_identical);
+}
+
+/// A link made inside one group, then edits inside the others, leave the plans as fresh ones: the
+/// frame uniforms of the groups' nodes included (the large project's groups give the same).
+#[test]
+fn a_link_in_one_group_and_edits_in_another_keep_the_frame_uniforms() {
+    remade_in_group_edits("perf/demo.json", true);
 }
 
 /// A plan after a link, a new node, an undo or a deletion makes again the passes the edit
@@ -1729,4 +2155,287 @@ fn an_edit_that_changes_no_link_analysis_gives_an_empty_change() {
         )["full"],
         true
     );
+}
+
+/// Sessions named by the environment, for sweeping many seeds:
+/// `PLAN_REUSE_SWEEP=<fixture>:<first seed>:<count>:<edits>:<groups|all>`.
+#[test]
+fn sessions_named_by_the_environment_match_fresh_ones() {
+    let Ok(sweep) = std::env::var("PLAN_REUSE_SWEEP") else {
+        return;
+    };
+    let parts: Vec<&str> = sweep.split(':').collect();
+    let [path, first, count, edits, scope] = parts[..] else {
+        panic!("PLAN_REUSE_SWEEP is <fixture>:<first seed>:<count>:<edits>:<groups|all>");
+    };
+    let (first, count): (u64, u64) = (
+        first.parse().expect("a seed"),
+        count.parse().expect("a count"),
+    );
+    // `PLAN_REUSE_OFF=GroupLinks,Links` switches checks off, to see whether sessions need them.
+    if let Ok(off) = std::env::var("PLAN_REUSE_OFF") {
+        use shader_graph::codegen::Check::*;
+        let all = [
+            Node,
+            Links,
+            Types,
+            Zone,
+            Group,
+            GroupLinks,
+            GroupNested,
+            GroupInterface,
+            Meta,
+            Seeds,
+            Textures,
+            Buffers,
+            States,
+            FrameValues,
+            Refusals,
+            Varying,
+            Hoists,
+            Dynamics,
+        ];
+        let off: Vec<_> = off
+            .split(',')
+            .map(|name| {
+                *all.iter()
+                    .find(|check| format!("{check:?}") == name)
+                    .unwrap_or_else(|| panic!("no check named {name}"))
+            })
+            .collect();
+        shader_graph::codegen::disable_checks(&off);
+    }
+    for seed in first..first + count {
+        wide_session_in(path, edits.parse().expect("edits"), seed, scope == "groups");
+    }
+}
+
+/// A group in the open document, with an input of a type and a scalar output: its node, its
+/// definition, and the two handles.
+fn new_group(
+    s: &mut Scene,
+    input_type: shader_graph::types::WgslType,
+) -> (String, String, String, String) {
+    use shader_graph::graph::GroupSide;
+    use shader_graph::types::WgslType;
+    let node = s
+        .model
+        .create_group(Point::default())
+        .expect("a group node");
+    let definition = s
+        .model
+        .active_document()
+        .node(&node)
+        .and_then(|n| n.definition_ref().map(str::to_owned))
+        .expect("its definition");
+    let input = s
+        .model
+        .add_handle(&definition, GroupSide::Input, input_type.into(), None, None)
+        .expect("an input");
+    let output = s
+        .model
+        .add_handle(
+            &definition,
+            GroupSide::Output,
+            WgslType::F32.into(),
+            None,
+            None,
+        )
+        .expect("an output");
+    (node, definition, input.id, output.id)
+}
+
+/// The open document's node of a kind.
+fn node_of(s: &Scene, kind: &str) -> String {
+    s.model
+        .active_document()
+        .nodes()
+        .iter()
+        .find(|n| n.is(kind))
+        .map(|n| n.id.clone())
+        .unwrap_or_else(|| panic!("a {kind} node"))
+}
+
+/// Opens a group's definition, runs `f` there, and returns to the document the scene was in.
+fn inside<R>(s: &mut Scene, definition: &str, f: impl FnOnce(&mut Scene) -> R) -> R {
+    let back = s.model.path().to_vec();
+    let at = s.model.path_to_definition(definition).expect("a path");
+    s.model.jump_to_path(at);
+    let result = f(s);
+    s.model.jump_to_path(back);
+    result
+}
+
+/// What a group draws: the sine of the x of its input, from a Separate Vector. Returns the
+/// Separate Vector and the sine.
+fn sine_of_x(s: &mut Scene, definition: &str, input: &str, output: &str) -> (String, String) {
+    inside(s, definition, |s| {
+        let (group_in, group_out) = (
+            node_of(s, shader_graph::graph::GROUP_INPUT),
+            node_of(s, shader_graph::graph::GROUP_OUTPUT),
+        );
+        let (split, sin) = (s.add("separate-vector"), s.add("sin"));
+        s.link((&group_in, input), (&split, "v"));
+        s.link((&split, "x"), (&sin, "e"));
+        s.link((&sin, "result"), (&group_out, output));
+        (split, sin)
+    })
+}
+
+/// The root drawing a group's output times the pixel's x, the group's input the pixel's uv.
+fn draw_group(s: &mut Scene, group: &str, input: &str, output: &str) {
+    let (uv, split, mul) = (s.add("uv"), s.add("separate-vector"), s.add("mul"));
+    let out = s.output();
+    s.link((&uv, "uv"), (&split, "v"));
+    s.link((&uv, "uv"), (group, input));
+    s.link((&split, "x"), (&mul, "operands"));
+    s.link((group, output), (&mul, "operands"));
+    s.link((&mul, "result"), (&out, "color"));
+}
+
+/// The default of a group's input, which the group's node falls back on, edited.
+fn default_edited() {
+    let mut s = Scene::new();
+    let (group, definition, input, output) = new_group(&mut s, shader_graph::types::WgslType::F32);
+    inside(&mut s, &definition, |s| {
+        let (group_in, group_out) = (
+            node_of(s, shader_graph::graph::GROUP_INPUT),
+            node_of(s, shader_graph::graph::GROUP_OUTPUT),
+        );
+        // Per pixel, so the group's code is in the shader and its input is a uniform of it.
+        let (uv, split, mul) = (s.add("uv"), s.add("separate-vector"), s.add("mul"));
+        s.link((&uv, "uv"), (&split, "v"));
+        s.link((&split, "x"), (&mul, "operands"));
+        s.link((&group_in, &input), (&mul, "operands"));
+        s.link((&mul, "result"), (&group_out, &output));
+    });
+    let out = s.output();
+    s.link((&group, &output), (&out, "color"));
+    s.model
+        .set_handle_default(&definition, &input, Some(InputValue::from(0.25)));
+    s.check("a default");
+    s.model
+        .set_handle_default(&definition, &input, Some(InputValue::from(0.75)));
+    s.check("another default");
+}
+
+#[test]
+fn a_default_edited_on_a_groups_input_is_the_value_its_calls_fall_back_on() {
+    default_edited();
+}
+
+/// The types a group's input can take, which a call that links nothing to it falls back on,
+/// widened and narrowed.
+fn type_variable_retyped() {
+    use shader_graph::graph::GroupSide;
+    use shader_graph::types::{HandleType, WgslType};
+    let mut s = Scene::new();
+    let (group, definition, input, output) = new_group(&mut s, WgslType::F32);
+    inside(&mut s, &definition, |s| {
+        let (group_in, group_out) = (
+            node_of(s, shader_graph::graph::GROUP_INPUT),
+            node_of(s, shader_graph::graph::GROUP_OUTPUT),
+        );
+        s.link((&group_in, &input), (&group_out, &output));
+    });
+    let variable = s
+        .model
+        .add_type_variable(&definition, &[WgslType::F32, WgslType::Vec2f])
+        .expect("a variable")
+        .id;
+    for side in [GroupSide::Input, GroupSide::Output] {
+        let handle = if side == GroupSide::Input {
+            &input
+        } else {
+            &output
+        };
+        s.model.set_handle_type(
+            &definition,
+            side,
+            handle,
+            HandleType::Variable {
+                variable: variable.clone(),
+            },
+        );
+    }
+    let out = s.output();
+    s.link((&group, &output), (&out, "color"));
+    s.check("two types");
+    for types in [
+        &[WgslType::Vec3f, WgslType::F32][..],
+        &[WgslType::Vec4f][..],
+    ] {
+        s.model
+            .set_type_variable(&definition, &variable, None, Some(types));
+        s.check(&format!("{types:?}"));
+    }
+}
+
+#[test]
+fn a_type_variable_retyped_is_not_the_plan_it_was() {
+    type_variable_retyped();
+}
+
+/// A link inside a group that draws the sine of the x of its input replaced by one from the y:
+/// no node, value or type of the group changes.
+fn group_link_replaced() {
+    let mut s = Scene::new();
+    let (group, definition, input, output) =
+        new_group(&mut s, shader_graph::types::WgslType::Vec2f);
+    let (split, sin) = sine_of_x(&mut s, &definition, &input, &output);
+    draw_group(&mut s, &group, &input, &output);
+    s.check("x");
+    inside(&mut s, &definition, |s| s.link((&split, "y"), (&sin, "e")));
+    s.check("y");
+}
+
+/// The same inside a group the group calls.
+fn nested_link_replaced() {
+    let mut s = Scene::new();
+    let (outer, outer_definition, outer_input, outer_output) =
+        new_group(&mut s, shader_graph::types::WgslType::Vec2f);
+    let (inner_definition, split, sin) = inside(&mut s, &outer_definition, |s| {
+        let (inner, definition, input, output) = new_group(s, shader_graph::types::WgslType::Vec2f);
+        let (split, sin) = sine_of_x(s, &definition, &input, &output);
+        let (group_in, group_out) = (
+            node_of(s, shader_graph::graph::GROUP_INPUT),
+            node_of(s, shader_graph::graph::GROUP_OUTPUT),
+        );
+        s.link((&group_in, &outer_input), (&inner, &input));
+        s.link((&inner, &output), (&group_out, &outer_output));
+        (definition, split, sin)
+    });
+    draw_group(&mut s, &outer, &outer_input, &outer_output);
+    s.check("x");
+    inside(&mut s, &inner_definition, |s| {
+        s.link((&split, "y"), (&sin, "e"));
+    });
+    s.check("y");
+}
+
+/// A step an earlier plan kept that no value read, found again by a value read from the same
+/// uniform, is read by a plan whose earlier plan doesn't hold the uniform: the plan registered it
+/// itself. (58 edits of the demo from seed 3, which stopped on the earlier plan's assertion.)
+/// A group added to a definition, which nothing it makes reaches, decides whether the call of
+/// the definition hoists its values to the frame block. (32 edits of the demo from seed 268.)
+#[test]
+fn a_node_nothing_reaches_can_make_a_group_call_hoist() {
+    wide_session("perf/demo.json", 32, 268);
+}
+
+/// A link removed from a node in a zone changes what the zone's boundary answers, with no link
+/// from the node to it. (44 edits of the blue noise fixture from seed 32.)
+#[test]
+fn a_zone_boundary_is_asked_again_when_a_node_in_the_zone_is_reached() {
+    wide_session("gpu/blue-noise-tile/project.json", 44, 32);
+}
+
+#[test]
+fn a_value_read_twice_is_one_step_in_a_fresh_plan_too() {
+    wide_session("perf/demo.json", 51, 155);
+}
+
+#[test]
+fn a_uniform_read_again_by_a_step_nothing_read_is_registered() {
+    wide_session("perf/demo.json", 58, 3);
 }

@@ -215,7 +215,7 @@ impl Program<BlockKind> {
     /// Runs every step, in order, over one batch: `sources` and `samples` are read as the steps name them.
     pub(crate) fn run_all(&self, run: &mut Run, sources: &[Lanes], samples: &[&[f32]]) {
         for step in &self.steps {
-            match &*step.kind {
+            match &step.kind {
                 BlockKind::Frame(kind) => {
                     self.exec_frame_kind(run, sources, (), kind, &[], Elements::All);
                 }
@@ -244,7 +244,7 @@ impl Program<BlockKind> {
                 state,
                 out,
                 ..
-            } = &*step.kind
+            } = &step.kind
             else {
                 continue;
             };
@@ -279,7 +279,7 @@ impl Program<BlockKind> {
     pub fn frame_reductions(&self) -> Vec<Reduction> {
         let mut reductions = vec![Reduction::Latest; self.frame_outputs as usize];
         for step in &self.steps {
-            if let BlockKind::Hold { reduction, out, .. } = &*step.kind {
+            if let BlockKind::Hold { reduction, out, .. } = &step.kind {
                 reductions[*out as usize] = *reduction;
             }
         }
@@ -294,7 +294,7 @@ impl Program<BlockKind> {
         for step in &self.steps {
             let BlockKind::Hold {
                 state, out: index, ..
-            } = &*step.kind
+            } = &step.kind
             else {
                 continue;
             };

@@ -404,8 +404,6 @@ pub struct Reusing<'g> {
     changed: RefCell<FxHashMap<String, bool>>,
     /// The earlier steps whose uniforms this plan registered.
     pub(crate) imported: RefCell<Vec<bool>>,
-    /// The earlier plan's uniforms this one registered, by place.
-    pub(crate) uniforms_imported: RefCell<Vec<bool>>,
     /// The earlier plan's steps reading one of the runtime's values, by what they read, found
     /// when first asked.
     runtime_reads: RefCell<Option<RuntimeReads>>,
@@ -495,7 +493,6 @@ impl<'g> Reusing<'g> {
             docs: RefCell::default(),
             changed: RefCell::default(),
             imported: RefCell::new(vec![false; program.steps.len()]),
-            uniforms_imported: RefCell::new(vec![false; previous.uniform_inputs.len()]),
             runtime_reads: RefCell::default(),
         }
     }
@@ -814,6 +811,23 @@ impl<'g> Reusing<'g> {
                     && !dirty[target]
                 {
                     seeds.push(target);
+                }
+            }
+            // A zone's boundaries are answered from what is in the zone, with no link between.
+            let id = &nodes[at].id;
+            let zone = zones
+                .node_zone
+                .get(id)
+                .and_then(|z| z.as_deref())
+                .or_else(|| zones.zone_of_boundary.get(id).map(String::as_str))
+                .and_then(|z| zones.zones.get(z));
+            if let Some(zone) = zone {
+                for boundary in [&zone.input_id, &zone.output_id] {
+                    if let Some(target) = doc.node_index(boundary)
+                        && !dirty[target]
+                    {
+                        seeds.push(target);
+                    }
                 }
             }
         }
