@@ -1568,8 +1568,8 @@ fn remade_in_sequence(path: &str, edits: usize) -> (usize, usize, usize) {
 #[test]
 fn edits_leave_the_passes_they_did_not_change_as_they_were() {
     for (path, edits, most_remade, most_identical) in [
-        ("perf/demo.json", 30, 65, 11),
-        ("perf/large.json", 12, 125, 11),
+        ("perf/demo.json", 30, 60, 9),
+        ("perf/large.json", 12, 115, 9),
     ] {
         let (passes, remade, identical) = remade_in_sequence(path, edits);
         assert!(
@@ -1577,4 +1577,33 @@ fn edits_leave_the_passes_they_did_not_change_as_they_were() {
             "{path}: of {passes} passes, {remade} were made again (at most {most_remade}), {identical} of them as they were (at most {most_identical})"
         );
     }
+}
+
+#[test]
+fn an_edit_after_an_undo_starts_from_the_state_the_undo_returned_to() {
+    let mut model = fixture("perf/large.json");
+    let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
+        glsl: false,
+        uniform_scopes: editable_scopes(model.project()),
+        interface_only: false,
+    };
+    let links = links(&model, ROOT_ID, 8);
+    let before = model.render_plan(&options).expect("the plan generates");
+    assert!(model.connect(links[0].clone()));
+    let first = model.render_plan(&options).expect("the plan generates");
+    assert!(model.undo());
+    // No plan is made after the undo.
+    assert!(model.connect(links[1].clone()));
+    let second = model.render_plan(&options).expect("the plan generates");
+    // Each link adds as many steps as the other: from the plan undone, the program keeps the
+    // steps of both, from the state undone to it keeps those of the one link.
+    let (undone, now) = (first.plan.frame.steps.len(), second.plan.frame.steps.len());
+    assert!(
+        now < undone + 12,
+        "the plan has {now} steps, the one undone {undone} and the one undone to {}",
+        before.plan.frame.steps.len()
+    );
+    assert!(check(&model, "after an undo and an edit"));
 }

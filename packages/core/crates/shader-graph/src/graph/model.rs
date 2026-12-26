@@ -749,6 +749,7 @@ impl GraphModel {
         match self.history.undo() {
             Some(snapshot) => {
                 self.restore(&snapshot);
+                self.plans.returned_to(&self.project, self.assets());
                 true
             }
             None => false,
@@ -760,6 +761,7 @@ impl GraphModel {
         match self.history.redo() {
             Some(snapshot) => {
                 self.restore(&snapshot);
+                self.plans.returned_to(&self.project, self.assets());
                 true
             }
             None => false,

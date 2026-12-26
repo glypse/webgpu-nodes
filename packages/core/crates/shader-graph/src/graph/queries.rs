@@ -827,6 +827,24 @@ impl GraphModel {
 pub struct PlanCache(RefCell<Vec<CachedPlanEntry>>);
 
 impl PlanCache {
+    /// Moves the plan whose graph is the project's now to the front, if one is kept: an edit
+    /// after an undo then starts from the state the undo returned to, not the one it left.
+    pub(crate) fn returned_to(
+        &self,
+        project: &super::GraphProject,
+        assets: &[crate::assets::Asset],
+    ) {
+        let mut entries = self.0.borrow_mut();
+        let found = entries.iter_mut().position(|entry| {
+            let hash = entry.hash.clone();
+            entry.current_hash(project, assets) == hash
+        });
+        if let Some(at) = found.filter(|&at| at > 0) {
+            let entry = entries.remove(at);
+            entries.insert(0, entry);
+        }
+    }
+
     /// The frame program steps of the plans kept.
     pub(crate) fn steps(&self) -> usize {
         self.0
