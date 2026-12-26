@@ -14,6 +14,7 @@ use shader_graph::codegen::{
     render_plan_wire_json, render_plan_wire_text,
 };
 use shader_graph::frame::FrameProgram;
+use shader_graph::frame::{loop_bodies, lower_frame};
 use shader_graph::graph::queries::Query;
 use shader_graph::graph::{Connection, GraphModel, GraphProject, IdSource, Point, ROOT_ID};
 use shader_graph::types::InputValue;
@@ -301,6 +302,20 @@ fn check(model: &GraphModel, what: &str) -> bool {
         ),
     };
     tally(model, &warm);
+    // Lowered in part from the plan before it, the program is the one a fresh lowering gives.
+    let fresh = lower_frame(&warm.plan.frame, &loop_bodies(&warm.plan.frame));
+    match (warm.lowered_frame(), fresh) {
+        (Ok(kept), Ok(fresh)) => assert!(
+            *kept == fresh,
+            "{what}: the lowering kept in part differs from a fresh one"
+        ),
+        (Err(_), Err(_)) => {}
+        (kept, fresh) => panic!(
+            "{what}: the lowering kept in part gave {:?}, a fresh one {:?}",
+            kept.err(),
+            fresh.err()
+        ),
+    }
     let text = render_plan_wire_text(&warm.plan).expect("the plan serialises");
     assert_eq!(
         serde_json::from_str::<Value>(&text).expect("the text parses"),

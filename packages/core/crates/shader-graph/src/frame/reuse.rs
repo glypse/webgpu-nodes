@@ -99,6 +99,9 @@ pub struct FrameReuse {
     pub(super) dynamics: Vec<bool>,
     /// Whether each step, and every step it reads, can be read by another plan.
     pub(crate) reusable: Vec<bool>,
+    /// Whether each step reads the size of a texture or the length of a buffer, which what is
+    /// reusable depends on as the plan's textures and buffers do.
+    reads_sizes: Vec<bool>,
     pub(super) uniforms: FxIndexMap<String, UniformValue>,
     pub(super) uniform_inputs: FxIndexMap<String, UniformInput>,
     /// What each step's value depends on, where the plan looked.
@@ -134,9 +137,11 @@ impl FrameReuse {
         program: &FrameProgram,
         kept: Kept,
         options: (&[String], bool),
-        previous: Option<(&FrameReuse, usize)>,
+        previous: Option<(&FrameReuse, &FrameProgram)>,
     ) -> Self {
-        let (previous, known) = previous.map_or((None, 0), |(p, known)| (Some(p), known));
+        let known = previous.map_or(0, |(_, program)| program.steps.len());
+        let (reusable, reads_sizes) = reusable_steps(program, &kept.sized, &kept.buffers, previous);
+        let previous = previous.map(|(p, _)| p);
         let mut same: FxHashMap<u64, u32> =
             previous.map_or_else(FxHashMap::default, |p| (*p.same).clone());
         for (at, step) in program.steps.iter().enumerate().skip(known) {
@@ -189,7 +194,8 @@ impl FrameReuse {
                 .collect(),
             instances,
             by_path,
-            reusable: reusable_steps(program, &kept.sized, &kept.buffers),
+            reusable,
+            reads_sizes,
             memo: kept.memo,
             sized: kept.sized,
             buffers: kept.buffers,
@@ -257,35 +263,71 @@ fn own_reusable(step: &FrameStep) -> bool {
 }
 
 /// `own_reusable` of every step and of all it reads, the sizes of the
-/// textures (`sized`) whose sizes it reads included: steps read only earlier ones.
+/// textures (`sized`) whose sizes it reads included: steps read only earlier ones; and whether
+/// each reads such a size.
+///
+/// A step the earlier plan's program has too (the same one, which only its reusable steps are)
+/// reads steps that are the same and reusable as well, so it is reusable unless a size it reads
+/// is no longer one this plan has kept: the steps after the first that isn't are worked out
+/// from their inputs.
 fn reusable_steps(
     program: &FrameProgram,
     sized: &BTreeMap<String, crate::passes::TextureSource>,
     buffers: &BTreeMap<String, crate::passes::BufferSource>,
-) -> Vec<bool> {
+    previous: Option<(&FrameReuse, &FrameProgram)>,
+) -> (Vec<bool>, Vec<bool>) {
     let mut reusable: Vec<bool> = Vec::with_capacity(program.steps.len());
+    let mut sizes: Vec<bool> = Vec::with_capacity(program.steps.len());
+    // Every step of the earlier plan's that this program holds so far is reusable here.
+    let mut alike = true;
     for (at, step) in program.steps.iter().enumerate() {
+        let same_as_before = previous.filter(|(_, earlier)| {
+            earlier
+                .steps
+                .get(at)
+                .is_some_and(|before| Rc::ptr_eq(before, step))
+        });
+        if let Some((earlier, _)) = same_as_before
+            && alike
+            && !earlier.reads_sizes.get(at).copied().unwrap_or(true)
+        {
+            reusable.push(true);
+            sizes.push(false);
+            continue;
+        }
         let earlier = |step: usize| step < at && reusable[step];
+        let mut reads_sizes = false;
         let reads_ok = super::program::step_inputs(step).all(|input| match &input.from {
             InputFrom::Ref { reference } => earlier(reference.step),
             InputFrom::Source {
                 source: FrameSource::TextureSize(id),
-            } => sized.get(id).is_some_and(|texture| {
-                super::program::texture_refs(texture)
-                    .iter()
-                    .all(|r| earlier(r.step))
-            }),
+            } => {
+                reads_sizes = true;
+                sized.get(id).is_some_and(|texture| {
+                    super::program::texture_refs(texture)
+                        .iter()
+                        .all(|r| earlier(r.step))
+                })
+            }
             InputFrom::Source {
                 source: FrameSource::BufferLength(id),
-            } => buffers.get(id).is_some_and(|buffer| match buffer.length() {
-                crate::passes::FrameArg::Frame(length) => earlier(length.step),
-                crate::passes::FrameArg::Literal(_) => true,
-            }),
+            } => {
+                reads_sizes = true;
+                buffers.get(id).is_some_and(|buffer| match buffer.length() {
+                    crate::passes::FrameArg::Frame(length) => earlier(length.step),
+                    crate::passes::FrameArg::Literal(_) => true,
+                })
+            }
             _ => true,
         });
-        reusable.push(reads_ok && own_reusable(step));
+        let ok = reads_ok && own_reusable(step);
+        if same_as_before.is_some() && !ok {
+            alike = false;
+        }
+        reusable.push(ok);
+        sizes.push(reads_sizes);
     }
-    reusable
+    (reusable, sizes)
 }
 
 /// Whether a compiled value can be read by a later plan.

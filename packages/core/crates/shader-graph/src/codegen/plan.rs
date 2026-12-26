@@ -642,6 +642,7 @@ impl<'g> PlanBuilder<'_, 'g> {
             defs: &self.memo.defs,
             frame: self.frame,
             removed: &removed,
+            names: &self.memo.names,
         };
         let root_ok = reads
             .root

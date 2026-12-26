@@ -2,7 +2,9 @@
 //! read their operands from registers, sources or constants; this module
 //! resolves each reference to its register and each node to its operation.
 
-use rustc_hash::FxHashMap;
+use std::rc::Rc;
+
+use rustc_hash::{FxHashMap, FxHashSet};
 use thiserror::Error;
 
 use super::program::{
@@ -370,33 +372,23 @@ impl<'p> Builder<'p> {
     }
 }
 
-/// The loops, textures, block values and uniforms of a program's inputs: see `input_layout`.
+/// The loops, textures, block values and uniforms of a program's inputs, as `layout` lists the
+/// sources: each in order of first use, the layout of a flat array of inputs.
 type InputLayout = (Vec<String>, Vec<String>, Vec<String>, Vec<(String, u8)>);
 
-/// The loops, textures, block values and uniforms the program's inputs read,
-/// each in order of first use: the layout of a flat array of inputs.
-fn input_layout(program: &FrameProgram) -> InputLayout {
+fn input_layout(layout: &[(FrameSource, u8)]) -> InputLayout {
     let mut loops = Vec::new();
     let mut textures = Vec::new();
     let mut blocks = Vec::new();
     let mut uniforms = Vec::new();
-    let mut seen: rustc_hash::FxHashSet<&FrameSource> = rustc_hash::FxHashSet::default();
-    for input in program.inputs() {
-        let InputFrom::Source { source } = &input.from else {
-            continue;
-        };
-        if !seen.insert(source) {
-            continue;
-        }
+    for (source, components) in layout {
         match source {
             FrameSource::Iteration(id) => loops.push(id.clone()),
             FrameSource::TextureSize(id) | FrameSource::BufferLength(id) => {
                 textures.push(id.clone())
             }
             FrameSource::Block(id) => blocks.push(id.clone()),
-            FrameSource::Uniform(name) => {
-                uniforms.push((name.clone(), input.ty.components() as u8));
-            }
+            FrameSource::Uniform(name) => uniforms.push((name.clone(), *components)),
             FrameSource::Time
             | FrameSource::Delta
             | FrameSource::Frame
@@ -407,13 +399,63 @@ fn input_layout(program: &FrameProgram) -> InputLayout {
     (loops, textures, blocks, uniforms)
 }
 
+/// Whether `source` is one the layout of inputs lists.
+fn in_layout(source: &FrameSource) -> bool {
+    matches!(
+        source,
+        FrameSource::Iteration(_)
+            | FrameSource::TextureSize(_)
+            | FrameSource::BufferLength(_)
+            | FrameSource::Block(_)
+            | FrameSource::Uniform(_)
+    )
+}
+
+/// What lowering has counted once it has lowered a step.
+#[derive(Clone, Copy, Debug)]
+struct Mark {
+    registers: u32,
+    sources: u32,
+    layout: u32,
+}
+
+/// What lowering a program leaves for lowering another that starts with the same steps (see
+/// `lower_frame_after`).
+#[derive(Clone, Debug, Default)]
+pub struct Lowering {
+    /// The sources the layout of inputs lists, in order of first use, with a uniform's
+    /// component count.
+    layout: Vec<(FrameSource, u8)>,
+    /// What had been counted after each step.
+    marks: Vec<Mark>,
+}
+
+/// A program lowered earlier, which a later one that starts with the same steps takes up from.
+pub struct Lowered<'a> {
+    pub program: &'a FrameProgram,
+    pub lowered: &'a Program,
+    pub lowering: &'a Lowering,
+}
+
 /// `program` lowered to run, or why it can't be.
 pub fn lower_frame(
     program: &FrameProgram,
     bodies: &LoopBodies,
 ) -> Result<Program, FrameProgramError> {
+    lower_frame_after(program, bodies, None).map(|(lowered, _)| lowered)
+}
+
+/// `lower_frame`, taking up from a program lowered earlier where the two have the same steps
+/// (the same `Rc`s, which a plan reusing an earlier one's frame values keeps): what is lowered
+/// of a step depends only on the steps before it, so these steps' lowering, and what the builder
+/// had counted after them, are those of the earlier program. The result is what lowering all of
+/// `program` would give, with what a later program takes up from.
+pub fn lower_frame_after(
+    program: &FrameProgram,
+    bodies: &LoopBodies,
+    earlier: Option<Lowered<'_>>,
+) -> Result<(Program, Lowering), FrameProgramError> {
     let reuse = frame_reuse(program, bodies);
-    let (loops, textures, blocks, uniforms) = input_layout(program);
     let mut repeat_of = FxHashMap::default();
     let mut loop_names = Vec::new();
     for step in &program.steps {
@@ -462,12 +504,25 @@ pub fn lower_frame(
             return Err(cycle());
         }
     }
+    let count = program.steps.len();
+    // The steps the two programs have in common, from the first.
+    let kept = earlier.as_ref().map_or(0, |earlier| {
+        let shared = program
+            .steps
+            .iter()
+            .zip(&earlier.program.steps)
+            .take_while(|(a, b)| Rc::ptr_eq(a, b))
+            .count();
+        shared
+            .min(earlier.lowering.marks.len())
+            .min(earlier.lowered.steps.len())
+    });
     let mut builder = Builder {
         program,
         repeat_of,
         scopes,
         parents,
-        outputs: vec![Vec::new(); program.steps.len()],
+        outputs: vec![Vec::new(); count],
         registers: 0,
         sources: Vec::new(),
         source_index: FxHashMap::default(),
@@ -479,9 +534,33 @@ pub fn lower_frame(
             .map(|(i, _)| i)
             .collect(),
     };
-    let mut steps = Vec::with_capacity(program.steps.len());
+    let mut steps = Vec::with_capacity(count);
+    let mut marks = Vec::with_capacity(count);
+    let mut layout: Vec<(FrameSource, u8)> = Vec::new();
+    let mut seen: FxHashSet<FrameSource> = FxHashSet::default();
     let mut repeat = 0u32;
-    for (index, step) in program.steps.iter().enumerate() {
+    if let Some(earlier) = earlier.as_ref().filter(|_| kept > 0) {
+        let mark = earlier.lowering.marks[kept - 1];
+        steps.extend_from_slice(&earlier.lowered.steps[..kept]);
+        marks.extend_from_slice(&earlier.lowering.marks[..kept]);
+        for (at, outputs) in earlier.lowered.outputs[..kept].iter().enumerate() {
+            // Registers made after these steps, for what read them later, are not made here.
+            let made = outputs.partition_point(|(_, reg)| *reg < mark.registers);
+            builder.outputs[at] = outputs[..made].to_vec();
+        }
+        builder.registers = mark.registers as usize;
+        builder.sources = earlier.lowered.sources[..mark.sources as usize].to_vec();
+        for (at, source) in builder.sources.iter().enumerate() {
+            builder.source_index.insert(source.clone(), at as u32);
+        }
+        layout.extend_from_slice(&earlier.lowering.layout[..mark.layout as usize]);
+        seen.extend(layout.iter().map(|(source, _)| source.clone()));
+        repeat = program.steps[..kept]
+            .iter()
+            .filter(|s| matches!(s.kind, StepKind::Repeat(_)))
+            .count() as u32;
+    }
+    for (index, step) in program.steps.iter().enumerate().skip(kept.min(steps.len())) {
         let scope = builder.scopes[index];
         let kind = match &step.kind {
             StepKind::Node(node) => builder.node(node, index, scope)?,
@@ -528,13 +607,32 @@ pub fn lower_frame(
             .filter_map(input_step)
             .map(|s| s as u32)
             .collect();
+        for input in step_inputs(step) {
+            if let InputFrom::Source { source } = &input.from
+                && in_layout(source)
+                && !seen.contains(source)
+            {
+                seen.insert(source.clone());
+                layout.push((source.clone(), input.ty.components() as u8));
+            }
+        }
         steps.push(Step {
             kind,
             scope,
             deps,
             reuse: reuse.get(index).copied().unwrap_or_default(),
         });
+        marks.push(Mark {
+            registers: builder.registers as u32,
+            sources: builder.sources.len() as u32,
+            layout: layout.len() as u32,
+        });
     }
+    // What the steps kept were given when they were lowered holds as long as they are the same.
+    for (step, reuse) in steps.iter_mut().zip(&reuse).take(kept) {
+        step.reuse = *reuse;
+    }
+    let (loops, textures, blocks, uniforms) = input_layout(&layout);
     let mut lowered = Program::new(1, steps, Vec::new());
     lowered.lens.resize(builder.registers, 1);
     lowered.outputs = builder.outputs;
@@ -544,7 +642,7 @@ pub fn lower_frame(
     lowered.textures = textures;
     lowered.blocks = blocks;
     lowered.uniforms = uniforms;
-    Ok(lowered)
+    Ok((lowered, Lowering { layout, marks }))
 }
 
 /// Where the value of `reference` is in `program`, if it's a value outside loops that the program computes.

@@ -69,48 +69,64 @@ pub(super) fn off(check: Check) -> bool {
     DISABLED_CHECKS.get() & check as u32 != 0
 }
 
+/// Names shared by what a plan records: a node's id or an output's handle is one allocation
+/// for every question and stamp that names it.
+#[derive(Default)]
+pub struct Names(RefCell<FxHashSet<Rc<str>>>);
+
+impl Names {
+    pub(super) fn get(&self, name: &str) -> Rc<str> {
+        if let Some(known) = self.0.borrow().get(name) {
+            return known.clone();
+        }
+        let shared: Rc<str> = name.into();
+        self.0.borrow_mut().insert(shared.clone());
+        shared
+    }
+}
+
 /// A question a pass's generation asked the frame compiler, and its answer.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FrameRead {
     /// Whether an output is a frame value (`FrameValueAnalysis::is_frame_value_in`).
     IsFrame {
         path: Rc<[String]>,
-        node: String,
-        handle: String,
+        node: Rc<str>,
+        handle: Rc<str>,
         answer: bool,
     },
     /// Whether every one of an output's handles is a frame value.
     AllFrame {
         path: Rc<[String]>,
-        node: String,
-        handles: Vec<String>,
+        node: Rc<str>,
+        handles: Vec<Rc<str>>,
         answer: bool,
     },
     /// Whether a link is refused, as `is_refused_in` says.
     Refused {
         path: Rc<[String]>,
-        edge: String,
+        edge: Rc<str>,
         answer: bool,
     },
     /// Whether a group input of the node may vary with the frame (`input_may_vary_in`).
     MayVary {
         path: Rc<[String]>,
-        node: String,
-        input: String,
+        node: Rc<str>,
+        input: Rc<str>,
         answer: bool,
     },
     /// The step an output is read from in the frame block (`hoist_in`).
     Hoist {
         path: Rc<[String]>,
-        node: String,
-        handle: String,
+        node: Rc<str>,
+        handle: Rc<str>,
         answer: Option<FrameRef>,
     },
     /// Whether a compiled output varies with what the runtime knows, and what it reads.
     Dynamic {
         path: Rc<[String]>,
-        node: String,
-        handle: String,
+        node: Rc<str>,
+        handle: Rc<str>,
         answer: Option<bool>,
     },
 }
@@ -263,7 +279,7 @@ pub(super) fn flatten_log(log: &[FrameLogItem]) -> Vec<Rc<FrameRead>> {
 /// and the types and zone it has.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NodeStamp {
-    pub id: String,
+    pub id: Rc<str>,
     /// Whether the pass reads its values from the frame block rather than computing them: it
     /// is then made from the node's id and output types, and from what the frame compiler says.
     pub hoisted: bool,
@@ -354,6 +370,7 @@ pub(super) struct StampEnv<'a, 'g> {
     pub(super) defs: &'a DefStamps,
     pub(super) frame: &'a FrameCompiler<'g>,
     pub(super) removed: &'a Removed<'a>,
+    pub(super) names: &'a Names,
 }
 
 /// What reading a node of the root comes to: a digest of the node, the links
@@ -371,11 +388,12 @@ fn stamp_node<'g>(
         defs,
         frame,
         removed,
+        names,
     } = *env;
     let mut hasher = Xxh3::new();
     if hoisted {
         return NodeStamp {
-            id: node.id.clone(),
+            id: names.get(&node.id),
             hoisted,
             digest: hasher.digest(),
             types: instance.types(node),
@@ -438,7 +456,7 @@ fn stamp_node<'g>(
         hasher.update(&defs.of(project, definition).to_le_bytes());
     }
     NodeStamp {
-        id: node.id.clone(),
+        id: names.get(&node.id),
         hoisted,
         digest: hasher.digest(),
         types: instance.types(node),

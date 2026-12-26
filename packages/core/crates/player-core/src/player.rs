@@ -193,7 +193,8 @@ pub(crate) enum SourceKind {
 /// The plan and its frame program as loaded, with what the walk looks up.
 pub(crate) struct Loaded {
     pub plan: Plan,
-    pub program: Program,
+    /// Shared with whatever lowered it: a plan's players all run the same program.
+    pub program: Rc<Program>,
     /// By pass index.
     pub passes: Vec<PassInfo>,
     /// The texture each media resource's frames are drawn into, by resource index.
@@ -446,7 +447,8 @@ pub(crate) const OWN_POOL: u8 = 2;
 impl Player {
     /// Loads a plan and its frame program. Errors with `ERR_INVALID` when the
     /// plan refers to something it doesn't have.
-    pub fn load(plan: Plan, program: Program) -> Result<Self, u32> {
+    pub fn load(plan: Plan, program: impl Into<Rc<Program>>) -> Result<Self, u32> {
+        let program: Rc<Program> = program.into();
         let mut passes: Vec<Option<PassInfo>> = vec![None; plan.passes as usize];
         let mut loop_names = vec![String::new(); plan.loops as usize];
         visit(&plan.nodes, &mut |node| match node {

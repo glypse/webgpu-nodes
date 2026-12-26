@@ -424,8 +424,7 @@ impl RenderPlanParts {
     pub fn player(&self) -> Result<PlayerCore, JsError> {
         let program = self.plan.lowered_frame().map_err(js_error)?;
         let plan = to_player_plan_lowered(&self.plan.plan, &program).map_err(js_error)?;
-        let inner =
-            Player::load(plan, (*program).clone()).map_err(|code| js_error(error_text(code)))?;
+        let inner = Player::load(plan, program).map_err(|code| js_error(error_text(code)))?;
         Ok(PlayerCore { inner })
     }
 }

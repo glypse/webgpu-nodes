@@ -860,9 +860,7 @@ impl<'g> FrameCompiler<'g> {
             program,
             kept,
             (&self.uniform_scopes, self.texture_size),
-            self.reusing
-                .as_ref()
-                .map(|r| (r.previous, r.program.steps.len())),
+            self.reusing.as_ref().map(|r| (r.previous, r.program)),
         )
     }
 

@@ -3016,8 +3016,8 @@ fn hoist_frame_values<'g>(
             .all(|h| frame.analysis.is_frame_value_in(instance, &node.id, h));
         state.note_frame(super::reads::FrameRead::AllFrame {
             path: instance.shared_path.clone(),
-            node: node.id.clone(),
-            handles: handles.iter().map(|h| (*h).to_owned()).collect(),
+            node: state.memo.names.get(&node.id),
+            handles: handles.iter().map(|h| state.memo.names.get(h)).collect(),
             answer: all_frame,
         });
         if all_frame {
@@ -3042,8 +3042,8 @@ fn hoist_frame_values<'g>(
             let hoisted = frame.hoist_in(instance, &node.id, handle);
             state.note_frame(super::reads::FrameRead::Hoist {
                 path: instance.shared_path.clone(),
-                node: node.id.clone(),
-                handle: (*handle).to_owned(),
+                node: state.memo.names.get(&node.id),
+                handle: state.memo.names.get(handle),
                 answer: hoisted.clone(),
             });
             let Some(reference) = hoisted else {
@@ -3098,7 +3098,7 @@ fn base_edges<'g>(
     constants: &BTreeMap<String, i64>,
 ) -> (Vec<&'g GraphEdge>, Refusals) {
     let doc = instance.doc;
-    let refusals: RefCell<Vec<(String, Rc<super::reads::FrameRead>)>> = RefCell::default();
+    let refusals: RefCell<Vec<(Rc<str>, Rc<super::reads::FrameRead>)>> = RefCell::default();
     let into_texture = |e: &GraphEdge| {
         doc.node(&e.target).is_some_and(|n| {
             instance
@@ -3124,10 +3124,10 @@ fn base_edges<'g>(
             }
             let refused = state.frame.analysis.is_refused_in(instance, e);
             refusals.borrow_mut().push((
-                e.target.clone(),
+                state.memo.names.get(&e.target),
                 Rc::new(super::reads::FrameRead::Refused {
                     path: instance.shared_path.clone(),
-                    edge: e.id.clone(),
+                    edge: state.memo.names.get(&e.id),
                     answer: refused,
                 }),
             ));
@@ -3150,7 +3150,7 @@ fn base_edges<'g>(
 
 /// The links of an instance asked whether the frame compiler refuses them, by target, each
 /// with the question and its answer.
-type Refusals = Rc<[(String, Rc<super::reads::FrameRead>)]>;
+type Refusals = Rc<[(Rc<str>, Rc<super::reads::FrameRead>)]>;
 
 /// What computing the `seed_type` nodes of a document and the probe's takes.
 struct ScopeNeeds<'a> {
@@ -3374,8 +3374,8 @@ fn scope_needs<'a, 'g: 'a>(
         let reached: FxHashSet<&str> = needed.reachable_order.iter().copied().collect();
         for (target, read) in refusals.iter() {
             if !scope.path.is_empty()
-                || zones.zone_of_boundary.contains_key(target)
-                || reached.contains(target.as_str())
+                || zones.zone_of_boundary.contains_key(&**target)
+                || reached.contains(&**target)
             {
                 state
                     .frame_log
@@ -3935,6 +3935,8 @@ pub struct PlanMemo<'g> {
     fingerprints: FxHashMap<u32, Fingerprint>,
     /// What each definition and the ones it nests are at.
     pub(super) defs: super::reads::DefStamps,
+    /// The names the plan's records share.
+    pub(super) names: super::reads::Names,
 }
 
 /// Node types whose outputs vary with the frame whatever their inputs.
@@ -4050,8 +4052,8 @@ fn hoists_in_decided<'g>(
                 let answer = frame.input_may_vary_in(caller, node as usize, &h.id);
                 state.note_frame(super::reads::FrameRead::MayVary {
                     path: caller.shared_path.clone(),
-                    node: caller.doc.nodes()[node as usize].id.clone(),
-                    input: h.id.clone(),
+                    node: state.memo.names.get(&caller.doc.nodes()[node as usize].id),
+                    input: state.memo.names.get(&h.id),
                     answer,
                 });
                 answer
@@ -4125,8 +4127,8 @@ fn hoists_own<'g>(
             let is_frame = frame.analysis.is_frame_value_in(instance, &node.id, handle);
             state.note_frame(super::reads::FrameRead::IsFrame {
                 path: path.clone(),
-                node: node.id.clone(),
-                handle: handle.to_owned(),
+                node: state.memo.names.get(&node.id),
+                handle: state.memo.names.get(handle),
                 answer: is_frame,
             });
             if !is_frame {
@@ -4137,8 +4139,8 @@ fn hoists_own<'g>(
                 .map(|value| value.dynamic);
             state.note_frame(super::reads::FrameRead::Dynamic {
                 path,
-                node: node.id.clone(),
-                handle: handle.to_owned(),
+                node: state.memo.names.get(&node.id),
+                handle: state.memo.names.get(handle),
                 answer: dynamic,
             });
             dynamic == Some(true)
@@ -4747,6 +4749,7 @@ pub fn generate_shader_with<'g>(
             defs: &state.memo.defs,
             frame: state.frame,
             removed: &removed,
+            names: &state.memo.names,
         };
         reads.root = Some(super::reads::RootRead::of(
             &env, &instance, &seed_type, &ids, &hoisted,

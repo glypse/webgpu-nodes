@@ -895,8 +895,12 @@ pub struct CachedPlan {
     ignored: Rc<IgnoredValues>,
     json: OnceCell<String>,
     compatibility: OnceCell<Vec<Incompatibility>>,
-    /// The frame program lowered to run, made by `lowered_frame`.
-    lowered: OnceCell<Rc<frame_ir::Program>>,
+    /// The frame program lowered to run, made by `lowered_frame`, with what lowering a later
+    /// plan's program takes up from.
+    lowered: OnceCell<(Rc<frame_ir::Program>, crate::frame::Lowering)>,
+    /// The plan this one was made from, whose lowering `lowered_frame` takes up from while that
+    /// plan is still kept.
+    lowered_from: RefCell<Option<std::rc::Weak<CachedPlan>>>,
     /// The places of the uniform inputs in `plan.uniform_inputs`, by node.
     inputs_by_node: Vec<(String, Vec<usize>)>,
     /// The uniform inputs' values as the plan's JSON gives them.
@@ -921,6 +925,7 @@ impl CachedPlan {
         reuse: crate::codegen::PlanReuse,
         ignored: Rc<IgnoredValues>,
         project: &super::GraphProject,
+        previous: Option<&Rc<CachedPlan>>,
     ) -> Self {
         let mut by_node: Vec<(String, Vec<usize>)> = Vec::new();
         let mut places: rustc_hash::FxHashMap<&str, usize> = rustc_hash::FxHashMap::default();
@@ -958,21 +963,39 @@ impl CachedPlan {
             json: OnceCell::new(),
             compatibility: OnceCell::new(),
             lowered: OnceCell::new(),
+            lowered_from: RefCell::new(previous.map(Rc::downgrade)),
         }
     }
 
     /// The plan's frame program lowered to run. Lowered on first use and kept
     /// with the plan, since each player and frame program of it reads the same
-    /// result. A failure is not kept, so it is reported again on the next call.
+    /// result; the steps it has from the plan it was made from are not lowered again when
+    /// that plan was. A failure is not kept, so it is reported again on the next call.
     pub fn lowered_frame(&self) -> Result<Rc<frame_ir::Program>, crate::frame::FrameProgramError> {
-        if let Some(program) = self.lowered.get() {
+        if let Some((program, _)) = self.lowered.get() {
             return Ok(program.clone());
         }
-        let program = crate::frame::lower_frame(
-            &self.plan.frame,
-            &crate::frame::loop_bodies(&self.plan.frame),
-        )?;
-        Ok(self.lowered.get_or_init(|| Rc::new(program)).clone())
+        let bodies = crate::frame::loop_bodies(&self.plan.frame);
+        let from = self
+            .lowered_from
+            .borrow_mut()
+            .take()
+            .and_then(|w| w.upgrade());
+        let earlier = from.as_ref().and_then(|from| {
+            let (program, lowering) = from.lowered.get()?;
+            Some(crate::frame::Lowered {
+                program: &from.plan.frame,
+                lowered: program,
+                lowering,
+            })
+        });
+        let (program, lowering) =
+            crate::frame::lower_frame_after(&self.plan.frame, &bodies, earlier)?;
+        Ok(self
+            .lowered
+            .get_or_init(|| (Rc::new(program), lowering))
+            .0
+            .clone())
     }
 
     /// The uniform inputs whose values changed since they were last given out,
@@ -1112,7 +1135,13 @@ impl GraphModel {
             )),
         };
         let hash = reachable_shader_hash_of(&self.project, self.assets(), &ignored);
-        let plan = Rc::new(CachedPlan::new(plan, reuse, ignored, &self.project));
+        let plan = Rc::new(CachedPlan::new(
+            plan,
+            reuse,
+            ignored,
+            &self.project,
+            previous.as_ref(),
+        ));
         cached.insert(
             0,
             CachedPlanEntry {
