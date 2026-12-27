@@ -48,7 +48,9 @@ async function packPlayer(): Promise<Packed> {
 	if (!tarball) throw new Error(`bun pm pack wrote no tarball to ${scratch}`);
 	const extracted = join(scratch, "extracted");
 	await mkdir(extracted);
-	const tar = Bun.spawn(["tar", "-xzf", join(scratch, tarball), "-C", extracted], {
+	// Relative names: GNU tar reads `C:` in an absolute Windows path as a host.
+	const tar = Bun.spawn(["tar", "-xzf", tarball, "-C", "extracted"], {
+		cwd: scratch,
 		stderr: "pipe",
 	});
 	if ((await tar.exited) !== 0) {

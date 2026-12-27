@@ -4,7 +4,7 @@
  * the player ships its binaries), and the bundled type declarations.
  */
 import { copyFile, mkdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import type { BunPlugin } from "bun";
 
@@ -75,5 +75,5 @@ const dts = Bun.spawn(
 );
 if ((await dts.exited) !== 0) throw new Error("dts-bundle-generator failed.");
 console.log(
-	`Built ${built.outputs.map((output) => output.path.split("/").pop()).join(", ")} and copied the core binary to wasm/`,
+	`Built ${built.outputs.map((output) => basename(output.path)).join(", ")} and copied the core binary to wasm/`,
 );

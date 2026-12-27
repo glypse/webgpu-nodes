@@ -146,7 +146,8 @@ fn library_files() -> Vec<(String, String)> {
                 collect(&path, found);
             } else {
                 let text = std::fs::read_to_string(&path).expect("a group file");
-                found.push((path.display().to_string(), text));
+                // An editor gives `/` separators on every platform.
+                found.push((path.display().to_string().replace('\\', "/"), text));
             }
         }
     }

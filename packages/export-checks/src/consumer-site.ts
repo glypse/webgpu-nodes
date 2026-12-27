@@ -2,6 +2,7 @@ import { cp, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promis
 import { dirname, join, relative } from "node:path";
 
 import { type ExportMode, GraphModel, type GraphProject, type Language } from "$core";
+import { posixPath } from "$core/host";
 import { type InlineManifest, inlinePlayerFiles } from "$player";
 import { build, createLogger, createServer, type Logger, type TransformResult } from "vite";
 
@@ -111,7 +112,10 @@ export async function createSite(
 	await writeFile(
 		join(root, entry),
 		elements
-			.map((element) => `import "./${relative(SRC, element).replace(/\.(ts|js)$/, "")}";\n`)
+			.map(
+				(element) =>
+					`import "./${posixPath(relative(SRC, element)).replace(/\.(ts|js)$/, "")}";\n`,
+			)
 			.join(""),
 	);
 	await writeFile(
@@ -230,7 +234,8 @@ async function listFiles(dir: string): Promise<string[]> {
 	for (const entry of await readdir(dir, { recursive: true, withFileTypes: true }).catch(
 		() => [],
 	)) {
-		if (entry.isFile()) found.push(relative(dir, join(entry.parentPath, entry.name)));
+		if (entry.isFile())
+			found.push(posixPath(relative(dir, join(entry.parentPath, entry.name))));
 	}
 	return found.sort();
 }
