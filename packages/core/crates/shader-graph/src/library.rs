@@ -1,6 +1,6 @@
 //! The standard library: locked group definitions shipped with the app.
 
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -12,6 +12,7 @@ use xxhash_rust::xxh3::xxh3_64;
 use crate::graph::{
     GraphDocument, GraphProject, GroupWidget, NodeRevisions, breaks_no_rule, first_revisions,
 };
+use crate::types::WgslType;
 use crate::zones::{ZoneHoldings, outside_compute_zones};
 
 /// Each library file's id and text, in menu order.
@@ -615,6 +616,10 @@ pub(crate) struct SharedFacts {
     pub holds: ZoneHoldings,
     /// The places `outside_compute_zones` gives.
     pub outside_compute: Vec<usize>,
+    /// The types of its outputs that its nodes decide, by the types its type variables take
+    /// and the output's id. They follow from the document and the library groups it calls,
+    /// whichever project asks, so each is worked out once for every project.
+    inferred_outputs: Mutex<FxHashMap<(Vec<WgslType>, String), WgslType>>,
 }
 
 impl SharedFacts {
@@ -627,7 +632,37 @@ impl SharedFacts {
             revisions: first_revisions(doc),
             outside_compute: outside_compute_zones(doc, holds.computing),
             holds,
+            inferred_outputs: Mutex::default(),
         }
+    }
+
+    /// The type of the output `handle` under `bindings`, from `found` when no project has
+    /// worked it out yet. It is kept when `holds_everywhere`: a project that lacks a group the
+    /// document calls finds a type of its own.
+    pub(crate) fn inferred_output(
+        &self,
+        bindings: Vec<WgslType>,
+        handle: &str,
+        found: impl FnOnce() -> Option<WgslType>,
+        holds_everywhere: impl FnOnce() -> bool,
+    ) -> Option<WgslType> {
+        let key = (bindings, handle.to_owned());
+        if let Some(known) = self.lock_outputs().get(&key) {
+            return Some(*known);
+        }
+        let ty = found()?;
+        if holds_everywhere() {
+            self.lock_outputs().insert(key, ty);
+        }
+        Some(ty)
+    }
+
+    fn lock_outputs(
+        &self,
+    ) -> std::sync::MutexGuard<'_, FxHashMap<(Vec<WgslType>, String), WgslType>> {
+        self.inferred_outputs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 

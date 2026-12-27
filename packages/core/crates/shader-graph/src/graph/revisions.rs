@@ -115,6 +115,16 @@ impl GraphProject {
     /// Takes the recorded changes of every document into the revisions and the
     /// pending type invalidations.
     pub(crate) fn sync(&mut self) {
+        self.sync_documents(None);
+    }
+
+    /// `sync` for the changes of the document `key` alone, which must be the only
+    /// one that changed and still be there: it skips what the other documents cost.
+    pub(crate) fn sync_one(&mut self, key: &str) {
+        self.sync_documents(Some(key));
+    }
+
+    fn sync_documents(&mut self, only: Option<&str>) {
         let Self {
             definitions,
             index,
@@ -132,12 +142,16 @@ impl GraphProject {
         // A group's handles and descriptor depend on its definition and those it nests, never on the root.
         let mut definition_change = false;
 
-        let gone: Vec<String> = tracker
-            .docs
-            .keys()
-            .filter(|key| !definitions.contains_key(key))
-            .cloned()
-            .collect();
+        let gone: Vec<String> = if only.is_some() {
+            Vec::new()
+        } else {
+            tracker
+                .docs
+                .keys()
+                .filter(|key| !definitions.contains_key(key))
+                .cloned()
+                .collect()
+        };
         for key in gone {
             if let Some(record) = tracker.docs.remove(&key) {
                 for id in record.nodes.keys() {
@@ -150,7 +164,11 @@ impl GraphProject {
         }
 
         let mut meta_keys: Vec<String> = Vec::new();
-        for at in 0..definitions.len() {
+        let documents = match only.and_then(|key| definitions.index_of(key)) {
+            Some(at) => at..at + 1,
+            None => 0..definitions.len(),
+        };
+        for at in documents {
             let changes = definitions.take_changes_at(at);
             let Some((key, doc)) = definitions.get_index(at) else {
                 continue;

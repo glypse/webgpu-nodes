@@ -958,6 +958,22 @@ pub fn build_group_descriptor(
     project: &GraphProject,
     constants: &BTreeMap<String, i64>,
 ) -> NodeDescriptor {
+    group_descriptor_of(node, project, Some(constants))
+}
+
+/// A group node's descriptor as the types read it: the sockets and their types, without
+/// which inputs fall back or want a frame value, which take an analysis of the whole
+/// definition and the groups nested in it.
+pub fn build_group_types_descriptor(node: &GraphNode, project: &GraphProject) -> NodeDescriptor {
+    group_descriptor_of(node, project, None)
+}
+
+/// `constants` `None` leaves the analyses of the definition out.
+fn group_descriptor_of(
+    node: &GraphNode,
+    project: &GraphProject,
+    constants: Option<&BTreeMap<String, i64>>,
+) -> NodeDescriptor {
     let definition_ref = node.definition_ref();
     let Some((reference, definition)) =
         definition_ref.and_then(|r| project.document(r).map(|d| (r, d)))
@@ -965,8 +981,13 @@ pub fn build_group_descriptor(
         return NodeDescriptor::new("node-group", "Missing group", NodeCategory::Misc)
             .static_outputs();
     };
-    let fallbacks = fallback_handles_of(reference, definition, project);
-    let frames = frame_inputs(reference, definition, constants, project, true);
+    let (fallbacks, frames) = match constants {
+        Some(constants) => (
+            fallback_handles_of(reference, definition, project),
+            frame_inputs(reference, definition, constants, project, true),
+        ),
+        None => (Rc::default(), Rc::default()),
+    };
     // The group's defaults are what instances hold until they're edited.
     let mut data = NodeData::default();
     for h in &definition.inputs {

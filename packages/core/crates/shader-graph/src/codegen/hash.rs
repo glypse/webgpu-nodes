@@ -351,8 +351,11 @@ struct DocMemo {
 /// asked for after each edit.
 struct Memoised {
     revision: u64,
-    variants: Vec<(Vec<String>, Box<[u8]>)>,
+    variants: Vec<Variant>,
 }
+
+/// The names an entry's serialisation removes, the serialisation, and its digest once asked for.
+type Variant = (Vec<String>, Box<[u8]>, std::cell::Cell<Option<u128>>);
 
 const MEMOISED_VARIANTS: usize = 2;
 
@@ -533,56 +536,38 @@ impl DocIdentities<'_> {
     /// The digest of a node as the shader identity sees it (its label and the values `removed`
     /// names aside).
     pub(crate) fn node(&mut self, node: &GraphNode, removed: &[&str]) -> u128 {
-        let mut identity = Identity::default();
         let revision = self.record.and_then(|r| r.nodes.get(&node.id)).copied();
-        memoised(
-            &mut identity,
-            &mut self.memo.nodes,
-            &node.id,
-            revision,
-            removed,
-            || {
-                let data = identity_data(node, removed);
-                let mut bytes = Vec::new();
-                serde_json::to_writer(
-                    &mut bytes,
-                    &NodeIdentity {
-                        id: &node.id,
-                        node_type: &node.node_type,
-                        group: node.definition_ref(),
-                        data,
-                    },
-                )
-                .expect("node serialises");
-                bytes.push(SEPARATOR);
-                bytes
-            },
-        );
-        identity.0.digest128()
+        memoised_digest(&mut self.memo.nodes, &node.id, revision, removed, || {
+            let data = identity_data(node, removed);
+            let mut bytes = Vec::new();
+            serde_json::to_writer(
+                &mut bytes,
+                &NodeIdentity {
+                    id: &node.id,
+                    node_type: &node.node_type,
+                    group: node.definition_ref(),
+                    data,
+                },
+            )
+            .expect("node serialises");
+            bytes.push(SEPARATOR);
+            bytes
+        })
     }
 
     /// The digest of a link as the shader identity sees it: its ends, not its id.
     pub(crate) fn edge(&mut self, e: &GraphEdge) -> u128 {
-        let mut identity = Identity::default();
         let revision = self.record.and_then(|r| r.edges.get(&e.id)).copied();
-        memoised(
-            &mut identity,
-            &mut self.memo.edges,
-            &e.id,
-            revision,
-            &[],
-            || {
-                let mut bytes = Vec::new();
-                serde_json::to_writer(
-                    &mut bytes,
-                    &EdgeIdentity(&e.source, &e.source_handle, &e.target, &e.target_handle),
-                )
-                .expect("edge serialises");
-                bytes.push(SEPARATOR);
-                bytes
-            },
-        );
-        identity.0.digest128()
+        memoised_digest(&mut self.memo.edges, &e.id, revision, &[], || {
+            let mut bytes = Vec::new();
+            serde_json::to_writer(
+                &mut bytes,
+                &EdgeIdentity(&e.source, &e.source_handle, &e.target, &e.target_handle),
+            )
+            .expect("edge serialises");
+            bytes.push(SEPARATOR);
+            bytes
+        })
     }
 }
 
@@ -652,37 +637,74 @@ fn memoised(
         identity.write_bytes(&serialise());
         return;
     };
+    let (_, bytes, _) = variant(entries, id, revision, removed, serialise);
+    identity.write_bytes(bytes);
+}
+
+/// The digest of an entry's serialised bytes, as `memoised` writes them: kept with them.
+fn memoised_digest(
+    entries: &mut FxHashMap<String, Memoised>,
+    id: &str,
+    revision: Option<u64>,
+    removed: &[&str],
+    serialise: impl FnOnce() -> Vec<u8>,
+) -> u128 {
+    let digest_of = |bytes: &[u8]| {
+        let mut identity = Identity::default();
+        identity.write_bytes(bytes);
+        identity.0.digest128()
+    };
+    let Some(revision) = revision else {
+        return digest_of(&serialise());
+    };
+    let (_, bytes, digest) = variant(entries, id, revision, removed, serialise);
+    digest.get().unwrap_or_else(|| {
+        let made = digest_of(bytes);
+        digest.set(Some(made));
+        made
+    })
+}
+
+/// The memoised serialisation of an entry at `revision` that removes `removed`, made and kept
+/// when there is none.
+fn variant<'e>(
+    entries: &'e mut FxHashMap<String, Memoised>,
+    id: &str,
+    revision: u64,
+    removed: &[&str],
+    serialise: impl FnOnce() -> Vec<u8>,
+) -> &'e Variant {
     let same = |known: &[String]| {
         known.len() == removed.len() && known.iter().zip(removed).all(|(a, b)| a == *b)
     };
-    if let Some(known) = entries.get(id)
-        && known.revision == revision
-        && let Some((_, bytes)) = known.variants.iter().find(|(names, _)| same(names))
-    {
-        identity.write_bytes(bytes);
-        return;
+    // Not `entry`, which would copy the id on every call.
+    if !entries.contains_key(id) {
+        let empty = Memoised {
+            revision,
+            variants: Vec::new(),
+        };
+        entries.insert(id.to_owned(), empty);
     }
-    let bytes = serialise().into_boxed_slice();
-    identity.write_bytes(&bytes);
-    let names = removed.iter().map(|name| (*name).to_owned()).collect();
-    let variant = (names, bytes);
-    match entries.get_mut(id) {
-        Some(known) if known.revision == revision => {
+    let known = entries.get_mut(id).expect("kept above");
+    if known.revision != revision {
+        known.revision = revision;
+        known.variants.clear();
+    }
+    let at = match known.variants.iter().position(|(names, ..)| same(names)) {
+        Some(at) => at,
+        None => {
+            let bytes = serialise().into_boxed_slice();
             if known.variants.len() >= MEMOISED_VARIANTS {
                 known.variants.remove(0);
             }
-            known.variants.push(variant);
+            let names = removed.iter().map(|name| (*name).to_owned()).collect();
+            known
+                .variants
+                .push((names, bytes, std::cell::Cell::new(None)));
+            known.variants.len() - 1
         }
-        _ => {
-            entries.insert(
-                id.to_owned(),
-                Memoised {
-                    revision,
-                    variants: vec![variant],
-                },
-            );
-        }
-    }
+    };
+    &known.variants[at]
 }
 
 /// The source's kind as plans name it.

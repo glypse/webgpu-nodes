@@ -12,8 +12,8 @@ use crate::graph::{
 use crate::library;
 use crate::nodes::{default_data_for_type, registered, registered_nodes};
 use crate::types::{
-    EnumVariant, InputValue, NodeCategory, NodeData, NodeDescriptor, ResolvedNodeTypes,
-    TypeBindings, WgslType, enum_value, is_connection_compatible,
+    EnumVariant, InputValue, NodeCategory, NodeData, NodeDescriptor, ResolvedNodeTypes, WgslType,
+    enum_value, is_connection_compatible,
 };
 use crate::zones::{
     NEW_ITEM_HANDLE, ZoneKind, ZoneOptions, is_root, is_zone_input, paired_output_id, zone_options,
@@ -597,9 +597,24 @@ pub struct Pending {
 /// A fresh node's types as the model resolves them: its data's picked types
 /// applied, as adding it would give.
 fn fresh_types(model: &GraphModel, node: &GraphNode) -> ResolvedNodeTypes {
-    model
-        .resolver()
-        .resolve_with(model.project(), node, &node.data, &TypeBindings::new())
+    model.resolver().resolve_probe(model.project(), node)
+}
+
+/// Works out the types of the library groups from the `from`th on, `count` of them, as a menu
+/// probing them would: what a library group's nodes decide of its outputs is kept for every
+/// project. Returns the index to go on from, which is the library's size when it's all done.
+pub fn warm_library_types(model: &GraphModel, from: usize, count: usize) -> usize {
+    let entries = crate::library::entries();
+    let end = from.saturating_add(count).min(entries.len());
+    for entry in entries.iter().take(end).skip(from) {
+        let mut node = GraphNode::new("probe", NODE_GROUP, Point::default());
+        node.group = Some(crate::graph::GroupRef {
+            definition_ref: entry.reference.clone(),
+            locked: true,
+        });
+        let _ = model.resolver().resolve_probe(model.project(), &node);
+    }
+    end.max(from.min(entries.len()))
 }
 
 fn fresh_node(entry: &AddMenuEntry) -> Option<GraphNode> {
@@ -706,7 +721,7 @@ struct Joining {
     /// Whether the dragged node's document is the project's root.
     root: bool,
     /// The groups holding what each zone rule is about.
-    options: ZoneOptions,
+    options: std::rc::Rc<ZoneOptions>,
 }
 
 impl Joining {

@@ -474,6 +474,35 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "Works out the output types of `count` library groups from the `from`th on, so the\nfirst menu to need them finds them done. Answers where to go on from.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "warmLibraryTypes"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"from": {
+							"type": "integer",
+							"format": "uint",
+							"minimum": 0
+						},
+						"count": {
+							"type": "integer",
+							"format": "uint",
+							"minimum": 0
+						}
+					},
+					"additionalProperties": false,
+					"required": ["from", "count"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Whether a label is free to use for a group definition.",
 			"type": "object",
 			"properties": {

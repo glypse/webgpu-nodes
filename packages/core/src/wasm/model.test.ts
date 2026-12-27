@@ -117,4 +117,16 @@ describe("standard-library documents", () => {
 		expect(reloaded.project.definitions.has(refOf(reloaded))).toBe(false);
 		expect(reloaded.definition(refOf(reloaded))?.label).toBe("Aspect UV");
 	});
+
+	test("replacing the project keeps the measured size of a node that stays", () => {
+		const model = new GraphModel();
+		const id = add(model, "sin");
+		const saved = model.getProjectJson();
+		const measured = { width: 120, height: 80 };
+		model.root.nodes = model.root.nodes.map((n) => (n.id === id ? { ...n, measured } : n));
+
+		expect(model.replaceProject(saved).ok).toBe(true);
+
+		expect(model.root.nodesById.get(id)?.measured).toEqual(measured);
+	});
 });

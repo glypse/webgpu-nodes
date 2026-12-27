@@ -140,6 +140,9 @@ pub enum Query {
     GroupAsText { reference: String },
     /// Every node type and library group the group text can call, each as its signature.
     Signatures,
+    /// Works out the output types of `count` library groups from the `from`th on, so the
+    /// first menu to need them finds them done. Answers where to go on from.
+    WarmLibraryTypes { from: usize, count: usize },
     /// Whether a label is free to use for a group definition.
     IsLabelAvailable {
         label: String,
@@ -444,6 +447,9 @@ impl GraphModel {
             Query::IsValidConnection { connection } => ser(&self.is_valid_connection(connection))?,
             Query::GroupAsText { reference } => ser(&self.group_as_text(reference)?)?,
             Query::Signatures => ser(&crate::graph::group_text::signatures())?,
+            Query::WarmLibraryTypes { from, count } => {
+                ser(&crate::catalog::warm_library_types(self, *from, *count))?
+            }
             Query::IsLabelAvailable {
                 label,
                 exclude_definition_ref,

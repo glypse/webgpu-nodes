@@ -767,6 +767,7 @@ pub fn result_schemas(generator: &mut SchemaGenerator) -> BTreeMap<&'static str,
     put("isLabelAvailable", generator.subschema_for::<bool>());
     put("groupAsText", generator.subschema_for::<GroupSource>());
     put("signatures", generator.subschema_for::<Vec<String>>());
+    put("warmLibraryTypes", generator.subschema_for::<usize>());
     put(
         "getZoneItems",
         generator.subschema_for::<Vec<ZoneItemWire>>(),

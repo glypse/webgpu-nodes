@@ -301,6 +301,11 @@
 				}
 			}
 		},
+		"warmLibraryTypes": {
+			"type": "integer",
+			"format": "uint",
+			"minimum": 0
+		},
 		"zoneAnalysis": {
 			"$ref": "#/$defs/ZoneAnalysisWire"
 		},
@@ -367,6 +372,7 @@
 		"typesAt",
 		"unavailableLinks",
 		"variableChoices",
+		"warmLibraryTypes",
 		"zoneAnalysis",
 		"zoneKind",
 		"zoneLinkReason"

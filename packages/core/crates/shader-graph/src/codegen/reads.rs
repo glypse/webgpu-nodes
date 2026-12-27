@@ -21,7 +21,7 @@ use crate::frame::{FrameCompiler, FrameRef};
 use crate::graph::{GROUP_OUTPUT, GraphDocument, GraphNode, GraphProject, NODE_GROUP, ROOT_ID};
 use crate::nodes::{CUSTOM_COMPUTE, RENDER_TEXTURE};
 use crate::passes::{Instance, TextureSources};
-use crate::types::ResolvedNodeTypes;
+use crate::types::{InputValue, ResolvedNodeTypes, ScalarValue};
 use crate::zones::{enters_compute_zone, is_zone_node_type};
 
 thread_local! {
@@ -154,6 +154,33 @@ pub enum FrameRead {
 fn hash_text(hasher: &mut Xxh3, text: &str) {
     hasher.update(&(text.len() as u32).to_le_bytes());
     hasher.update(text.as_bytes());
+}
+
+/// An input's value in a digest: what kind it is, and each number by its bits, so two values
+/// that print alike but differ (`0` and `-0`) are told apart.
+fn hash_value(hasher: &mut Xxh3, value: &InputValue) {
+    fn scalar(hasher: &mut Xxh3, value: Option<ScalarValue>) {
+        match value {
+            None => hasher.update(&[0]),
+            Some(ScalarValue::Bool(b)) => hasher.update(&[1, u8::from(b)]),
+            Some(ScalarValue::Num(n)) => {
+                hasher.update(&[2]);
+                hasher.update(&n.to_bits().to_le_bytes())
+            }
+        };
+    }
+    match value {
+        InputValue::Scalar(v) => {
+            hasher.update(b"s");
+            scalar(hasher, Some(*v));
+        }
+        InputValue::Vector(v) => {
+            hasher.update(b"v");
+            for at in 0..4 {
+                scalar(hasher, v.component(at));
+            }
+        }
+    }
 }
 
 /// A digest of what deciding whether `instance` hoists looks at, as `hoists_own` does.
@@ -672,7 +699,7 @@ impl DefShape {
             // A uniform input keeps its default as the value it falls back to.
             for (handle, value) in &doc.defaults {
                 hash_text(hasher, handle);
-                serde_json::to_writer(&mut XxhWriter(hasher), value).expect("a value serialises");
+                hash_value(hasher, value);
             }
             hasher.update(b"|");
         }
@@ -681,12 +708,11 @@ impl DefShape {
                 let Some(node) = doc.nodes().get(at) else {
                     continue;
                 };
-                let held = removed.of(node);
+                let held = removed.by_node.get(node.id.as_str());
                 for (name, value) in &node.data.values {
-                    if !held.contains(&name.as_str()) {
+                    if !held.is_some_and(|held| held.contains(&name.as_str())) {
                         hash_text(hasher, name);
-                        serde_json::to_writer(&mut XxhWriter(hasher), value)
-                            .expect("a value serialises");
+                        hash_value(hasher, value);
                     }
                 }
                 hasher.update(b"|");

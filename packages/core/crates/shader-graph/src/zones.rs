@@ -781,8 +781,22 @@ impl ZoneHoldings {
     }
 }
 
-/// What a project's zones need to know about the groups nesting them.
-pub fn zone_options(project: &GraphProject) -> ZoneOptions {
+/// What a project's zones need to know about the groups nesting them: found again only when
+/// the project's structure revision moves, which is when its groups, nodes and links can change
+/// what it comes to (the same revision `Reach::zones` is kept by).
+pub fn zone_options(project: &GraphProject) -> Rc<ZoneOptions> {
+    let revision = project.structure_revision();
+    if let Some((at, known)) = &*project.handles.zone_options.borrow()
+        && *at == revision
+    {
+        return known.clone();
+    }
+    let made = Rc::new(zone_options_of(project));
+    *project.handles.zone_options.borrow_mut() = Some((revision, made.clone()));
+    made
+}
+
+fn zone_options_of(project: &GraphProject) -> ZoneOptions {
     let mut simulating = FxHashSet::default();
     let mut looping = FxHashSet::default();
     let mut varying = FxHashSet::default();

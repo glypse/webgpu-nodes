@@ -721,7 +721,7 @@ pub struct TextureSources<'g> {
     /// Itself, for the instances it makes.
     me: Weak<TextureSources<'g>>,
     graph: CodegenGraph<'g>,
-    zone_options: ZoneOptions,
+    zone_options: Rc<ZoneOptions>,
     instances: RefCell<FxHashMap<Vec<String>, Option<u32>>>,
     /// Every instance made, by id.
     arena: RefCell<Vec<Rc<Instance<'g>>>>,

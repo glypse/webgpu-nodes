@@ -260,6 +260,10 @@ impl DefinitionMap {
         self.0.contains_key(key)
     }
 
+    pub(crate) fn index_of(&self, key: &str) -> Option<usize> {
+        self.0.get_index_of(key)
+    }
+
     pub fn get(&self, key: &str) -> Option<&GraphDocument> {
         self.0.get(key).map(|doc| &**doc)
     }
@@ -305,6 +309,29 @@ impl DefinitionMap {
         self.0
             .get(key)
             .is_some_and(|doc| crate::library::shared_facts(key, doc).is_some())
+    }
+
+    /// What holds of `key`'s document while it is still the standard library's own.
+    pub(crate) fn facts_of(&self, key: &str) -> Option<&'static crate::library::SharedFacts> {
+        let (key, doc) = self.0.get_key_value(key)?;
+        crate::library::shared_facts(key, doc)
+    }
+
+    /// Whether `key` and every group it calls, at any depth, are the standard library's own
+    /// documents: what follows from them then holds in every project.
+    pub(crate) fn calls_only_the_library(&self, key: &str) -> bool {
+        let mut seen: FxHashSet<&str> = FxHashSet::default();
+        let mut pending = vec![key];
+        while let Some(key) = pending.pop() {
+            if !seen.insert(key) {
+                continue;
+            }
+            match self.get(key) {
+                Some(doc) if self.facts_of(key).is_some() => pending.extend(doc.group_refs()),
+                _ => return false,
+            }
+        }
+        true
     }
 
     pub(crate) fn facts_at(&self, at: usize) -> Option<&'static crate::library::SharedFacts> {
@@ -946,7 +973,7 @@ impl GraphDocument {
             .entry(edge.source.clone())
             .or_default()
             .push(edge.id.clone());
-        self.changes.retype.insert(edge.source.clone());
+        // A node's types read the links into it, never the links out of it.
         self.changes.retype.insert(edge.target.clone());
         self.changes.edges.insert(edge.id.clone());
         self.changes.structural();
@@ -1278,6 +1305,8 @@ pub(crate) struct GroupHandleCache {
     /// fingerprint of what it was analysed from: it holds while that matches.
     pub(crate) zones: RefCell<FxHashMap<usize, (u128, Rc<crate::zones::ZoneAnalysis>)>>,
     pub(crate) outside_compute: RefCell<FxHashMap<String, OutsideCompute>>,
+    /// `zone_options`, with the structure revision it was found at.
+    pub(crate) zone_options: RefCell<Option<(u64, Rc<crate::zones::ZoneOptions>)>>,
 }
 
 /// The places of a document's nodes that need a compute zone, or nest a group, and are in
@@ -1352,6 +1381,12 @@ impl GraphProject {
     /// with the documents' recorded changes. Called by the model after every edit.
     pub fn reindex(&mut self) {
         self.sync();
+    }
+
+    /// `reindex` after changes to the document `key` alone, which skips the cost of
+    /// looking through the others.
+    pub(crate) fn reindex_one(&mut self, key: &str) {
+        self.sync_one(key);
     }
 
     /// Whether the edits since the last sync can change which library documents the project

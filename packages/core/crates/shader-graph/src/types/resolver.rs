@@ -6,15 +6,18 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::descriptors::{NodeDescriptor, NodeInputDef, NodeOutputDef, input_family_key};
 use super::node_data::{NodeData, TypeBindings, TypeVariable, bound_type};
 use super::values::{WgslType, highest_type};
 use crate::enums::available_variants;
-use crate::graph::{GROUP_INPUT, GROUP_OUTPUT, GraphEdge, GraphNode, GraphProject, NODE_GROUP};
+use crate::graph::{
+    GROUP_INPUT, GROUP_OUTPUT, GraphEdge, GraphNode, GraphProject, NODE_GROUP, ROOT_ID,
+};
 use crate::nodes::{
     BUFFER_INPUT, READ_BUFFER, SHARE_VALUE, SHARED_HANDLE, WORKGROUP_READ, WORKGROUP_SHARE,
-    resolve_descriptor,
+    build_group_types_descriptor, resolve_descriptor,
 };
 use crate::types::InputControl;
 use crate::zones::{
@@ -244,6 +247,23 @@ impl TypeResolver {
         env.resolve_node(node, &descriptor, &incoming, data, bindings)
     }
 
+    /// The types of a node that isn't in the project, as its data gives them and
+    /// with nothing linked to it: a probe for what adding it would offer. A group
+    /// node's descriptor leaves out the analyses of its definition that types
+    /// don't read.
+    pub fn resolve_probe(&self, project: &GraphProject, node: &GraphNode) -> ResolvedNodeTypes {
+        let descriptor = if node.is(NODE_GROUP) {
+            Arc::new(build_group_types_descriptor(node, project))
+        } else {
+            resolve_descriptor(node, project)
+        };
+        let env = Env {
+            resolver: self,
+            project,
+        };
+        env.resolve_node(node, &descriptor, &[], &node.data, &TypeBindings::new())
+    }
+
     /// The type of an edge's source handle.
     pub fn infer_handle_type(
         &self,
@@ -281,7 +301,9 @@ impl TypeResolver {
             if let Some(paired) = paired_of(project, node) {
                 pending.push(paired);
             }
+            // Nothing instances the root, so its nodes need no scan of every group node.
             if let Some(reference) = project.definition_ref_of(&id)
+                && reference != ROOT_ID
                 && groups_seen.insert(reference.to_owned())
             {
                 pending.extend(instances_of(project, reference));
@@ -514,10 +536,24 @@ impl Env<'_> {
         // An inferred output takes the type of what reaches it, on the Group
         // Output node it's linked on.
         let inner_type = |handle: &str| -> Option<WgslType> {
-            let output = def.output_node_of(handle)?;
-            self.resolver
-                .resolve(self.project, output, &bindings)
-                .input_type(handle)
+            let work_out = || {
+                let output = def.output_node_of(handle)?;
+                self.resolver
+                    .resolve(self.project, output, &bindings)
+                    .input_type(handle)
+            };
+            let reference = node.definition_ref()?;
+            match self.project.definitions.facts_of(reference) {
+                Some(facts) => {
+                    let key = complete_bindings(&def.type_variables, &bindings)
+                        .into_values()
+                        .collect();
+                    facts.inferred_output(key, handle, work_out, || {
+                        self.project.definitions.calls_only_the_library(reference)
+                    })
+                }
+                None => work_out(),
+            }
         };
         resolved.resolved_outputs = def
             .outputs

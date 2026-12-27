@@ -1,5 +1,7 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ops::{Deref, Index, IndexMut};
+use std::slice::SliceIndex;
 use std::sync::Arc;
 
 use shader_graph::assets::VideoPlayback;
@@ -140,9 +142,80 @@ fn own_method(node_type: &str) -> Option<&'static str> {
     })
 }
 
+thread_local! {
+    static VERIFY_TYPES: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Makes every type query of this thread's builders also work its answer out from
+/// nothing and panic when the two differ. For tests of the incremental answers.
+pub fn verify_types_from_nothing(on: bool) {
+    VERIFY_TYPES.set(on);
+}
+
+/// The nodes built so far, remembering which were reached for changing after they
+/// were added, so the type queries bring only those up to date.
+#[derive(Default)]
+struct Nodes {
+    list: Vec<NodeRec>,
+    touched: BTreeSet<usize>,
+}
+
+impl Nodes {
+    fn push(&mut self, rec: NodeRec) {
+        self.list.push(rec);
+    }
+
+    fn get_mut(&mut self, index: usize) -> Option<&mut NodeRec> {
+        let rec = self.list.get_mut(index)?;
+        self.touched.insert(index);
+        Some(rec)
+    }
+}
+
+impl IntoIterator for Nodes {
+    type Item = NodeRec;
+    type IntoIter = std::vec::IntoIter<NodeRec>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.list.into_iter()
+    }
+}
+
+impl Deref for Nodes {
+    type Target = [NodeRec];
+
+    fn deref(&self) -> &[NodeRec] {
+        &self.list
+    }
+}
+
+impl<I: SliceIndex<[NodeRec]>> Index<I> for Nodes {
+    type Output = I::Output;
+
+    fn index(&self, index: I) -> &I::Output {
+        &self.list[index]
+    }
+}
+
+impl IndexMut<usize> for Nodes {
+    fn index_mut(&mut self, index: usize) -> &mut NodeRec {
+        self.touched.insert(index);
+        &mut self.list[index]
+    }
+}
+
+/// The model the type queries ask, and how much of the group it holds.
+struct TypeModel {
+    model: GraphModel,
+    /// How many of `known` it was built with.
+    known: usize,
+    nodes: usize,
+    edges: usize,
+}
+
 #[derive(Default)]
 struct State {
-    nodes: Vec<NodeRec>,
+    nodes: Nodes,
     edges: Vec<GraphEdge>,
     /// Handle ids refs point at, by index.
     handles: Vec<String>,
@@ -160,9 +233,9 @@ struct State {
     errors: Vec<ErrorKind>,
     /// Definitions of groups this one calls that aren't in the library, for the type queries.
     known: Vec<(String, Arc<GraphDocument>)>,
-    /// The model type queries ask, with how many of `known` it holds: its root is
-    /// replaced by the group so far on each query.
-    types: Option<(GraphModel, usize)>,
+    /// The model type queries ask: each query adds to its root what the group has
+    /// gained since the last one, so only the types that can change are worked out again.
+    types: Option<TypeModel>,
     /// The inputs that fall back of each group a call named, by reference (which holds its
     /// version, so an answer stays right).
     fallbacks: HashMap<String, BTreeSet<String>>,
@@ -1190,8 +1263,8 @@ impl<'r> GroupBuilder<'r> {
             .push((id.to_owned(), definition));
     }
 
-    /// Brings the model the type queries ask up to the group built so far.
-    fn refresh_model(&self, state: &mut State) {
+    /// The model of the group built so far, from nothing.
+    fn build_model(&self, state: &State) -> GraphModel {
         let mut document = GraphDocument::from_parts(
             state.nodes.iter().map(|rec| rec.node.clone()).collect(),
             state.edges.clone(),
@@ -1200,30 +1273,88 @@ impl<'r> GroupBuilder<'r> {
         document.outputs = state.outputs.clone();
         document.type_variables = state.type_variables.clone();
         document.defaults = state.defaults.clone();
-        let known = state.known.len();
-        let stale = state.types.as_ref().is_none_or(|(_, held)| *held != known);
-        if stale {
-            let mut project = GraphProject::default();
-            for (id, definition) in &state.known {
-                project
-                    .definitions
-                    .insert_shared(id.clone(), Arc::clone(definition));
-            }
-            project.definitions.insert(ROOT_ID.to_owned(), document);
-            // A group that differs from the library's version shares its node ids,
-            // so that version is left out, as this group's own is.
-            let replaced: Vec<&str> = state
-                .known
-                .iter()
-                .filter(|(reference, _)| library::entry_for_ref(reference).is_none())
-                .map(|(reference, _)| reference.split('@').next().unwrap_or_default())
-                .chain([self.id.as_str()])
-                .collect();
-            let model = GraphModel::with_ids_replacing(project, IdSource::sequential(), &replaced);
-            state.types = Some((model, known));
-        } else if let Some((model, _)) = state.types.as_mut() {
-            model.replace_root_for_types(document);
+        let mut project = GraphProject::default();
+        for (id, definition) in &state.known {
+            project
+                .definitions
+                .insert_shared(id.clone(), Arc::clone(definition));
         }
+        project.definitions.insert(ROOT_ID.to_owned(), document);
+        // A group that differs from the library's version shares its node ids,
+        // so that version is left out, as this group's own is.
+        let replaced: Vec<&str> = state
+            .known
+            .iter()
+            .filter(|(reference, _)| library::entry_for_ref(reference).is_none())
+            .map(|(reference, _)| reference.split('@').next().unwrap_or_default())
+            .chain([self.id.as_str()])
+            .collect();
+        GraphModel::with_ids_replacing(project, IdSource::sequential(), &replaced)
+    }
+
+    /// Brings the model the type queries ask up to the group built so far.
+    fn refresh_model(&self, state: &mut State) {
+        let known = state.known.len();
+        let State {
+            nodes,
+            edges,
+            inputs,
+            outputs,
+            type_variables,
+            defaults,
+            types,
+            ..
+        } = state;
+        let Some(held) = types.as_mut().filter(|held| held.known == known) else {
+            let model = self.build_model(state);
+            state.nodes.touched.clear();
+            state.types = Some(TypeModel {
+                model,
+                known,
+                nodes: state.nodes.len(),
+                edges: state.edges.len(),
+            });
+            return;
+        };
+        let touched = std::mem::take(&mut nodes.touched);
+        let root = held.model.root();
+        let changed = nodes.len() != held.nodes
+            || edges.len() != held.edges
+            || touched
+                .iter()
+                .any(|&at| root.nodes().get(at) != Some(&nodes[at].node))
+            || root.inputs != *inputs
+            || root.outputs != *outputs
+            || root.type_variables != *type_variables
+            || root.defaults != *defaults;
+        if !changed {
+            return;
+        }
+        let (held_nodes, held_edges) = (held.nodes, held.edges);
+        held.model.edit_root_for_types(|root| {
+            for &at in touched.iter().filter(|&&at| at < held_nodes) {
+                let node = &nodes[at].node;
+                if root.nodes().get(at) != Some(node) {
+                    root.edit_node(&node.id, |held| *held = node.clone());
+                }
+            }
+            root.add_nodes(nodes[held_nodes..].iter().map(|rec| rec.node.clone()));
+            root.add_edges(edges[held_edges..].iter().cloned());
+            if root.inputs != *inputs
+                || root.outputs != *outputs
+                || root.type_variables != *type_variables
+                || root.defaults != *defaults
+            {
+                root.edit_meta(|meta| {
+                    meta.inputs.clone_from(inputs);
+                    meta.outputs.clone_from(outputs);
+                    meta.type_variables.clone_from(type_variables);
+                    meta.defaults.clone_from(defaults);
+                });
+            }
+        });
+        held.nodes = nodes.len();
+        held.edges = edges.len();
     }
 
     /// The type of a socket as the core infers it for the group built so far.
@@ -1242,8 +1373,18 @@ impl<'r> GroupBuilder<'r> {
         let node = state.nodes.get(socket.node as usize)?.node.id.clone();
         let handle = state.handle(socket)?.to_owned();
         self.refresh_model(&mut state);
-        let (model, _) = state.types.as_ref()?;
-        Some(model.resolve_output_handle_type(&node, &handle))
+        let held = state.types.as_ref()?;
+        let found = held.model.resolve_output_handle_type(&node, &handle);
+        if VERIFY_TYPES.get() {
+            let scratch = self
+                .build_model(&state)
+                .resolve_output_handle_type(&node, &handle);
+            assert_eq!(
+                found, scratch,
+                "the type of {node}/{handle} differs from the one worked out from nothing"
+            );
+        }
+        Some(found)
     }
 
     // ── Interface ────────────────────────────────────────────────────────

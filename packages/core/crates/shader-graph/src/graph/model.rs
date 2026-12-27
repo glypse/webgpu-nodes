@@ -329,6 +329,18 @@ impl GraphModel {
             .forget_nodes(forgotten.iter().map(String::as_str));
     }
 
+    /// Edits the root document through `f` and forgets only the types the edit can
+    /// change: what `f` touched and what reads it. For type questions asked while a
+    /// document is built, which add to the root a node or a link at a time. Nothing
+    /// is recorded for undo.
+    pub fn edit_root_for_types(&mut self, f: impl FnOnce(&mut GraphDocument)) {
+        if let Some(root) = self.project.definitions.get_mut(ROOT_ID) {
+            f(root);
+        }
+        self.project.reindex_one(ROOT_ID);
+        self.settle_types(true);
+    }
+
     /// Resolves the root's node types once at load, as the editor's type cache
     /// is built at load, so the first analysis of the root doesn't pay for them.
     fn warm_root_types(&self) {

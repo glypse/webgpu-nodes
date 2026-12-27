@@ -316,6 +316,9 @@ export type RenderPlanText = { plan: string; frame: string };
 
 type Memo = { version: string; value: unknown };
 
+/** Whether the library groups' types are being worked out, or were. */
+let libraryTypesWarmed = false;
+
 /**
  * `$core`'s `GraphModel` over the Rust core. Edits go through `apply`, which
  * returns the command's result and a patch the model mirrors into
@@ -399,7 +402,10 @@ export class GraphModel {
 		const saved = JSON.parse(this.handle.projectJson()) as GraphProject;
 		const definitions = new Map<string, HydratedGraphDocument>();
 		const own = JSON.parse(this.handle.definitionsJson()) as Record<string, GraphDocument>;
-		for (const [key, doc] of Object.entries(own)) definitions.set(key, this.hydrate(doc));
+		const before = this.state.project.definitions;
+		for (const [key, doc] of Object.entries(own)) {
+			definitions.set(key, this.hydrate(doc, this.createDocument(), before.get(key)));
+		}
 		this.dormant = new Set(JSON.parse(this.handle.libraryKeys()) as string[]);
 		this.state.project = { definitions };
 		if (saved.settings) this.state.settings = saved.settings;
@@ -423,8 +429,12 @@ export class GraphModel {
 		return copy;
 	}
 
-	private hydrate(doc: GraphDocument, target: HydratedGraphDocument = this.createDocument()) {
-		return hydrateInto(target, doc);
+	private hydrate(
+		doc: GraphDocument,
+		target: HydratedGraphDocument = this.createDocument(),
+		before?: HydratedGraphDocument,
+	) {
+		return hydrateInto(target, doc, before);
 	}
 
 	/**
@@ -1113,6 +1123,40 @@ export class GraphModel {
 		});
 	}
 
+	/**
+	 * Works out the library groups' types when the browser is idle, a group at a time, so the
+	 * first link menu opens without doing it. Once for the page: what it finds is kept for every model.
+	 */
+	warmLibraryTypes(): void {
+		if (libraryTypesWarmed) return;
+		libraryTypesWarmed = true;
+		const idle = (
+			globalThis as {
+				requestIdleCallback?: (
+					callback: (deadline: { timeRemaining(): number }) => void,
+					options: { timeout: number },
+				) => number;
+			}
+		).requestIdleCallback;
+		if (!idle) return;
+		let next = 0;
+		const slice = (deadline: { timeRemaining(): number }) => {
+			try {
+				for (;;) {
+					const reached = this.read<number>("warmLibraryTypes", { from: next, count: 1 });
+					if (reached === next) return;
+					next = reached;
+					if (deadline.timeRemaining() <= 2) break;
+				}
+			} catch {
+				// A model that was disposed has nothing to work out any more.
+				return;
+			}
+			idle(slice, { timeout: 10_000 });
+		};
+		idle(slice, { timeout: 10_000 });
+	}
+
 	entryHandleFor(entry: AddMenuEntry, pending: PendingConnection): string | undefined {
 		return this.read<string | null>("entryHandleFor", { key: entry.key, pending }) ?? undefined;
 	}
@@ -1634,9 +1678,23 @@ function createPlainDocument(content?: HydratedGraphDocument): HydratedGraphDocu
 	};
 }
 
-/** Fills `target` with the content of `doc`. */
-function hydrateInto(target: HydratedGraphDocument, doc: GraphDocument): HydratedGraphDocument {
-	target.nodes = doc.nodes.map(hydrateNode);
+/**
+ * Fills `target` with the content of `doc`. A node that was in `before` as the same type keeps
+ * the size a front end measured for it: a front end that draws links only for nodes it has
+ * measured would otherwise draw none until it measured them all again.
+ */
+function hydrateInto(
+	target: HydratedGraphDocument,
+	doc: GraphDocument,
+	before?: HydratedGraphDocument,
+): HydratedGraphDocument {
+	target.nodes = doc.nodes.map((node) => {
+		const hydrated = hydrateNode(node);
+		const previous = before?.nodesById.get(node.id);
+		return previous?.measured !== undefined && previous.type === node.type
+			? { ...hydrated, measured: previous.measured }
+			: hydrated;
+	});
 	target.edges = doc.edges;
 	indexDocument(target);
 	Object.assign(target, metaOf(doc));

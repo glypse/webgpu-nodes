@@ -425,3 +425,94 @@ fn replacing_the_root_leaves_every_node_with_the_types_of_a_fresh_model() {
     let mut fresh = GraphModel::new(project(Some(WgslType::I32), Some(WgslType::I32)));
     assert_eq!(every_node_type(&mut model), every_node_type(&mut fresh));
 }
+
+#[test]
+fn editing_the_root_for_types_forgets_what_a_new_link_reaches_and_no_more() {
+    let nodes = || {
+        vec![
+            declare("a", WgslType::F32, &[("x", 1.0)]),
+            declare("b", WgslType::Vec3f, &[("x", 1.0), ("y", 2.0), ("z", 3.0)]),
+            node("sum", "add"),
+            node("twice", "mul"),
+        ]
+    };
+    let linked: &[Link] = &[
+        ("sum", "result", "twice", "operands"),
+        ("b", "value", "sum", "operands"),
+    ];
+    let mut model = GraphModel::new(root_project(nodes(), &linked[..1]));
+    assert_eq!(
+        model.resolve_output_handle_type("twice", "result"),
+        WgslType::F32
+    );
+    let b_before = model.types_of("b", None).expect("b");
+    model.edit_root_for_types(|root| {
+        root.add_edges(edges(&linked[1..]));
+    });
+    let fresh = GraphModel::new(root_project(nodes(), linked));
+    for id in ["a", "b", "sum", "twice"] {
+        assert_eq!(
+            model.types_of(id, None),
+            fresh.types_of(id, None),
+            "the types of {id}"
+        );
+    }
+    assert_eq!(
+        model.resolve_output_handle_type("twice", "result"),
+        WgslType::Vec3f
+    );
+    // A link out of a node leaves its own types, and so its cached answer, alone.
+    assert!(Rc::ptr_eq(
+        &b_before,
+        &model.types_of("b", None).expect("b")
+    ));
+}
+
+#[test]
+fn library_groups_have_the_same_types_whether_a_project_shares_their_output_types_or_works_them_out()
+ {
+    use crate::graph::{GraphNode, GroupRef, NODE_GROUP, Point};
+    use crate::types::{TypeBindings, TypeResolver};
+
+    let model = GraphModel::new(GraphProject::default());
+    // The same definitions, as documents of the project's own: no one else holds them,
+    // so nothing is kept for them between projects.
+    let mut own = model.project().clone();
+    let keys: Vec<String> = own.definitions.keys().cloned().collect();
+    for key in keys {
+        if let Some(document) = own.definitions.get(&key).cloned() {
+            own.definitions.insert(key, document);
+        }
+    }
+    own.reindex();
+    let mut compared = 0;
+    for entry in crate::library::entries() {
+        let mut probe = GraphNode::new("probe", NODE_GROUP, Point::default());
+        probe.group = Some(GroupRef {
+            definition_ref: entry.reference.clone(),
+            locked: true,
+        });
+        let types_of = |resolved: &ResolvedNodeTypes| {
+            (
+                resolved.input_types.clone(),
+                resolved
+                    .resolved_outputs
+                    .iter()
+                    .map(|o| (o.id.clone(), o.ty))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let worked_out = types_of(&TypeResolver::new().resolve_with(
+            &own,
+            &probe,
+            &probe.data,
+            &TypeBindings::new(),
+        ));
+        for _ in 0..2 {
+            let shared = types_of(&model.resolver().resolve_probe(model.project(), &probe));
+            assert_eq!(shared, worked_out, "the types of {}", entry.reference);
+        }
+        compared += 1;
+    }
+    assert!(compared > 100);
+}

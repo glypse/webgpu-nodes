@@ -4634,7 +4634,7 @@ pub fn generate_shader_with<'g>(
         },
         workgroup_arrays: Vec::new(),
         sharing_groups: match target {
-            Some(ShaderTarget::ComputeZone(_)) => zone_options(graph.project).sharing,
+            Some(ShaderTarget::ComputeZone(_)) => zone_options(graph.project).sharing.clone(),
             _ => FxHashSet::default(),
         },
     };
