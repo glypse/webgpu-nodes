@@ -35,8 +35,8 @@
 					"note": "Chroma along the hue's direction (hue in degrees)."
 				},
 				"position": {
-					"x": 718,
-					"y": 59
+					"x": 720,
+					"y": 77
 				}
 			},
 			{
@@ -54,8 +54,8 @@
 					}
 				},
 				"position": {
-					"x": 742,
-					"y": 262
+					"x": 744,
+					"y": 300
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -64,8 +64,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 982,
-					"y": 317
+					"x": 984,
+					"y": 360
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -78,8 +78,8 @@
 					}
 				},
 				"position": {
-					"x": 1260,
-					"y": 287
+					"x": 1262,
+					"y": 332
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -88,8 +88,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1510,
-					"y": 257
+					"x": 1512,
+					"y": 304
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -102,8 +102,8 @@
 					}
 				},
 				"position": {
-					"x": 1260,
-					"y": 137
+					"x": 1262,
+					"y": 155
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -112,8 +112,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1510,
-					"y": 407
+					"x": 1512,
+					"y": 481
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -132,8 +132,8 @@
 					}
 				},
 				"position": {
-					"x": 1853,
-					"y": 197
+					"x": 1858,
+					"y": 248
 				}
 			},
 			{
@@ -143,8 +143,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2153,
-					"y": 227
+					"x": 2158,
+					"y": 280
 				}
 			},
 			{
@@ -152,8 +152,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1222,
-					"y": 393
+					"x": 1224,
+					"y": 456
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -162,8 +162,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 614,
-					"y": 106
+					"x": 617,
+					"y": 124
 				}
 			}
 		],

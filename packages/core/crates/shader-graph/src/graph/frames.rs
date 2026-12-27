@@ -294,14 +294,22 @@ pub fn analyze_frame_items<'a>(items: impl IntoIterator<Item = FrameItem<'a>>) -
 
 /// A frame's header as drawn, from its label and note, when it can't be measured.
 pub fn estimate_frame_header(label: &str, note: Option<&str>) -> Size {
-    let lines: Vec<&str> = note.map_or_else(Vec::new, |n| n.split('\n').collect());
-    let longest = lines
-        .iter()
-        .map(|l| l.chars().count() as f64 * 7.0)
-        .fold(label.chars().count() as f64 * 9.0, f64::max);
+    // The note is drawn under the label, wrapped to the header's width (`max-w-md`, 448 px).
+    const WRAP: f64 = 448.0;
+    let lines: Vec<f64> = note.map_or_else(Vec::new, |n| {
+        n.split('\n')
+            .map(|l| (l.chars().count() as f64 * 7.0 / WRAP).ceil().max(1.0))
+            .collect()
+    });
+    let longest = note.map_or(0.0, |n| {
+        n.split('\n')
+            .map(|l| l.chars().count() as f64 * 7.0)
+            .fold(0.0, f64::max)
+    });
+    let longest = longest.max(label.chars().count() as f64 * 9.0);
     Size {
         width: longest.min(480.0) + 24.0,
-        height: 36.0 + 18.0 * lines.len() as f64,
+        height: 36.0 + 18.0 * lines.iter().sum::<f64>(),
     }
 }
 

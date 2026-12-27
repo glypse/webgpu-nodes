@@ -30,6 +30,7 @@
 	{#each backdrops as backdrop (backdrop.id)}
 		<div
 			class="frame-backdrop frame-tint"
+			data-id={backdrop.id}
 			class:frame-backdrop--selected={backdrop.selected}
 			class:frame-backdrop--drop={view.dropFrame === backdrop.id}
 			data-tint={backdrop.tint}

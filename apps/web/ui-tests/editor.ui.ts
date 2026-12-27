@@ -74,6 +74,46 @@ const DANGLING_LINKS = `JSON.stringify((() => {
 	return problems;
 })())`;
 
+/**
+ * The drawn boxes that overlap: two nodes, or a frame's box against a node or
+ * frame that isn't in it. A frame is no overlap with what it holds, nor with the
+ * frames it's in; `data-frame` names the frame a node is in, `data-id` a frame's box.
+ */
+const DRAWN_OVERLAPS = `JSON.stringify((() => {
+	const boxOf = (el) => {
+		const r = el.getBoundingClientRect();
+		return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+	};
+	const items = [];
+	for (const node of document.querySelectorAll(${JSON.stringify(NODE)})) {
+		const inside = node.querySelector("[data-frame]");
+		items.push({ id: node.dataset.id ?? "?", box: boxOf(node), frame: inside?.dataset.frame ?? null });
+	}
+	const parentOf = new Map(items.map((item) => [item.id, item.frame]));
+	const holders = (id) => {
+		const found = [];
+		for (let up = parentOf.get(id) ?? null; up !== null && !found.includes(up); up = parentOf.get(up) ?? null) {
+			found.push(up);
+		}
+		return found;
+	};
+	for (const frame of document.querySelectorAll(".frame-backdrop[data-id]")) {
+		items.push({ id: frame.dataset.id, box: boxOf(frame), frame: null, backdrop: true });
+	}
+	const related = (a, b) => a.id === b.id || holders(a.id).includes(b.id) || holders(b.id).includes(a.id);
+	const found = [];
+	for (let i = 0; i < items.length; i++) {
+		for (let j = i + 1; j < items.length; j++) {
+			const a = items[i];
+			const b = items[j];
+			const apart =
+				a.box.right <= b.box.left || b.box.right <= a.box.left || a.box.bottom <= b.box.top || b.box.bottom <= a.box.top;
+			if (!apart && !related(a, b)) found.push(a.id + (a.backdrop ? " (frame)" : "") + " and " + b.id + (b.backdrop ? " (frame)" : ""));
+		}
+	}
+	return found;
+})())`;
+
 /** The nodes and links drawn in the view the editor shows now. */
 type Drawn = { nodes: number; edges: number };
 
@@ -620,6 +660,30 @@ describe("library groups", () => {
 
 	test("entering an added library group with Enter shows its contents", async () => {
 		await addLeaveAndUndo((group) => enterGroupWithEnter(`${NODE}[data-id="${group}"]`));
+	});
+
+	test("laying out an entered library group draws no two nodes or frames on top of each other", async () => {
+		await startTest();
+		const root = await drawn();
+		const group = await addLibraryGroup("Aspect UV");
+		await enterGroupWithButton(`${NODE}[data-id="${group}"] button[title='Enter node group']`);
+		await waitForDepth(1);
+		try {
+			await settledDrawn();
+			await openMenuWith(view, '[role="menubar"] button', "Edit", "Layout document");
+			await clickText(view, '[role="menuitem"]', "Layout document");
+			await settleFrames(view);
+			const after = await settledDrawn();
+			expect(after.nodes).toBeGreaterThan(0);
+			expect(await evaluateJson<string[]>(view, DRAWN_OVERLAPS)).toEqual([]);
+			expect(await evaluateJson<string[]>(view, DANGLING_LINKS)).toEqual([]);
+		} finally {
+			// Left inside the group, a failure would fail every test after this one.
+			await leaveByBreadcrumb();
+			await waitForDepth(0);
+			await undo();
+		}
+		expect((await drawn()).nodes).toBe(root.nodes);
 	});
 });
 

@@ -16,8 +16,8 @@
 					"note": "One workgroup fills a 64×64 tile that wraps, one point at a time, each in the emptiest place left: the one least\ncrowded by a Gaussian around every point so far. A point's order is its value. Each invocation keeps 16 places, so a step\nis a search, a choice and an update side by side."
 				},
 				"position": {
-					"x": 2118,
-					"y": 306
+					"x": 2121,
+					"y": 333
 				}
 			},
 			{
@@ -58,8 +58,8 @@
 					}
 				},
 				"position": {
-					"x": 2382,
-					"y": 420
+					"x": 2385,
+					"y": 483
 				},
 				"frame": "b6b890d7-2f78-4707-8ffd-e4347b599299"
 			},
@@ -70,8 +70,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2142,
-					"y": 660
+					"x": 2145,
+					"y": 759
 				},
 				"frame": "b6b890d7-2f78-4707-8ffd-e4347b599299"
 			},
@@ -81,7 +81,7 @@
 				"data": {},
 				"position": {
 					"x": 0,
-					"y": 1338
+					"y": 1488
 				}
 			},
 			{
@@ -100,7 +100,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 1146
+					"y": 1273
 				}
 			},
 			{
@@ -108,8 +108,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 308,
-					"y": 1116
+					"x": 309,
+					"y": 1245
 				}
 			},
 			{
@@ -121,8 +121,8 @@
 					}
 				},
 				"position": {
-					"x": 608,
-					"y": 1086
+					"x": 609,
+					"y": 1217
 				}
 			},
 			{
@@ -130,8 +130,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 908,
-					"y": 1026
+					"x": 909,
+					"y": 1161
 				}
 			},
 			{
@@ -149,8 +149,8 @@
 					}
 				},
 				"position": {
-					"x": 1208,
-					"y": 996
+					"x": 1209,
+					"y": 1133
 				}
 			},
 			{
@@ -158,8 +158,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 1508,
-					"y": 936
+					"x": 1509,
+					"y": 1077
 				}
 			},
 			{
@@ -177,8 +177,8 @@
 					}
 				},
 				"position": {
-					"x": 1508,
-					"y": 1128
+					"x": 1509,
+					"y": 1294
 				}
 			},
 			{
@@ -186,8 +186,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1813,
-					"y": 1032
+					"x": 1815,
+					"y": 1193
 				}
 			},
 			{
@@ -195,8 +195,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 2264,
-					"y": 906
+					"x": 2267,
+					"y": 1049
 				}
 			},
 			{
@@ -204,8 +204,8 @@
 				"type": "read-buffer",
 				"data": {},
 				"position": {
-					"x": 2732,
-					"y": 420
+					"x": 2739,
+					"y": 491
 				}
 			},
 			{
@@ -223,8 +223,8 @@
 					}
 				},
 				"position": {
-					"x": 3132,
-					"y": 360
+					"x": 3138,
+					"y": 435
 				}
 			},
 			{
@@ -232,8 +232,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 3432,
-					"y": 270
+					"x": 3438,
+					"y": 351
 				}
 			},
 			{
@@ -251,8 +251,8 @@
 					}
 				},
 				"position": {
-					"x": 3732,
-					"y": 240
+					"x": 3738,
+					"y": 323
 				}
 			},
 			{
@@ -280,7 +280,7 @@
 					]
 				},
 				"position": {
-					"x": 4032,
+					"x": 4038,
 					"y": 0
 				}
 			},
@@ -291,8 +291,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4332,
-					"y": 60
+					"x": 4338,
+					"y": 68
 				}
 			},
 			{
@@ -300,8 +300,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 3032,
-					"y": 496
+					"x": 3039,
+					"y": 587
 				}
 			}
 		],

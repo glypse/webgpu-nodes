@@ -36,7 +36,7 @@
 				},
 				"position": {
 					"x": 264,
-					"y": 234
+					"y": 260
 				},
 				"frame": "5be27e0a-0534-448c-a15c-68ed96df89b6"
 			},
@@ -51,7 +51,7 @@
 				},
 				"position": {
 					"x": 504,
-					"y": 174
+					"y": 204
 				},
 				"frame": "5be27e0a-0534-448c-a15c-68ed96df89b6"
 			},
@@ -63,7 +63,7 @@
 				},
 				"position": {
 					"x": 24,
-					"y": 78
+					"y": 96
 				},
 				"frame": "5be27e0a-0534-448c-a15c-68ed96df89b6"
 			},
@@ -78,7 +78,7 @@
 				},
 				"position": {
 					"x": 744,
-					"y": 114
+					"y": 148
 				},
 				"frame": "5be27e0a-0534-448c-a15c-68ed96df89b6"
 			},
@@ -88,7 +88,7 @@
 				"data": {},
 				"position": {
 					"x": 984,
-					"y": 84
+					"y": 120
 				},
 				"frame": "5be27e0a-0534-448c-a15c-68ed96df89b6"
 			},
@@ -98,7 +98,7 @@
 				"data": {},
 				"position": {
 					"x": 1313,
-					"y": 84
+					"y": 92
 				},
 				"group": {
 					"definitionRef": "std-blend-clip-color@be429d5ae79f1b45",
@@ -113,7 +113,7 @@
 				},
 				"position": {
 					"x": 1613,
-					"y": 84
+					"y": 124
 				}
 			},
 			{
@@ -122,7 +122,7 @@
 				"data": {},
 				"position": {
 					"x": 365,
-					"y": 94
+					"y": 128
 				},
 				"frame": "5be27e0a-0534-448c-a15c-68ed96df89b6"
 			}

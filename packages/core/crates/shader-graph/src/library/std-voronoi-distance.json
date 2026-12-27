@@ -24,8 +24,8 @@
 					}
 				},
 				"position": {
-					"x": 314,
-					"y": 145
+					"x": 315,
+					"y": 146
 				}
 			},
 			{
@@ -36,7 +36,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 205
+					"y": 210
 				}
 			},
 			{
@@ -48,8 +48,8 @@
 					}
 				},
 				"position": {
-					"x": 614,
-					"y": 115
+					"x": 615,
+					"y": 118
 				}
 			},
 			{
@@ -61,8 +61,8 @@
 					}
 				},
 				"position": {
-					"x": 1333,
-					"y": 60
+					"x": 1345,
+					"y": 56
 				}
 			},
 			{
@@ -70,8 +70,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1637,
-					"y": 156
+					"x": 1651,
+					"y": 172
 				},
 				"group": {
 					"definitionRef": "std-component-sum@b81e0a3d416fd428",
@@ -83,8 +83,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1333,
-					"y": 211
+					"x": 1345,
+					"y": 234
 				},
 				"group": {
 					"definitionRef": "std-max-component@a54ee1a6e88a5eb3",
@@ -101,8 +101,8 @@
 					}
 				},
 				"position": {
-					"x": 1024,
-					"y": 222
+					"x": 1032,
+					"y": 245
 				}
 			},
 			{
@@ -110,8 +110,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1333,
-					"y": 373
+					"x": 1345,
+					"y": 459
 				},
 				"group": {
 					"definitionRef": "std-component-sum@b81e0a3d416fd428",
@@ -128,8 +128,8 @@
 					}
 				},
 				"position": {
-					"x": 1024,
-					"y": 428
+					"x": 1032,
+					"y": 557
 				}
 			},
 			{
@@ -142,8 +142,8 @@
 					}
 				},
 				"position": {
-					"x": 1637,
-					"y": 343
+					"x": 1651,
+					"y": 467
 				}
 			},
 			{
@@ -151,7 +151,7 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 1946,
+					"x": 1968,
 					"y": 0
 				}
 			},
@@ -162,8 +162,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2246,
-					"y": 30
+					"x": 2268,
+					"y": 32
 				}
 			},
 			{
@@ -171,8 +171,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 914,
-					"y": 191
+					"x": 915,
+					"y": 214
 				}
 			},
 			{
@@ -180,8 +180,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 914,
-					"y": 341
+					"x": 915,
+					"y": 354
 				}
 			}
 		],

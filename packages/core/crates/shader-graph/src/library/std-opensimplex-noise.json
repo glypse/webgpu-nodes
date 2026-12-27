@@ -23,7 +23,7 @@
 				"data": {},
 				"position": {
 					"x": 300,
-					"y": 222
+					"y": 270
 				},
 				"group": {
 					"definitionRef": "std-noise-coordinates@092a48d1fb8fda6c",
@@ -38,7 +38,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 282
+					"y": 376
 				}
 			},
 			{
@@ -46,8 +46,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 709,
-					"y": 222
+					"x": 715,
+					"y": 276
 				},
 				"group": {
 					"definitionRef": "std-opensimplex-orientation@6a52080311985161",
@@ -62,7 +62,7 @@
 					"note": "OpenSimplex2 in as many dimensions as Vector has components,\nplain gradient noise for a single one. In [-1, 1]."
 				},
 				"position": {
-					"x": 1141,
+					"x": 1152,
 					"y": 0
 				}
 			},
@@ -71,7 +71,7 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1405,
+					"x": 1416,
 					"y": 96
 				},
 				"group": {
@@ -85,8 +85,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1665,
-					"y": 96
+					"x": 1676,
+					"y": 104
 				},
 				"group": {
 					"definitionRef": "std-gradient-noise-1d@705efecdf0280fac",
@@ -101,8 +101,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1165,
-					"y": 306
+					"x": 1176,
+					"y": 401
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"
 			},
@@ -111,8 +111,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1665,
-					"y": 246
+					"x": 1676,
+					"y": 309
 				},
 				"group": {
 					"definitionRef": "std-opensimplex-2d@6468919416a10bfa",
@@ -125,8 +125,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1665,
-					"y": 426
+					"x": 1676,
+					"y": 542
 				},
 				"group": {
 					"definitionRef": "std-opensimplex-3d@98505b4c4b792bdc",
@@ -139,8 +139,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1665,
-					"y": 606
+					"x": 1676,
+					"y": 775
 				},
 				"group": {
 					"definitionRef": "std-opensimplex-4d@fc871b4dd03e8350",
@@ -153,8 +153,8 @@
 				"type": "width-switch",
 				"data": {},
 				"position": {
-					"x": 1915,
-					"y": 126
+					"x": 1926,
+					"y": 225
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"
 			},
@@ -165,8 +165,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2244,
-					"y": 156
+					"x": 2255,
+					"y": 257
 				}
 			},
 			{
@@ -174,8 +174,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 605,
-					"y": 202
+					"x": 608,
+					"y": 256
 				}
 			},
 			{
@@ -183,8 +183,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1506,
-					"y": 562
+					"x": 1517,
+					"y": 722
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"
 			},
@@ -193,8 +193,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1023,
-					"y": 581
+					"x": 1031,
+					"y": 741
 				}
 			},
 			{
@@ -202,8 +202,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1506,
-					"y": 352
+					"x": 1517,
+					"y": 461
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"
 			}

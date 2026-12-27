@@ -14,7 +14,7 @@
 				"data": {},
 				"position": {
 					"x": 0,
-					"y": 162
+					"y": 148
 				}
 			},
 			{
@@ -23,7 +23,7 @@
 				"data": {},
 				"position": {
 					"x": 300,
-					"y": 72
+					"y": 56
 				}
 			},
 			{
@@ -37,7 +37,7 @@
 				},
 				"position": {
 					"x": 600,
-					"y": 42
+					"y": 28
 				}
 			},
 			{
@@ -56,7 +56,7 @@
 				},
 				"position": {
 					"x": 910,
-					"y": 12
+					"y": 0
 				}
 			},
 			{
@@ -65,7 +65,7 @@
 				"data": {},
 				"position": {
 					"x": 600,
-					"y": 324
+					"y": 327
 				}
 			},
 			{
@@ -80,7 +80,7 @@
 				},
 				"position": {
 					"x": 910,
-					"y": 234
+					"y": 243
 				}
 			},
 			{
@@ -91,7 +91,7 @@
 				},
 				"position": {
 					"x": 600,
-					"y": 499
+					"y": 495
 				}
 			},
 			{
@@ -102,8 +102,8 @@
 					"note": "The vector in fractions of the height, as the other sizes are."
 				},
 				"position": {
-					"x": 1218,
-					"y": 0
+					"x": 1217,
+					"y": 10
 				}
 			},
 			{
@@ -111,8 +111,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 1242,
-					"y": 138
+					"x": 1241,
+					"y": 144
 				},
 				"frame": "c93ab866-45c1-473b-a83e-2cd4e134c417"
 			},
@@ -131,8 +131,8 @@
 					}
 				},
 				"position": {
-					"x": 1482,
-					"y": 108
+					"x": 1481,
+					"y": 116
 				},
 				"frame": "c93ab866-45c1-473b-a83e-2cd4e134c417"
 			},
@@ -141,8 +141,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1722,
-					"y": 78
+					"x": 1721,
+					"y": 88
 				},
 				"frame": "c93ab866-45c1-473b-a83e-2cd4e134c417"
 			},
@@ -151,8 +151,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 2071,
-					"y": 469
+					"x": 2069,
+					"y": 431
 				},
 				"group": {
 					"definitionRef": "std-flow-wheel@0edb6bbc9117473c",
@@ -166,8 +166,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2371,
-					"y": 469
+					"x": 2369,
+					"y": 463
 				}
 			}
 		],

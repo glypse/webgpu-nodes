@@ -16,7 +16,7 @@
 				"data": {},
 				"position": {
 					"x": 300,
-					"y": 30
+					"y": 28
 				},
 				"group": {
 					"definitionRef": "std-linear-rgb-to-oklab@eb08c4b8551b4487",
@@ -31,7 +31,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 60
+					"y": 92
 				}
 			},
 			{
@@ -55,7 +55,7 @@
 				},
 				"position": {
 					"x": 900,
-					"y": 0
+					"y": 32
 				}
 			}
 		],

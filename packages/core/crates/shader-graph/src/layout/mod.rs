@@ -10,7 +10,10 @@ mod geometry;
 pub use branches::{RerouteBranches, reroute_branches};
 pub use compute::{ElkGraph, LayoutInput, compute_layout, finish_layout};
 pub(crate) use elk::layout_positions;
-pub use geometry::{InputRow, NodeGeometry, NodeRows, estimate_node_geometry};
+pub use geometry::{
+    DEFAULT_WIDTH, InputRow, NodeGeometry, NodeRows, ROW, SOCKET_BUTTON, editor_height,
+    estimate_node_geometry,
+};
 
 use std::cell::RefCell;
 

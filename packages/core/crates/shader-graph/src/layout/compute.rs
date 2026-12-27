@@ -502,27 +502,26 @@ fn layout_blocks(
             let straddling: Vec<usize> = (0..zone_blocks.len())
                 .filter(|&i| straddles(&zone_blocks[i], &members))
                 .collect();
-            // Only a frame straddling exactly one zone is pulled in.
-            let &[zone_index] = straddling.as_slice() else {
-                continue;
-            };
-            let zone = &zone_blocks[zone_index];
-            let outside: Vec<String> = members
-                .iter()
-                .filter(|m| !zone.members.contains(*m))
-                .cloned()
-                .collect();
-            // Nodes of another zone can only join one it goes around.
-            let blocked = outside.iter().any(|m| {
-                zone_blocks
+            // A frame straddling zones is pulled into each of them, so it lies within them.
+            for zone_index in straddling {
+                let zone = &zone_blocks[zone_index];
+                let outside: Vec<String> = members
                     .iter()
-                    .any(|z| z.members.contains(m) && !z.members.is_superset(&zone.members))
-            });
-            if blocked {
-                continue;
+                    .filter(|m| !zone.members.contains(*m))
+                    .cloned()
+                    .collect();
+                // Nodes of another zone can only join one it goes around.
+                let blocked = outside.iter().any(|m| {
+                    zone_blocks
+                        .iter()
+                        .any(|z| z.members.contains(m) && !z.members.is_superset(&zone.members))
+                });
+                if blocked {
+                    continue;
+                }
+                zone_blocks[zone_index].members.extend(outside);
+                pulled = true;
             }
-            zone_blocks[zone_index].members.extend(outside);
-            pulled = true;
         }
     }
 

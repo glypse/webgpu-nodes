@@ -27,7 +27,7 @@
 				"data": {},
 				"position": {
 					"x": 302,
-					"y": 126
+					"y": 96
 				},
 				"group": {
 					"definitionRef": "std-component-sum@b81e0a3d416fd428",
@@ -43,7 +43,7 @@
 				},
 				"position": {
 					"x": 24,
-					"y": 361
+					"y": 364
 				},
 				"frame": "68d15d63-c0ef-47b2-b880-b70a87e8420e"
 			},
@@ -63,7 +63,7 @@
 				},
 				"position": {
 					"x": 542,
-					"y": 96
+					"y": 104
 				},
 				"frame": "68d15d63-c0ef-47b2-b880-b70a87e8420e"
 			},
@@ -80,7 +80,7 @@
 				},
 				"position": {
 					"x": 792,
-					"y": 181
+					"y": 188
 				},
 				"frame": "68d15d63-c0ef-47b2-b880-b70a87e8420e"
 			},
@@ -92,7 +92,7 @@
 				},
 				"position": {
 					"x": 1032,
-					"y": 211
+					"y": 220
 				},
 				"frame": "68d15d63-c0ef-47b2-b880-b70a87e8420e"
 			},
@@ -102,7 +102,7 @@
 				"data": {},
 				"position": {
 					"x": 264,
-					"y": 407
+					"y": 424
 				},
 				"frame": "68d15d63-c0ef-47b2-b880-b70a87e8420e"
 			}

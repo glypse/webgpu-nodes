@@ -13,7 +13,7 @@
 				"data": {},
 				"position": {
 					"x": 300,
-					"y": 234
+					"y": 267
 				}
 			},
 			{
@@ -24,7 +24,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 354
+					"y": 387
 				}
 			},
 			{
@@ -35,8 +35,8 @@
 					"note": "How far from grey: the length of (a, b)."
 				},
 				"position": {
-					"x": 718,
-					"y": 126
+					"x": 720,
+					"y": 161
 				}
 			},
 			{
@@ -54,8 +54,8 @@
 					}
 				},
 				"position": {
-					"x": 742,
-					"y": 234
+					"x": 744,
+					"y": 267
 				},
 				"frame": "17acc6dc-5981-4864-a4ee-20f2ef42f832"
 			},
@@ -68,8 +68,8 @@
 					}
 				},
 				"position": {
-					"x": 982,
-					"y": 204
+					"x": 984,
+					"y": 239
 				},
 				"frame": "17acc6dc-5981-4864-a4ee-20f2ef42f832"
 			},
@@ -81,8 +81,8 @@
 					"note": "The angle of (a, b), in degrees from 0 to 360. Black and grey have none, and the angle of (0, 0) is undefined on a GPU: theirs is 0."
 				},
 				"position": {
-					"x": 1370,
-					"y": 145
+					"x": 1373,
+					"y": 155
 				}
 			},
 			{
@@ -98,8 +98,8 @@
 					}
 				},
 				"position": {
-					"x": 1394,
-					"y": 469
+					"x": 1397,
+					"y": 517
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -114,8 +114,8 @@
 					}
 				},
 				"position": {
-					"x": 1634,
-					"y": 469
+					"x": 1637,
+					"y": 525
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -124,8 +124,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 1874,
-					"y": 439
+					"x": 1877,
+					"y": 497
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -139,8 +139,8 @@
 					}
 				},
 				"position": {
-					"x": 2114,
-					"y": 313
+					"x": 2117,
+					"y": 353
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -159,8 +159,8 @@
 					}
 				},
 				"position": {
-					"x": 2114,
-					"y": 493
+					"x": 2117,
+					"y": 558
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -169,8 +169,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2354,
-					"y": 283
+					"x": 2357,
+					"y": 325
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -183,8 +183,8 @@
 					}
 				},
 				"position": {
-					"x": 2594,
-					"y": 253
+					"x": 2597,
+					"y": 297
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -203,8 +203,8 @@
 					}
 				},
 				"position": {
-					"x": 2594,
-					"y": 403
+					"x": 2597,
+					"y": 474
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -213,8 +213,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2834,
-					"y": 223
+					"x": 2837,
+					"y": 269
 				},
 				"frame": "e90482b7-2c38-465b-9dba-b51fd9195afa"
 			},
@@ -233,7 +233,7 @@
 					}
 				},
 				"position": {
-					"x": 3170,
+					"x": 3175,
 					"y": 0
 				}
 			},
@@ -244,8 +244,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3470,
-					"y": 30
+					"x": 3475,
+					"y": 32
 				}
 			},
 			{
@@ -253,8 +253,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 610,
-					"y": 340
+					"x": 612,
+					"y": 391
 				}
 			},
 			{
@@ -262,8 +262,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 610,
-					"y": 390
+					"x": 612,
+					"y": 441
 				}
 			},
 			{
@@ -271,8 +271,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1222,
-					"y": 280
+					"x": 1224,
+					"y": 335
 				},
 				"frame": "17acc6dc-5981-4864-a4ee-20f2ef42f832"
 			}

@@ -15,8 +15,8 @@
 					"note": "The canvas' width over its height, over the texture's."
 				},
 				"position": {
-					"x": 304,
-					"y": 222
+					"x": 306,
+					"y": 245
 				}
 			},
 			{
@@ -28,8 +28,8 @@
 					}
 				},
 				"position": {
-					"x": 568,
-					"y": 750
+					"x": 570,
+					"y": 823
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -40,8 +40,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 328,
-					"y": 840
+					"x": 330,
+					"y": 907
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -50,8 +50,8 @@
 				"type": "resolution",
 				"data": {},
 				"position": {
-					"x": 568,
-					"y": 390
+					"x": 570,
+					"y": 415
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -60,8 +60,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 808,
-					"y": 300
+					"x": 810,
+					"y": 323
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -80,8 +80,8 @@
 					}
 				},
 				"position": {
-					"x": 808,
-					"y": 480
+					"x": 810,
+					"y": 528
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -90,8 +90,8 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 1048,
-					"y": 450
+					"x": 1050,
+					"y": 500
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -105,8 +105,8 @@
 					}
 				},
 				"position": {
-					"x": 1288,
-					"y": 390
+					"x": 1290,
+					"y": 444
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -115,8 +115,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 808,
-					"y": 660
+					"x": 810,
+					"y": 731
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -135,8 +135,8 @@
 					}
 				},
 				"position": {
-					"x": 808,
-					"y": 840
+					"x": 810,
+					"y": 936
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -145,8 +145,8 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 1048,
-					"y": 810
+					"x": 1050,
+					"y": 908
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -160,8 +160,8 @@
 					}
 				},
 				"position": {
-					"x": 1288,
-					"y": 750
+					"x": 1290,
+					"y": 852
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -175,8 +175,8 @@
 					}
 				},
 				"position": {
-					"x": 1528,
-					"y": 690
+					"x": 1530,
+					"y": 796
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -188,8 +188,8 @@
 					"note": "Around the centre, the texture's longer side fits the canvas (Contain,\nleaving bands of its edges around it) or its shorter one does (Cover,\ncropping it), unless it's stretched to fit."
 				},
 				"position": {
-					"x": 1913,
-					"y": 222
+					"x": 1917,
+					"y": 276
 				}
 			},
 			{
@@ -202,8 +202,8 @@
 					}
 				},
 				"position": {
-					"x": 1937,
-					"y": 698
+					"x": 1941,
+					"y": 834
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -222,8 +222,8 @@
 					}
 				},
 				"position": {
-					"x": 2177,
-					"y": 336
+					"x": 2181,
+					"y": 426
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -232,8 +232,8 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 2427,
-					"y": 391
+					"x": 2431,
+					"y": 486
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -252,8 +252,8 @@
 					}
 				},
 				"position": {
-					"x": 2177,
-					"y": 517
+					"x": 2181,
+					"y": 630
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -262,8 +262,8 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 2427,
-					"y": 668
+					"x": 2431,
+					"y": 806
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -282,8 +282,8 @@
 					}
 				},
 				"position": {
-					"x": 2667,
-					"y": 608
+					"x": 2671,
+					"y": 750
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -302,8 +302,8 @@
 					}
 				},
 				"position": {
-					"x": 2177,
-					"y": 848
+					"x": 2181,
+					"y": 1011
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -312,8 +312,8 @@
 				"type": "min",
 				"data": {},
 				"position": {
-					"x": 2427,
-					"y": 818
+					"x": 2431,
+					"y": 983
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -332,8 +332,8 @@
 					}
 				},
 				"position": {
-					"x": 2177,
-					"y": 1028
+					"x": 2181,
+					"y": 1214
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -342,8 +342,8 @@
 				"type": "min",
 				"data": {},
 				"position": {
-					"x": 2427,
-					"y": 998
+					"x": 2431,
+					"y": 1186
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -362,8 +362,8 @@
 					}
 				},
 				"position": {
-					"x": 2667,
-					"y": 938
+					"x": 2671,
+					"y": 1130
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -376,8 +376,8 @@
 					}
 				},
 				"position": {
-					"x": 2907,
-					"y": 548
+					"x": 2911,
+					"y": 694
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -388,8 +388,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2667,
-					"y": 518
+					"x": 2671,
+					"y": 605
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			},
@@ -399,7 +399,7 @@
 				"data": {},
 				"position": {
 					"x": 0,
-					"y": 192
+					"y": 249
 				}
 			},
 			{
@@ -411,8 +411,8 @@
 					}
 				},
 				"position": {
-					"x": 734,
-					"y": 30
+					"x": 737,
+					"y": 28
 				}
 			},
 			{
@@ -423,7 +423,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 90
+					"y": 92
 				}
 			},
 			{
@@ -436,7 +436,7 @@
 					}
 				},
 				"position": {
-					"x": 2422,
+					"x": 2426,
 					"y": 0
 				}
 			},
@@ -445,8 +445,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 3263,
-					"y": 518
+					"x": 3274,
+					"y": 666
 				}
 			},
 			{
@@ -464,8 +464,8 @@
 					}
 				},
 				"position": {
-					"x": 3263,
-					"y": 326
+					"x": 3274,
+					"y": 451
 				}
 			},
 			{
@@ -473,8 +473,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 3573,
-					"y": 296
+					"x": 3585,
+					"y": 423
 				}
 			},
 			{
@@ -484,8 +484,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3873,
-					"y": 326
+					"x": 3885,
+					"y": 455
 				}
 			},
 			{
@@ -493,8 +493,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1768,
-					"y": 766
+					"x": 1770,
+					"y": 892
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -503,8 +503,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2278,
-					"y": 774
+					"x": 2282,
+					"y": 930
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
 			}

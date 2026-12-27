@@ -64,6 +64,8 @@
 	const isLocked = $derived(view.locked);
 
 	const fullNode = $derived(view.document.nodesById.get(id));
+	// The frame holding the node, as `data-frame`: what the UI tests read membership from.
+	const frameOf = $derived(graph.frameAnalysis(view.document).frameOf.get(id));
 	const data: NodeData = $derived(fullNode?.data ?? {});
 	const group = $derived(fullNode?.group);
 	// A node that only moved keeps its data and group, and so its descriptor.
@@ -253,6 +255,7 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="reroute"
+		data-frame={frameOf}
 		title="{data.label ?? 'Reroute'} ({rerouteType}): double-click to name it"
 		ondblclick={() => {
 			view.activate();
@@ -282,7 +285,7 @@
 		/>
 	</div>
 {:else if descriptor}
-	<div class="node-shell__label">
+	<div class="node-shell__label" data-frame={frameOf}>
 		<div class="flex items-center justify-between gap-2">
 			<span class="truncate">{label}</span>
 			<div class="flex shrink-0 items-center gap-1">

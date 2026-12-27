@@ -7,6 +7,7 @@ Tests written as data, so the Rust core and the TypeScript facade are checked th
 - `scenarios/`: graph-editing scenarios, a project and the commands applied to it, with the observable result.
 - `compatibility/<name>/`: a saved project and the targets it can't run on. `expect.json` (`CompatibilityFixtureSchema`) gives the report `compatibility()` must return: each incompatibility with its target, requirement and nodes.
 - `props/<name>/`: a saved project whose root has an interface. `expect.json` (`PropsFixtureSchema`) gives the props `props()` must return, in interface order: names, types, defaults, ranges and the binding each is written through.
+- `layout/drawn-sizes.json`: the sizes the editor drew the nodes of the demo and of four standard-library groups at, by group then node id (`[id, width, height]`), read from the browser. The layout's estimate for a node the editor hasn't measured must not be smaller than these.
 - `perf/`: scenes for performance baselines.
 - `audio/`: WAVs with known levels, peaks and click times, written by `cargo run -p shader-graph --example audio_fixtures`.
 - `frame-graph-maths/`: a project whose frame values the evaluator tests and benchmarks run.

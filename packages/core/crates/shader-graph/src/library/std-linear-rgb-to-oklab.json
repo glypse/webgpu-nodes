@@ -46,7 +46,7 @@
 				},
 				"position": {
 					"x": 24,
-					"y": 138
+					"y": 142
 				},
 				"frame": "37e61dfb-3365-4d04-b210-de6e6a7276dd"
 			},
@@ -65,7 +65,7 @@
 				},
 				"position": {
 					"x": 302,
-					"y": 288
+					"y": 375
 				},
 				"frame": "37e61dfb-3365-4d04-b210-de6e6a7276dd"
 			},
@@ -84,7 +84,7 @@
 				},
 				"position": {
 					"x": 302,
-					"y": 498
+					"y": 672
 				},
 				"frame": "37e61dfb-3365-4d04-b210-de6e6a7276dd"
 			},
@@ -104,7 +104,7 @@
 				},
 				"position": {
 					"x": 542,
-					"y": 228
+					"y": 319
 				},
 				"frame": "37e61dfb-3365-4d04-b210-de6e6a7276dd"
 			},
@@ -116,8 +116,8 @@
 					"note": "Compressed the way perception is (signed, for colours out of gamut)."
 				},
 				"position": {
-					"x": 923,
-					"y": 90
+					"x": 927,
+					"y": 167
 				}
 			},
 			{
@@ -129,8 +129,8 @@
 					}
 				},
 				"position": {
-					"x": 1187,
-					"y": 378
+					"x": 1191,
+					"y": 560
 				},
 				"frame": "91475930-4fa1-4f1f-bacf-d171e1b9056c"
 			},
@@ -143,8 +143,8 @@
 					}
 				},
 				"position": {
-					"x": 947,
-					"y": 198
+					"x": 951,
+					"y": 291
 				},
 				"frame": "91475930-4fa1-4f1f-bacf-d171e1b9056c"
 			},
@@ -158,8 +158,8 @@
 					}
 				},
 				"position": {
-					"x": 1187,
-					"y": 168
+					"x": 1191,
+					"y": 263
 				},
 				"frame": "91475930-4fa1-4f1f-bacf-d171e1b9056c"
 			},
@@ -168,8 +168,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1427,
-					"y": 348
+					"x": 1431,
+					"y": 532
 				},
 				"frame": "91475930-4fa1-4f1f-bacf-d171e1b9056c"
 			},
@@ -181,8 +181,8 @@
 					"note": "Lightness, then green–red and blue–yellow, from the compressed responses."
 				},
 				"position": {
-					"x": 1810,
-					"y": 30
+					"x": 1818,
+					"y": 111
 				}
 			},
 			{
@@ -199,8 +199,8 @@
 					}
 				},
 				"position": {
-					"x": 1834,
-					"y": 108
+					"x": 1842,
+					"y": 207
 				},
 				"frame": "c28ee0f1-1b98-4f05-8e63-7ad26eef2499"
 			},
@@ -218,8 +218,8 @@
 					}
 				},
 				"position": {
-					"x": 1834,
-					"y": 318
+					"x": 1842,
+					"y": 504
 				},
 				"frame": "c28ee0f1-1b98-4f05-8e63-7ad26eef2499"
 			},
@@ -237,8 +237,8 @@
 					}
 				},
 				"position": {
-					"x": 1834,
-					"y": 528
+					"x": 1842,
+					"y": 801
 				},
 				"frame": "c28ee0f1-1b98-4f05-8e63-7ad26eef2499"
 			},
@@ -257,8 +257,8 @@
 					}
 				},
 				"position": {
-					"x": 2074,
-					"y": 258
+					"x": 2082,
+					"y": 448
 				},
 				"frame": "c28ee0f1-1b98-4f05-8e63-7ad26eef2499"
 			},
@@ -269,8 +269,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2403,
-					"y": 288
+					"x": 2411,
+					"y": 480
 				}
 			},
 			{
@@ -279,7 +279,7 @@
 				"data": {},
 				"position": {
 					"x": 264,
-					"y": 184
+					"y": 202
 				},
 				"frame": "37e61dfb-3365-4d04-b210-de6e6a7276dd"
 			},
@@ -289,7 +289,7 @@
 				"data": {},
 				"position": {
 					"x": 782,
-					"y": 304
+					"y": 415
 				},
 				"frame": "37e61dfb-3365-4d04-b210-de6e6a7276dd"
 			},
@@ -298,8 +298,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1667,
-					"y": 424
+					"x": 1671,
+					"y": 628
 				},
 				"frame": "91475930-4fa1-4f1f-bacf-d171e1b9056c"
 			}

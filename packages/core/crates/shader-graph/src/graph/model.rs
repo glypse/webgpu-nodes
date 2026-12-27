@@ -18,8 +18,9 @@ use super::ids::IdSource;
 use super::settings::ProjectSettings;
 use super::static_data::default_screen;
 use super::{
-    Connection, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject, GroupWidget,
-    LAYOUT_FRAME, NODE_GROUP, Point, REROUTE, ROOT_ID, estimate_frame_header, frame_note,
+    Connection, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject,
+    GroupWidget, LAYOUT_FRAME, NODE_GROUP, Point, REROUTE, ROOT_ID, estimate_frame_header,
+    frame_note,
 };
 use crate::assets::Asset;
 use crate::codegen::{CodegenError, Program, ShaderOptions, generate_program};
@@ -27,17 +28,19 @@ use crate::color::color_mode_conversion;
 use crate::curve::CurvePoint;
 use crate::enums::{EnumDocument, MATCH, MATCH_SELECTOR, group_constants, hidden_inputs_of};
 use crate::layout::{
-    ElkGraph, InputRow, LayoutEngine, LayoutError, LayoutGraph, LayoutInput, LayoutOptions,
-    LayoutPlacement, Mint, NodeGeometry, NodeRows, RerouteBranches, compute_layout,
-    estimate_node_geometry, finish_layout, layout_positions, reroute_branches,
+    DEFAULT_WIDTH, ElkGraph, InputRow, LayoutEngine, LayoutError, LayoutGraph, LayoutInput,
+    LayoutOptions, LayoutPlacement, Mint, NodeGeometry, NodeRows, ROW, RerouteBranches,
+    SOCKET_BUTTON, compute_layout, editor_height, estimate_node_geometry, finish_layout,
+    layout_positions, reroute_branches,
 };
 use crate::library::is_library_ref;
 use crate::nodes::{
-    COLOR_RAMP, color_ramp_hidden_inputs, default_data_for_type, registered, resolve_descriptor,
+    COLOR_RAMP, CUSTOM_WGSL, color_ramp_hidden_inputs, default_data_for_type, registered,
+    render_texture_items, resolve_descriptor,
 };
 use crate::types::{
     InputValue, NodeData, NodeDescriptor, NodeInputDef, NodeOutputDef, NodeWidget,
-    ResolvedNodeTypes, TypeBindings, TypeResolver, WgslType, input_family_key,
+    ResolvedNodeTypes, TypeBindings, TypeResolver, WgslType, input_control, input_family_key,
     is_connection_compatible,
 };
 use crate::zones::{
@@ -2313,11 +2316,15 @@ impl GraphModel {
         let shown = |id: &str, linked_to: &[&str]| {
             node.data.hide_unlinked != Some(true) || linked_to.contains(&id)
         };
+        // A group's buttons (enter, copy, unlock) take a row under its title.
         let header = descriptor.settings.len()
             + usize::from(self.has_type_choice(node))
-            + self.variable_choice_count(node);
+            + self.variable_choice_count(node)
+            + usize::from(node.is(NODE_GROUP));
+        let zone = is_zone_node_type(&node.node_type);
         let types = bindings.map(|bindings| self.resolver.resolve(&self.project, node, bindings));
         NodeRows {
+            width: node_width(&node.node_type),
             header,
             outputs: types
                 .iter()
@@ -2326,17 +2333,69 @@ impl GraphModel {
                 .filter(|id| shown(id, &linked_out))
                 .map(str::to_owned)
                 .collect(),
-            widget: descriptor.widget.as_ref().map_or(0, widget_rows),
+            // The add-socket button of a group's input, and a zone's new-item socket.
+            outputs_spare: if node.is(GROUP_INPUT) || zone {
+                vec![ROW]
+            } else {
+                Vec::new()
+            },
+            widget: descriptor
+                .widget
+                .as_ref()
+                .map_or(0.0, |widget| widget_height(widget, &node.data)),
             inputs: types
                 .iter()
-                .flat_map(|types| &types.resolved_inputs)
-                .filter(|i| !hidden.contains(&i.id) && shown(&i.id, &linked))
-                .map(|i| InputRow {
-                    editor: !linked.contains(&i.id.as_str()) && !i.fallback && !i.variadic,
-                    id: i.id.clone(),
+                .flat_map(|types| types.resolved_inputs.iter().map(move |i| (types, i)))
+                .filter(|(_, i)| !hidden.contains(&i.id) && shown(&i.id, &linked))
+                .map(|(types, i)| {
+                    let ty = types.input_type(&i.id).unwrap_or(WgslType::F32);
+                    let shows_editor = !linked.contains(&i.id.as_str())
+                        && !i.fallback
+                        && !i.variadic
+                        && !ty.is_texture()
+                        && !ty.is_buffer();
+                    InputRow {
+                        editor: shows_editor
+                            .then(|| editor_height(&input_control(i, ty), ty.components())),
+                        id: i.id.clone(),
+                    }
                 })
                 .collect(),
+            // The add-socket button of a group's output; a zone's new-item socket and its button.
+            inputs_spare: if node.is(GROUP_OUTPUT) {
+                vec![ROW]
+            } else if zone {
+                vec![ROW, SOCKET_BUTTON]
+            } else {
+                Vec::new()
+            },
         }
+    }
+}
+
+/// The width the editor's CSS gives a node's card: the default, and wider for a curve's graph
+/// and a custom WGSL node's code.
+fn node_width(node_type: &str) -> f64 {
+    match node_type {
+        "curve" => 240.0,
+        CUSTOM_WGSL => 320.0,
+        _ => DEFAULT_WIDTH,
+    }
+}
+
+/// The height of a node's widget at the editor's default size: the tallest it draws (a code
+/// editor's minimum, a curve's graph, a ramp, an asset's preview, a list of items, a colour
+/// wheel). Measured in the editor's node components.
+fn widget_height(widget: &NodeWidget, data: &NodeData) -> f64 {
+    match widget {
+        NodeWidget::Code => 172.0,
+        NodeWidget::Cases => 24.0,
+        NodeWidget::Curve => 308.0,
+        NodeWidget::Ramp => 100.0,
+        // Each item is a block of 108 px with its gap, under the 32 px around the list.
+        NodeWidget::Items => 32.0 + 108.0 * render_texture_items(data).len().max(1) as f64,
+        NodeWidget::Color(_) => 144.0,
+        NodeWidget::Asset(_) => 271.0,
     }
 }
 
@@ -2372,18 +2431,6 @@ fn set_path_field(area: &mut Value, path: &[String]) {
 /// Whether a node of this kind can show a type picker at all.
 fn has_type_picker(node: &GraphNode) -> bool {
     !(node.is(NODE_GROUP) || node.side().is_some() || is_zone_node_type(&node.node_type))
-}
-
-/// A widget's height in rows, as the front end draws it.
-fn widget_rows(widget: &NodeWidget) -> usize {
-    match widget {
-        NodeWidget::Color(_) => 6,
-        NodeWidget::Curve => 10,
-        NodeWidget::Ramp => 4,
-        NodeWidget::Code | NodeWidget::Asset(_) => 5,
-        NodeWidget::Cases => 1,
-        NodeWidget::Items => 2,
-    }
 }
 
 /// Copy nodes and the edges between them with fresh ids (keeping zone
