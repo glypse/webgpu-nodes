@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::builders::{
-    declare, edges, instance, model_for, node, root_project, shader, valid_shader, values,
+    declare, edges, instance, model_for, node, root_project, valid_shader, values,
 };
 use crate::catalog::{AddMenuEntry, EntryKind, add_menu_entries};
 use crate::evaluate::evaluate;
@@ -266,8 +266,11 @@ fn links_come_back_with_their_socket() {
 
 #[test]
 fn links_are_left_out_of_the_shader_of_an_instance_without_them() {
-    valid_shader(&GraphModel::new(unavailable_project("g2")));
-    let _ = shader;
+    let of = |instance| valid_shader(&GraphModel::new(unavailable_project(instance)));
+    // The vec3 instance reads the component the vec2 one lacks.
+    let (without, with) = (of("g2"), of("g3"));
+    assert!(with.contains(".z"), "{with}");
+    assert!(!without.contains(".z"), "{without}");
 }
 
 /// The add menu's Group Input entry: the one in the document being edited, if any.

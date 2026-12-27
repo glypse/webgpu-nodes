@@ -1,4 +1,4 @@
-//! Each standard library group written in group text builds the library's own
+//! Each standard library group's source (`stdlib/groups`) builds the library's own
 //! entry: the same ref (which hashes what the group computes), and the same
 //! definition apart from where its nodes sit, which the layout decides.
 
@@ -9,45 +9,23 @@ use shader_graph::graph::group_text::group_as_text;
 use shader_graph::graph::{GraphDocument, GroupEntry};
 use shader_graph::library;
 
-/// The standard library groups that have a hand-written text in `library/`. Every
-/// library group, hand-written or not, prints and builds back (see
-/// `library_groups_print_and_build_back`).
-const GROUPS: &[&str] = &[
-    "std-box-blur",
-    "std-box-blur-1d",
-    "std-box-blur-2d",
-    "std-gaussian-blur-1d",
-    "std-gaussian-blur-2d",
-    "std-motion-arrows",
-    "std-previous-frame",
-    "std-flow-error",
-    "std-flow-legend",
-    "std-flow-to-color",
-    "std-fractal-noise",
-    "std-gradient-noise-1d",
-    "std-in-display-gamut",
-    "std-linear-rgb-to-oklab",
-    "std-linear-rgb-to-oklch",
-    "std-linear-rgb-to-xyz",
-    "std-luma",
-    "std-noise-coordinates",
-    "std-octave-shift",
-    "std-oklab-to-linear-rgb",
-    "std-oklab-to-oklch",
-    "std-oklab-to-xyz",
-    "std-oklch-to-linear-rgb",
-    "std-oklch-to-oklab",
-    "std-remap",
-    "std-sample-cubic",
-    "std-simplex-kernel",
-    "std-voronoi-point",
-    "std-warp",
-    "std-xyz-to-linear-rgb",
-    "std-xyz-to-oklab",
-];
-
-/// Groups the text doesn't cover, with the reason. Each is named so the gap stays visible.
-const SKIPPED: &[(&str, &str)] = &[];
+/// The library's sources: each group's id and its text, in the ids' order.
+fn sources() -> Vec<(String, String)> {
+    let groups = concat!(env!("CARGO_MANIFEST_DIR"), "/../stdlib/groups");
+    let mut found = Vec::new();
+    for family in std::fs::read_dir(groups).expect("the library's sources") {
+        for file in std::fs::read_dir(family.expect("a folder").path()).expect("a family") {
+            let path = file.expect("a file").path();
+            if path.extension().is_some_and(|ext| ext == "wgn") {
+                let id = path.file_stem().expect("a name").to_string_lossy();
+                let text = std::fs::read_to_string(&path).expect("a text");
+                found.push((id.into_owned(), text));
+            }
+        }
+    }
+    found.sort();
+    found
+}
 
 fn unplaced(document: &GraphDocument) -> Value {
     let mut value = serde_json::to_value(document).expect("a definition serialises");
@@ -127,25 +105,13 @@ fn differences(built: &GroupEntry, library: &library::LibraryEntry) -> Vec<Strin
     found
 }
 
-fn source_of(id: &str) -> std::io::Result<String> {
-    std::fs::read_to_string(format!(
-        "{}/tests/library/{id}.wgn",
-        env!("CARGO_MANIFEST_DIR")
-    ))
-}
-
 #[test]
 fn library_groups_match_their_text() {
     let mut failures = Vec::new();
-    for id in GROUPS {
-        let source = match source_of(id) {
-            Ok(source) => source,
-            Err(e) => {
-                failures.push(format!("{id}: no text: {e}"));
-                continue;
-            }
-        };
-        let entries = match build(&source) {
+    let sources = sources();
+    assert!(!sources.is_empty(), "no sources");
+    for (id, source) in &sources {
+        let entries = match build(source) {
             Ok(built) => built.entries,
             Err(errors) => {
                 let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
@@ -166,16 +132,11 @@ fn library_groups_match_their_text() {
             failures.push(format!("{id}:\n{}", found.join("\n")));
         }
     }
-    let skipped: Vec<String> = SKIPPED
-        .iter()
-        .map(|(id, why)| format!("{id} ({why})"))
-        .collect();
     assert!(
         failures.is_empty(),
-        "{} of {} groups don't match (skipped: {})\n\n{}",
+        "{} of {} groups don't match\n\n{}",
         failures.len(),
-        GROUPS.len(),
-        skipped.join(", "),
+        sources.len(),
         failures.join("\n\n")
     );
 }
@@ -307,24 +268,13 @@ fn library_groups_print_and_build_back() {
     );
 }
 
-/// Each group of the hand-written texts prints as group text that builds the same entry.
+/// Each group of the library's sources prints as group text that builds the same entry.
 #[test]
-fn hand_written_groups_print_and_build_back() {
-    let dir = format!("{}/tests/library", env!("CARGO_MANIFEST_DIR"));
-    let mut paths: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
-        .expect("read library texts")
-        .map(|entry| entry.expect("directory entry").path())
-        .filter(|p| p.extension().is_some_and(|ext| ext == "wgn"))
-        .collect();
-    paths.sort();
+fn the_librarys_sources_print_and_build_back() {
     let mut failures = Vec::new();
-    for path in &paths {
-        let source = std::fs::read_to_string(path).expect("read text");
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let entries = match build(&source) {
+    let sources = sources();
+    for (name, source) in &sources {
+        let entries = match build(source) {
             Ok(built) => built.entries,
             Err(errors) => {
                 failures.push(format!("{name}: errors {errors:?}"));
@@ -375,7 +325,7 @@ fn hand_written_groups_print_and_build_back() {
     }
     assert!(
         failures.is_empty(),
-        "{} hand-written groups fail\n\n{}",
+        "{} of the library's sources fail\n\n{}",
         failures.len(),
         failures.join("\n\n")
     );

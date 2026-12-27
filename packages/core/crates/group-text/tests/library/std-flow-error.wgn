@@ -1,9 +1,0 @@
-@category(texture) @aliases("Motion Error", "Warp Error", "Temporal Error", "Compensation Error") @section("Motion")
-group std-flow-error {
-  in previous: texture "Previous"
-  in current: texture "Current"
-  in flow: texture "Flow"
-  let current_color = sample_texture(current, uv(), linear, clamp, 0)
-  let warped = warp(previous, flow)
-  out error "Error" = abs(luma(current_color.color.xyz) - luma(warped.xyz))
-}
