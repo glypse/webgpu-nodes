@@ -21,6 +21,7 @@ use super::generate::{
 use super::literals::{UniformInput, UniformValue};
 use super::program::{BufferAccess, ComputeProgram, PassProgram, build_program};
 use super::reads::{Check, Removed, StampEnv, off};
+use super::renumber::Renumbering;
 use super::target::{
     ComputeBuffer, ComputeItem, ComputeZoneTarget, LoopStage, LoopTarget, RenderTextureTarget,
     ShaderTarget, SimulationStage, SimulationTarget,
@@ -37,9 +38,9 @@ use crate::nodes::CUSTOM_COMPUTE;
 use crate::passes::SimulationState;
 use crate::passes::{
     BufferSource, CANVAS_SIZE, DispatchDomain, FrameArg, KeptBuffer, LoopRead, LoopSource,
-    SimulationRef, SizeBase, StateItem, StateRead, TextureFormat, TextureSize, TextureSource,
-    TextureSources, attachment_groups, loop_read_id, loop_source, same_size, state_read_id,
-    state_source,
+    SimulationRef, SizeBase, StateItem, StateRead, TextureFormat, TextureResolution, TextureSize,
+    TextureSource, TextureSources, attachment_groups, loop_read_id, loop_source, same_size,
+    state_read_id, state_source,
 };
 use crate::types::BufferElement;
 use crate::zones::{DEFAULT_ITERATIONS, ITERATIONS_HANDLE, SKIP_HANDLE};
@@ -584,6 +585,8 @@ fn generate_pass<'g>(
 pub struct PlanReuse {
     pub frame: FrameReuse,
     passes: FxHashMap<String, Rc<CachedPass>>,
+    /// How many of the plan's passes were generated, the others being an earlier plan's.
+    pub made: usize,
 }
 
 struct PlanBuilder<'a, 'g> {
@@ -612,6 +615,8 @@ struct PlanBuilder<'a, 'g> {
     /// The passes being built, outermost first.
     building: Vec<Building>,
     error: Option<CodegenError>,
+    /// The passes generated rather than kept.
+    made: usize,
 }
 
 impl<'g> PlanBuilder<'_, 'g> {
@@ -623,14 +628,8 @@ impl<'g> PlanBuilder<'_, 'g> {
         target_size: &TextureSize,
         sized_by: Option<&TextureSource>,
     ) -> Option<Rc<CachedPass>> {
-        let cached = self.previous?.get(key)?;
+        let cached = self.previous.and_then(|p| p.get(key))?;
         self.frame.reuse()?;
-        if cached.target.as_ref() != target
-            || cached.target_size != *target_size
-            || cached.sized_by.as_deref() != sized_by
-        {
-            return None;
-        }
         let project = self.graph.project;
         let (reads, uniform_inputs) = match &*cached.source {
             GeneratedPass::Render(source) => (&source.reads, &source.uniform_inputs),
@@ -655,52 +654,116 @@ impl<'g> PlanBuilder<'_, 'g> {
             .root
             .as_ref()
             .is_some_and(|root| root.holds(&env, self.sources));
-        let textures_ok = root_ok
-            && (off(Check::Textures)
-                || reads
-                    .textures
-                    .iter()
-                    .chain(reads.fingerprints.iter().flat_map(|f| f.iter()))
-                    .all(|read| {
-                        // A source with no step of the frame program in it is what it was when
-                        // nothing an edit reached its node can have changed it; one with steps
-                        // is asked again, which registers what they read.
-                        if self.texture_unchanged(read) {
-                            return true;
-                        }
-                        let now = if read.input {
-                            self.sources.input_rc(&read.path, &read.node, &read.handle)
-                        } else {
-                            self.sources.output_rc(&read.path, &read.node, &read.handle)
-                        };
-                        now.source_ref() == read.source.source_ref()
-                    }));
-        let buffers_ok = textures_ok
-            && (off(Check::Buffers)
-                || reads.buffers.iter().all(|read| {
-                    let now = self
-                        .sources
-                        .buffer_input(&read.path, &read.node, &read.input);
-                    now == read.source
-                }));
-        let states_ok = buffers_ok
-            && (off(Check::States)
-                || reads.states.iter().all(|read| {
-                    let now = if read.looping {
+        if !root_ok {
+            return None;
+        }
+        // What the pass holds of sizes may be numbered otherwise now (`Renumbering`): the
+        // comparisons below keep both sides of each, which are the same but for those numbers
+        // or are not the same.
+        let mut renumbering = Renumbering::default();
+        let mut now_reads: Vec<(&TextureRead, Option<Rc<TextureResolution>>)> = Vec::new();
+        if !off(Check::Textures) {
+            for read in reads
+                .textures
+                .iter()
+                .chain(reads.fingerprints.iter().flat_map(|f| f.iter()))
+            {
+                // A source with no step of the frame program in it is what it was when
+                // nothing an edit reached its node can have changed it; one with steps
+                // is asked again, which registers what they read.
+                if self.texture_unchanged(read) {
+                    now_reads.push((read, None));
+                    continue;
+                }
+                let now = if read.input {
+                    self.sources.input_rc(&read.path, &read.node, &read.handle)
+                } else {
+                    self.sources.output_rc(&read.path, &read.node, &read.handle)
+                };
+                now_reads.push((read, Some(now)));
+            }
+        }
+        for (read, now) in &now_reads {
+            match now {
+                None => renumbering.source(read.source.source_ref(), read.source.source_ref()),
+                Some(now) => renumbering.source(read.source.source_ref(), now.source_ref()),
+            }
+        }
+        let buffers_ok = off(Check::Buffers)
+            || reads.buffers.iter().all(|read| {
+                let now = self
+                    .sources
+                    .buffer_input(&read.path, &read.node, &read.input);
+                now == read.source
+            });
+        if !buffers_ok {
+            return None;
+        }
+        let now_states: Vec<Option<Rc<crate::passes::SimulationState>>> = if off(Check::States) {
+            Vec::new()
+        } else {
+            reads
+                .states
+                .iter()
+                .map(|read| {
+                    if read.looping {
                         self.sources.loop_state(&read.path, &read.zone)
                     } else {
                         self.sources.simulation(&read.path, &read.zone)
-                    };
-                    now.as_deref() == read.state.as_ref()
-                }));
-        let unchanged = states_ok
-            && reads
-                .frame
-                .iter()
-                .all(|read| read.holds(self.sources, self.frame, &self.memo.asked));
+                    }
+                })
+                .collect()
+        };
+        for (read, now) in reads.states.iter().zip(&now_states) {
+            match (&read.state, now.as_deref()) {
+                (Some(kept), Some(now)) => renumbering.state(kept, now),
+                (None, None) => {}
+                _ => return None,
+            }
+        }
+        match (cached.target.as_ref(), target) {
+            (Some(kept), Some(now)) => {
+                if !renumbering.target(kept, now) {
+                    return None;
+                }
+            }
+            (None, None) => {}
+            _ => return None,
+        }
+        renumbering.size(&cached.target_size, target_size);
+        match (cached.sized_by.as_deref(), sized_by) {
+            (Some(kept), Some(now)) => renumbering.source(kept, now),
+            (None, None) => {}
+            _ => return None,
+        }
+        let map = if renumbering.differs() {
+            Some(renumbering.map()?)
+        } else {
+            None
+        };
+        let unchanged = reads
+            .frame
+            .iter()
+            .all(|read| read.holds(self.sources, self.frame, &self.memo.asked));
         let refs = cached.source.frame_refs();
         let refs: Vec<&FrameRef> = refs.iter().collect();
-        (unchanged && self.frame.reuse_refs(&refs)).then(|| cached.clone())
+        if !(unchanged && self.frame.reuse_refs(&refs)) {
+            return None;
+        }
+        let Some(map) = map else {
+            return Some(cached.clone());
+        };
+        let GeneratedPass::Render(source) = &*cached.source else {
+            return None;
+        };
+        let source = map.patch(source)?;
+        Some(Rc::new(CachedPass {
+            wire: WireText::default(),
+            target: target.cloned(),
+            target_size: target_size.clone(),
+            sized_by: sized_by.map(|source| Rc::new(source.clone())),
+            source: Rc::new(GeneratedPass::Render(Box::new(source))),
+        }))
     }
 
     /// Whether the texture socket `read` was of resolves as it did: nothing an edit since the
@@ -1342,13 +1405,16 @@ impl<'g> PlanBuilder<'_, 'g> {
                             self.frame,
                             &mut self.memo,
                         ) {
-                            Ok(generated) => Rc::new(CachedPass {
-                                wire: WireText::default(),
-                                target: f.args.target.clone(),
-                                target_size: f.size.clone(),
-                                sized_by: f.args.sized_by.clone(),
-                                source: Rc::new(generated),
-                            }),
+                            Ok(generated) => {
+                                self.made += 1;
+                                Rc::new(CachedPass {
+                                    wire: WireText::default(),
+                                    target: f.args.target.clone(),
+                                    target_size: f.size.clone(),
+                                    sized_by: f.args.sized_by.clone(),
+                                    source: Rc::new(generated),
+                                })
+                            }
                             Err(error) => {
                                 self.fail(error);
                                 return Next::Done(Inside::new());
@@ -2267,6 +2333,7 @@ pub fn generate_render_plan_reusing<'g>(
         loops: FxHashMap::default(),
         building: Vec::new(),
         error: None,
+        made: 0,
     };
     builder.run(visit_frame(VisitArgs {
         key: PLAN_TARGET.to_owned(),
@@ -2299,6 +2366,7 @@ pub fn generate_render_plan_reusing<'g>(
     let reuse = PlanReuse {
         frame: frame_reuse,
         passes: builder.passes,
+        made: builder.made,
     };
     Ok((
         RenderPlan {

@@ -12,6 +12,7 @@ mod plan;
 mod player;
 mod program;
 mod reads;
+mod renumber;
 mod target;
 mod texture_read;
 mod wire;

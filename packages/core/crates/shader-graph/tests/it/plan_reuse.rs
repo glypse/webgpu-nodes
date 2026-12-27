@@ -2906,3 +2906,47 @@ fn a_curves_factor_changed_is_kept_by_a_plan_made_after_it() {
         s.check("the link replaced");
     }
 }
+
+/// A value edit of what a texture's size is made from, then a link: the passes that read or
+/// draw into textures sized from it are numbered otherwise, and the ones whose code is the same
+/// are kept, not made again. The loop's passes are, as their code depends on whether a size is
+/// the same on every iteration, which a step's number does not say.
+#[test]
+fn a_size_numbered_otherwise_leaves_the_passes_made_from_the_same_graph_kept() {
+    let mut model = fixture("perf/demo.json");
+    let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
+        glsl: false,
+        uniform_scopes: editable_scopes(model.project()),
+        interface_only: false,
+    };
+    let declare = "6c451309-e665-4cfb-af39-ee3865ccd3a1";
+    model.render_plan(&options).expect("a plan");
+    for t in 0..3 {
+        let value = if t % 2 == 1 { 0.75 } else { 0.25 };
+        model
+            .apply_json(&format!(
+                r#"{{"kind":"setInputValue","args":{{"nodeId":"{declare}","input":"x","value":{value}}}}}"#
+            ))
+            .expect("the value is set");
+        check(&model, &format!("value {t}"));
+    }
+    let links = [
+        ("2303bd98-6d5e-46cb-af42-003df142346b", "operands"),
+        ("d2d886ff-94ba-4c7b-bd38-d10174f1f7fd", "operands"),
+        ("b7d3361c-b58c-4dbc-9548-f9894244a1b9", "operands"),
+    ];
+    let mut made = Vec::new();
+    for (target, handle) in links {
+        assert!(model.connect(Connection::new(declare, "value", target, handle)));
+        check(&model, &format!("link into {target}"));
+        made.push(model.render_plan(&options).expect("a plan").passes_made());
+        model.undo();
+        check(&model, "undone");
+    }
+    assert!(
+        made.iter().all(|&made| made <= 8),
+        "passes made after each link: {made:?}"
+    );
+}

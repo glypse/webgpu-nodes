@@ -1023,6 +1023,11 @@ impl CachedPlan {
         }
     }
 
+    /// How many of the plan's passes were generated, the others being kept from the plan before.
+    pub fn passes_made(&self) -> usize {
+        self.reuse.made
+    }
+
     /// The plan's frame program lowered to run. Lowered on first use and kept
     /// with the plan, since each player and frame program of it reads the same
     /// result; the steps it has from the plan it was made from are not lowered again when
