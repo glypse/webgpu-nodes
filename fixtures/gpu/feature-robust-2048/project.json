@@ -24,6 +24,17 @@
 					"id": "source",
 					"type": "render-texture",
 					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
 						"items": [
 							{
 								"id": "item",
@@ -31,18 +42,7 @@
 								"type": "vec4f",
 								"format": "rgba32float"
 							}
-						],
-						"settings": {
-							"mode": "scale",
-							"mips": "off"
-						},
-						"values": {
-							"scale": 1,
-							"pixels": {
-								"x": 256,
-								"y": 256
-							}
-						}
+						]
 					},
 					"position": {
 						"x": 0,
@@ -67,18 +67,18 @@
 					"id": "end",
 					"type": "pass-repeat-output",
 					"data": {
+						"values": {
+							"scale:tex": 1
+						},
 						"items": [
 							{
 								"id": "tex",
 								"label": "Tex",
 								"type": "texture",
-								"size": "scale",
-								"format": "rgba32float"
+								"format": "rgba32float",
+								"size": "scale"
 							}
-						],
-						"values": {
-							"scale:tex": 1
-						}
+						]
 					},
 					"position": {
 						"x": 0,
@@ -90,10 +90,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 0.125,
 							"y": 0,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "vec2f"
@@ -118,8 +118,8 @@
 					"type": "sample-texture",
 					"data": {
 						"values": {
-							"interpolation": 0,
 							"extension": 0,
+							"interpolation": 0,
 							"level": 0
 						}
 					},
@@ -132,6 +132,17 @@
 					"id": "next",
 					"type": "render-texture",
 					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
 						"items": [
 							{
 								"id": "item",
@@ -139,18 +150,7 @@
 								"type": "vec4f",
 								"format": "rgba32float"
 							}
-						],
-						"settings": {
-							"mode": "scale",
-							"mips": "off"
-						},
-						"values": {
-							"scale": 1,
-							"pixels": {
-								"x": 256,
-								"y": 256
-							}
-						}
+						]
 					},
 					"position": {
 						"x": 0,
@@ -162,8 +162,8 @@
 					"type": "sample-texture",
 					"data": {
 						"values": {
-							"interpolation": 0,
 							"extension": 0,
+							"interpolation": 0,
 							"level": 0
 						}
 					},

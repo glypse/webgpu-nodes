@@ -15,11 +15,11 @@
 					"id": "state",
 					"type": "simulation-input",
 					"data": {
-						"pairedOutput": "stateEnd",
 						"values": {
 							"acc": 0,
 							"count": 0
-						}
+						},
+						"pairedOutput": "stateEnd"
 					},
 					"position": {
 						"x": 0,
@@ -30,6 +30,9 @@
 					"id": "stateEnd",
 					"type": "simulation-output",
 					"data": {
+						"values": {
+							"skip": false
+						},
 						"items": [
 							{
 								"id": "acc",
@@ -46,10 +49,7 @@
 								"label": "Drift",
 								"type": "vec3f"
 							}
-						],
-						"values": {
-							"skip": false
-						}
+						]
 					},
 					"position": {
 						"x": 0,
@@ -61,10 +61,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 0,
 							"y": 0,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "vec3f"
@@ -80,10 +80,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 1,
 							"y": 0,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "vec3f"
@@ -99,10 +99,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 1,
 							"y": 0,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "i32"
@@ -167,10 +167,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 1,
 							"x": 0,
 							"y": 0,
-							"z": 0,
-							"w": 1
+							"z": 0
 						},
 						"types": {
 							"declare": "vec4f"

@@ -47,10 +47,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 1,
 							"x": 0,
 							"y": 0,
-							"z": 0,
-							"w": 1
+							"z": 0
 						},
 						"types": {
 							"declare": "vec4f"

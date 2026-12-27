@@ -27,6 +27,7 @@ type Check = GpuFixture["checks"][number];
 type Pixel = Extract<Check, { kind: "pixels" }>["pixels"][number];
 type Frame = { time: number; delta: number; frame: number };
 type Fixture = { name: string; model: GraphModel; expect: ExpectFile };
+type FixtureFile = { path: string; text: string };
 
 type Value = { x?: number; y?: number; z?: number; w?: number };
 
@@ -1366,21 +1367,46 @@ function robustFixture(name: string, size: number, iterations: number, stride: n
 
 // Writing
 
-function writeFile(path: string, data: string) {
-	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, data);
+/** The formatter reads its settings from the workspace root, so it runs there. */
+const WORKSPACE = join(import.meta.dir, "../../..");
+
+/** `text` as `bun fmt` writes a file at `path`: the committed fixtures are its output. */
+async function formatted(path: string, text: string): Promise<string> {
+	const proc = Bun.spawn([process.execPath, "fmt", "--stdin-filepath", path], {
+		cwd: WORKSPACE,
+		stdin: new Blob([text]),
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+	if (code !== 0)
+		throw new Error(`bun fmt failed for ${path}: ${await new Response(proc.stderr).text()}`);
+	return out;
 }
 
-async function write({ name, model, expect }: Fixture): Promise<void> {
-	const dir = join(FIXTURES, name);
-	rmSync(dir, { recursive: true, force: true });
+/** The files a fixture is made of, at their paths, as the committed fixtures hold them. */
+export async function fixtureFiles({ name, model, expect }: Fixture): Promise<FixtureFile[]> {
 	await parseGpuFixture(expect);
+	const dir = join(FIXTURES, name);
 	const project: unknown = JSON.parse(model.getProjectJson());
-	writeFile(join(dir, "project.json"), `${JSON.stringify(project, null, "\t")}\n`);
-	writeFile(join(dir, "expect.json"), `${JSON.stringify(expect, null, "\t")}\n`);
+	const files = [
+		{ path: join(dir, "project.json"), text: `${JSON.stringify(project, null, "\t")}\n` },
+		{ path: join(dir, "expect.json"), text: `${JSON.stringify(expect, null, "\t")}\n` },
+	];
+	return Promise.all(
+		files.map(async ({ path, text }) => ({ path, text: await formatted(path, text) })),
+	);
 }
 
-const fixtures: Fixture[] = [
+async function write(fixture: Fixture): Promise<void> {
+	rmSync(join(FIXTURES, fixture.name), { recursive: true, force: true });
+	for (const { path, text } of await fixtureFiles(fixture)) {
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, text);
+	}
+}
+
+export const featureFixtures: Fixture[] = [
 	frameInputsFixture(),
 	resolutionFixture(1, 1),
 	resolutionFixture(7, 3),
@@ -1546,5 +1572,7 @@ const fixtures: Fixture[] = [
 	robustFixture("feature-robust-2048", 2048, 2, 524288),
 ];
 
-for (const fixture of fixtures) await write(fixture);
-console.log(`wrote ${String(fixtures.length)} fixtures to ${FIXTURES}`);
+if (import.meta.main) {
+	for (const fixture of featureFixtures) await write(fixture);
+	console.log(`wrote ${String(featureFixtures.length)} fixtures to ${FIXTURES}`);
+}

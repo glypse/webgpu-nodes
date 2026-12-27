@@ -15,6 +15,17 @@
 					"id": "source",
 					"type": "render-texture",
 					"data": {
+						"values": {
+							"pixels": {
+								"x": 100,
+								"y": 60
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "on",
+							"mode": "pixels"
+						},
 						"items": [
 							{
 								"id": "item",
@@ -22,18 +33,7 @@
 								"type": "vec4f",
 								"format": "rgba32float"
 							}
-						],
-						"settings": {
-							"mode": "pixels",
-							"mips": "on"
-						},
-						"values": {
-							"scale": 1,
-							"pixels": {
-								"x": 100,
-								"y": 60
-							}
-						}
+						]
 					},
 					"position": {
 						"x": 0,
@@ -80,10 +80,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 1,
 							"x": 0,
 							"y": 0,
-							"z": 0,
-							"w": 1
+							"z": 0
 						},
 						"types": {
 							"declare": "vec4f"

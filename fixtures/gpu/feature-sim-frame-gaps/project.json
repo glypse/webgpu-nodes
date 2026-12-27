@@ -15,10 +15,10 @@
 					"id": "state",
 					"type": "simulation-input",
 					"data": {
-						"pairedOutput": "stateEnd",
 						"values": {
 							"acc": 0
-						}
+						},
+						"pairedOutput": "stateEnd"
 					},
 					"position": {
 						"x": 0,
@@ -29,16 +29,16 @@
 					"id": "stateEnd",
 					"type": "simulation-output",
 					"data": {
+						"values": {
+							"skip": false
+						},
 						"items": [
 							{
 								"id": "acc",
 								"label": "Acc",
 								"type": "f32"
 							}
-						],
-						"values": {
-							"skip": false
-						}
+						]
 					},
 					"position": {
 						"x": 0,

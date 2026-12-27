@@ -16,10 +16,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 1,
 							"x": 0,
 							"y": 0,
-							"z": 0,
-							"w": 1
+							"z": 0
 						},
 						"types": {
 							"declare": "vec4f"
@@ -34,6 +34,17 @@
 					"id": "base",
 					"type": "render-texture",
 					"data": {
+						"values": {
+							"pixels": {
+								"x": 24,
+								"y": 10
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "pixels"
+						},
 						"items": [
 							{
 								"id": "item",
@@ -41,18 +52,7 @@
 								"type": "vec4f",
 								"format": "rgba32float"
 							}
-						],
-						"settings": {
-							"mode": "pixels",
-							"mips": "off"
-						},
-						"values": {
-							"scale": 1,
-							"pixels": {
-								"x": 24,
-								"y": 10
-							}
-						}
+						]
 					},
 					"position": {
 						"x": 0,
@@ -63,6 +63,17 @@
 					"id": "half",
 					"type": "render-texture",
 					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 0.5
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
 						"items": [
 							{
 								"id": "item",
@@ -70,18 +81,7 @@
 								"type": "vec4f",
 								"format": "rgba32float"
 							}
-						],
-						"settings": {
-							"mode": "scale",
-							"mips": "off"
-						},
-						"values": {
-							"scale": 0.5,
-							"pixels": {
-								"x": 256,
-								"y": 256
-							}
-						}
+						]
 					},
 					"position": {
 						"x": 0,

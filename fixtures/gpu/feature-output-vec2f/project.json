@@ -16,10 +16,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 0.25,
 							"y": 0.75,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "vec2f"

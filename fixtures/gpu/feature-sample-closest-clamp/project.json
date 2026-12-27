@@ -24,6 +24,17 @@
 					"id": "source",
 					"type": "render-texture",
 					"data": {
+						"values": {
+							"pixels": {
+								"x": 4,
+								"y": 4
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "pixels"
+						},
 						"items": [
 							{
 								"id": "item",
@@ -31,18 +42,7 @@
 								"type": "vec4f",
 								"format": "rgba32float"
 							}
-						],
-						"settings": {
-							"mode": "pixels",
-							"mips": "off"
-						},
-						"values": {
-							"scale": 1,
-							"pixels": {
-								"x": 4,
-								"y": 4
-							}
-						}
+						]
 					},
 					"position": {
 						"x": 0,
@@ -54,10 +54,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 1.6,
 							"y": 1.6,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "vec2f"
@@ -73,10 +73,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": -0.22,
 							"y": -0.22,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "vec2f"
@@ -110,8 +110,8 @@
 					"type": "sample-texture",
 					"data": {
 						"values": {
-							"interpolation": 1,
 							"extension": 0,
+							"interpolation": 1,
 							"level": 0
 						}
 					},

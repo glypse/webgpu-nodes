@@ -16,11 +16,11 @@
 					"type": "repeat-input",
 					"data": {
 						"values": {
-							"iterations": 1,
-							"acc": 5
+							"acc": 5,
+							"iterations": 1
 						},
-						"maxIterations": 1024,
-						"pairedOutput": "end"
+						"pairedOutput": "end",
+						"maxIterations": 1024
 					},
 					"position": {
 						"x": 0,
@@ -49,10 +49,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 1,
 							"y": 0,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "f32"

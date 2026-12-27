@@ -16,11 +16,11 @@
 					"type": "repeat-input",
 					"data": {
 						"values": {
-							"iterations": 3,
-							"acc": 0
+							"acc": 0,
+							"iterations": 3
 						},
-						"maxIterations": 1024,
-						"pairedOutput": "outerEnd"
+						"pairedOutput": "outerEnd",
+						"maxIterations": 1024
 					},
 					"position": {
 						"x": 0,
@@ -51,8 +51,8 @@
 						"values": {
 							"iterations": 4
 						},
-						"maxIterations": 1024,
-						"pairedOutput": "innerEnd"
+						"pairedOutput": "innerEnd",
+						"maxIterations": 1024
 					},
 					"position": {
 						"x": 0,
@@ -81,10 +81,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 1,
 							"y": 0,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "f32"

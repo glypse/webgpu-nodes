@@ -16,10 +16,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 1,
 							"x": 0.25,
 							"y": 0.5,
-							"z": 0.75,
-							"w": 1
+							"z": 0.75
 						},
 						"types": {
 							"declare": "vec4f"
@@ -34,6 +34,17 @@
 					"id": "drawn",
 					"type": "render-texture",
 					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
 						"items": [
 							{
 								"id": "item",
@@ -41,18 +52,7 @@
 								"type": "vec4f",
 								"format": "r16float"
 							}
-						],
-						"settings": {
-							"mode": "scale",
-							"mips": "off"
-						},
-						"values": {
-							"scale": 1,
-							"pixels": {
-								"x": 256,
-								"y": 256
-							}
-						}
+						]
 					},
 					"position": {
 						"x": 0,
@@ -64,11 +64,11 @@
 					"type": "load-texel",
 					"data": {
 						"values": {
+							"level": 0,
 							"texel": {
 								"x": 0,
 								"y": 0
-							},
-							"level": 0
+							}
 						}
 					},
 					"position": {

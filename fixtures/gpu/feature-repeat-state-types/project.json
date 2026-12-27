@@ -16,12 +16,12 @@
 					"type": "repeat-input",
 					"data": {
 						"values": {
-							"iterations": 3,
 							"acc": 0.5,
-							"count": 1
+							"count": 1,
+							"iterations": 3
 						},
-						"maxIterations": 1024,
-						"pairedOutput": "end"
+						"pairedOutput": "end",
+						"maxIterations": 1024
 					},
 					"position": {
 						"x": 0,
@@ -60,10 +60,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 0,
 							"y": 0,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "vec3f"
@@ -79,10 +79,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 1,
 							"y": 0,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "f32"
@@ -98,10 +98,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 1,
 							"y": 2,
-							"z": 3,
-							"w": 0
+							"z": 3
 						},
 						"types": {
 							"declare": "vec3f"
@@ -117,10 +117,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 0,
 							"x": 2,
 							"y": 0,
-							"z": 0,
-							"w": 0
+							"z": 0
 						},
 						"types": {
 							"declare": "i32"
@@ -185,10 +185,10 @@
 					"type": "declare",
 					"data": {
 						"values": {
+							"w": 1,
 							"x": 0,
 							"y": 0,
-							"z": 0,
-							"w": 1
+							"z": 0
 						},
 						"types": {
 							"declare": "vec4f"

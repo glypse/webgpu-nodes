@@ -23,6 +23,13 @@
 		},
 		"test": {
 			"executor": "nx:run-commands",
+			"inputs": [
+				"default",
+				"^production",
+				"core-binary",
+				"fixtures",
+				"{workspaceRoot}/bunfig.toml"
+			],
 			"options": {
 				"command": "bun test --conditions=webgpu-nodes-source",
 				"cwd": "{projectRoot}"
