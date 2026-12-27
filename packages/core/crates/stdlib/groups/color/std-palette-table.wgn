@@ -1,0 +1,136 @@
+@helper("Dithering") @category(color)
+group std-palette-table "Palette Table" {
+  in palette_from: enum { colors "Colors", from_texture "From Texture" } "Palette From" = colors
+  @show_if(palette_from == from_texture) in palette: texture "Palette"
+  @min(0) @show_if(palette_from == from_texture) in texture_count: i32 "Count" = 0
+  @min(1) @max(8) @show_if(palette_from == colors) in color_count: i32 "Count" = 4
+  @display(swatch) @show_if(palette_from == colors) in color_1: vec3f "Color 1" = vec3f(0.0048, 0.0395, 0.0048)
+  @display(swatch) @show_if(palette_from == colors) in color_2: vec3f "Color 2" = vec3f(0.0296, 0.1221, 0.0296)
+  @display(swatch) @show_if(palette_from == colors) in color_3: vec3f "Color 3" = vec3f(0.2582, 0.4125, 0.0048)
+  @display(swatch) @show_if(palette_from == colors) in color_4: vec3f "Color 4" = vec3f(0.3278, 0.5029, 0.0048)
+  @display(swatch) @show_if(palette_from == colors) in color_5: vec3f "Color 5" = vec3f(0, 0, 0)
+  @display(swatch) @show_if(palette_from == colors) in color_6: vec3f "Color 6" = vec3f(1, 1, 1)
+  @display(swatch) @show_if(palette_from == colors) in color_7: vec3f "Color 7" = vec3f(0.7, 0.05, 0.04)
+  @display(swatch) @show_if(palette_from == colors) in color_8: vec3f "Color 8" = vec3f(0.03, 0.1, 0.55)
+  in space: enum { oklab "OKLab", oklch "OKLch", srgb "sRGB", linear_rgb "Linear RGB", hsv "HSV", luma "Luma" } "Distance In" = oklab
+  in weights: vec3f "Weights" = vec3f(1, 1, 1)
+  frame "Palette" "A texture holds a color a texel, read row by row; transparent texels are left out. A count of 0 takes every texel.\nA color finds its nearest through a lookup cube, built once for the palette; its partner is searched among them all, so\nhundreds of colors still cost milliseconds a frame." {
+    let map_size = max(vec2i(texture_size(palette, 0).size), vec2i(1))
+    let texels = map_size.x * map_size.y
+    let count = match palette_from { colors => clamp(color_count, 1, 8), from_texture => select(min(texture_count, texels), texels, texture_count <= 0) }
+    let columns = min(count, 1024)
+    let rows = (count + columns - 1) / columns
+  }
+  frame "Table" "Every color once, 1024 to a row: as linear RGB, and as its components where distances are measured." {
+    let linear_table = render @size(px(columns, rows)) {
+      @format(rgba32float) out linear: vec4f = match palette_from { colors => vec4f([color_1, color_2, color_3, color_4, color_5, color_6, color_7, color_8][i32(floor((1 - uv().y) * f32(rows))) * columns + i32(floor(uv().x * f32(columns)))], 1), from_texture => load_texel(palette, vec2i((i32(floor((1 - uv().y) * f32(rows))) * columns + i32(floor(uv().x * f32(columns)))) % max(i32(texture_size(palette, 0).size.x), 1), (i32(floor((1 - uv().y) * f32(rows))) * columns + i32(floor(uv().x * f32(columns)))) / max(i32(texture_size(palette, 0).size.x), 1)), 0) }
+    }
+    let measured_table = render @size(px(columns, rows)) {
+      @format(rgba32float) out components: vec4f = vec4f(color_to_components(load_texel(linear_table.linear, vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(f32(columns), f32(rows)))), 0).xyz, match space { oklab => 3, oklch => 4, srgb => 0, linear_rgb => 1, hsv => 2, luma => 5 }), load_texel(linear_table.linear, vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(f32(columns), f32(rows)))), 0).w)
+    }
+  }
+  frame "Cube" "Where the nearest colors of a color lie, for any color of a cell: the colors within the cell's reach of the nearest to its\ncentre, 14 at most, each a number from 1 (two to a value), then how many there are. 32 cells to a side." {
+    let wrapped = match space { hsv => vec3f(1, 0, 0), oklch => vec3f(0, 0, 1), _ => vec3f(0) }
+    let units = match space { oklab => vec3f(1, 0.8, 0.8), oklch => vec3f(1, 0.4, 0.4), luma => vec3f(1, 0, 0), _ => vec3f(1) }
+    let scale = units * weights
+    let cell_reach = length(scale) / 64
+    let cube_at = vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(256, 128)))
+    let cube_slot = cube_at.x + 256 * cube_at.y
+    let cube_cell = vec3i(cube_slot % 32, (cube_slot / 32) % 32, cube_slot / 1024)
+    let cube_centre = (vec3f(cube_cell) + 0.5) / 32
+    repeat rows as row {
+      @label("Closest") state closest: f32 = 1e30
+      repeat min(count - row * columns, columns) as column {
+        @label("Closest") state low: f32 = closest
+        let at = vec2i(column, row)
+        let measure = load_texel(measured_table, at, 0)
+        let delta = measure.xyz - cube_centre
+        let apart = length((delta - round(delta) * wrapped) * scale)
+        low = select(low, min(low, apart), measure.w >= 0.5)
+      }
+      closest = low
+    }
+    let cube_limit = closest + cell_reach * 2.02 + 0.00001
+    repeat rows as row {
+      @label("Slot 0") state a0: f32 = 0
+      @label("Slot 1") state a1: f32 = 0
+      @label("Slot 2") state a2: f32 = 0
+      @label("Slot 3") state a3: f32 = 0
+      @label("Slot 4") state a4: f32 = 0
+      @label("Slot 5") state a5: f32 = 0
+      @label("Slot 6") state a6: f32 = 0
+      @label("Slot 7") state a7: f32 = 0
+      @label("Slot 8") state a8: f32 = 0
+      @label("Slot 9") state a9: f32 = 0
+      @label("Slot 10") state a10: f32 = 0
+      @label("Slot 11") state a11: f32 = 0
+      @label("Slot 12") state a12: f32 = 0
+      @label("Slot 13") state a13: f32 = 0
+      @label("Listed") state listed: i32 = 0
+      repeat min(count - row * columns, columns) as column {
+        @label("Slot 0") state s0: f32 = a0
+        @label("Slot 1") state s1: f32 = a1
+        @label("Slot 2") state s2: f32 = a2
+        @label("Slot 3") state s3: f32 = a3
+        @label("Slot 4") state s4: f32 = a4
+        @label("Slot 5") state s5: f32 = a5
+        @label("Slot 6") state s6: f32 = a6
+        @label("Slot 7") state s7: f32 = a7
+        @label("Slot 8") state s8: f32 = a8
+        @label("Slot 9") state s9: f32 = a9
+        @label("Slot 10") state s10: f32 = a10
+        @label("Slot 11") state s11: f32 = a11
+        @label("Slot 12") state s12: f32 = a12
+        @label("Slot 13") state s13: f32 = a13
+        @label("Listed") state n: i32 = listed
+        let at = vec2i(column, row)
+        let measure = load_texel(measured_table, at, 0)
+        let delta = measure.xyz - cube_centre
+        let apart = length((delta - round(delta) * wrapped) * scale)
+        let within = apart <= cube_limit && measure.w >= 0.5
+        let number = f32(row * columns + column + 1)
+        s0 = select(s0, number, within && n == 0)
+        s1 = select(s1, number, within && n == 1)
+        s2 = select(s2, number, within && n == 2)
+        s3 = select(s3, number, within && n == 3)
+        s4 = select(s4, number, within && n == 4)
+        s5 = select(s5, number, within && n == 5)
+        s6 = select(s6, number, within && n == 6)
+        s7 = select(s7, number, within && n == 7)
+        s8 = select(s8, number, within && n == 8)
+        s9 = select(s9, number, within && n == 9)
+        s10 = select(s10, number, within && n == 10)
+        s11 = select(s11, number, within && n == 11)
+        s12 = select(s12, number, within && n == 12)
+        s13 = select(s13, number, within && n == 13)
+        n = n + select(0, 1, within)
+      }
+      a0 = s0
+      a1 = s1
+      a2 = s2
+      a3 = s3
+      a4 = s4
+      a5 = s5
+      a6 = s6
+      a7 = s7
+      a8 = s8
+      a9 = s9
+      a10 = s10
+      a11 = s11
+      a12 = s12
+      a13 = s13
+      listed = n
+    }
+    let cube_made = render @size(px(256, 128)) {
+      @format(rgba32float) out first: vec4f = vec4f(a0 + 4096 * a1, a2 + 4096 * a3, a4 + 4096 * a5, a6 + 4096 * a7)
+      @format(rgba32float) out last: vec4f = vec4f(a8 + 4096 * a9, a10 + 4096 * a11, a12 + 4096 * a13, f32(listed))
+    }
+  }
+  out cube: texture "Cube" = cube_made.first
+  out cube_last: texture "Cube Rest" = cube_made.last
+  out table: texture "Table" = linear_table.linear
+  out measured: texture "Components" = measured_table.components
+  out count: i32 "Count" = count
+  out columns: i32 "Columns" = columns
+  out rows: i32 "Rows" = rows
+}

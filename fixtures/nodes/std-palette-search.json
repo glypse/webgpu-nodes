@@ -1,0 +1,6 @@
+{
+	"node": "std-palette-search",
+	"skip": "a helper of Palette: it reads textures, covered by the palette-* and dither-palette-* GPU fixtures",
+	"cases": [],
+	"sweeps": []
+}

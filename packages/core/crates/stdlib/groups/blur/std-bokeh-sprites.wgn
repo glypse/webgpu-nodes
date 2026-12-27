@@ -1,0 +1,71 @@
+@category(texture) @helper("Blur")
+group std-bokeh-sprites "Bokeh Sprites" {
+  in base: texture "Premultiplied"
+  in coc: texture "Blur Amount"
+  in lists: texture "Lists"
+  in first: texture "Receivers"
+  in last: texture "More Receivers"
+  in weight: texture "Aperture"
+  in axis: vec2f "Radius" = vec2f(1, 1)
+  in blade_count: i32 "Blade Count" = 6
+  in curvature: f32 "Curvature" = 0.25
+  in rotation: f32 "Rotation" = 0
+  in rim: f32 "Rim" = 0
+  in aperture: enum { blades "Blades", custom "Custom" } "Aperture"
+  in layered: bool "Layered" = false
+  in spread: bool "Spread" = false
+  in pixels: f32 "Radius In Pixels" = 0
+  let canvas = texture_size(base, 0).size
+  let grid = vec2i(texture_size(first, 0).size)
+  frame "Aperture" "The mean square of the blade aperture's reach, or the image's mean." {
+    repeat 256 as m {
+      state squares: f32 = 0
+      let edge = bokeh_edge((f32(m) + 0.5) * 0.02454369260617026, blade_count, curvature, rotation)
+      squares += edge * edge / 256
+    }
+    let measured = render @size(px(1, 1)) {
+      @format(rgba32float) out mean_square: vec4f = vec4f(squares, 0, 0, 1)
+    }
+    let image_mean = max(sample_texture(weight, vec2f(0.5), linear, clamp, 8).color, vec4f(0.000001))
+  }
+  let mean_square = load_texel(measured.mean_square, vec2i(0), 0).x
+  let texel = vec2i(floor(vec2f(uv().x, 1 - uv().y) * canvas))
+  let here = load_texel(coc, texel, 0)
+  let tile_here = texel / 16
+  let near_first = load_texel(first, tile_here, 0)
+  let near_last = load_texel(last, tile_here, 0)
+  let overflowed = near_last.w < -1.5
+  frame "Listed" "The points that can reach this pixel's square." {
+    repeat select(0, 8, near_first.x >= 0) as slot {
+      state sum: vec4f = vec4f(0)
+      let code = select(select(select(select(select(select(select(near_first.x, near_first.y, slot == 1), near_first.z, slot == 2), near_first.w, slot == 3), near_last.x, slot == 4), near_last.y, slot == 5), near_last.z, slot == 6), select(near_last.w, -1, overflowed), slot == 7)
+      sum += bokeh_sprite(code, base, coc, weight, axis, blade_count, curvature, rotation, rim, aperture, layered, spread, mean_square, image_mean, here, texel).sum
+    }
+  }
+  frame "Every square" "More than eight points reach the square: every square around it is looked at." {
+    let span = i32(ceil(pixels / 16)) + 1
+    let across = select(0, span * 2 + 1, overflowed)
+    repeat across as y {
+      state total: vec4f = vec4f(0)
+      repeat across as x {
+        @label("total") state row_total: vec4f = total
+        let tile_at = tile_here + vec2i(x - span, y - span)
+        let in_range = tile_at.x >= 0 && tile_at.y >= 0 && tile_at.x < grid.x && tile_at.y < grid.y
+        let places = load_texel(lists, clamp(tile_at, vec2i(0), grid - 1), 0)
+        repeat select(0, 3, in_range && places.x >= 0) as k {
+          @label("total") state entry_total: vec4f = row_total
+          let code = select(select(places.x, places.y, k == 1), places.z, k == 2)
+          entry_total += bokeh_sprite(code, base, coc, weight, axis, blade_count, curvature, rotation, rim, aperture, layered, spread, mean_square, image_mean, here, texel).sum
+        }
+        row_total = entry_total
+      }
+      total = row_total
+    }
+  }
+  frame "Drawn" "The sum, drawn once, so the blur's last pass reads a texture and not these loops." {
+    let drawn = render {
+      @format(rgba16float) out kept: vec4f = sum + total
+    }
+  }
+  out sum: vec4f "Sum" = load_texel(drawn.kept, texel, 0)
+}

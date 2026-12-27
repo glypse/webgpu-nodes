@@ -1,0 +1,22 @@
+{
+	"description": "A lattice of 308 points 5 pixels apart, with two by the picture's edges, blurred by a blur map: more points to a square and to a pixel than the sprites take, Normal against Reference.",
+	"size": {
+		"width": 192,
+		"height": 120
+	},
+	"format": "rgba16float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 192,
+				"height": 120
+			},
+			"maxMean": 0.01,
+			"maxError": 0.12
+		}
+	]
+}

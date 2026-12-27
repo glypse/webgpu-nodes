@@ -1,0 +1,113 @@
+@helper("Dithering") @category(color)
+group std-palette-search "Palette Search" {
+  in color: vec3f "Color"
+  in table: texture "Table"
+  in measured: texture "Components"
+  in cube: texture "Cube"
+  in cube_last: texture "Cube Rest"
+  in count: i32 "Count"
+  in columns: i32 "Columns"
+  in rows: i32 "Rows"
+  in space: enum { oklab "OKLab", oklch "OKLch", srgb "sRGB", linear_rgb "Linear RGB", hsv "HSV", luma "Luma" } "Distance In" = oklab
+  in weights: vec3f "Weights" = vec3f(1, 1, 1)
+  in threshold: f32 "Threshold" = 0.5
+  in method: enum { between_two "Between Two", offset "Offset" } "Dither By" = between_two
+  in average: enum { light "Light", values "Values" } "Average In" = light
+  in pair_penalty: f32 "Pair Penalty" = 0.25
+  in spread: f32 "Spread" = 0.5
+  in partner_wanted: bool "Partner Wanted" = true
+  frame "Distance" "Hue goes round, so its difference is the short way. Luma measures brightness alone. OKLab's a and b are\nbrought back to their own scale, so that the distance is OKLab's. Offset dithering moves the\nsRGB values by the threshold before the search." {
+    let wrapped = match space { hsv => vec3f(1, 0, 0), oklch => vec3f(0, 0, 1), _ => vec3f(0) }
+    let units = match space { oklab => vec3f(1, 0.8, 0.8), oklch => vec3f(1, 0.4, 0.4), luma => vec3f(1, 0, 0), _ => vec3f(1) }
+    let scale = units * weights
+    let offset_color = srgb_decode(srgb_encode(color) + (threshold - 0.5) * spread)
+    let sought = select(color, offset_color, method == offset)
+    let target = color_to_components(sought, match space { oklab => 3, oklch => 4, srgb => 0, linear_rgb => 1, hsv => 2, luma => 5 })
+  }
+  frame "Nearest" "The color with the smallest distance. Colors of the cube's cell are the only ones that can be nearest, when it lists them\nand the color is inside; else every color is measured." {
+    let cell = clamp(vec3i(floor(target * 32)), vec3i(0), vec3i(31))
+    let inside = target.x >= 0 && target.y >= 0 && target.z >= 0 && target.x < 1 && target.y < 1 && target.z < 1
+    let slot = cell.x + 32 * cell.y + 1024 * cell.z
+    let list_first = load_texel(cube, vec2i(slot % 256, slot / 256), 0)
+    let list_last = load_texel(cube_last, vec2i(slot % 256, slot / 256), 0)
+    let listed_count = i32(list_last.w)
+    let by_cube = inside && listed_count >= 1 && listed_count <= 14 && count < 4095
+    repeat select(rows, 0, by_cube) as row {
+      @label("Best") state best: f32 = 1e30
+      @label("Nearest") state nearest_scanned: i32 = 0
+      repeat min(count - row * columns, columns) as column {
+        @label("Best") state low: f32 = best
+        @label("Nearest") state found: i32 = nearest_scanned
+        let at = vec2i(column, row)
+        let measure = load_texel(measured, at, 0)
+        let delta = measure.xyz - target
+        let apart = length((delta - round(delta) * wrapped) * scale)
+        let closer = apart < low && measure.w >= 0.5
+        low = select(low, apart, closer)
+        found = select(found, row * columns + column, closer)
+      }
+      best = low
+      nearest_scanned = found
+    }
+    repeat select(0, listed_count, by_cube) as entry {
+      @label("Best") state closest: f32 = 1e30
+      @label("Nearest") state nearest_listed: i32 = 0
+      let packed = i32([list_first.x, list_first.y, list_first.z, list_first.w, list_last.x, list_last.y, list_last.z][entry / 2])
+      let number = select(packed % 4096, packed / 4096, entry % 2 == 1) - 1
+      let at = vec2i(number % columns, number / columns)
+      let delta = load_texel(measured, at, 0).xyz - target
+      let apart = length((delta - round(delta) * wrapped) * scale)
+      let closer = apart < closest
+      closest = select(closest, apart, closer)
+      nearest_listed = select(nearest_listed, number, closer)
+    }
+    let nearest = select(nearest_scanned, nearest_listed, by_cube)
+  }
+  let near_at = vec2i(nearest % columns, nearest / columns)
+  let near_linear = load_texel(table, near_at, 0).xyz
+  let near_components = load_texel(measured, near_at, 0).xyz
+  frame "Partner" "For dithering: the color that with the nearest one mixes closest to this color, as light or in the distance's\nspace, near pairs preferred. A threshold of 0.5 keeps the nearest color and needs no partner.\nTwo colors can't stand for a color that takes three, so greys can stay off with a few saturated colors. In OKLab the\nnearest color of a grey can be a saturated one: raise the lightness weight." {
+    let to_color = target - near_components
+    let toward = (to_color - round(to_color) * wrapped) * scale
+    let search = select(rows, 0, !partner_wanted || method == offset)
+    repeat search as row {
+      @label("Score") state score: f32 = 1e30
+      @label("Partner") state partner: i32 = nearest
+      repeat min(count - row * columns, columns) as column {
+        @label("Score") state low: f32 = score
+        @label("Partner") state found: i32 = partner
+        let at = vec2i(column, row)
+        let measure = load_texel(measured, at, 0)
+        let difference = measure.xyz - near_components
+        let line = (difference - round(difference) * wrapped) * scale
+        let squared = dot(line, line)
+        let along = clamp(dot(toward, line) / max(squared, 0.000001), 0, 1)
+        let candidate_line = load_texel(table, at, 0).xyz - near_linear
+        let candidate_share = clamp(dot(color - near_linear, candidate_line) / max(dot(candidate_line, candidate_line), 0.000001), 0, 1)
+        let mixed = color_to_components(near_linear + candidate_line * candidate_share, match space { oklab => 3, oklch => 4, srgb => 0, linear_rgb => 1, hsv => 2, luma => 5 }) - target
+        let missed = match average { light => (mixed - round(mixed) * wrapped) * scale, values => toward - line * along }
+        let reaches = match average { light => candidate_share > 0, values => along > 0 }
+        let rated = length(missed) + sqrt(squared) * pair_penalty
+        let better = rated < low && reaches && measure.w >= 0.5
+        low = select(low, rated, better)
+        found = select(found, row * columns + column, better)
+      }
+      score = low
+      partner = found
+    }
+  }
+  frame "Mix" "How far the color is from the nearest towards its partner, as light or in the distance's space: the share of\nthresholds that pick the partner, so that the two average to the color." {
+    let far_at = vec2i(partner % columns, partner / columns)
+    let far_linear = load_texel(table, far_at, 0).xyz
+    let far_offset = load_texel(measured, far_at, 0).xyz - near_components
+    let far_line = (far_offset - round(far_offset) * wrapped) * scale
+    let light_line = far_linear - near_linear
+    let light_share = dot(color - near_linear, light_line) / max(dot(light_line, light_line), 0.000001)
+    let value_share = dot(toward, far_line) / max(dot(far_line, far_line), 0.000001)
+    let share = clamp(match average { light => light_share, values => value_share }, 0, 1)
+    let other = share > threshold && partner != nearest
+  }
+  out nearest: i32 "Nearest" = nearest
+  out partner: i32 "Partner" = partner
+  out share: f32 "Share" = share
+}

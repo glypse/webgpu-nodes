@@ -1,0 +1,21 @@
+{
+	"description": "Palette over 256 colors in OKLch, by the nearest two and by offset, at thresholds that change by the pixel, against measuring every color for every pixel: the same colors and indices.",
+	"size": {
+		"width": 160,
+		"height": 90
+	},
+	"format": "rgba16float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 160,
+				"height": 90
+			},
+			"maxError": 0
+		}
+	]
+}

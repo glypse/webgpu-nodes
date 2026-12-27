@@ -121,8 +121,26 @@ group std-dithering "Dithering" {
     let out_components = match space { luma => neutral_chroma, _ => quantised }
     let posterised = components_to_color(out_components, match space { srgb => 0, linear_rgb => 1, hsv => 2, oklab => 3, oklch => 4, luma => 5 }, 1)
   }
-  frame "Palette" "The palette's color for the block, its nearest or its partner by the block's threshold." {
-    let matched = palette(source.xyz, palette_from = palette_from, palette = palette, texture_count = texture_count, color_count = color_count, color_1 = color_1, color_2 = color_2, color_3 = color_3, color_4 = color_4, color_5 = color_5, color_6 = color_6, color_7 = color_7, color_8 = color_8, space = distance_in, weights = weights, threshold = clamp(screen.value, 0, 1), average = average, method = method, pair_penalty = pair_penalty, spread = spread)
+  frame "Palette" "The palette's nearest color and its partner, found once for each block, then the block's threshold picks one.\nOffset moves the color by the threshold first, so each pixel searches for itself." {
+    let tables = palette_table(palette_from = palette_from, palette = palette, texture_count = texture_count, color_count = color_count, color_1 = color_1, color_2 = color_2, color_3 = color_3, color_4 = color_4, color_5 = color_5, color_6 = color_6, color_7 = color_7, color_8 = color_8, space = distance_in, weights = weights)
+    let block_at = vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(columns)))
+    let block_total = load_texel(blocks.mean, block_at, 0)
+    let block_mean = vec4f(block_total.xyz / max(block_total.w, 0.0000001), block_total.w)
+    let canvas_size = vec2f(texture_size(source_map, 0).size)
+    let block_centre = min((vec2f(block_at) + 0.5) * f32(size), canvas_size - 0.5)
+    let block_uv = vec2f(block_centre.x, canvas_size.y - block_centre.y) / canvas_size
+    let block_colour = match sampling { mean => block_mean, centre => sample_texture(texture, block_uv, linear, clamp, 0).color }
+    let found = palette_search(block_colour.xyz, table = tables.table, measured = tables.measured, cube = tables.cube, cube_last = tables.cube_last, count = tables.count, columns = tables.columns, rows = tables.rows, space = distance_in, weights = weights, threshold = 0.5, method = between_two, average = average, pair_penalty = pair_penalty, spread = spread, partner_wanted = true)
+    let matches = render @size(px(columns.x, columns.y)) {
+      @format(rgba32float) out pair: vec4f = vec4f(f32(found.nearest), f32(found.partner), found.share, 0)
+    }
+    let pair = load_texel(matches.pair, screen.cell, 0)
+    let cut = clamp(screen.value, 0, 1)
+    let takes_partner = pair.z > cut && pair.y != pair.x && cut != 0.5
+    let chosen = select(i32(pair.x), i32(pair.y), takes_partner)
+    let by_block = load_texel(tables.table, vec2i(chosen % tables.columns, chosen / tables.columns), 0).xyz
+    let by_pixel = palette(source.xyz, palette_from = palette_from, palette = palette, texture_count = texture_count, color_count = color_count, color_1 = color_1, color_2 = color_2, color_3 = color_3, color_4 = color_4, color_5 = color_5, color_6 = color_6, color_7 = color_7, color_8 = color_8, space = distance_in, weights = weights, threshold = cut, average = average, method = method, pair_penalty = pair_penalty, spread = spread).color
+    let matched_color = match method { between_two => by_block, offset => by_pixel }
   }
-  out color: vec4f "Color" = vec4f(match to { component_levels => posterised, palette_colors => matched.color }, source.w)
+  out color: vec4f "Color" = vec4f(match to { component_levels => posterised, palette_colors => matched_color }, source.w)
 }

@@ -1,0 +1,165 @@
+@category(texture) @helper("Blur")
+group std-bokeh-peaks "Bokeh Peaks" {
+  in base: texture "Premultiplied"
+  in coc: texture "Blur Amount"
+  in pixels: f32 "Radius" = 0
+  let canvas = vec2i(texture_size(base, 0).size)
+  let columns = (canvas.x + 15) / 16
+  let lines = (canvas.y + 15) / 16
+  frame "Lone points" "A pixel at least four times as bright as every pixel round it, blurred, not nearer than others, and farther from the\npicture's edges than its blur reaches, keeps its strength." {
+    let margin = i32(ceil(pixels)) + 2
+    let at_pixel = vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(canvas)))
+    let inside = at_pixel.x >= margin && at_pixel.y >= margin && at_pixel.x < canvas.x - margin && at_pixel.y < canvas.y - margin
+    let centre = load_texel(base, at_pixel, 0)
+    let strength = max(max(centre.x, centre.y), centre.z)
+    let own_blur = load_texel(coc, at_pixel, 0)
+    let candidate = inside && strength >= 0.5 && own_blur.y < 0.5 && own_blur.x * pixels > 0.5
+    repeat select(0, 9, candidate) as k {
+      state ring: f32 = 0
+      let around = load_texel(base, at_pixel + vec2i(k % 3 - 1, k / 3 - 1), 0)
+      ring = max(ring, select(max(max(around.x, around.y), around.z), 0, k == 4))
+    }
+    let lone = candidate && strength > 4 * ring
+    let points = render @mips {
+      @format(rgba16float) out strongest: vec4f = vec4f(select(0, strength, lone), 0, 0, 1)
+    }
+  }
+  frame "Brightest" "Each 16 pixel square keeps the three brightest of them, each a position, or -1." {
+    let tile = vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(f32(columns), f32(lines))))
+    let some = load_texel(points.strongest, tile, 4).x > 0
+    repeat select(0, 16, some) as j {
+      state m0: f32 = 0
+      state m1: f32 = 0
+      state m2: f32 = 0
+      state p0: f32 = -1
+      state p1: f32 = -1
+      state p2: f32 = -1
+      repeat 16 as i {
+        @label("m0") state a0: f32 = m0
+        @label("m1") state a1: f32 = m1
+        @label("m2") state a2: f32 = m2
+        @label("p0") state q0: f32 = p0
+        @label("p1") state q1: f32 = p1
+        @label("p2") state q2: f32 = p2
+        let at = tile * 16 + vec2i(i, j)
+        let found = load_texel(points.strongest, at, 0).x
+        let code = f32(at.x + 8192 * at.y)
+        let over_0 = found > a0
+        let over_1 = found > a1
+        let over_2 = found > a2
+        let next_0 = select(a0, found, over_0)
+        let next_1 = select(select(a1, found, over_1), a0, over_0)
+        let next_2 = select(select(a2, found, over_2), a1, over_1)
+        let place_0 = select(q0, code, over_0)
+        let place_1 = select(select(q1, code, over_1), q0, over_0)
+        let place_2 = select(select(q2, code, over_2), q1, over_1)
+        a0 = next_0
+        a1 = next_1
+        a2 = next_2
+        q0 = place_0
+        q1 = place_1
+        q2 = place_2
+      }
+      m0 = a0
+      m1 = a1
+      m2 = a2
+      p0 = q0
+      p1 = q1
+      p2 = q2
+    }
+    let listed = render @size(px(columns, lines)) {
+      @format(rgba32float) out places: vec4f = vec4f(p0, p1, p2, 0)
+    }
+  }
+  frame "Receivers" "For each square, the points that can reach it, eight at most; more than eight, and the square looks at every square near it." {
+    let here_tile = vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(f32(columns), f32(lines))))
+    let anywhere = load_texel(points.strongest, vec2i(0), 15).x > 0
+    let span = i32(ceil(pixels / 16)) + 1
+    let sweep = select(0, span * 2 + 1, anywhere)
+    let middle = vec2f(here_tile * 16 + vec2i(8))
+    let far = pixels * 1.15 + 12
+    repeat sweep as y {
+      @label("Slot 0") state r0: f32 = -1
+      @label("Slot 1") state r1: f32 = -1
+      @label("Slot 2") state r2: f32 = -1
+      @label("Slot 3") state r3: f32 = -1
+      @label("Slot 4") state r4: f32 = -1
+      @label("Slot 5") state r5: f32 = -1
+      @label("Slot 6") state r6: f32 = -1
+      @label("Slot 7") state r7: f32 = -1
+      @label("Taken") state count_all: i32 = 0
+      repeat sweep as x {
+        @label("Slot 0") state u0: f32 = r0
+        @label("Slot 1") state u1: f32 = r1
+        @label("Slot 2") state u2: f32 = r2
+        @label("Slot 3") state u3: f32 = r3
+        @label("Slot 4") state u4: f32 = r4
+        @label("Slot 5") state u5: f32 = r5
+        @label("Slot 6") state u6: f32 = r6
+        @label("Slot 7") state u7: f32 = r7
+        @label("Taken") state counted: i32 = count_all
+        let around = clamp(here_tile + vec2i(x - span, y - span), vec2i(0), vec2i(columns - 1, lines - 1))
+        let places = load_texel(listed.places, around, 0)
+        let in_range = here_tile.x + x - span >= 0 && here_tile.y + y - span >= 0 && here_tile.x + x - span < columns && here_tile.y + y - span < lines
+        repeat 3 as k {
+          @label("Slot 0") state w0: f32 = u0
+          @label("Slot 1") state w1: f32 = u1
+          @label("Slot 2") state w2: f32 = u2
+          @label("Slot 3") state w3: f32 = u3
+          @label("Slot 4") state w4: f32 = u4
+          @label("Slot 5") state w5: f32 = u5
+          @label("Slot 6") state w6: f32 = u6
+          @label("Slot 7") state w7: f32 = u7
+          @label("Taken") state taken_so_far: i32 = counted
+          let code = select(select(places.x, places.y, k == 1), places.z, k == 2)
+          let at = vec2f(f32(i32(code) % 8192), f32(i32(code) / 8192))
+          let near_enough = in_range && code >= 0 && max(abs(at.x - middle.x), abs(at.y - middle.y)) <= far
+          w0 = select(w0, code, near_enough && taken_so_far == 0)
+          w1 = select(w1, code, near_enough && taken_so_far == 1)
+          w2 = select(w2, code, near_enough && taken_so_far == 2)
+          w3 = select(w3, code, near_enough && taken_so_far == 3)
+          w4 = select(w4, code, near_enough && taken_so_far == 4)
+          w5 = select(w5, code, near_enough && taken_so_far == 5)
+          w6 = select(w6, code, near_enough && taken_so_far == 6)
+          w7 = select(w7, code, near_enough && taken_so_far == 7)
+          taken_so_far = taken_so_far + select(0, 1, near_enough)
+        }
+        u0 = w0
+        u1 = w1
+        u2 = w2
+        u3 = w3
+        u4 = w4
+        u5 = w5
+        u6 = w6
+        u7 = w7
+        counted = taken_so_far
+      }
+      r0 = u0
+      r1 = u1
+      r2 = u2
+      r3 = u3
+      r4 = u4
+      r5 = u5
+      r6 = u6
+      r7 = u7
+      count_all = counted
+    }
+    let received = render @size(px(columns, lines)) {
+      @format(rgba32float) out first: vec4f = vec4f(r0, r1, r2, r3)
+      @format(rgba32float) out last: vec4f = vec4f(r4, r5, r6, select(r7, -2, count_all > 8))
+    }
+  }
+  frame "Rest" "The picture without the points listed, which the sprites draw." {
+    let texel = vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(canvas)))
+    let squares = load_texel(listed.places, texel / 16, 0)
+    let id = f32(texel.x + 8192 * texel.y)
+    let taken = id == squares.x || id == squares.y || id == squares.z
+    let without = render {
+      @format(rgba16float) out kept: vec4f = select(load_texel(base, texel, 0), vec4f(0), taken)
+    }
+  }
+  out rest: texture "Rest" = without.kept
+  out lists: texture "Lists" = listed.places
+  out first: texture "Receivers" = received.first
+  out last: texture "More Receivers" = received.last
+}

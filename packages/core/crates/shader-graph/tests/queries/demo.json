@@ -6541,7 +6541,7 @@
 					],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-palette@b3f797687809a35c",
+					"definitionRef": "std-palette@2fe12095cba9f343",
 					"choices": [
 						[
 							{
@@ -6634,6 +6634,226 @@
 								"data": {
 									"values": {
 										"a852c19b-80e0-4cd9-b128-ce286c6b8386": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-palette-search",
+					"label": "Palette Search",
+					"aliases": [],
+					"heading": "Color",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-palette-search@20204fe357183c50",
+					"choices": [
+						[
+							{
+								"label": "OKLab",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "OKLch",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "sRGB",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Linear RGB",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "HSV",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 5.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Between Two",
+								"data": {
+									"values": {
+										"372622a1-4e59-4065-8640-7b6559cbe6ab": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Offset",
+								"data": {
+									"values": {
+										"372622a1-4e59-4065-8640-7b6559cbe6ab": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Light",
+								"data": {
+									"values": {
+										"dfcda895-f5ed-4db2-9203-7bcf14deeb6f": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Values",
+								"data": {
+									"values": {
+										"dfcda895-f5ed-4db2-9203-7bcf14deeb6f": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"258a1dee-5e93-4b2e-87e3-6bf393ff2765": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"258a1dee-5e93-4b2e-87e3-6bf393ff2765": 1.0
+									}
+								},
+								"isDefault": true
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-palette-table",
+					"label": "Palette Table",
+					"aliases": [],
+					"heading": "Color",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-palette-table@7fc9d4f970c8df9d",
+					"choices": [
+						[
+							{
+								"label": "Colors",
+								"data": {
+									"values": {
+										"33b30910-c65e-486e-8b28-4536d4f272d2": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "From Texture",
+								"data": {
+									"values": {
+										"33b30910-c65e-486e-8b28-4536d4f272d2": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "OKLab",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "OKLch",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "sRGB",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Linear RGB",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "HSV",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 5.0
 									}
 								},
 								"isDefault": false
@@ -11746,7 +11966,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-bokeh-gather@47cf767d85f48de7",
+					"definitionRef": "std-bokeh-gather@820e1847b2219e6f",
 					"choices": [
 						[
 							{
@@ -11988,6 +12208,19 @@
 							}
 						]
 					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-peaks",
+					"label": "Bokeh Peaks",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-peaks@c35b203b73024838",
+					"choices": [],
 					"disabled": false,
 					"deletable": false
 				},
@@ -19104,7 +19337,7 @@
 					],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-palette@b3f797687809a35c",
+					"definitionRef": "std-palette@2fe12095cba9f343",
 					"choices": [
 						[
 							{
@@ -19197,6 +19430,226 @@
 								"data": {
 									"values": {
 										"a852c19b-80e0-4cd9-b128-ce286c6b8386": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-palette-search",
+					"label": "Palette Search",
+					"aliases": [],
+					"heading": "Color",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-palette-search@20204fe357183c50",
+					"choices": [
+						[
+							{
+								"label": "OKLab",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "OKLch",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "sRGB",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Linear RGB",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "HSV",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"94a1c88a-13c2-4f96-8c09-b537f1f20167": 5.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Between Two",
+								"data": {
+									"values": {
+										"372622a1-4e59-4065-8640-7b6559cbe6ab": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Offset",
+								"data": {
+									"values": {
+										"372622a1-4e59-4065-8640-7b6559cbe6ab": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Light",
+								"data": {
+									"values": {
+										"dfcda895-f5ed-4db2-9203-7bcf14deeb6f": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Values",
+								"data": {
+									"values": {
+										"dfcda895-f5ed-4db2-9203-7bcf14deeb6f": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"258a1dee-5e93-4b2e-87e3-6bf393ff2765": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"258a1dee-5e93-4b2e-87e3-6bf393ff2765": 1.0
+									}
+								},
+								"isDefault": true
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-palette-table",
+					"label": "Palette Table",
+					"aliases": [],
+					"heading": "Color",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-palette-table@7fc9d4f970c8df9d",
+					"choices": [
+						[
+							{
+								"label": "Colors",
+								"data": {
+									"values": {
+										"33b30910-c65e-486e-8b28-4536d4f272d2": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "From Texture",
+								"data": {
+									"values": {
+										"33b30910-c65e-486e-8b28-4536d4f272d2": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "OKLab",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "OKLch",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "sRGB",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Linear RGB",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "HSV",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"a0a95315-32c4-43f9-81d1-8d55739530d5": 5.0
 									}
 								},
 								"isDefault": false
@@ -26444,7 +26897,7 @@
 					],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-dithering@8d1bb166b6ee8ea4",
+					"definitionRef": "std-dithering@6be35e4a63600d2d",
 					"choices": [
 						[
 							{
@@ -27738,7 +28191,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-bokeh-brute@d78fbacf193a424e",
+					"definitionRef": "std-bokeh-brute@7d6ae0bf5e9389e0",
 					"choices": [
 						[
 							{
@@ -27850,7 +28303,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-bokeh-gather@47cf767d85f48de7",
+					"definitionRef": "std-bokeh-gather@820e1847b2219e6f",
 					"choices": [
 						[
 							{
@@ -27971,7 +28424,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-bokeh-blur@6c6e3d242566ce3d",
+					"definitionRef": "std-bokeh-blur@fd28ea57696ae5ca",
 					"choices": [
 						[
 							{
@@ -28254,6 +28707,167 @@
 								"data": {
 									"values": {
 										"b533e24e-da73-4933-9409-8752db1ff186": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-peaks",
+					"label": "Bokeh Peaks",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-peaks@c35b203b73024838",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-sprite",
+					"label": "Bokeh Sprite",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-sprite@4896ceaf8ad7bbb2",
+					"choices": [
+						[
+							{
+								"label": "Blades",
+								"data": {
+									"values": {
+										"ba8d601c-0949-4768-9728-46570270a3aa": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Custom",
+								"data": {
+									"values": {
+										"ba8d601c-0949-4768-9728-46570270a3aa": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Layered Off",
+								"data": {
+									"values": {
+										"f3d67e55-78dc-40fd-a1c5-62089847e7e2": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Layered On",
+								"data": {
+									"values": {
+										"f3d67e55-78dc-40fd-a1c5-62089847e7e2": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Spread Off",
+								"data": {
+									"values": {
+										"151c5f07-b22f-4974-8fc0-b3b892fe1fa4": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Spread On",
+								"data": {
+									"values": {
+										"151c5f07-b22f-4974-8fc0-b3b892fe1fa4": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-sprites",
+					"label": "Bokeh Sprites",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-sprites@c2ea946e412bdafd",
+					"choices": [
+						[
+							{
+								"label": "Blades",
+								"data": {
+									"values": {
+										"7b06bc8c-3836-4a04-a204-312dbf597c71": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Custom",
+								"data": {
+									"values": {
+										"7b06bc8c-3836-4a04-a204-312dbf597c71": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Layered Off",
+								"data": {
+									"values": {
+										"5334e305-e894-4a0f-a1c5-cb197f9c86ba": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Layered On",
+								"data": {
+									"values": {
+										"5334e305-e894-4a0f-a1c5-cb197f9c86ba": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Spread Off",
+								"data": {
+									"values": {
+										"b0483f1a-efae-4bdd-b27c-107c6f1ede49": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Spread On",
+								"data": {
+									"values": {
+										"b0483f1a-efae-4bdd-b27c-107c6f1ede49": 1.0
 									}
 								},
 								"isDefault": false

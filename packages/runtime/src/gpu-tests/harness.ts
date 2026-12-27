@@ -235,12 +235,13 @@ export class TestGpu {
 	 * Milliseconds a frame of `plan` takes with the GPU kept busy, and the CPU part
 	 * of it spent encoding and submitting, from the fastest of a few runs. On WebGL 2
 	 * `submit` issues the recorded GL calls, so that part is included in `encoding`.
+	 * `gpu` is the median time the GPU spent on a frame's passes, where the device can time them.
 	 */
 	async frameTime(
 		plan: RenderPlan,
 		size: Size,
 		frames = 40,
-	): Promise<{ frame: number; encoding: number }> {
+	): Promise<{ frame: number; encoding: number; gpu?: number }> {
 		const { backend } = this.renderer;
 		const compiled = await this.compile(plan);
 		const state = compiled.fork();
@@ -263,11 +264,32 @@ export class TestGpu {
 		try {
 			await run();
 			const runs = [await run(), await run(), await run()];
-			return runs.reduce((best, r) => (r.frame < best.frame ? r : best));
+			const best = runs.reduce((best, r) => (r.frame < best.frame ? r : best));
+			const gpu = await this.gpuTime(state, size);
+			return gpu === undefined ? best : { ...best, gpu };
 		} finally {
 			state.destroy();
 			compiled.destroy();
 		}
+	}
+
+	/** The median milliseconds the GPU spends on a frame's passes over 30 frames, or nothing without timestamp queries. */
+	private async gpuTime(state: CompiledPlan, size: Size): Promise<number | undefined> {
+		const { timer } = this.renderer.backend;
+		if (!timer) return undefined;
+		const samples: number[] = [];
+		for (let i = 0; i < 40; i++) {
+			const timing = timer.begin();
+			await state.draw(
+				{ time: i / 60, delta: 1 / 60, frame: i },
+				{ size, colour: "srgb", presentation: { to: "none" }, timing },
+			);
+			const seconds = await timing?.end();
+			// The first frames warm the clock up.
+			if (seconds !== undefined && i >= 10) samples.push(seconds * 1000);
+		}
+		samples.sort((a, b) => a - b);
+		return samples[Math.floor(samples.length / 2)];
 	}
 
 	destroy() {

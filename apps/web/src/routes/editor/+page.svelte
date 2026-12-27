@@ -39,12 +39,9 @@
 	const devTools = new DevTools(dev);
 	setDevTools(devTools);
 
-	const preferences = new Preferences();
-	setPreferences(preferences);
+	setPreferences(new Preferences());
 
 	const preview = new Preview();
-	// Before a canvas asks for a renderer: a choice made later makes a second one.
-	preview.setBackendChoice(preferences.renderer);
 	setPreview(preview);
 	preview.play();
 	$effect(() => () => {

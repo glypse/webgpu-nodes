@@ -1,0 +1,28 @@
+case std-bokeh-sprites, enums [0, 0, 0], types []
+pass 0 57ee0cedbebfdac1 3792
+pass 1 08983d77710354b9 15173
+pass 2 92f562a9cff455e9 2329
+case std-bokeh-sprites, enums [0, 0, 1], types []
+pass 0 57ee0cedbebfdac1 3792
+pass 1 7a1411a0b54b47c8 15174
+pass 2 92f562a9cff455e9 2329
+case std-bokeh-sprites, enums [1, 0, 0], types []
+pass 0 57ee0cedbebfdac1 3792
+pass 1 379e8221e7d2b3cc 15174
+pass 2 92f562a9cff455e9 2329
+case std-bokeh-sprites, enums [1, 0, 1], types []
+pass 0 57ee0cedbebfdac1 3792
+pass 1 9c272dee34d28863 15175
+pass 2 92f562a9cff455e9 2329
+case std-bokeh-sprites, enums [0, 1, 0], types []
+pass 0 3139354c2483c964 12130
+pass 1 92f562a9cff455e9 2329
+case std-bokeh-sprites, enums [0, 1, 1], types []
+pass 0 8de953dbc777025d 12131
+pass 1 92f562a9cff455e9 2329
+case std-bokeh-sprites, enums [1, 1, 0], types []
+pass 0 85f9e32c5f3dc021 12131
+pass 1 92f562a9cff455e9 2329
+case std-bokeh-sprites, enums [1, 1, 1], types []
+pass 0 f9deb950be68ec0e 12132
+pass 1 92f562a9cff455e9 2329

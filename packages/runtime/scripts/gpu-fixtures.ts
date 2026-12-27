@@ -19,6 +19,7 @@ import type { Size } from "$player";
 
 import { parseGpuFixture } from "../src/gpu-tests/fixtures";
 import { graph, socket, type TestLink, type TestNode } from "../src/gpu-tests/harness";
+import { REFERENCE_PALETTE } from "./reference-palette";
 
 const FIXTURES = join(import.meta.dir, "../../../fixtures/gpu");
 /** Homebrew's `ffmpeg-full` on macOS (its `ffmpeg` has no libvpx), otherwise the one on the PATH. */
@@ -2445,6 +2446,175 @@ function ditherFixture(
 		},
 		expected ? [expected] : [],
 	);
+}
+
+/** A smooth picture with some grain, as group text that makes `image`; `gain` above 1 takes some values past white. */
+const DITHER_PICTURE = (gain: number) => `  let image = render {
+    @format(rgba16float) out color: vec4f = vec4f(${String(gain)} * vec3f(0.5 + 0.5 * sin(uv().x * 7 + uv().y * 3), 0.5 + 0.5 * cos(uv().y * 9 - uv().x * 2), uv().x * uv().y + 0.1 * fract(sin(dot(uv(), vec2f(12.9898, 78.233))) * 43758.5453)), 1)
+  }`;
+
+/** `side` squared random colours, as group text that makes `swatches`. */
+const RANDOM_SWATCHES = (
+	side: number,
+) => `  let swatches = render @size(px(${String(side)}, ${String(side)})) {
+    @format(rgba32float) out color: vec4f = vec4f(fract(sin(dot(uv(), vec2f(12.9898, 78.233))) * 43758.5453), fract(sin(dot(uv(), vec2f(39.346, 11.135))) * 24634.6345), fract(sin(dot(uv(), vec2f(73.156, 52.235))) * 31415.9265), 1)
+  }`;
+
+/**
+ * Dithering at 1080p to 256 palette colours from a texture, in blocks of `pixel`, timed. A frame
+ * measures every pass the palette needs, the lookup cube's included.
+ */
+function ditherTimingFixture(pixel: number): Fixture {
+	return textFixture(
+		`dither-time-1080p-palette-256-px${String(pixel)}`,
+		`group probe {
+${DITHER_PICTURE(1)}
+${RANDOM_SWATCHES(16)}
+  out result: vec4f = dithering(image.color, pixel_size = ${String(pixel)}, to = palette_colors, palette_from = from_texture, palette = swatches.color, texture_count = 256)
+}`,
+		[],
+		{
+			description: `Dithering a 1920 by 1080 picture to 256 palette colours in blocks of ${String(pixel)}, measured and not checked.`,
+			size: { width: 1920, height: 1080 },
+			format: FORMAT,
+			checks: [],
+			timed: true,
+		},
+	);
+}
+
+/**
+ * Dithering to a palette against the palette group as it was, which measured every color for every
+ * pixel: the same pixels, bit for bit. `swatches` is group text that makes the palette's texture,
+ * `count` colors of it; `common` is the settings both are given.
+ */
+function ditherReferenceFixture(
+	name: string,
+	description: string,
+	{
+		pixel,
+		count,
+		swatches,
+		space,
+		common = "",
+		gain = 1,
+	}: {
+		pixel: number;
+		count: number;
+		swatches: string;
+		space: string;
+		common?: string;
+		gain?: number;
+	},
+): Fixture {
+	const size = { width: 160, height: 90 };
+	const from = `palette_from = from_texture, palette = swatches.color, texture_count = ${String(count)}${common ? `, ${common}` : ""}`;
+	const source = `${REFERENCE_PALETTE}
+group probe {
+${DITHER_PICTURE(gain)}
+${swatches}
+  let source_map = render {
+    @format(rgba16float) out pixel: vec4f = premultiply(sample_texture(image.color, uv(), linear, clamp, 0).color)
+  }
+  let columns = (vec2i(texture_size(source_map, 0).size) + vec2i(${String(pixel - 1)})) / vec2i(${String(pixel)})
+  let blocks = render @size(px(columns.x, columns.y)) {
+    @format(rgba16float) out mean: vec4f = block_mean(source_map, vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(columns))), ${String(pixel)})
+  }
+  let screen = dither_pattern(pattern = bayer_4, pixel_size = ${String(pixel)})
+  let totals = load_texel(blocks.mean, screen.cell, 0)
+  let wanted = reference_palette(totals.xyz / max(totals.w, 0.0000001), ${from}, space = ${space}, threshold = clamp(screen.value, 0, 1))
+  let got = dithering(image.color, pixel_size = ${String(pixel)}, to = palette_colors, ${from}, distance_in = ${space})
+  out result: vec4f = vec4f(abs(got.xyz - wanted.color), 1)
+}`;
+	return textFixture(name, source, [], { description, size, format: FORMAT, checks: [] }, [
+		[expectedImage(size, () => [0, 0, 0, 1]), { maxError: 0 }],
+	]);
+}
+
+function ditherReferenceFixtures(): Fixture[] {
+	// A cluster of colors close together, one past white, some clear, and one that repeats another:
+	// many colors to a cell of the lookup cube, a color outside it, colors that aren't there.
+	const odd = `  let slot = i32(floor(uv().x * 8)) + 8 * i32(floor((1 - uv().y) * 8))
+  let grain = vec3f(fract(sin(f32(slot) * 12.9898) * 43758.5453), fract(sin(f32(slot) * 78.233) * 24634.6345), fract(sin(f32(slot) * 39.346) * 31415.9265))
+  let swatches = render @size(px(8, 8)) {
+    @format(rgba32float) out color: vec4f = vec4f(select(select(select(grain, vec3f(0.2, 0.5, 0.3) + 0.03 * grain, slot < 40), vec3f(3, 0.2, 0.1), slot == 5), vec3f(0.2, 0.5, 0.3), slot == 7), select(1.0, 0.0, slot % 11 == 0))
+  }`;
+	return [
+		ditherReferenceFixture(
+			"dither-palette-reference-256",
+			"Dithering to 256 colors in OKLab, one pixel a block, against measuring every color for every pixel: the same pixels.",
+			{ pixel: 1, count: 256, swatches: RANDOM_SWATCHES(16), space: "oklab" },
+		),
+		ditherReferenceFixture(
+			"dither-palette-reference-blocks",
+			"Dithering to 100 colors in sRGB, averaging values, blocks of 3, against measuring every color for every pixel: the same pixels.",
+			{
+				pixel: 3,
+				count: 100,
+				swatches: RANDOM_SWATCHES(10),
+				space: "srgb",
+				common: "average = values, pair_penalty = 0.5",
+			},
+		),
+		ditherReferenceFixture(
+			"dither-palette-reference-odd",
+			"Dithering a picture that goes past white to a palette with a cluster, a color past white, clear colors and a repeat, in HSV, blocks of 2, against measuring every color for every pixel: the same pixels.",
+			{
+				pixel: 2,
+				count: 64,
+				swatches: odd,
+				space: "hsv",
+				common: "weights = vec3f(2, 1, 0.5)",
+				gain: 1.4,
+			},
+		),
+	];
+}
+
+/** The palette group against the palette group as it was, at thresholds that change by the pixel: by the nearest two, and by offset. */
+function paletteReferenceFixture(): Fixture {
+	const size = { width: 160, height: 90 };
+	const both = (method: string) =>
+		["palette", "reference_palette"].map(
+			(group) =>
+				`${group}(color, palette_from = from_texture, palette = swatches.color, texture_count = 256, space = oklch, weights = vec3f(1, 2, 1), method = ${method}, spread = 0.7, threshold = fract(uv().x * 9 + uv().y * 5))`,
+		);
+	const [gotPair = "", wantedPair = ""] = both("between_two");
+	const [gotOffset = "", wantedOffset = ""] = both("offset");
+	const source = `${REFERENCE_PALETTE}
+group probe {
+${DITHER_PICTURE(1)}
+${RANDOM_SWATCHES(16)}
+  let color = load_texel(image.color, vec2i(floor(vec2f(uv().x, 1 - uv().y) * resolution())), 0).xyz
+  let got_pair = ${gotPair}
+  let wanted_pair = ${wantedPair}
+  let got_offset = ${gotOffset}
+  let wanted_offset = ${wantedOffset}
+  out result: vec4f = vec4f(length(got_pair.color - wanted_pair.color) + f32(got_pair.index != wanted_pair.index), length(got_offset.color - wanted_offset.color) + f32(got_offset.index != wanted_offset.index), f32(got_pair.nearest != wanted_pair.nearest), 1)
+}`;
+	return textFixture(
+		"palette-reference",
+		source,
+		[],
+		{
+			description:
+				"Palette over 256 colors in OKLch, by the nearest two and by offset, at thresholds that change by the pixel, against measuring every color for every pixel: the same colors and indices.",
+			size,
+			format: FORMAT,
+			checks: [],
+		},
+		[[expectedImage(size, () => [0, 0, 0, 1]), { maxError: 0 }]],
+	);
+}
+
+function ditherTimingFixtures(): Fixture[] {
+	return [
+		ditherTimingFixture(1),
+		ditherTimingFixture(2),
+		ditherTimingFixture(8),
+		...ditherReferenceFixtures(),
+		paletteReferenceFixture(),
+	];
 }
 
 function componentsFixtures(): Fixture[] {
@@ -6578,6 +6748,12 @@ const BOKEH_LIMITS = {
 	depthSubject: { maxError: 1e-3 },
 	depthOutside: { maxError: 0.012 },
 	depthScene: { maxMean: 0.0065, maxError: 0.12 },
+	lonePoints: {
+		map: { maxMean: 6e-5, maxError: 1e-3 },
+		custom: { maxMean: 2e-5, maxError: 4e-4 },
+		depth: { maxMean: 1e-4, maxError: 0.1 },
+		dense: { maxMean: 0.01, maxError: 0.12 },
+	},
 	custom: { maxMean: 2e-5, maxError: 1e-3 },
 	customTurned: { maxMean: 2e-4, maxError: 1.5e-3 },
 	sourceSize: { maxError: 0.002 },
@@ -6596,7 +6772,146 @@ function bokehFixtures(): Fixture[] {
 		...customFixtures(),
 		sourceSizeFixture(),
 		mapImageFixture(),
+		...lonePointFixtures(),
+		...bokehTimingFixtures(),
 	];
+}
+
+/** Group text for an image of `ground` with a lone point of each `[x, y, [r, g, b]]` pixel, `size` big. */
+function pointsPicture(
+	size: Size,
+	ground: number,
+	points: [number, number, [number, number, number]][],
+): string {
+	const at = (x: number, y: number) =>
+		`floor(uv().x * ${String(size.width)}) == ${String(x)} && floor((1 - uv().y) * ${String(size.height)}) == ${String(y)}`;
+	const lit = points
+		.map(
+			([x, y, [r, g, b]]) =>
+				`select(vec3f(0.0), vec3f(${String(r)}, ${String(g)}, ${String(b)}), ${at(x, y)})`,
+		)
+		.join(" + ");
+	return `  let image = render {
+    @format(rgba16float) out color: vec4f = vec4f(${lit} + ${String(ground)}, 1)
+  }`;
+}
+
+/** Group text for an image of `ground` with a lone point of 2 on a lattice 5 pixels apart, and two of 8 by the edges. */
+function latticePicture(size: Size, ground: number): string {
+	return `  let column = i32(floor(uv().x * ${String(size.width)}))
+  let row = i32(floor((1 - uv().y) * ${String(size.height)}))
+  let on_lattice = column >= 20 && column < 130 && column % 5 == 0 && row >= 20 && row < 90 && row % 5 == 0
+  let by_edge = row == 60 && (column == 3 || column == ${String(size.width - 4)})
+  let light = select(select(0.0, 8.0, by_edge), 2.0, on_lattice)
+  let image = render {
+    @format(rgba16float) out color: vec4f = vec4f(vec3f(light + ${String(ground)}), 1)
+  }`;
+}
+
+/**
+ * Lone bright points blurred at Normal, against Reference: their difference is what the gather
+ * costs, which the points drawn as the aperture's shape keep small.
+ */
+function lonePointFixtures(): Fixture[] {
+	const size = { width: 192, height: 120 };
+	const few: [number, number, [number, number, number]][] = [
+		[40, 40, [1, 1, 1]],
+		[100, 30, [5, 5, 5]],
+		[150, 80, [20, 8, 2]],
+		[60, 95, [1, 0.1, 0.1]],
+		[130, 45, [2, 2, 0.5]],
+	];
+	const ramp = `  let ramp = render {
+    @format(rgba16float) out v: vec4f = vec4f(vec3f(0.5 + 0.5 * uv().x), 1)
+  }`;
+	const aperture = `  let aperture_image = render @size(px(32, 32)) {
+    @format(rgba16float) out v: vec4f = vec4f(vec3f(select(0.0, 1.0, length(uv() - 0.5) < 0.45 && abs(uv().x - 0.5) < 0.3)), 1)
+  }`;
+	const fixture = (
+		name: string,
+		description: string,
+		picture: string,
+		args: string,
+		limits: ImageLimits,
+	) =>
+		textFixture(
+			name,
+			`group probe {
+${picture}
+${ramp}
+${aperture}
+  let normal_blur = bokeh_blur(image.color, radius = 0.1, quality = normal, ${args})
+  let reference_blur = bokeh_blur(image.color, radius = 0.1, quality = reference, ${args})
+  out result: vec4f = vec4f(abs(normal_blur.xyz * normal_blur.w - reference_blur.xyz * reference_blur.w), 1)
+}`,
+			[],
+			{ description, size, format: FORMAT, checks: [] },
+			[[expectedImage(size, () => [0, 0, 0, 1]), limits]],
+		);
+	return [
+		fixture(
+			"bokeh-lone-points-map",
+			"Five lone points of 1 to 20 blurred by a blur map that grows left to right, Normal against Reference.",
+			pointsPicture(size, 0.05, few),
+			"amount = blur_map, map = ramp.v, values = data",
+			BOKEH_LIMITS.lonePoints.map,
+		),
+		fixture(
+			"bokeh-lone-points-spread",
+			"Five lone points of 1 to 20 blurred by a blur map that grows left to right and spreads past sharper areas, Normal against Reference.",
+			pointsPicture(size, 0.05, few),
+			"amount = blur_map, map = ramp.v, values = data, map_edges = spread",
+			BOKEH_LIMITS.lonePoints.map,
+		),
+		fixture(
+			"bokeh-lone-points-custom",
+			"Five lone points of 1 to 20 blurred by an aperture image, Normal against Reference.",
+			pointsPicture(size, 0.05, few),
+			"aperture = custom, shape = aperture_image.v",
+			BOKEH_LIMITS.lonePoints.custom,
+		),
+		fixture(
+			"bokeh-lone-points-depth",
+			"Five lone points of 1 to 20 blurred by depth, Normal against Reference.",
+			pointsPicture(size, 0.05, few),
+			"amount = depth, depth_map = ramp.v, depth_type = near_is_black, values = data, focus = 0.5, focus_range = 0.02, far_blur = 0.5, max_radius = 0.1",
+			BOKEH_LIMITS.lonePoints.depth,
+		),
+		fixture(
+			"bokeh-lone-points-dense",
+			"A lattice of 308 points 5 pixels apart, with two by the picture's edges, blurred by a blur map: more points to a square and to a pixel than the sprites take, Normal against Reference.",
+			latticePicture(size, 0.05),
+			"amount = blur_map, map = ramp.v, values = data",
+			BOKEH_LIMITS.lonePoints.dense,
+		),
+	];
+}
+
+/** A blur map blur at Normal at 1080p, timed: a smooth picture, and with 250 lone points in it. */
+function bokehTimingFixtures(): Fixture[] {
+	const size = { width: 1920, height: 1080 };
+	return [false, true].map((points) =>
+		textFixture(
+			`bokeh-time-1080p-map${points ? "-points" : ""}`,
+			`group probe {
+  let image = render {
+    @format(rgba16float) out color: vec4f = vec4f(vec3f(0.3 + 0.25 * sin(uv().x * 9 + uv().y * 4) * cos(uv().y * 7) + 0.1 * smoothstep(0.7, 0.8, sin(uv().x * 31) * sin(uv().y * 23)))${points ? " + select(vec3f(0.0), vec3f(8.0, 6.0, 3.0), fract(floor(uv().x * 1920) * 0.0123 + floor((1 - uv().y) * 1080) * 0.4567) < 0.00012)" : ""}, 1)
+  }
+  let ramp = render {
+    @format(rgba16float) out v: vec4f = vec4f(vec3f(0.5 + 0.5 * uv().x), 1)
+  }
+  out result: vec4f = bokeh_blur(image.color, radius = 0.05, quality = normal, amount = blur_map, map = ramp.v, values = data)
+}`,
+			[],
+			{
+				description: `A 1920 by 1080 picture${points ? " with about 250 lone bright points in it" : ""} blurred at Normal by a blur map, measured and not checked.`,
+				size,
+				format: FORMAT,
+				checks: [],
+				timed: true,
+			},
+		),
+	);
 }
 
 /** How many times a noise fixture draws its pass in a frame: one pass is below what a frame's timing resolves. */
@@ -6807,6 +7122,7 @@ const fixtures: Fixture[] = [
 	...blockFixtures(),
 	...resampledFixtures(),
 	...paletteFixtures(),
+	...ditherTimingFixtures(),
 	...diffusionFixtures(),
 	...bokehFixtures(),
 ];

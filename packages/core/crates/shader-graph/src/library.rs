@@ -562,6 +562,26 @@ const SOURCES: &[(&str, &str)] = &[
         "std-voronoi-edge-ring",
         include_str!("library/std-voronoi-edge-ring.json"),
     ),
+    (
+        "std-bokeh-peaks",
+        include_str!("library/std-bokeh-peaks.json"),
+    ),
+    (
+        "std-bokeh-sprite",
+        include_str!("library/std-bokeh-sprite.json"),
+    ),
+    (
+        "std-bokeh-sprites",
+        include_str!("library/std-bokeh-sprites.json"),
+    ),
+    (
+        "std-palette-search",
+        include_str!("library/std-palette-search.json"),
+    ),
+    (
+        "std-palette-table",
+        include_str!("library/std-palette-table.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

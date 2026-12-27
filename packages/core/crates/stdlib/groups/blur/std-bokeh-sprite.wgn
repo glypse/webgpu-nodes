@@ -1,0 +1,49 @@
+@category(texture) @helper("Blur")
+group std-bokeh-sprite "Bokeh Sprite" {
+  in code: f32 "Position"
+  in base: texture "Premultiplied"
+  in coc: texture "Blur Amount"
+  in weight: texture "Aperture"
+  in axis: vec2f "Radius" = vec2f(1, 1)
+  in blade_count: i32 "Blade Count" = 6
+  in curvature: f32 "Curvature" = 0.25
+  in rotation: f32 "Rotation" = 0
+  in rim: f32 "Rim" = 0
+  in aperture: enum { blades "Blades", custom "Custom" } "Aperture"
+  in layered: bool "Layered" = false
+  in spread: bool "Spread" = false
+  in mean_square: f32 "Mean Square" = 1
+  in image_mean: vec4f "Image Mean" = vec4f(1)
+  in here: vec4f "Blur Here" = vec4f(0)
+  in texel: vec2i "Texel"
+  frame "Sprite" "One lone point's share here: the reference gather's, for a source that isn't near." {
+    let canvas = texture_size(base, 0).size
+    let is_near = here.y > 0.5
+    repeat select(0, 1, code >= 0) as seen {
+      state kept: vec4f = vec4f(0)
+      let at = vec2i(i32(code) % 8192, i32(code) / 8192 + seen * 0)
+      let found = load_texel(coc, at, 0)
+      let colour = load_texel(base, at, 0)
+      let step = uv() * vec2f(canvas) - vec2f(f32(at.x) + 0.5, f32(canvas.y) - f32(at.y) - 0.5)
+      let own = at.x == texel.x && at.y == texel.y
+      let source_size = found.x
+      let behind = !layered || is_near || found.z - here.z <= 0.03
+      let limited = select(min(source_size, here.x), here.x, is_near)
+      let used = select(source_size, limited, behind && !spread)
+      let offset = step / max(axis, vec2f(0.000001))
+      let distance = length(offset)
+      let area = match aperture { blades => 3.141592653589793 * mean_square, custom => 4.0 } * axis.x * axis.y * used * used
+      let blade = bokeh_edge(atan2(offset.y, offset.x + select(0, 0.000001, own)), blade_count, curvature, rotation)
+      let soft = max(length(step) / max(distance, 0.000001), 1)
+      let outer = clamp((used * blade - distance) * select(soft, max(axis.x, axis.y), own) + 0.5, 0, 1)
+      let inner = clamp((used * blade * 0.85 - distance) * select(soft, max(axis.x, axis.y), own) + 0.5, 0, 1)
+      let disc = vec4f(outer * (1 + rim) - inner * rim) / max(area * (1 + rim * 0.2775), 0.000001)
+      let shaped = sample_texture(weight, offset / max(used, 0.000001) * 0.5 + 0.5, linear, transparent, 0).color / (image_mean * max(area, 0.000001))
+      let spread_here = match aperture { blades => vec4f(disc), custom => shaped }
+      let point = select(vec4f(0), vec4f(1), own)
+      let footprint = select(spread_here, point, area <= 1)
+      kept += colour * footprint
+    }
+  }
+  out sum: vec4f "Sum" = kept
+}

@@ -72,11 +72,13 @@ group std-bokeh-blur "Bokeh Blur" {
   frame "Sampled" "Blur that varies, or an image's aperture: samples of the mip mapped layers, at the gather's resolution, then filled at the canvas'." {
     let samples = match quality { draft => 32, normal => 64, high => 192, reference => 64 }
     let resolution_scale = match quality { draft | normal => 0.5, high | reference => 1.0 }
-    let layers = bokeh_layers(source.premultiplied, coc, largest, resolution_scale)
+    let peaks = bokeh_peaks(source.premultiplied, coc, largest)
+    let layers = bokeh_layers(peaks.rest, coc, largest, resolution_scale)
     let tiles = bokeh_tiles(coc, largest)
-    let gathered = bokeh_gather(source.premultiplied, coc, layers.other_colour, layers.other_blur, layers.near_colour, layers.near_blur, tiles, weight, axis, blade_count, curvature, rotation, rim, aperture, layered, spread, samples, resolution_scale, edges)
+    let gathered = bokeh_gather(peaks.rest, coc, layers.other_colour, layers.other_blur, layers.near_colour, layers.near_blur, tiles, weight, axis, blade_count, curvature, rotation, rim, aperture, layered, spread, samples, resolution_scale, edges)
     let filled = bokeh_fill(gathered.colour, gathered.info, samples, resolution_scale)
-    let sampled = bokeh_compose(source.premultiplied, coc, filled, gathered.info, largest)
+    let sprites = bokeh_sprites(source.premultiplied, coc, peaks.lists, peaks.first, peaks.last, weight, axis, blade_count, curvature, rotation, rim, aperture, layered, spread, largest)
+    let sampled = bokeh_compose(peaks.rest, coc, filled, gathered.info, largest) + sprites.sum
   }
   let brute = bokeh_brute(source.premultiplied, coc, weight, axis, blade_count, curvature, rotation, aperture, layered, spread, rim, edges)
   let fast = match amount { uniform => match aperture { blades => exact, custom => sampled }, blur_map | depth => sampled }

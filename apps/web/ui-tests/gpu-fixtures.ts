@@ -4,7 +4,7 @@
  * skipped test. A row whose every fixture has a stored pass is "reused" and passes.
  *
  * `GPU_TESTS_ONLY` is the page's `?only=` filter, a part of the row's name. `GPU_TESTS_ALL=1`
- * draws every fixture again; passes are still stored.
+ * draws every fixture again; passes are still stored. What a timed fixture took is printed.
  */
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 
@@ -17,13 +17,22 @@ setDefaultTimeout(60_000);
 
 type Backend = "webgpu" | "webgl2";
 type Row = { name: string; state: string };
-type Run = { rows: Row[]; heading: string; keys: PassKeys };
+type Run = {
+	/** What the timed fixtures took, a line each. */
+	timings: string[];
+	rows: Row[];
+	heading: string;
+	keys: PassKeys;
+};
 
 const ROWS = `JSON.stringify([...document.querySelectorAll("main tbody tr")].map((tr) => {
 	const [name, , state] = [...tr.cells].map((cell) => cell.textContent.trim());
 	return { name, state };
 }))`;
 const HEADING = `document.querySelector("main h1")?.textContent ?? ""`;
+const TIMINGS = `JSON.stringify([...document.querySelectorAll("main tbody tr")]
+	.map((tr) => [...tr.cells].map((cell) => cell.textContent.trim()).join(" "))
+	.filter((row) => row.includes(" ms a frame")))`;
 const KEYS = `JSON.stringify(window.gpuTestsOutput ?? { reused: [], passed: [] })`;
 
 /**
@@ -51,6 +60,7 @@ async function runPage(backend: Backend, known: KnownPasses): Promise<Run> {
 		return {
 			rows: await evaluateJson<Row[]>(view, ROWS),
 			heading,
+			timings: await evaluateJson<string[]>(view, TIMINGS),
 			keys: await evaluateJson<PassKeys>(view, KEYS),
 		};
 	} finally {
@@ -62,10 +72,11 @@ async function runPage(backend: Backend, known: KnownPasses): Promise<Run> {
 /** Runs the page on `backend`, stores what passed, and declares its tests. */
 export async function gpuFixtureTests(backend: Backend): Promise<void> {
 	const store = await openStore(process.env.GPU_TESTS_ALL === "1");
-	const { rows, heading, keys } = await runPage(backend, await knownPasses(store));
+	const { rows, heading, keys, timings } = await runPage(backend, await knownPasses(store));
 	await touch(store, keys.reused);
 	await record(store, keys.passed);
 	afterAll(() => {
+		for (const timing of timings) console.log(timing);
 		console.log(heading.replace(/\s+/g, " ").trim());
 	});
 

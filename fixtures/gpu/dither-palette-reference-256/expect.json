@@ -1,0 +1,21 @@
+{
+	"description": "Dithering to 256 colors in OKLab, one pixel a block, against measuring every color for every pixel: the same pixels.",
+	"size": {
+		"width": 160,
+		"height": 90
+	},
+	"format": "rgba16float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 160,
+				"height": 90
+			},
+			"maxError": 0
+		}
+	]
+}
