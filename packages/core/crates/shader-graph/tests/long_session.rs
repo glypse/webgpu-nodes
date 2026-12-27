@@ -36,10 +36,11 @@ fn editor_reads(model: &GraphModel) {
     query(model, "renderPlan", options);
 }
 
-fn median(samples: &[f64]) -> f64 {
+/// The time of a window's quick runs, a quarter in: a run the machine holds up counts for nothing.
+fn quick(samples: &[f64]) -> f64 {
     let mut sorted = samples.to_vec();
     sorted.sort_by(f64::total_cmp);
-    sorted[sorted.len() / 2]
+    sorted[sorted.len() / 4]
 }
 
 /// Runs `step` `runs` times, then checks the last tenth of the runs took no
@@ -58,8 +59,8 @@ fn session(name: &str, runs: usize, settled: usize, mut step: impl FnMut(&mut Gr
         }
     }
     let window = runs / 10;
-    let first = median(&samples[..window]);
-    let last = median(&samples[runs - window..]);
+    let first = quick(&samples[..window]);
+    let last = quick(&samples[runs - window..]);
     println!(
         "{name}: first {first:.2} ms, last {last:.2} ms, {:?}",
         model.cache_sizes()

@@ -855,7 +855,7 @@ fn read_step(input: FrameInput, ty: Option<WgslType>) -> FrameStep {
 fn output_of(step: usize) -> FrameRef {
     FrameRef {
         step,
-        output: "value".to_owned(),
+        output: "value".into(),
         component: None,
     }
 }
@@ -1173,7 +1173,7 @@ fn a_frame_program_serialises_to_the_shape_the_runtime_reads() {
                     from: InputFrom::Ref {
                         reference: FrameRef {
                             step: 1,
-                            output: "size".to_owned(),
+                            output: "size".into(),
                             component: Some(0),
                         },
                     },
@@ -1238,7 +1238,7 @@ fn evaluate_frame_gives_each_wanted_value_flattened_as_f32() {
     )]);
     let component = FrameRef {
         step: 0,
-        output: "value".to_owned(),
+        output: "value".into(),
         component: Some(1),
     };
     assert_eq!(

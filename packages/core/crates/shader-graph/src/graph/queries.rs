@@ -37,7 +37,7 @@ use std::rc::Rc;
 
 use crate::codegen::{
     CodegenGraph, IgnoredValues, RenderPlan, ShaderOptions, UniformValue, editable_scopes,
-    generate_render_plan_reusing, has_curve_step, plan_uniform_inputs, plan_uniforms,
+    generate_render_plan_reusing, has_curve_step, plan_uniform_pairs, plan_uniforms,
     reachable_shader_hash, reachable_shader_hash_of, render_plan_wire_json, render_plan_wire_text,
     uniform_input_value, uniform_node,
 };
@@ -1249,16 +1249,14 @@ impl GraphModel {
                 previous.ignored.clone()
             }
             Some(previous) if same_inputs(&previous.plan, &plan) => {
-                let now = IgnoredValues::new(&plan_uniform_inputs(&plan).into_iter().collect());
+                let now = IgnoredValues::of_pairs(plan_uniform_pairs(&plan));
                 if now.id == previous.ignored.id {
                     previous.ignored.clone()
                 } else {
                     Rc::new(now)
                 }
             }
-            _ => Rc::new(IgnoredValues::new(
-                &plan_uniform_inputs(&plan).into_iter().collect(),
-            )),
+            _ => Rc::new(IgnoredValues::of_pairs(plan_uniform_pairs(&plan))),
         };
         let hash = reachable_shader_hash_of(&self.project, self.assets(), &ignored);
         let plan = Rc::new(CachedPlan::new(

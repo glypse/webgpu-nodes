@@ -680,16 +680,50 @@ pub fn cached_zone_analysis(
     doc: &GraphDocument,
     options: &ZoneOptions,
 ) -> std::rc::Rc<ZoneAnalysis> {
+    cached_zone_analysis_stamped(resolver, project, doc, options, None)
+}
+
+/// `cached_zone_analysis` for the document of definition `key`, with `options` the project's
+/// (`zone_options`): the document as it was and the same structure keep the analysis without
+/// reading the document again to tell.
+pub fn cached_zone_analysis_of(
+    resolver: &TypeResolver,
+    project: &GraphProject,
+    doc: &GraphDocument,
+    key: &str,
+    options: &ZoneOptions,
+) -> std::rc::Rc<ZoneAnalysis> {
+    let stamp = project
+        .doc_stamp(key)
+        .filter(|_| !doc.has_changes())
+        .map(|(born, revision)| (born, revision, options_digest(project, options)));
+    cached_zone_analysis_stamped(resolver, project, doc, options, stamp)
+}
+
+fn cached_zone_analysis_stamped(
+    resolver: &TypeResolver,
+    project: &GraphProject,
+    doc: &GraphDocument,
+    options: &ZoneOptions,
+    stamp: Option<(u64, u64, u128)>,
+) -> std::rc::Rc<ZoneAnalysis> {
+    let key = std::ptr::from_ref(doc) as usize;
+    let cache = &project.handles.zones;
+    if let Some(stamp) = stamp
+        && let Some(found) = cache.borrow().get(&key)
+        && found.2 == Some(stamp)
+    {
+        return found.1.clone();
+    }
     // The analysis depends on whether `doc` is the root, which the address and the
     // content don't tell: a freed document's address can come back for another.
     let root = is_root(project, doc);
     let fingerprint = zone_fingerprint(doc, options, root);
-    let key = std::ptr::from_ref(doc) as usize;
-    let cache = &project.handles.zones;
-    if let Some((known, analysis)) = cache.borrow().get(&key)
-        && *known == fingerprint
+    if let Some(found) = cache.borrow_mut().get_mut(&key)
+        && found.0 == fingerprint
     {
-        return analysis.clone();
+        found.2 = stamp;
+        return found.1.clone();
     }
     let analysis = std::rc::Rc::new(analyze_zones_checked(
         resolver,
@@ -710,8 +744,44 @@ pub fn cached_zone_analysis(
             .collect();
         cache.retain(|key, _| live.contains(key));
     }
-    cache.insert(key, (fingerprint, analysis.clone()));
+    cache.insert(key, (fingerprint, analysis.clone(), stamp));
     analysis
+}
+
+/// What `options` say, as a digest, found again only when the project's structure revision
+/// moves (they are the project's `zone_options`).
+fn options_digest(project: &GraphProject, options: &ZoneOptions) -> u128 {
+    let revision = project.structure_revision();
+    if let Some((at, digest)) = *project.handles.zone_options_digest.borrow()
+        && at == revision
+    {
+        return digest;
+    }
+    let mut bytes: Vec<u8> = Vec::new();
+    for set in options_sets(options) {
+        let mut sorted: Vec<&str> = set.iter().map(String::as_str).collect();
+        sorted.sort_unstable();
+        bytes.extend_from_slice(b"|set");
+        for s in sorted {
+            bytes.extend_from_slice(&(s.len() as u64).to_le_bytes());
+            bytes.extend_from_slice(s.as_bytes());
+        }
+    }
+    let digest = xxhash_rust::xxh3::xxh3_128(&bytes);
+    *project.handles.zone_options_digest.borrow_mut() = Some((revision, digest));
+    digest
+}
+
+fn options_sets(options: &ZoneOptions) -> [&FxHashSet<String>; 7] {
+    [
+        &options.simulating,
+        &options.looping,
+        &options.varying,
+        &options.computing,
+        &options.invoking,
+        &options.sharing,
+        &options.reading,
+    ]
 }
 
 fn zone_fingerprint(doc: &GraphDocument, options: &ZoneOptions, root: bool) -> u128 {
@@ -1243,284 +1313,289 @@ pub fn analyze_zones(
         .collect();
 
     let ids: Vec<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
-    let implicit: Vec<(&str, &str)> = zones
-        .values()
-        .map(|z| (z.input_id.as_str(), z.output_id.as_str()))
-        .collect();
-
-    type Flags = FxHashMap<String, BTreeSet<String>>;
-    let mut inside: Flags = FxHashMap::default();
-    let mut ancestors: FxHashMap<String, BTreeSet<String>> = FxHashMap::default();
-
-    fn enclosing(zones: &OrderedMap<Zone>, inside: &Flags, zone: &str) -> BTreeSet<String> {
-        zones
-            .get(zone)
-            .and_then(|z| inside.get(&z.output_id))
-            .cloned()
-            .unwrap_or_default()
-    }
-    /// The zone of a flag set with the most enclosing zones; ties go to the
-    /// smallest id.
-    fn innermost(
-        zones: &OrderedMap<Zone>,
-        inside: &Flags,
-        flags: &BTreeSet<String>,
-    ) -> Option<String> {
-        let mut best: Option<(&String, usize)> = None;
-        for z in flags {
-            let depth = enclosing(zones, inside, z).len();
-            if best.is_none_or(|(_, d)| depth > d) {
-                best = Some((z, depth));
-            }
-        }
-        best.map(|(z, _)| z.clone())
-    }
-
-    // An Invocation has no inputs, so no zone input reaches it: it belongs to
-    // the compute zones whose outputs it reaches, and its consumers follow.
-    let invocation_zones = invocation_zones(nodes, edges, &zones, options);
-
-    // 2. Propagate flags until no new link has to be invalidated.
-    for _ in 0..=edges.len() {
-        let valid: Vec<&GraphEdge> = edges.iter().filter(|e| !invalid.contains(&e.id)).collect();
-        let mut incoming: FxHashMap<&str, Vec<&GraphEdge>> = FxHashMap::default();
-        for e in &valid {
-            incoming.entry(&e.target).or_default().push(e);
-        }
-        inside = FxHashMap::default();
-        let mut after: Flags = FxHashMap::default();
-        let mut newly_invalid: Vec<String> = Vec::new();
-        let links: Vec<(&str, &str)> = valid
-            .iter()
-            .map(|e| (e.source.as_str(), e.target.as_str()))
-            .chain(implicit.iter().copied())
+    let mut node_zone: FxHashMap<String, Option<String>> = FxHashMap::default();
+    // Without a zone, no flag is propagated and no link breaks a zone's rules.
+    if zones.is_empty() && unpaired.is_empty() {
+        node_zone.extend(ids.iter().map(|id| ((*id).to_owned(), None)));
+    } else {
+        let implicit: Vec<(&str, &str)> = zones
+            .values()
+            .map(|z| (z.input_id.as_str(), z.output_id.as_str()))
             .collect();
-        for id in topo_order(&ids, &links) {
-            let node = node_by_id.get(id.as_str()).copied();
-            let mut ins: BTreeSet<String> = BTreeSet::new();
-            let mut aft: BTreeSet<String> = BTreeSet::new();
-            for e in incoming.get(id.as_str()).into_iter().flatten() {
-                ins.extend(inside.get(&e.source).into_iter().flatten().cloned());
-                aft.extend(after.get(&e.source).into_iter().flatten().cloned());
-            }
-            ins.extend(
-                invocation_zones
-                    .get(id.as_str())
-                    .into_iter()
-                    .flatten()
-                    .cloned(),
-            );
-            let zone = zone_of_boundary.get(&id).and_then(|z| zones.get(z));
-            if let Some(node) = node.filter(|n| root_only(n, &options.simulating)) {
-                if !ins.is_empty()
-                    && !matches!(node.node_type.as_str(), "frag-output" | "group-output")
-                {
-                    refused.insert(id.clone(), SIMULATION_REASON);
-                }
-                ins.clear();
-            }
-            let holds = |input: &str, groups: &FxHashSet<String>| {
-                node.is_some_and(|n| {
-                    n.is(input) || n.definition_ref().is_some_and(|r| groups.contains(r))
-                })
-            };
-            // Passes of their own can't run per pixel or per invocation.
-            for (held, in_repeat, in_compute) in [
-                (
-                    holds(PASS_REPEAT_INPUT, &options.looping),
-                    REPEAT_REASON,
-                    PASSES_IN_COMPUTE_REASON,
-                ),
-                (
-                    holds(COMPUTE_INPUT, &options.computing),
-                    COMPUTE_IN_REPEAT_REASON,
-                    COMPUTE_IN_COMPUTE_REASON,
-                ),
-            ] {
-                if !held {
-                    continue;
-                }
-                ins.retain(|z| {
-                    let reason = match zones.get(z).map(|zone| zone.kind) {
-                        Some(ZoneKind::Repeat) => in_repeat,
-                        Some(ZoneKind::Compute) => in_compute,
-                        _ => return true,
-                    };
-                    refused.insert(id.clone(), reason);
-                    false
-                });
-            }
-            if let Some(zone) = zone {
-                if id == zone.input_id {
-                    ins.insert(zone.id.clone());
-                }
-                if id == zone.output_id {
-                    ins.extend(inside.get(&zone.input_id).into_iter().flatten().cloned());
-                    ins.remove(&zone.id);
-                    aft.insert(zone.id.clone());
+
+        type Flags = FxHashMap<String, BTreeSet<String>>;
+        let mut inside: Flags = FxHashMap::default();
+        let mut ancestors: FxHashMap<String, BTreeSet<String>> = FxHashMap::default();
+
+        fn enclosing(zones: &OrderedMap<Zone>, inside: &Flags, zone: &str) -> BTreeSet<String> {
+            zones
+                .get(zone)
+                .and_then(|z| inside.get(&z.output_id))
+                .cloned()
+                .unwrap_or_default()
+        }
+        /// The zone of a flag set with the most enclosing zones; ties go to the
+        /// smallest id.
+        fn innermost(
+            zones: &OrderedMap<Zone>,
+            inside: &Flags,
+            flags: &BTreeSet<String>,
+        ) -> Option<String> {
+            let mut best: Option<(&String, usize)> = None;
+            for z in flags {
+                let depth = enclosing(zones, inside, z).len();
+                if best.is_none_or(|(_, d)| depth > d) {
+                    best = Some((z, depth));
                 }
             }
-            // Inside and after the same zone: the links bringing the inside
-            // flag in are the culprits.
-            for z in &ins {
-                if !aft.contains(z) {
-                    continue;
-                }
+            best.map(|(z, _)| z.clone())
+        }
+
+        // An Invocation has no inputs, so no zone input reaches it: it belongs to
+        // the compute zones whose outputs it reaches, and its consumers follow.
+        let invocation_zones = invocation_zones(nodes, edges, &zones, options);
+
+        // 2. Propagate flags until no new link has to be invalidated.
+        for _ in 0..=edges.len() {
+            let valid: Vec<&GraphEdge> =
+                edges.iter().filter(|e| !invalid.contains(&e.id)).collect();
+            let mut incoming: FxHashMap<&str, Vec<&GraphEdge>> = FxHashMap::default();
+            for e in &valid {
+                incoming.entry(&e.target).or_default().push(e);
+            }
+            inside = FxHashMap::default();
+            let mut after: Flags = FxHashMap::default();
+            let mut newly_invalid: Vec<String> = Vec::new();
+            let links: Vec<(&str, &str)> = valid
+                .iter()
+                .map(|e| (e.source.as_str(), e.target.as_str()))
+                .chain(implicit.iter().copied())
+                .collect();
+            for id in topo_order(&ids, &links) {
+                let node = node_by_id.get(id.as_str()).copied();
+                let mut ins: BTreeSet<String> = BTreeSet::new();
+                let mut aft: BTreeSet<String> = BTreeSet::new();
                 for e in incoming.get(id.as_str()).into_iter().flatten() {
-                    if inside.get(&e.source).is_some_and(|s| s.contains(z)) {
-                        newly_invalid.push(e.id.clone());
-                    }
+                    ins.extend(inside.get(&e.source).into_iter().flatten().cloned());
+                    aft.extend(after.get(&e.source).into_iter().flatten().cloned());
                 }
-            }
-            inside.insert(id.clone(), ins);
-            after.insert(id, aft);
-        }
-        // Inside two unrelated zones: keep the innermost chain, drop links
-        // bringing in foreign zones.
-        ancestors = zones
-            .keys()
-            .map(|z| (z.clone(), enclosing(&zones, &inside, z)))
-            .collect();
-        for id in &ids {
-            let own = zone_of_boundary.get(*id);
-            let mut flags = inside.get(*id).cloned().unwrap_or_default();
-            if let Some(own) = own {
-                flags.remove(own);
-            }
-            let Some(keep) = innermost(&zones, &inside, &flags) else {
-                continue;
-            };
-            let mut chain = ancestors.get(&keep).cloned().unwrap_or_default();
-            chain.insert(keep);
-            let foreign: Vec<&String> = flags.iter().filter(|z| !chain.contains(*z)).collect();
-            if foreign.is_empty() {
-                continue;
-            }
-            let mut suspects: Vec<&GraphEdge> =
-                incoming.get(*id).into_iter().flatten().copied().collect();
-            if let Some(zone) = own
-                .and_then(|z| zones.get(z))
-                .filter(|z| z.output_id == *id)
-            {
-                suspects.extend(
-                    incoming
-                        .get(zone.input_id.as_str())
+                ins.extend(
+                    invocation_zones
+                        .get(id.as_str())
                         .into_iter()
                         .flatten()
-                        .copied(),
+                        .cloned(),
                 );
-            }
-            for e in suspects {
-                if foreign
-                    .iter()
-                    .any(|z| inside.get(&e.source).is_some_and(|s| s.contains(*z)))
-                {
-                    newly_invalid.push(e.id.clone());
+                let zone = zone_of_boundary.get(&id).and_then(|z| zones.get(z));
+                if let Some(node) = node.filter(|n| root_only(n, &options.simulating)) {
+                    if !ins.is_empty()
+                        && !matches!(node.node_type.as_str(), "frag-output" | "group-output")
+                    {
+                        refused.insert(id.clone(), SIMULATION_REASON);
+                    }
+                    ins.clear();
                 }
+                let holds = |input: &str, groups: &FxHashSet<String>| {
+                    node.is_some_and(|n| {
+                        n.is(input) || n.definition_ref().is_some_and(|r| groups.contains(r))
+                    })
+                };
+                // Passes of their own can't run per pixel or per invocation.
+                for (held, in_repeat, in_compute) in [
+                    (
+                        holds(PASS_REPEAT_INPUT, &options.looping),
+                        REPEAT_REASON,
+                        PASSES_IN_COMPUTE_REASON,
+                    ),
+                    (
+                        holds(COMPUTE_INPUT, &options.computing),
+                        COMPUTE_IN_REPEAT_REASON,
+                        COMPUTE_IN_COMPUTE_REASON,
+                    ),
+                ] {
+                    if !held {
+                        continue;
+                    }
+                    ins.retain(|z| {
+                        let reason = match zones.get(z).map(|zone| zone.kind) {
+                            Some(ZoneKind::Repeat) => in_repeat,
+                            Some(ZoneKind::Compute) => in_compute,
+                            _ => return true,
+                        };
+                        refused.insert(id.clone(), reason);
+                        false
+                    });
+                }
+                if let Some(zone) = zone {
+                    if id == zone.input_id {
+                        ins.insert(zone.id.clone());
+                    }
+                    if id == zone.output_id {
+                        ins.extend(inside.get(&zone.input_id).into_iter().flatten().cloned());
+                        ins.remove(&zone.id);
+                        aft.insert(zone.id.clone());
+                    }
+                }
+                // Inside and after the same zone: the links bringing the inside
+                // flag in are the culprits.
+                for z in &ins {
+                    if !aft.contains(z) {
+                        continue;
+                    }
+                    for e in incoming.get(id.as_str()).into_iter().flatten() {
+                        if inside.get(&e.source).is_some_and(|s| s.contains(z)) {
+                            newly_invalid.push(e.id.clone());
+                        }
+                    }
+                }
+                inside.insert(id.clone(), ins);
+                after.insert(id, aft);
             }
-        }
-        // A zone inside itself, through the zones it's inside, would leave the
-        // chain of parents without an end. No cycle of links need show it.
-        if newly_invalid.is_empty()
-            && let Some((zone, outer)) = zone_inside_itself(&zones, &ancestors)
-        {
-            for id in [&zone.input_id, &zone.output_id] {
-                for e in incoming.get(id.as_str()).into_iter().flatten() {
-                    if inside.get(&e.source).is_some_and(|s| s.contains(outer)) {
+            // Inside two unrelated zones: keep the innermost chain, drop links
+            // bringing in foreign zones.
+            ancestors = zones
+                .keys()
+                .map(|z| (z.clone(), enclosing(&zones, &inside, z)))
+                .collect();
+            for id in &ids {
+                let own = zone_of_boundary.get(*id);
+                let mut flags = inside.get(*id).cloned().unwrap_or_default();
+                if let Some(own) = own {
+                    flags.remove(own);
+                }
+                let Some(keep) = innermost(&zones, &inside, &flags) else {
+                    continue;
+                };
+                let mut chain = ancestors.get(&keep).cloned().unwrap_or_default();
+                chain.insert(keep);
+                let foreign: Vec<&String> = flags.iter().filter(|z| !chain.contains(*z)).collect();
+                if foreign.is_empty() {
+                    continue;
+                }
+                let mut suspects: Vec<&GraphEdge> =
+                    incoming.get(*id).into_iter().flatten().copied().collect();
+                if let Some(zone) = own
+                    .and_then(|z| zones.get(z))
+                    .filter(|z| z.output_id == *id)
+                {
+                    suspects.extend(
+                        incoming
+                            .get(zone.input_id.as_str())
+                            .into_iter()
+                            .flatten()
+                            .copied(),
+                    );
+                }
+                for e in suspects {
+                    if foreign
+                        .iter()
+                        .any(|z| inside.get(&e.source).is_some_and(|s| s.contains(*z)))
+                    {
                         newly_invalid.push(e.id.clone());
-                        refused.insert(e.target.clone(), MUTUAL_NESTING_REASON);
                     }
                 }
             }
-        }
-        if newly_invalid.is_empty() {
-            break;
-        }
-        invalid.extend(newly_invalid);
-    }
-
-    // 3. Nesting, depth and membership.
-    let parents: Vec<(String, Option<String>, usize)> = zones
-        .keys()
-        .map(|z| {
-            let outer = ancestors.get(z).cloned().unwrap_or_default();
-            (z.clone(), innermost(&zones, &inside, &outer), outer.len())
-        })
-        .collect();
-    for (id, parent, depth) in parents {
-        let zone = zones.get_mut(&id).expect("listed");
-        zone.parent = parent;
-        zone.depth = depth;
-    }
-    let mut node_zone: FxHashMap<String, Option<String>> = FxHashMap::default();
-    let mut memberships: Vec<(String, String)> = Vec::new();
-    for id in &ids {
-        if let Some(own) = zone_of_boundary.get(*id) {
-            node_zone.insert((*id).to_owned(), Some(own.clone()));
-            continue;
-        }
-        let zone = innermost(
-            &zones,
-            &inside,
-            &inside.get(*id).cloned().unwrap_or_default(),
-        );
-        node_zone.insert((*id).to_owned(), zone.clone());
-        let mut z = zone;
-        while let Some(current) = z {
-            memberships.push((current.clone(), (*id).to_owned()));
-            z = zones.get(&current).and_then(|zone| zone.parent.clone());
-        }
-    }
-    for (zone, member) in memberships {
-        zones.get_mut(&zone).expect("known").members.insert(member);
-    }
-    let nested: Vec<(String, String, String)> = zones
-        .values()
-        .map(|z| (z.id.clone(), z.input_id.clone(), z.output_id.clone()))
-        .collect();
-    for (id, input, output) in nested {
-        let mut z = zones.get(&id).and_then(|z| z.parent.clone());
-        while let Some(current) = z {
-            let outer = zones.get_mut(&current).expect("known");
-            outer.members.insert(input.clone());
-            outer.members.insert(output.clone());
-            z = outer.parent.clone();
-        }
-    }
-
-    // 4. Links may stay in a zone or enter nested zones, never leave one.
-    let contains = |outer: &str, inner: Option<&String>| -> bool {
-        let mut z = inner.cloned();
-        while let Some(current) = z {
-            if current == outer {
-                return true;
+            // A zone inside itself, through the zones it's inside, would leave the
+            // chain of parents without an end. No cycle of links need show it.
+            if newly_invalid.is_empty()
+                && let Some((zone, outer)) = zone_inside_itself(&zones, &ancestors)
+            {
+                for id in [&zone.input_id, &zone.output_id] {
+                    for e in incoming.get(id.as_str()).into_iter().flatten() {
+                        if inside.get(&e.source).is_some_and(|s| s.contains(outer)) {
+                            newly_invalid.push(e.id.clone());
+                            refused.insert(e.target.clone(), MUTUAL_NESTING_REASON);
+                        }
+                    }
+                }
             }
-            z = zones.get(&current).and_then(|zone| zone.parent.clone());
+            if newly_invalid.is_empty() {
+                break;
+            }
+            invalid.extend(newly_invalid);
         }
-        false
-    };
-    let side_zone = |id: &str, boundary_is: fn(&Zone) -> &str| -> Option<String> {
-        let zone = zone_of_boundary.get(id).and_then(|z| zones.get(z));
-        match zone {
-            Some(zone) if id == boundary_is(zone) => zone.parent.clone(),
-            _ => node_zone.get(id).cloned().flatten(),
-        }
-    };
-    let mut leaving: Vec<String> = Vec::new();
-    for e in edges {
-        if invalid.contains(&e.id) {
-            continue;
-        }
-        let from = side_zone(&e.source, |z| &z.output_id);
-        let to = side_zone(&e.target, |z| &z.input_id);
-        if let Some(from) = from
-            && !contains(&from, to.as_ref())
-        {
-            leaving.push(e.id.clone());
-        }
-    }
-    invalid.extend(leaving);
 
+        // 3. Nesting, depth and membership.
+        let parents: Vec<(String, Option<String>, usize)> = zones
+            .keys()
+            .map(|z| {
+                let outer = ancestors.get(z).cloned().unwrap_or_default();
+                (z.clone(), innermost(&zones, &inside, &outer), outer.len())
+            })
+            .collect();
+        for (id, parent, depth) in parents {
+            let zone = zones.get_mut(&id).expect("listed");
+            zone.parent = parent;
+            zone.depth = depth;
+        }
+        let mut memberships: Vec<(String, String)> = Vec::new();
+        for id in &ids {
+            if let Some(own) = zone_of_boundary.get(*id) {
+                node_zone.insert((*id).to_owned(), Some(own.clone()));
+                continue;
+            }
+            let zone = innermost(
+                &zones,
+                &inside,
+                &inside.get(*id).cloned().unwrap_or_default(),
+            );
+            node_zone.insert((*id).to_owned(), zone.clone());
+            let mut z = zone;
+            while let Some(current) = z {
+                memberships.push((current.clone(), (*id).to_owned()));
+                z = zones.get(&current).and_then(|zone| zone.parent.clone());
+            }
+        }
+        for (zone, member) in memberships {
+            zones.get_mut(&zone).expect("known").members.insert(member);
+        }
+        let nested: Vec<(String, String, String)> = zones
+            .values()
+            .map(|z| (z.id.clone(), z.input_id.clone(), z.output_id.clone()))
+            .collect();
+        for (id, input, output) in nested {
+            let mut z = zones.get(&id).and_then(|z| z.parent.clone());
+            while let Some(current) = z {
+                let outer = zones.get_mut(&current).expect("known");
+                outer.members.insert(input.clone());
+                outer.members.insert(output.clone());
+                z = outer.parent.clone();
+            }
+        }
+
+        // 4. Links may stay in a zone or enter nested zones, never leave one.
+        let contains = |outer: &str, inner: Option<&String>| -> bool {
+            let mut z = inner.cloned();
+            while let Some(current) = z {
+                if current == outer {
+                    return true;
+                }
+                z = zones.get(&current).and_then(|zone| zone.parent.clone());
+            }
+            false
+        };
+        let side_zone = |id: &str, boundary_is: fn(&Zone) -> &str| -> Option<String> {
+            let zone = zone_of_boundary.get(id).and_then(|z| zones.get(z));
+            match zone {
+                Some(zone) if id == boundary_is(zone) => zone.parent.clone(),
+                _ => node_zone.get(id).cloned().flatten(),
+            }
+        };
+        let mut leaving: Vec<String> = Vec::new();
+        for e in edges {
+            if invalid.contains(&e.id) {
+                continue;
+            }
+            let from = side_zone(&e.source, |z| &z.output_id);
+            let to = side_zone(&e.target, |z| &z.input_id);
+            if let Some(from) = from
+                && !contains(&from, to.as_ref())
+            {
+                leaving.push(e.id.clone());
+            }
+        }
+        invalid.extend(leaving);
+    }
     let mut reasons: OrderedMap<&'static str> = OrderedMap::default();
     for edge in edges {
         if !invalid.contains(&edge.id) {

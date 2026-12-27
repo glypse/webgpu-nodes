@@ -33,9 +33,38 @@ pub struct ResolvedNodeTypes {
     pub resolved_outputs: Vec<NodeOutputDef>,
     /// On a group node: the types its definition's variables take for it.
     pub bindings: Option<TypeBindings>,
+    /// `resolved_outputs`' value types by id, made when first asked for.
+    output_types: LazyOutputTypes,
+}
+
+/// The value types of a node's outputs by id. It is what `resolved_outputs` says, so it takes no
+/// part in comparing or showing a node's types.
+#[derive(Clone, Default)]
+struct LazyOutputTypes(std::cell::OnceCell<BTreeMap<String, WgslType>>);
+
+impl PartialEq for LazyOutputTypes {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for LazyOutputTypes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("..")
+    }
 }
 
 impl ResolvedNodeTypes {
+    /// The value type of each output, by id.
+    pub fn output_types(&self) -> &BTreeMap<String, WgslType> {
+        self.output_types.0.get_or_init(|| {
+            self.resolved_outputs
+                .iter()
+                .map(|o| (o.id.clone(), o.ty.value_type()))
+                .collect()
+        })
+    }
+
     /// The placeholder for a node read through its own cycle of links.
     fn unresolved() -> Self {
         Self {
@@ -44,6 +73,7 @@ impl ResolvedNodeTypes {
             resolved_inputs: Vec::new(),
             resolved_outputs: Vec::new(),
             bindings: None,
+            output_types: LazyOutputTypes::default(),
         }
     }
 
@@ -748,6 +778,7 @@ impl Env<'_> {
             resolved_inputs,
             resolved_outputs,
             bindings: None,
+            output_types: LazyOutputTypes::default(),
         }
     }
 }

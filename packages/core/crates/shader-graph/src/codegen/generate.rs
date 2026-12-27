@@ -357,14 +357,9 @@ fn needed_edges<'a>(
             .filter(|&k| is_live(&live_items, ends[k].1, &edges[k].target_handle))
             .collect();
         // The nodes reaching a seed, seeds first in document order, then breadth first.
-        let mut reverse: Vec<Vec<usize>> = vec![Vec::new(); count];
-        for &k in &active {
-            reverse[ends[k].1].push(k);
-        }
-        let mut paired_into: Vec<Vec<usize>> = vec![Vec::new(); count];
-        for &(output, input) in &paired {
-            paired_into[output].push(input);
-        }
+        // The links and pairs into each node, in order, as runs of one list each.
+        let (reverse_at, reverse) = runs(count, active.iter().map(|&k| (ends[k].1, k)));
+        let (paired_at, paired_into) = runs(count, paired.iter().copied());
         // What is read of each node so far: a group node's grows as its readers
         // are found, and it's gone through again for the inputs that adds.
         let mut read_of: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); count];
@@ -385,27 +380,35 @@ fn needed_edges<'a>(
             }
             queue.push_back(i);
         }
+        let mut linked: Vec<(usize, Option<&str>)> = Vec::new();
         while let Some(current) = queue.pop_front() {
+            let into = &reverse[reverse_at[current]..reverse_at[current + 1]];
             let used = nodes
                 .get(current)
-                .filter(|n| n.is(NODE_GROUP) && !reverse[current].is_empty())
+                .filter(|n| n.is(NODE_GROUP) && !into.is_empty())
                 .and_then(|n| live_inputs(n, &read_of[current]));
-            let linked = reverse[current].iter().filter_map(|&k| {
+            linked.clear();
+            for &k in into {
                 let used = used
                     .as_ref()
                     .is_none_or(|used| used.contains(&edges[k].target_handle));
                 pruned |= !used;
                 if !used || followed[k] {
-                    return None;
+                    continue;
                 }
                 followed[k] = true;
-                Some((ends[k].0, Some(edges[k].source_handle.as_str())))
-            });
-            let linked: Vec<(usize, Option<&str>)> = linked
-                .chain(paired_into[current].iter().map(|&input| (input, None)))
-                .collect();
-            for (source, handle) in linked {
-                let more = handle.is_some_and(|h| read_of[source].insert(h));
+                linked.push((ends[k].0, Some(edges[k].source_handle.as_str())));
+            }
+            linked.extend(
+                paired_into[paired_at[current]..paired_at[current + 1]]
+                    .iter()
+                    .map(|&input| (input, None)),
+            );
+            for &(source, handle) in &linked {
+                // Only a group node's reads are asked for again, so only its are kept.
+                let more = handle.is_some_and(|h| {
+                    nodes.get(source).is_some_and(|n| n.is(NODE_GROUP)) && read_of[source].insert(h)
+                });
                 if !reachable[source] {
                     reachable[source] = true;
                     order.push(source);
@@ -445,6 +448,28 @@ fn needed_edges<'a>(
             };
         }
     }
+}
+
+/// `pairs` (a key below `count`, a value) as the runs of values each key has, in order: the
+/// offsets of the runs and the values, so the run of key `k` is `values[offsets[k]..offsets[k + 1]]`.
+fn runs(
+    count: usize,
+    pairs: impl Iterator<Item = (usize, usize)> + Clone,
+) -> (Vec<usize>, Vec<usize>) {
+    let mut offsets = vec![0usize; count + 2];
+    for (key, _) in pairs.clone() {
+        offsets[key + 2] += 1;
+    }
+    for at in 2..offsets.len() {
+        offsets[at] += offsets[at - 1];
+    }
+    let mut values = vec![0usize; offsets[count + 1]];
+    for (key, value) in pairs {
+        values[offsets[key + 1]] = value;
+        offsets[key + 1] += 1;
+    }
+    offsets.pop();
+    (offsets, values)
 }
 
 fn prefixed_ident(prefix: &str, id: &str) -> String {
@@ -1034,7 +1059,14 @@ impl<'a> BodyEmitter<'a> {
 
     /// The WGSL variable of a node, unique across the unrolled copies of its body.
     fn var(&self, node: &str) -> String {
-        format!("{}{}", var_name(node), self.suffix(node))
+        let mut name = var_name(node);
+        for (zone, i) in &self.unrolling {
+            if self.in_zone(zone, node) {
+                use std::fmt::Write;
+                let _ = write!(name, "_u{i}");
+            }
+        }
+        name
     }
 
     /// Names a node's workgroup array: unique across the instances and unrolled copies of its body.
@@ -1510,34 +1542,24 @@ impl<'a> BodyEmitter<'a> {
                     let (ty, value) = self.known_edge(state, edge)?;
                     items.push(crate::nodes::cpu::convert(&value, ty, target));
                 }
-                operands.insert(input.id.clone(), items);
+                operands.insert(input.id.as_str(), items);
             } else {
                 let fallback = descriptor.default_value(&input.id).copied();
                 let value = self.known_input(state, node, &input.id, target, fallback.as_ref())?;
-                values.insert(input.id.clone(), value);
+                values.insert(input.id.as_str(), value);
             }
         }
-        let present: Vec<String> = types
+        let present: Vec<&str> = types
             .resolved_inputs
             .iter()
             .filter(|i| self.is_present(&node.id, &i.id))
-            .map(|i| i.id.clone())
+            .map(|i| i.id.as_str())
             .collect();
 
         let params: BTreeMap<String, Vec<f64>> = descriptor
             .params
             .iter()
             .map(|p| (p.key.clone(), p.value.clone()))
-            .collect();
-        let input_types: BTreeMap<String, WgslType> = types
-            .input_types
-            .iter()
-            .map(|(id, t)| (id.clone(), t.value_type()))
-            .collect();
-        let output_types: BTreeMap<String, WgslType> = types
-            .resolved_outputs
-            .iter()
-            .map(|o| (o.id.clone(), o.ty.value_type()))
             .collect();
         let inputs = KnownInputs {
             values: &values,
@@ -1547,8 +1569,8 @@ impl<'a> BodyEmitter<'a> {
         };
         let outputs = cpu(&crate::types::CpuCtx {
             inputs: &inputs,
-            input_types: &input_types,
-            output_types: &output_types,
+            input_types: &types.input_types,
+            output_types: types.output_types(),
             output_type: types.output_type.value_type(),
             resolved_inputs: &types.resolved_inputs,
             data: &node.data,

@@ -437,6 +437,19 @@ pub enum FrameLogItem {
 }
 
 impl FrameRead {
+    fn path(&self) -> &Rc<[String]> {
+        match self {
+            Self::IsFrame { path, .. }
+            | Self::AllFrame { path, .. }
+            | Self::Refused { path, .. }
+            | Self::MayVary { path, .. }
+            | Self::Hoist { path, .. }
+            | Self::Dynamic { path, .. }
+            | Self::Scan { path, .. }
+            | Self::Sources { path, .. } => path,
+        }
+    }
+
     fn path_mut(&mut self) -> &mut Rc<[String]> {
         match self {
             Self::IsFrame { path, .. }
@@ -470,30 +483,56 @@ fn retarget_items(
     moved: &mut FxHashMap<*const String, Rc<[String]>>,
 ) -> Rc<[FrameLogItem]> {
     log.iter()
-        .map(|item| match item {
-            FrameLogItem::One(read) => {
-                let mut read = (**read).clone();
-                let path = read.path_mut();
-                if path.starts_with(from) {
-                    *path = moved
-                        .entry(Rc::as_ptr(path).cast::<String>())
-                        .or_insert_with(|| {
-                            if path.len() == from.len() {
-                                to.clone()
-                            } else {
-                                to.iter()
-                                    .chain(path[from.len()..].iter())
-                                    .cloned()
-                                    .collect()
-                            }
-                        })
-                        .clone();
-                }
-                FrameLogItem::One(Rc::new(read))
-            }
-            FrameLogItem::Many(group) => FrameLogItem::Many(retarget_items(group, from, to, moved)),
-        })
+        .map(|item| retarget_item(item, from, to, moved).unwrap_or_else(|| item.clone()))
         .collect()
+}
+
+/// `item` retargeted, or `None` when nothing in it is asked of the instances at `from`.
+fn retarget_item(
+    item: &FrameLogItem,
+    from: &[String],
+    to: &Rc<[String]>,
+    moved: &mut FxHashMap<*const String, Rc<[String]>>,
+) -> Option<FrameLogItem> {
+    match item {
+        FrameLogItem::One(read) => {
+            if !read.path().starts_with(from) {
+                return None;
+            }
+            let mut read = (**read).clone();
+            let path = read.path_mut();
+            *path = moved
+                .entry(Rc::as_ptr(path).cast::<String>())
+                .or_insert_with(|| {
+                    if path.len() == from.len() {
+                        to.clone()
+                    } else {
+                        to.iter()
+                            .chain(path[from.len()..].iter())
+                            .cloned()
+                            .collect()
+                    }
+                })
+                .clone();
+            Some(FrameLogItem::One(Rc::new(read)))
+        }
+        FrameLogItem::Many(group) => {
+            let items: Vec<Option<FrameLogItem>> = group
+                .iter()
+                .map(|item| retarget_item(item, from, to, moved))
+                .collect();
+            if items.iter().all(Option::is_none) {
+                return None;
+            }
+            Some(FrameLogItem::Many(
+                items
+                    .into_iter()
+                    .zip(group.iter())
+                    .map(|(moved, item)| moved.unwrap_or_else(|| item.clone()))
+                    .collect(),
+            ))
+        }
+    }
 }
 
 /// The questions of a log, each once.

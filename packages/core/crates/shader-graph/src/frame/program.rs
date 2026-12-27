@@ -118,11 +118,29 @@ impl<'de> Deserialize<'de> for FrameSource {
     }
 }
 
+thread_local! {
+    static VALUE: Rc<str> = Rc::from("value");
+}
+
+/// The output named `value`, which nearly every step has, shared.
+fn value_output() -> Rc<str> {
+    VALUE.with(Rc::clone)
+}
+
+/// An output's name, as a reference holds it.
+fn output_name(name: &str) -> Rc<str> {
+    if name == "value" {
+        value_output()
+    } else {
+        Rc::from(name)
+    }
+}
+
 /// An output of a step of a frame program, or one component of it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FrameRef {
     pub step: usize,
-    pub output: String,
+    pub output: Rc<str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub component: Option<usize>,
 }
@@ -1054,7 +1072,7 @@ impl<'g> FrameCompiler<'g> {
                             .entry(loop_id.clone())
                             .or_insert_with(|| FrameRef {
                                 step: at,
-                                output: "value".to_owned(),
+                                output: value_output(),
                                 component: None,
                             });
                     }
@@ -1112,14 +1130,14 @@ impl<'g> FrameCompiler<'g> {
 
     /// The links a node's value reads, as (source node index, handle), in the
     /// order of the inputs it reads.
-    fn read_links(&self, instance: &Rc<Instance<'g>>, node: usize) -> Vec<(usize, String)> {
+    fn read_links(&self, instance: &Rc<Instance<'g>>, node: usize) -> Vec<(usize, &'g str)> {
         let mut found = Vec::new();
         let mut add = |input: &str| {
             for (e, source) in instance.feeds_at(node) {
                 if e.target_handle == input
                     && let Some(source) = source
                 {
-                    found.push((source, e.source_handle.clone()));
+                    found.push((source, e.source_handle.as_str()));
                 }
             }
         };
@@ -1142,26 +1160,28 @@ impl<'g> FrameCompiler<'g> {
     /// would reach them, without recursing down a chain of links.
     fn compile_sources(&self, instance: &Rc<Instance<'g>>, node: usize) {
         // Each node's links are found once, though the walk asks for them thrice.
-        type Links = Rc<[(usize, String)]>;
-        let links: RefCell<FxHashMap<usize, Links>> = RefCell::default();
-        let links_of = |id: usize| -> Links {
-            if let Some(known) = links.borrow().get(&id) {
-                return known.clone();
+        let links: RefCell<FxHashMap<usize, Vec<(usize, &'g str)>>> = RefCell::default();
+        let found = |id: usize| {
+            if !links.borrow().contains_key(&id) {
+                let read = self.read_links(instance, id);
+                links.borrow_mut().insert(id, read);
             }
-            let found: Links = self.read_links(instance, id).into();
-            links.borrow_mut().insert(id, found.clone());
-            found
         };
         visit_upstream(
             node,
-            |&id: &usize| links_of(id).iter().map(|(s, _)| *s).collect(),
             |&id: &usize| {
-                links_of(id)
+                found(id);
+                links.borrow()[&id].iter().map(|(s, _)| *s).collect()
+            },
+            |&id: &usize| {
+                found(id);
+                links.borrow()[&id]
                     .iter()
                     .all(|(s, h)| self.state.borrow().memo.contains(instance.id, *s, h))
             },
             |&id: &usize| {
-                for (s, h) in links_of(id).iter() {
+                found(id);
+                for (s, h) in links.borrow()[&id].iter() {
                     self.compile_at(instance, *s, h);
                 }
             },
@@ -1325,7 +1345,7 @@ impl<'g> FrameCompiler<'g> {
             // What the step reads was registered as its values were found, as for a new one.
             let reference = FrameRef {
                 step: at,
-                output: output.to_owned(),
+                output: output_name(output),
                 component: None,
             };
             return reference;
@@ -1335,7 +1355,7 @@ impl<'g> FrameCompiler<'g> {
         state.dynamics.push(dynamic);
         FrameRef {
             step: state.steps.len() - 1,
-            output: output.to_owned(),
+            output: output_name(output),
             component: None,
         }
     }
@@ -1393,7 +1413,7 @@ impl<'g> FrameCompiler<'g> {
                         from: InputFrom::Ref {
                             reference: FrameRef {
                                 step,
-                                output: "value".to_owned(),
+                                output: value_output(),
                                 component: None,
                             },
                         },
@@ -1403,7 +1423,7 @@ impl<'g> FrameCompiler<'g> {
             );
             return FrameRef {
                 step,
-                output: "value".to_owned(),
+                output: value_output(),
                 component: None,
             };
         }
@@ -1421,7 +1441,7 @@ impl<'g> FrameCompiler<'g> {
         {
             return FrameRef {
                 step,
-                output: "value".to_owned(),
+                output: value_output(),
                 component: None,
             };
         }
@@ -1730,8 +1750,19 @@ impl<'g> FrameCompiler<'g> {
     fn register_uniform(&self, input: UniformInput, value: UniformValue) -> String {
         let name = uniform_name(&input.node, &input.input);
         let mut state = self.state.borrow_mut();
-        state.uniforms.insert(name.clone(), value);
-        state.uniform_inputs.insert(name.clone(), input);
+        // A name read again keeps its place and takes the new value.
+        match state.uniforms.get_mut(&name) {
+            Some(known) => *known = value,
+            None => {
+                state.uniforms.insert(name.clone(), value);
+            }
+        }
+        match state.uniform_inputs.get_mut(&name) {
+            Some(known) => *known = input,
+            None => {
+                state.uniform_inputs.insert(name.clone(), input);
+            }
+        }
         name
     }
 
@@ -1979,7 +2010,7 @@ impl<'g> FrameCompiler<'g> {
         Some(self.reference(
             FrameRef {
                 step: index,
-                output: handle.to_owned(),
+                output: output_name(handle),
                 component: None,
             },
             ty,

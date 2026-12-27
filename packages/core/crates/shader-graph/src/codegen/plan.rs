@@ -800,7 +800,10 @@ impl<'g> PlanBuilder<'_, 'g> {
                                     FrameSource::Uniform(name)
                                     | FrameSource::TextureSize(name)
                                     | FrameSource::BufferLength(name),
-                            } => grew |= names.insert(name.clone()),
+                            } if !names.contains(name) => {
+                                names.insert(name.clone());
+                                grew = true;
+                            }
                             _ => {}
                         }
                     }

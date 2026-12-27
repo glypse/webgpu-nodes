@@ -27,7 +27,7 @@ use crate::frame::{FrameResult, FrameValueAnalysis};
 use crate::given::{Place, is_given};
 use crate::graph::{
     GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, MAX_GROUP_INSTANCES,
-    NODE_GROUP, REROUTE,
+    NODE_GROUP, REROUTE, ROOT_ID,
 };
 use crate::nodes::block::ARRAY_TO_TEXTURE;
 use crate::nodes::{
@@ -45,9 +45,9 @@ use crate::zones::{
     COMPUTE_OUTPUT, DEFAULT_BUFFER_LENGTH, DEFAULT_DOMAIN_SIZE, DOMAIN_SETTING, DOMAIN_SIZE_HANDLE,
     PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT, TEXELS_SETTING,
     WORKGROUP_SETTING, ZoneAnalysis, ZoneKind, ZoneOptions, buffer_length_handle,
-    cached_zone_analysis, has_domain_size, item_buffer_element, keeps_textures,
-    kept_buffer_element, parse_size_setting, size_node_of, texture_position_handle, zone_items,
-    zone_options,
+    cached_zone_analysis, cached_zone_analysis_of, has_domain_size, item_buffer_element,
+    keeps_textures, kept_buffer_element, parse_size_setting, size_node_of, texture_position_handle,
+    zone_items, zone_options,
 };
 
 /// What a value linked to a Texture input is rendered into: the canvas' size, in half float.
@@ -892,36 +892,56 @@ impl<'g> TextureSources<'g> {
                 path,
                 None,
                 project.root(),
+                ROOT_ID,
                 TypeBindings::new(),
                 BTreeMap::new(),
             ));
         };
         let parent = self.instance(parent_path)?;
         let node = parent.doc.node(last)?;
-        let doc = project.document(node.definition_ref()?)?;
+        let definition = node.definition_ref()?;
+        let doc = project.document(definition)?;
         let index = parent.doc.index_of(node)? as u32;
         let bindings = parent.types(node).bindings.clone().unwrap_or_default();
         let constants = self.constants_of(&parent, node);
-        Some(self.document_instance(path, Some((parent.id, index)), doc, bindings, constants))
+        Some(self.document_instance(
+            path,
+            Some((parent.id, index)),
+            doc,
+            definition,
+            bindings,
+            constants,
+        ))
     }
 
     /// The zones of a document, as the instances of it have them.
     pub fn zone_analysis(&self, doc: &GraphDocument) -> Rc<ZoneAnalysis> {
-        self.doc_info(doc).zones.clone()
+        self.doc_info(doc, None).zones.clone()
     }
 
-    fn doc_info(&self, doc: &GraphDocument) -> Rc<DocInfo> {
+    /// A document's analysis: `definition` is the key of the definition it is, when it is known.
+    fn doc_info(&self, doc: &GraphDocument, definition: Option<&str>) -> Rc<DocInfo> {
         let key = std::ptr::from_ref(doc) as usize;
         if let Some(known) = self.docs.borrow().get(&key) {
             return known.clone();
         }
-        let info = Rc::new(DocInfo {
-            zones: cached_zone_analysis(
+        let zones = match definition {
+            Some(definition) => cached_zone_analysis_of(
+                self.graph.resolver,
+                self.graph.project,
+                doc,
+                definition,
+                &self.zone_options,
+            ),
+            None => cached_zone_analysis(
                 self.graph.resolver,
                 self.graph.project,
                 doc,
                 &self.zone_options,
             ),
+        };
+        let info = Rc::new(DocInfo {
+            zones,
             descriptors: RefCell::default(),
             scan: std::cell::Cell::default(),
         });
@@ -988,10 +1008,11 @@ impl<'g> TextureSources<'g> {
         path: &[String],
         parent: Option<(u32, u32)>,
         doc: &'g GraphDocument,
+        definition: &str,
         bindings: TypeBindings,
         constants: BTreeMap<String, i64>,
     ) -> Instance<'g> {
-        let info = self.doc_info(doc);
+        let info = self.doc_info(doc, Some(definition));
         Instance {
             id: u32::MAX,
             path: path.to_vec(),
@@ -1014,7 +1035,7 @@ impl<'g> TextureSources<'g> {
 
     /// The zones of a document, analysed once: they depend on the document alone.
     pub fn zones_of(&self, doc: &GraphDocument) -> Rc<ZoneAnalysis> {
-        self.doc_info(doc).zones.clone()
+        self.doc_info(doc, None).zones.clone()
     }
 
     /// Runs `f` with the enum tracing of an instance's document.
@@ -1995,23 +2016,23 @@ impl<'g> TextureSources<'g> {
     }
 
     /// The repeat zone a node is computed in, a Repeat Output's being around its loop.
-    fn zone_of(instance: &Instance<'g>, id: &str) -> Option<String> {
+    fn zone_of<'i>(instance: &'i Instance<'g>, id: &str) -> Option<&'i str> {
         let zones = &instance.zones;
         let own = zones
             .zone_of_boundary
             .get(id)
             .and_then(|z| zones.zones.get(z));
         let zone = match own {
-            Some(own) if id == own.output_id => own.parent.clone(),
-            Some(own) => Some(own.id.clone()),
-            None => zones.node_zone.get(id).cloned().flatten(),
+            Some(own) if id == own.output_id => own.parent.as_deref(),
+            Some(own) => Some(own.id.as_str()),
+            None => zones.node_zone.get(id).and_then(Option::as_deref),
         };
         // A zone keeping its items in textures is never in a repeat zone: what's
         // in one is computed by passes, and is in none.
         zone.filter(|z| {
             !zones
                 .zones
-                .get(z)
+                .get(*z)
                 .is_some_and(|zone| keeps_textures(Some(zone.kind)))
         })
     }
@@ -2100,7 +2121,7 @@ impl<'g> TextureSources<'g> {
         }
         done.insert(key.clone(), false);
         let zone = Self::zone_of(instance, id);
-        let mut reads = zone.is_some_and(|z| !closed.contains(&z));
+        let mut reads = zone.is_some_and(|z| !closed.contains(z));
         if !reads
             && is_input
             && let Some((caller, parent)) = path.split_last()

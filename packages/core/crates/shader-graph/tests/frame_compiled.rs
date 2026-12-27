@@ -85,12 +85,12 @@ fn refs_of(program: &FrameProgram) -> Vec<FrameRef> {
         for output in handles {
             refs.push(FrameRef {
                 step,
-                output: output.clone(),
+                output: output.as_str().into(),
                 component: None,
             });
             refs.push(FrameRef {
                 step,
-                output,
+                output: output.into(),
                 component: Some(1),
             });
         }

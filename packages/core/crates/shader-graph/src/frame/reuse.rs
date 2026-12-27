@@ -88,7 +88,7 @@ pub struct FrameReuse {
     /// Every definition's `born` and revision.
     stamps: FxHashMap<String, Option<(u64, u64)>>,
     instances: Vec<Option<InstanceSnap>>,
-    by_path: FxHashMap<Vec<String>, u32>,
+    by_path: FxHashMap<Rc<[String]>, u32>,
     pub(super) memo: OutputTable<Option<CompiledFrameValue>>,
     /// The textures whose sizes the steps read, by id.
     pub(super) sized: BTreeMap<String, crate::passes::TextureSource>,
@@ -175,7 +175,7 @@ impl FrameReuse {
                 };
                 docs.insert(key.to_owned(), snap);
             }
-            by_path.insert(instance.path.clone(), instance.id);
+            by_path.insert(instance.shared_path.clone(), instance.id);
             instances.push(Some(InstanceSnap {
                 doc: key.to_owned(),
                 bindings: instance.bindings.clone(),
@@ -714,7 +714,7 @@ impl<'g> Reusing<'g> {
         sources: &TextureSources<'g>,
         instance: &Instance<'g>,
     ) -> Option<u32> {
-        let old = *self.previous.by_path.get(&instance.path)?;
+        let old = *self.previous.by_path.get(instance.path.as_slice())?;
         let snap = self.previous.instances.get(old as usize)?.as_ref()?;
         let key = doc_key(sources, instance)?;
         if snap.doc != key

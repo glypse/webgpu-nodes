@@ -7,6 +7,8 @@
 //! the group node's own input is: its link, or its caller's in turn. An input of a group node
 //! that doesn't fall back has its default or the value stored on the node, so it is given.
 
+use std::borrow::Cow;
+
 use crate::graph::{GROUP_INPUT, GraphEdge, GraphNode, REROUTE};
 
 /// A document as computed for one group node, which `is_given` follows out of.
@@ -25,9 +27,10 @@ pub trait Place: Sized + Clone {
 
 /// Whether `input` of the node `node` of `place` is given a value.
 pub fn is_given<P: Place>(place: P, node: &str, input: &str) -> bool {
+    // Owned only once a group's own input is followed outward.
     let mut place = place;
-    let mut node = node.to_owned();
-    let mut input = input.to_owned();
+    let mut node = Cow::Borrowed(node);
+    let mut input = Cow::Borrowed(input);
     loop {
         let Some(mut edge) = place.link_into(&node, &input) else {
             return false;
@@ -48,7 +51,7 @@ pub fn is_given<P: Place>(place: P, node: &str, input: &str) -> bool {
         if !outer.falls_back(&group, &handle) {
             return true;
         }
-        (place, node, input) = (outer, group, handle);
+        (place, node, input) = (outer, Cow::Owned(group), Cow::Owned(handle));
     }
 }
 

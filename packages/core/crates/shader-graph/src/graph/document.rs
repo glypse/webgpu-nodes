@@ -1302,12 +1302,23 @@ pub(crate) struct GroupHandleCache {
     /// The group inputs that can pick a Match case, by definition address.
     pub(crate) pickers: RefCell<FxHashMap<usize, Rc<FxHashSet<String>>>>,
     /// Each document's zone analysis, by the document's address, with the
-    /// fingerprint of what it was analysed from: it holds while that matches.
-    pub(crate) zones: RefCell<FxHashMap<usize, (u128, Rc<crate::zones::ZoneAnalysis>)>>,
+    /// fingerprint of what it was analysed from: it holds while that matches. Also the
+    /// document's `born`, revision and a digest of the zone options it was found with, when the
+    /// document's key was known: it holds without the fingerprint while those are the same.
+    pub(crate) zones: RefCell<FxHashMap<usize, ZoneEntry>>,
     pub(crate) outside_compute: RefCell<FxHashMap<String, OutsideCompute>>,
     /// `zone_options`, with the structure revision it was found at.
     pub(crate) zone_options: RefCell<Option<(u64, Rc<crate::zones::ZoneOptions>)>>,
+    /// A digest of `zone_options`, with the structure revision it was found at.
+    pub(crate) zone_options_digest: RefCell<Option<(u64, u128)>>,
 }
+
+/// A document's zone analysis as `Handles::zones` keeps it.
+pub(crate) type ZoneEntry = (
+    u128,
+    Rc<crate::zones::ZoneAnalysis>,
+    Option<(u64, u64, u128)>,
+);
 
 /// The places of a document's nodes that need a compute zone, or nest a group, and are in
 /// none, with the `doc_stamp` of the document they were found in.

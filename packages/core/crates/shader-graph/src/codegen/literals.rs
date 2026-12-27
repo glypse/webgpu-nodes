@@ -12,13 +12,16 @@ pub fn ident_suffix(id: &str) -> String {
 /// digits and `_` becomes one `_`.
 pub(crate) fn push_ident_suffix(out: &mut String, id: &str) {
     if id.is_ascii() {
-        out.extend(id.bytes().map(|b| {
-            if b.is_ascii_alphanumeric() || b == b'_' {
-                b as char
-            } else {
-                '_'
+        // Runs of kept characters are copied whole.
+        let mut run = 0;
+        for (at, b) in id.bytes().enumerate() {
+            if !(b.is_ascii_alphanumeric() || b == b'_') {
+                out.push_str(&id[run..at]);
+                out.push('_');
+                run = at + 1;
             }
-        }));
+        }
+        out.push_str(&id[run..]);
     } else {
         out.extend(id.chars().map(|c| {
             if c.is_ascii_alphanumeric() || c == '_' {

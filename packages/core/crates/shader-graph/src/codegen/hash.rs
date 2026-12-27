@@ -238,28 +238,31 @@ impl IgnoredValues {
 
     /// Indexes uniform input keys, `node|input`.
     pub(crate) fn new(ignored: &FxHashSet<String>) -> Self {
+        Self::of_pairs(ignored.iter().filter_map(|key| key.split_once('|')))
+    }
+
+    /// Indexes the inputs of nodes, as (node, input) pairs.
+    pub(crate) fn of_pairs<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let mut sorted: Vec<(&str, &str)> = pairs.into_iter().collect();
+        sorted.sort_unstable();
+        sorted.dedup();
         let mut by_node: FxHashMap<String, Vec<String>> = FxHashMap::default();
-        for key in ignored {
-            if let Some((node, input)) = key.split_once('|') {
-                by_node
-                    .entry(node.to_owned())
-                    .or_default()
-                    .push(input.to_owned());
+        let mut digest = Xxh3::new();
+        for (at, &(node, input)) in sorted.iter().enumerate() {
+            if at == 0 || sorted[at - 1].0 != node {
+                by_node.insert(node.to_owned(), Vec::new());
             }
-        }
-        for names in by_node.values_mut() {
-            names.sort_unstable();
+            if let Some(names) = by_node.get_mut(node) {
+                names.push(input.to_owned());
+            }
+            digest.update(node.as_bytes());
+            digest.update(b"|");
+            digest.update(input.as_bytes());
+            digest.update(&[SEPARATOR]);
         }
         let id = if by_node.is_empty() {
             0
         } else {
-            let mut keys: Vec<&String> = ignored.iter().collect();
-            keys.sort_unstable();
-            let mut digest = Xxh3::new();
-            for key in keys {
-                digest.update(key.as_bytes());
-                digest.update(&[SEPARATOR]);
-            }
             digest.digest().max(1)
         };
         Self { by_node, id }
@@ -437,6 +440,19 @@ struct NodeIdentity<'a> {
 #[derive(Serialize)]
 struct EdgeIdentity<'a>(&'a str, &'a str, &'a str, &'a str);
 
+/// The canonical serialisation of a node or link, ended by the separator, in one exact allocation.
+fn serialised<T: Serialize>(value: &T) -> Box<[u8]> {
+    thread_local! {
+        static SCRATCH: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    }
+    SCRATCH.with_borrow_mut(|bytes| {
+        bytes.clear();
+        serde_json::to_writer(&mut *bytes, value).expect("identity serialises");
+        bytes.push(SEPARATOR);
+        Box::from(bytes.as_slice())
+    })
+}
+
 /// The serialised interface, nodes and links of a document, without node
 /// labels, and without the values `ignored` names. Its group handles and
 /// defaults are the definition's, when it has one.
@@ -539,19 +555,12 @@ impl DocIdentities<'_> {
         let revision = self.record.and_then(|r| r.nodes.get(&node.id)).copied();
         memoised_digest(&mut self.memo.nodes, &node.id, revision, removed, || {
             let data = identity_data(node, removed);
-            let mut bytes = Vec::new();
-            serde_json::to_writer(
-                &mut bytes,
-                &NodeIdentity {
-                    id: &node.id,
-                    node_type: &node.node_type,
-                    group: node.definition_ref(),
-                    data,
-                },
-            )
-            .expect("node serialises");
-            bytes.push(SEPARATOR);
-            bytes
+            serialised(&NodeIdentity {
+                id: &node.id,
+                node_type: &node.node_type,
+                group: node.definition_ref(),
+                data,
+            })
         })
     }
 
@@ -559,14 +568,12 @@ impl DocIdentities<'_> {
     pub(crate) fn edge(&mut self, e: &GraphEdge) -> u128 {
         let revision = self.record.and_then(|r| r.edges.get(&e.id)).copied();
         memoised_digest(&mut self.memo.edges, &e.id, revision, &[], || {
-            let mut bytes = Vec::new();
-            serde_json::to_writer(
-                &mut bytes,
-                &EdgeIdentity(&e.source, &e.source_handle, &e.target, &e.target_handle),
-            )
-            .expect("edge serialises");
-            bytes.push(SEPARATOR);
-            bytes
+            serialised(&EdgeIdentity(
+                &e.source,
+                &e.source_handle,
+                &e.target,
+                &e.target_handle,
+            ))
         })
     }
 }
@@ -591,19 +598,12 @@ fn hash_content<'n, 'e>(
             &removed,
             || {
                 let data = identity_data(node, &removed);
-                let mut bytes = Vec::new();
-                serde_json::to_writer(
-                    &mut bytes,
-                    &NodeIdentity {
-                        id: &node.id,
-                        node_type: &node.node_type,
-                        group: node.definition_ref(),
-                        data,
-                    },
-                )
-                .expect("node serialises");
-                bytes.push(SEPARATOR);
-                bytes
+                serialised(&NodeIdentity {
+                    id: &node.id,
+                    node_type: &node.node_type,
+                    group: node.definition_ref(),
+                    data,
+                })
             },
         );
     }
@@ -611,14 +611,12 @@ fn hash_content<'n, 'e>(
     for e in edges {
         let revision = record.and_then(|r| r.edges.get(&e.id)).copied();
         memoised(identity, &mut memo.edges, &e.id, revision, &[], || {
-            let mut bytes = Vec::new();
-            serde_json::to_writer(
-                &mut bytes,
-                &EdgeIdentity(&e.source, &e.source_handle, &e.target, &e.target_handle),
-            )
-            .expect("edge serialises");
-            bytes.push(SEPARATOR);
-            bytes
+            serialised(&EdgeIdentity(
+                &e.source,
+                &e.source_handle,
+                &e.target,
+                &e.target_handle,
+            ))
         });
     }
 }
@@ -631,7 +629,7 @@ fn memoised(
     id: &str,
     revision: Option<u64>,
     removed: &[&str],
-    serialise: impl FnOnce() -> Vec<u8>,
+    serialise: impl FnOnce() -> Box<[u8]>,
 ) {
     let Some(revision) = revision else {
         identity.write_bytes(&serialise());
@@ -647,7 +645,7 @@ fn memoised_digest(
     id: &str,
     revision: Option<u64>,
     removed: &[&str],
-    serialise: impl FnOnce() -> Vec<u8>,
+    serialise: impl FnOnce() -> Box<[u8]>,
 ) -> u128 {
     let digest_of = |bytes: &[u8]| {
         let mut identity = Identity::default();
@@ -672,7 +670,7 @@ fn variant<'e>(
     id: &str,
     revision: u64,
     removed: &[&str],
-    serialise: impl FnOnce() -> Vec<u8>,
+    serialise: impl FnOnce() -> Box<[u8]>,
 ) -> &'e Variant {
     let same = |known: &[String]| {
         known.len() == removed.len() && known.iter().zip(removed).all(|(a, b)| a == *b)
@@ -693,7 +691,7 @@ fn variant<'e>(
     let at = match known.variants.iter().position(|(names, ..)| same(names)) {
         Some(at) => at,
         None => {
-            let bytes = serialise().into_boxed_slice();
+            let bytes = serialise();
             if known.variants.len() >= MEMOISED_VARIANTS {
                 known.variants.remove(0);
             }
@@ -881,11 +879,19 @@ pub(crate) fn uniform_input_value(
 /// numbers are not among them where a frame step holds its points: an edit then needs the
 /// plan's frame program made again.
 pub fn plan_uniform_inputs(plan: &RenderPlan) -> BTreeSet<String> {
+    plan_uniform_pairs(plan)
+        .into_iter()
+        .map(|(node, input)| uniform_input_key(node, input))
+        .collect()
+}
+
+/// `plan_uniform_inputs` as (node, input) pairs.
+pub(crate) fn plan_uniform_pairs(plan: &RenderPlan) -> Vec<(&str, &str)> {
     let held = curve_names_held_by_frame(plan);
     plan.uniform_inputs
         .iter()
         .filter(|(name, input)| !(is_curve_number(&input.input) && held.contains(name.as_str())))
-        .map(|(_, input)| uniform_input_key(&input.node, &input.input))
+        .map(|(_, input)| (input.node.as_str(), input.input.as_str()))
         .collect()
 }
 

@@ -14,9 +14,9 @@ pub(super) type Known = (WgslType, Value);
 /// A read of an input that wasn't gathered marks the fold as failed rather
 /// than inventing a value for it.
 pub(super) struct KnownInputs<'a> {
-    pub values: &'a BTreeMap<String, Value>,
-    pub operands: &'a BTreeMap<String, Vec<Value>>,
-    pub present: &'a [String],
+    pub values: &'a BTreeMap<&'a str, Value>,
+    pub operands: &'a BTreeMap<&'a str, Vec<Value>>,
+    pub present: &'a [&'a str],
     pub missing: Cell<bool>,
 }
 
@@ -36,6 +36,6 @@ impl CpuInputs for KnownInputs<'_> {
     }
 
     fn is_present(&self, id: &str) -> bool {
-        self.present.iter().any(|p| p == id)
+        self.present.contains(&id)
     }
 }

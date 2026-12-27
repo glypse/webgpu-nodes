@@ -1,6 +1,7 @@
 //! A render plan as the runtime reads it: the field names and shapes the
 //! runtime package consumes. Frame programs serialise themselves (`FrameProgram`).
 
+use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{Map, Value, json};
 
 use super::glsl::GlslProgram;
@@ -8,7 +9,8 @@ use super::literals::{UniformInput, UniformValue};
 use super::plan::{CopyDecl, LoopDecl, LoopItem, PassDecl, PlanNode, RenderPlan, ResourceDecl};
 use super::program::{
     BufferAccess, ComputeDomain, ComputeProgram, DomainSource, PassProgram, ProgramBuffer,
-    ProgramSampler, ProgramTexture, ShaderProgram, UniformBlock, UniformField, UniformScalar,
+    ProgramSampler, ProgramStorage, ProgramTexture, ShaderProgram, UniformBlock, UniformField,
+    UniformScalar,
 };
 use super::target::SimulationStage;
 use crate::frame::FrameRef;
@@ -55,10 +57,119 @@ fn pass_text(pass: &PassDecl) -> serde_json::Result<&str> {
     Ok(match pass.wire.0.get() {
         Some(text) => text,
         None => {
-            let text = serde_json::to_string(&pass_json(pass))?;
+            let text = serde_json::to_string(&PassWire(pass))?;
             pass.wire.0.get_or_init(|| text)
         }
     })
+}
+
+/// A pass as `pass_json` has it, written without copying its code into a tree first.
+struct PassWire<'a>(&'a PassDecl);
+
+impl Serialize for PassWire<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let pass = self.0;
+        let mut object = serializer.serialize_map(None)?;
+        object.serialize_entry("id", &pass.id)?;
+        match &pass.program {
+            PassProgram::Render(_) => object.serialize_entry("kind", "render")?,
+            PassProgram::Compute(_) => object.serialize_entry("kind", "compute")?,
+        }
+        object.serialize_entry("program", &ProgramWire(&pass.program))?;
+        object.serialize_entry("reads", &pass.reads)?;
+        object.serialize_entry("writes", &pass.writes)?;
+        if let Some(simulation) = &pass.simulation {
+            let mut sim = json!({ "id": simulation.id });
+            if let Some(stage) = simulation.stage {
+                sim["stage"] = json!(stage_id(stage));
+            }
+            object.serialize_entry("simulation", &sim)?;
+        }
+        object.end()
+    }
+}
+
+/// A pass's program as `program_json` and `compute_program_json` have it.
+struct ProgramWire<'a>(&'a PassProgram);
+
+impl Serialize for ProgramWire<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut object = serializer.serialize_map(None)?;
+        match self.0 {
+            PassProgram::Render(program) => {
+                object.serialize_entry("code", &program.code)?;
+                object.serialize_entry("vertexEntry", &program.vertex_entry)?;
+                object.serialize_entry("fragmentEntry", &program.fragment_entry)?;
+                object.serialize_entry("frame", &block_json(&program.frame, None))?;
+                object.serialize_entry("uniforms", &block_json(&program.uniforms, None))?;
+                object.serialize_entry(
+                    "frameValues",
+                    &block_json(&program.frame_values, Some(&program.frame_value_refs)),
+                )?;
+                object.serialize_entry("textures", &textures_json(&program.textures))?;
+                object.serialize_entry("samplers", &samplers_json(&program.samplers))?;
+                if let Some(targets) = &program.targets {
+                    let targets: Vec<Value> = targets.iter().map(|t| wgsl_type_json(*t)).collect();
+                    object.serialize_entry("targets", &targets)?;
+                }
+                if let Some(buffers) = buffers_json(&program.buffers) {
+                    object.serialize_entry("buffers", &buffers)?;
+                }
+                match &program.glsl {
+                    None => {}
+                    Some(Ok(glsl)) => object.serialize_entry("glsl", &GlslWire(glsl))?,
+                    Some(Err(error)) => {
+                        object.serialize_entry("glsl", &json!({ "error": error }))?;
+                    }
+                }
+            }
+            PassProgram::Compute(program) => {
+                object.serialize_entry("code", &program.code)?;
+                object.serialize_entry("entry", &program.entry)?;
+                object.serialize_entry("workgroupSize", &program.workgroup_size)?;
+                object.serialize_entry("frame", &block_json(&program.frame, None))?;
+                object.serialize_entry("uniforms", &block_json(&program.uniforms, None))?;
+                object.serialize_entry(
+                    "frameValues",
+                    &block_json(&program.frame_values, Some(&program.frame_value_refs)),
+                )?;
+                object.serialize_entry("textures", &textures_json(&program.textures))?;
+                object.serialize_entry("samplers", &samplers_json(&program.samplers))?;
+                object.serialize_entry("storage", &storage_json(&program.storage))?;
+                object.serialize_entry("workgroupMemory", &program.workgroup_memory)?;
+                object.serialize_entry("domain", &domain_json(&program.domain))?;
+                if let Some(buffers) = buffers_json(&program.buffers) {
+                    object.serialize_entry("buffers", &buffers)?;
+                }
+            }
+        }
+        object.end()
+    }
+}
+
+/// A program's GLSL as `glsl_json` has it.
+struct GlslWire<'a>(&'a GlslProgram);
+
+impl Serialize for GlslWire<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let glsl = self.0;
+        let mut object = serializer.serialize_map(None)?;
+        object.serialize_entry("vertexSource", &glsl.vertex_source)?;
+        object.serialize_entry("fragmentSource", &glsl.fragment_source)?;
+        let blocks: Vec<Value> = glsl
+            .blocks
+            .iter()
+            .map(|b| json!({ "binding": b.binding, "name": b.name }))
+            .collect();
+        object.serialize_entry("blocks", &blocks)?;
+        let samplers: Vec<Value> = glsl
+            .samplers
+            .iter()
+            .map(|s| json!({ "name": s.name, "texture": s.texture, "sampler": s.sampler }))
+            .collect();
+        object.serialize_entry("samplers", &samplers)?;
+        object.end()
+    }
 }
 
 /// The steps of the frame program that `text`, JSON of a plan or part of one, names. Only the
@@ -785,17 +896,7 @@ pub fn compute_program_json(program: &ComputeProgram) -> Value {
         "frameValues": block_json(&program.frame_values, Some(&program.frame_value_refs)),
         "textures": textures_json(&program.textures),
         "samplers": samplers_json(&program.samplers),
-        "storage": program
-            .storage
-            .iter()
-            .map(|s| {
-                let mut stored = json!({ "binding": s.binding, "format": s.format.id() });
-                if s.scattered {
-                    stored["scattered"] = json!(true);
-                }
-                stored
-            })
-            .collect::<Vec<_>>(),
+        "storage": storage_json(&program.storage),
         "workgroupMemory": program.workgroup_memory,
         "domain": domain_json(&program.domain),
     });
@@ -818,20 +919,41 @@ fn domain_json(domain: &ComputeDomain) -> Value {
 
 /// A program's buffer bindings, named only when it has some.
 fn set_buffers(program: &mut Value, buffers: &[ProgramBuffer]) {
-    if buffers.is_empty() {
-        return;
+    if let Some(buffers) = buffers_json(buffers) {
+        program["buffers"] = buffers;
     }
-    program["buffers"] = buffers
-        .iter()
-        .map(|b| {
-            json!({
-                "binding": b.binding,
-                "id": b.source.id(),
-                "element": b.source.element().ty().id(),
-                "write": b.access != BufferAccess::Read,
+}
+
+fn buffers_json(buffers: &[ProgramBuffer]) -> Option<Value> {
+    if buffers.is_empty() {
+        return None;
+    }
+    Some(
+        buffers
+            .iter()
+            .map(|b| {
+                json!({
+                    "binding": b.binding,
+                    "id": b.source.id(),
+                    "element": b.source.element().ty().id(),
+                    "write": b.access != BufferAccess::Read,
+                })
             })
+            .collect(),
+    )
+}
+
+fn storage_json(storage: &[ProgramStorage]) -> Vec<Value> {
+    storage
+        .iter()
+        .map(|s| {
+            let mut stored = json!({ "binding": s.binding, "format": s.format.id() });
+            if s.scattered {
+                stored["scattered"] = json!(true);
+            }
+            stored
         })
-        .collect();
+        .collect()
 }
 
 fn textures_json(textures: &[ProgramTexture]) -> Vec<Value> {
