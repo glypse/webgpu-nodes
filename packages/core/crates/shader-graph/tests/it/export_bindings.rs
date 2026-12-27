@@ -24,8 +24,6 @@ use shader_graph::layout::LayoutGraph;
 use shader_graph::props::PropsSchema;
 use ts_rs::{Config, TS};
 
-mod common;
-
 #[test]
 fn export_bindings() {
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/generated");
@@ -81,7 +79,7 @@ fn export_bindings() {
     LayoutGraph::export_all(&config).expect("LayoutGraph exports");
     ExportedPlan::export_all(&config).expect("the render section exports");
     ExportMeta::export_all(&config).expect("the metadata section exports");
-    common::format(&out);
+    crate::common::format(&out);
 }
 
 /// The export's generated types (the render section and the metadata) are as
@@ -110,13 +108,13 @@ fn export_types_are_current() {
         std::fs::copy(repo.join(name), dir.join(format!("checked-{name}")))
             .unwrap_or_else(|e| panic!("{name} is checked in: {e}"));
     }
-    common::format(&dir);
+    crate::common::format(&dir);
     for name in &names {
         let generated = std::fs::read_to_string(dir.join(name)).expect("generated");
         let checked = std::fs::read_to_string(dir.join(format!("checked-{name}"))).expect("copied");
         assert_eq!(
             generated, checked,
-            "{name} is stale: run `cargo test -p shader-graph --test export_bindings`"
+            "{name} is stale: run `cargo test -p shader-graph --test it export_bindings::`"
         );
     }
     std::fs::remove_dir_all(&dir).expect("the temporary directory is removed");

@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! MEMORY_PROJECTS="fixtures/perf/demo.json@3840x2160,fixtures/gpu/feature-robust-2048/project.json@2048x2048" \
-//!   cargo test -p shader-graph --test gpu_memory -- --ignored --nocapture
+//!   cargo test -p shader-graph --test it gpu_memory:: -- --ignored --nocapture
 //! ```
 
 use std::collections::HashMap;

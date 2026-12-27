@@ -66,7 +66,7 @@ In this order, each cheaper than the next:
 ```powershell
 cd packages\core
 cargo nextest run -p group-text-lsp --lib
-cargo nextest run -p group-text --test workspace
+cargo nextest run -p group-text --test it workspace::
 cd ..\..
 bun nx run player:test
 bun nx run export-checks:test
@@ -92,7 +92,7 @@ The native GPU fixtures (wgpu on your RTX 3070, through Vulkan or Direct3D 12):
 
 ```powershell
 cd packages\core
-cargo nextest run --workspace --test gpu_fixtures
+cargo nextest run --workspace --test it gpu_fixtures::
 ```
 
 If everything above passes, run the whole round once, in a log:

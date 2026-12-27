@@ -219,7 +219,7 @@ fn command_traces_are_current() {
     }
     assert!(
         stale.is_empty(),
-        "{count} traces checked, {} differ (or are missing): {stale:?}; run UPDATE_TRACES=1 cargo test -p shader-graph --test player_traces",
+        "{count} traces checked, {} differ (or are missing): {stale:?}; run UPDATE_TRACES=1 cargo test -p shader-graph --test it player_traces::",
         stale.len()
     );
 }

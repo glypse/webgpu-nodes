@@ -19,9 +19,7 @@ use shader_graph::export::plan_options;
 use shader_graph::graph::{ColorSpace as GraphColour, GraphModel, GraphProject, ROOT_ID};
 use shader_graph::node_tables;
 
-mod gpu_passes;
-
-use gpu_passes::{Key, Store};
+use crate::gpu_passes::{self, Key, Store};
 
 /// The stored passes, and what every key holds of this machine and the sources.
 struct Gate {

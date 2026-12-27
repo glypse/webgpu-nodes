@@ -1,6 +1,6 @@
 {
 	"node": "std-block-motion",
-	"skip": "a block motion runs compute zones over whole textures: its checks are stdlib/tests/block_match.rs and the block-* GPU fixtures",
+	"skip": "a block motion runs compute zones over whole textures: its checks are stdlib/tests/it/block_match.rs and the block-* GPU fixtures",
 	"cases": [],
 	"sweeps": []
 }

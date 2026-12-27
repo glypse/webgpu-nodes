@@ -47,7 +47,7 @@ Nx caches every check, lint, build and test, and shares the results between ever
 
 - **While editing**, run only what covers the edit, directly:
     - Rust unit tests: `cargo nextest run -p <crate> --lib <filter>`.
-    - Rust integration tests: `cargo nextest run --workspace --test <file> <filter>`. Not `-p` here: it picks other features for shared dependencies and compiles them again.
+    - Rust integration tests: `cargo nextest run --workspace --test it <file>::<test>`: a crate's integration tests are one program, `tests/it/main.rs`, with a module for each file (`frame_allocations` and `block_alloc` keep programs of their own, for their allocators: `--test frame_allocations`). Not `-p` here: it picks other features for shared dependencies and compiles them again.
     - A TypeScript test: `bun test --conditions=webgpu-nodes-source <file>` in its package.
     - One UI test file: `bun nx run web:ui-test-<file>`.
 - **To finish**, run the gates through Nx once. Don't run a whole suite with `cargo` or `bun` first: Nx can't reuse that run and repeats it.

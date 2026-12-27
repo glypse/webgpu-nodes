@@ -1,0 +1,40 @@
+//! The integration tests of `group-text` as one program, so the core is linked once.
+//! Run one module with `cargo nextest run --workspace --test it <module>::`.
+
+mod accepted_spellings;
+mod analysis;
+mod build_groups;
+mod check_apply;
+mod check_reach;
+mod completions;
+mod compute_zone;
+mod display_fields;
+mod document;
+mod edit_create_groups;
+mod edit_roundtrip;
+mod edits_default;
+mod enum_names;
+mod expr_depth;
+mod fixtures;
+mod held;
+mod incremental_types;
+mod library;
+mod literal_vectors;
+mod lowering;
+mod matching;
+mod max_iterations;
+mod perf_types;
+mod printing;
+mod project;
+mod rebuilds;
+mod round_trip;
+mod round_trip_gaps;
+mod shuffled;
+mod signatures;
+mod support;
+mod typed_fallback;
+mod typed_literals;
+mod typed_sockets;
+mod unchanged_passes;
+mod unroll;
+mod workspace;

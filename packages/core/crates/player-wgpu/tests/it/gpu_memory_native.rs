@@ -4,7 +4,7 @@
 //! ```text
 //! MEMORY_PROJECTS="fixtures/perf/demo.json@1920x1080,fixtures/gpu/feature-robust-2048/project.json@2048x2048" \
 //!   MEMORY_HINTS=performance MEMORY_AS=editor \
-//!   cargo test -p player-wgpu --test gpu_memory_native -- --ignored --nocapture
+//!   cargo test -p player-wgpu --test it gpu_memory_native:: -- --ignored --nocapture
 //! ```
 //!
 //! `MEMORY_AS=fixture` draws as `gpu_fixtures` does: a second plan that leaves nothing out, and

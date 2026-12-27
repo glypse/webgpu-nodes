@@ -19,7 +19,7 @@ Builds the standard library's groups from their group text sources into `crates/
 - `src/validate.rs`: compiles a node of each group for every combination of enum values and type variables (every pair of them, for a group with over `MAX_COMBINATIONS`) and validates the WGSL with naga.
 - `src/layout.rs`: `layout_headless`, through `GraphModel::layout_document`: the layout in `shader-graph/src/layout/`, no browser or editor.
 - `src/main.rs`: the `stdlib` command.
-- Tests, those whose names don't say enough: `tests/wgsl.rs` (each group's WGSL for each enum and type-variable case, against the hashes in `tests/wgsl/`; `UPDATE_WGSL=1` rewrites them and keeps the normalised text in the test's temporary directory for the diff); `tests/descriptions.rs` (library files match a build of the sources, every source is a library file, building twice is identical, every group validates as WGSL); `tests/compute.rs` (the compute groups evaluated on images made by throwaway groups); `tests/generated.rs` (each generated source is what its description prints, and each description has a source; `regenerate` is ignored and writes them); `tests/builder.rs` (the describing API, with throwaway groups); `tests/fixtures.rs` (the library's groups on the shared fixtures, through shader-graph's harness); `tests/blend_wgsl.rs` (a blend mode's program carries only that mode's code).
+- Tests, those whose names don't say enough: `tests/it/wgsl.rs` (each group's WGSL for each enum and type-variable case, against the hashes in `tests/wgsl/`; `UPDATE_WGSL=1` rewrites them and keeps the normalised text in the test's temporary directory for the diff); `tests/it/descriptions.rs` (library files match a build of the sources, every source is a library file, building twice is identical, every group validates as WGSL); `tests/it/compute.rs` (the compute groups evaluated on images made by throwaway groups); `tests/it/generated.rs` (each generated source is what its description prints, and each description has a source; `regenerate` is ignored and writes them); `tests/it/builder.rs` (the describing API, with throwaway groups); `tests/it/fixtures.rs` (the library's groups on the shared fixtures, through shader-graph's harness); `tests/it/blend_wgsl.rs` (a blend mode's program carries only that mode's code).
 
 ## Writing a group
 
@@ -27,7 +27,7 @@ Write `groups/<family>/<id>.wgn`, then `cargo run -p stdlib`: it builds the sour
 
 ## Generated groups
 
-To add one, describe it in `src/groups/` (a `GroupSpec` in `all()`), then `cargo test -p stdlib --test generated -- --ignored regenerate` writes its source. Run `cargo test -p stdlib` after any change: it fails when a generated source is stale.
+To add one, describe it in `src/groups/` (a `GroupSpec` in `all()`), then `cargo test -p stdlib --test it -- --ignored generated::regenerate` writes its source. Run `cargo test -p stdlib` after any change: it fails when a generated source is stale.
 
 ## Gotchas
 

@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! TIMING="blur-time-1080p-gaussian-0.1" TIMING_PATCH=patch.json \
-//!   cargo test -p player-wgpu --test pass_timing -- --ignored --nocapture
+//!   cargo test -p player-wgpu --test it pass_timing:: -- --ignored --nocapture
 //! ```
 //!
 //! `TIMING_PATCH` is a JSON list of `{ "find": "...", "replace": "..." }`, each applied to every

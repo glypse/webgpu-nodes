@@ -1,6 +1,6 @@
 {
 	"node": "std-reduce-texture",
-	"skip": "reads a texture: covered by crates/stdlib/tests/compute.rs and the compute GPU fixtures",
+	"skip": "reads a texture: covered by crates/stdlib/tests/it/compute.rs and the compute GPU fixtures",
 	"cases": [],
 	"sweeps": []
 }

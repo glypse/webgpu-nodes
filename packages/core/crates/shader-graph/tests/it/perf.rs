@@ -1,5 +1,5 @@
 //! Timings of the model on `fixtures/perf/large.json`. Ignored by default;
-//! run with `cargo test --release -p shader-graph --test perf -- --ignored --nocapture`.
+//! run with `cargo test --release -p shader-graph --test it perf:: -- --ignored --nocapture`.
 
 use std::collections::BTreeMap;
 use std::path::Path;

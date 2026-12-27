@@ -107,7 +107,7 @@
 			"cache": false,
 			"options": {
 				"commands": [
-					"cargo nextest run --workspace --no-fail-fast --test wgsl --test player_traces --test frame_compiled --test plans --test queries --test document_text --test two_steps",
+					"cargo nextest run --workspace --no-fail-fast --test it -E 'test(/^(wgsl|player_traces|frame_compiled|plans|queries|document_text|two_steps)::/)'",
 					"bun fmt crates ../../fixtures"
 				],
 				"parallel": false,

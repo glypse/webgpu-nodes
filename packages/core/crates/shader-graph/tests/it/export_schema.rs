@@ -1,6 +1,6 @@
 //! Writes the JSON Schemas of the saved formats and of the command and query
 //! surface into `fixtures/schema/`, generated from the serde types. Run with
-//! `cargo test -p shader-graph --test export_schema`; `schemas_are_up_to_date`
+//! `cargo test -p shader-graph --test it export_schema::`; `schemas_are_up_to_date`
 //! fails when a checked-in schema is stale.
 
 use std::fs;
@@ -11,8 +11,6 @@ use serde_json::{Map, Value, json};
 use shader_graph::graph::queries::Query;
 use shader_graph::graph::query_results::result_schemas;
 use shader_graph::graph::{BatchResult, GraphProject, GroupsFile, command_schema};
-
-mod common;
 
 fn out_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../fixtures/schema")
@@ -73,7 +71,7 @@ fn export_schema() {
         let text = serde_json::to_string_pretty(&schema).expect("a schema serialises");
         fs::write(out.join(name), text).unwrap_or_else(|e| panic!("{name} can't be written: {e}"));
     }
-    common::format(&out);
+    crate::common::format(&out);
 }
 
 #[test]
@@ -88,7 +86,7 @@ fn schemas_are_up_to_date() {
         .collect();
     assert!(
         stale.is_empty(),
-        "stale or missing schemas: {stale:?}; run `cargo test -p shader-graph --test export_schema`"
+        "stale or missing schemas: {stale:?}; run `cargo test -p shader-graph --test it export_schema::`"
     );
 }
 

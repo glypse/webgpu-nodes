@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! UNIFORM_WORK="fixtures/gpu/noise-time-1080p-noise-3d,fixtures/perf/demo.json" \
-//!   cargo test -p shader-graph --test uniform_work -- --ignored --nocapture
+//!   cargo test -p shader-graph --test it uniform_work:: -- --ignored --nocapture
 //! ```
 //!
 //! With no `UNIFORM_WORK`, every GPU fixture and the demo. `UNIFORM_WORK_TOP=<n>` lists that many

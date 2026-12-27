@@ -7,7 +7,7 @@
 Regenerate after changing those types:
 
 ```bash
-cargo test -p shader-graph --test export_schema
+cargo test -p shader-graph --test it export_schema::
 ```
 
 `schemas_are_up_to_date` fails when a checked-in schema no longer matches the types.

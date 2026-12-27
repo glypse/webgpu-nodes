@@ -18,7 +18,7 @@ fn generated_sources_match_their_descriptions() {
     }
     assert!(
         stale.is_empty(),
-        "{stale:?} differ from their descriptions: run `cargo test -p stdlib --test generated -- --ignored regenerate`"
+        "{stale:?} differ from their descriptions: run `cargo test -p stdlib --test it -- --ignored generated::regenerate`"
     );
 }
 

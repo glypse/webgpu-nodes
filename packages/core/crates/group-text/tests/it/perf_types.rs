@@ -1,5 +1,5 @@
 //! Timings of the type questions a group's build and the link menu ask. Ignored by default;
-//! run with `cargo test --release -p group-text --test perf_types -- --ignored --nocapture --test-threads=1`.
+//! run with `cargo test --release -p group-text --test it perf_types:: -- --ignored --nocapture --test-threads=1`.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;

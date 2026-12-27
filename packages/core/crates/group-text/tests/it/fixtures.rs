@@ -3,8 +3,6 @@
 //! build with the notes in its `.notes` file, and `fixtures/err/*.wgn` must fail
 //! with exactly the lines in its `.err` file. `UPDATE_FIXTURES=1 cargo test` rewrites the expected files.
 
-mod support;
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -75,7 +73,13 @@ fn ok_fixtures_parse_to_their_ast_and_notes() {
                 continue;
             }
         };
-        check_expected(path, "ast", &support::dump(&file), update, &mut failures);
+        check_expected(
+            path,
+            "ast",
+            &crate::support::dump(&file),
+            update,
+            &mut failures,
+        );
         check_expected(
             path,
             "notes",
