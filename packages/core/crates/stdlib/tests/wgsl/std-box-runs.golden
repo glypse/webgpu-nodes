@@ -1,0 +1,16 @@
+case std-box-runs, enums [0, 0], types []
+pass 0 6ce37b99ae9c4f1e 3131
+case std-box-runs, enums [0, 1], types []
+pass 0 2de0c7810bdd2a5b 3800
+case std-box-runs, enums [1, 0], types []
+pass 0 7d5a66b19545de32 3133
+case std-box-runs, enums [1, 1], types []
+pass 0 9ed6bcdc61374cab 3803
+case std-box-runs, enums [2, 0], types []
+pass 0 24e12e602b409176 3133
+case std-box-runs, enums [2, 1], types []
+pass 0 d97fe4f89ac1461b 3803
+case std-box-runs, enums [3, 0], types []
+pass 0 50f393a77951d20d 3297
+case std-box-runs, enums [3, 1], types []
+pass 0 d631854a0e3b3190 4023

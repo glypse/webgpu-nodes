@@ -582,6 +582,11 @@ const SOURCES: &[(&str, &str)] = &[
         "std-palette-table",
         include_str!("library/std-palette-table.json"),
     ),
+    ("std-box-runs", include_str!("library/std-box-runs.json")),
+    (
+        "std-box-blur-axes",
+        include_str!("library/std-box-blur-axes.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

@@ -1,0 +1,21 @@
+{
+	"description": "Box Blur at 0.9 of the height written as a value that varies per pixel (though it doesn't), which a copy of runs can't be sized by: the box of taps, against one-pixel taps.",
+	"size": {
+		"width": 96,
+		"height": 64
+	},
+	"format": "rgba32float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 96,
+				"height": 64
+			},
+			"maxError": 0.000980392156862745
+		}
+	]
+}

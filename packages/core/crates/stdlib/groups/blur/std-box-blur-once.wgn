@@ -12,15 +12,13 @@ group std-box-blur-once {
     let resolution_value = resolution()
     let pixels = (radius * vec2f(1)) * resolution_value.y
   }
-  let pixels_x = pixels.x
   let div_value = 1 / resolution_value
-  let vector = vec2f(div_value.x, 0)
-  let box_blur_1d_value = box_blur_1d(box_blur_1d(texture, vector, pixels_x, edges, 1), vec2f(0, div_value.y), pixels.y, edges, paired = 1)
+  let box_blur_axes_value = box_blur_axes(texture, radius * vec2f(1), edges)
   let box_blur_2d_value = box_blur_2d(texture, div_value, pixels, edges)
   frame "Along the angle" "A pixel's step along the angle, in degrees from the x axis,\nand the radius that way: per axis radii make an ellipse." {
     let mul_value = angle * 0.017453292519943295
-    let vector2 = vec2f(cos(mul_value), sin(mul_value))
-    let along_the_angle = box_blur_1d(texture, vector2 / resolution_value, length(pixels * vector2), edges)
+    let vector = vec2f(cos(mul_value), sin(mul_value))
+    let along_the_angle = box_blur_1d(texture, vector / resolution_value, length(pixels * vector), edges)
   }
-  out texture: texture "Texture" = match direction { off => match separable { off => box_blur_2d_value, on => box_blur_1d_value }, on => along_the_angle }
+  out texture: texture "Texture" = match direction { off => match separable { off => box_blur_2d_value, on => box_blur_axes_value }, on => along_the_angle }
 }

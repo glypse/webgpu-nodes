@@ -5,6 +5,7 @@
 
 mod kernel;
 mod reduced;
+mod runs;
 mod variable;
 
 use std::f64::consts::PI;
@@ -13,6 +14,7 @@ use shader_graph::types::WgslType;
 
 use self::kernel::{BOX_BLUR_1D, BOX_BLUR_2D, GAUSSIAN_BLUR_1D, GAUSSIAN_BLUR_2D, edges};
 use self::reduced::reduced_blur;
+use self::runs::BOX_BLUR_AXES;
 use crate::builder::{EnumRef, Frame, GroupBuilder, GroupSpec, Input, Output, Ref, Variant};
 use crate::groups::helpers::resolution;
 
@@ -111,32 +113,49 @@ fn blur_body(g: &GroupBuilder<'_>, along: &str, around: &str, quality: bool) {
         let height = g.op("separate-vector", canvas).out("y");
         (g.op("mul", (scaled, height)).first(), canvas)
     });
-    let pixels_split = g.op("separate-vector", pixels);
-    let (pixels_x, pixels_y) = (pixels_split.out("x"), pixels_split.out("y"));
+    // A box blur's axes are a group of their own, which makes them of runs where that pays.
+    let boxed = along == BOX_BLUR_1D;
+    let pixels_split = (!boxed).then(|| g.op("separate-vector", pixels));
     let step = g.op("div", (1.0, canvas)).first();
-    let step_split = g.op("separate-vector", step);
-    let (step_x, step_y) = (step_split.out("x"), step_split.out("y"));
     let edges = inputs.edges;
-    // The horizontal blur's colour is premultiplied, which the vertical blur reads paired.
-    let horizontal = g
-        .call(along)
-        .input("texture", inputs.texture)
-        .input("direction", g.vec(WgslType::Vec2f, (step_x, 0.0)))
-        .input("radius", pixels_x)
-        .input("edges", edges)
-        .input("premultiplied", 1.0)
-        .add()
-        .out("color");
-    // The horizontal blur's colour, linked to a Texture input, is rendered first.
-    let vertical = g
-        .call(along)
-        .input("texture", horizontal)
-        .input("direction", g.vec(WgslType::Vec2f, (0.0, step_y)))
-        .input("radius", pixels_y)
-        .input("edges", edges)
-        .input("paired", 1.0)
-        .add()
-        .out("color");
+    let plain = || {
+        let pixels_split = pixels_split.expect("split with the other kernels");
+        let (pixels_x, pixels_y) = (pixels_split.out("x"), pixels_split.out("y"));
+        let step_split = g.op("separate-vector", step);
+        let (step_x, step_y) = (step_split.out("x"), step_split.out("y"));
+        // The horizontal blur's colour is premultiplied, which the vertical blur reads paired.
+        let horizontal = g
+            .call(along)
+            .input("texture", inputs.texture)
+            .input("direction", g.vec(WgslType::Vec2f, (step_x, 0.0)))
+            .input("radius", pixels_x)
+            .input("edges", edges)
+            .input("premultiplied", 1.0)
+            .add()
+            .out("color");
+        // The horizontal blur's colour, linked to a Texture input, is rendered first.
+        g.call(along)
+            .input("texture", horizontal)
+            .input("direction", g.vec(WgslType::Vec2f, (0.0, step_y)))
+            .input("radius", pixels_y)
+            .input("edges", edges)
+            .input("paired", 1.0)
+            .add()
+            .out("color")
+    };
+    let vertical = if boxed {
+        g.call(BOX_BLUR_AXES)
+            .input("texture", inputs.texture)
+            .input(
+                "radius",
+                g.op("mul", (inputs.radius, g.constant(WgslType::Vec2f, 1.0))),
+            )
+            .input("edges", edges)
+            .add()
+            .out("color")
+    } else {
+        plain()
+    };
     let exact = g
         .call(around)
         .input("texture", inputs.texture)

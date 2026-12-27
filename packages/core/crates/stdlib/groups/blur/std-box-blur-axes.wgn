@@ -1,0 +1,64 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Separable Box Blur") @helper("Blur")
+group std-box-blur-axes {
+  in texture: texture "Texture"
+  @min(0) in radius: vec2f "Radius" = vec2f(0.01, 0.01)
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  in runs: enum { taps, @falls_back_to(taps) runs } "Made of" = runs
+  frame "Pixels" "The radius is a fraction of the canvas' height, like UV,\nso any resolution blurs alike: in pixels, per axis." {
+    let resolution_value = resolution()
+    let pixels = resolution_value.y
+  }
+  let radius_x = radius.x
+  let div_value = 1 / resolution_value
+  let vector = vec2f(div_value.x, 0)
+  let vector2 = vec2f(0, div_value.y)
+  let mul_value = radius_x * pixels
+  let mul_value2 = radius.y * pixels
+  let box_blur_1d_value = box_blur_1d(texture, vector, mul_value, edges, 1)
+  let box_blur_1d_value2 = box_blur_1d(box_blur_1d_value, vector2, mul_value2, edges, paired = 1)
+  frame "Runs along x" "The box's radius in pixels, the length of its runs (1 where the box doesn't pay to be made of them) and the size of their copy." {
+    let x = texture_size(texture, 0).size.x
+    let add_value = floor(mul_value) * 2 + 1
+    let constant = f32(0)
+    let add_value2 = 0.5 + constant * 0.5
+    let add_value3 = 16 + constant * 32
+    let clamp_value = clamp(round(sqrt(add_value * add_value2)), 2, max(min(x, 1000), 2))
+    let mul_value3 = step(add_value3, mul_value) * step(add_value, clamp_value * 1000)
+    let sub_value = clamp_value - 1
+    let add_value4 = 1 + sub_value * mul_value3
+    let resolution_value_x = resolution_value.x
+    let step_value = step(1.5, add_value4)
+    let mul_value4 = add_value4 * 1
+    let runs_along_x = vec2u(u32(1 + ((resolution_value_x + mul_value4) - 1) * step_value), u32(1 + ((resolution_value.y + add_value4 * 0) - 1) * step_value))
+  }
+  let textures = render @size(px(runs_along_x)) {
+    out runs = box_runs(texture, vector, add_value4, edges)
+  }
+  let textures2 = render {
+    out horizontal = box_blur_1d(texture, vector, mul_value, edges, run = add_value4, runs = textures, premultiplied = 1)
+  }
+  frame "Runs along y" "The same along y, from the first pass's texture." {
+    let texture_size_value = texture_size(textures2, 0)
+    let mul_value5 = radius.y * texture_size_value.size.y
+    let constant2 = f32(1)
+    let constant3 = f32(0)
+    let choice = match edges { clamp | repeat | mirror => constant2, transparent => constant3 }
+    let add_value5 = floor(mul_value5) * 2 + 1
+    let add_value6 = 0.5 + choice * 0.5
+    let add_value7 = 16 + choice * 32
+    let clamp_value2 = clamp(round(sqrt(add_value5 * add_value6)), 2, max(min(texture_size_value.size.y, 1000), 2))
+    let mul_value6 = step(add_value7, mul_value5) * step(add_value5, clamp_value2 * 1000)
+    let sub_value2 = clamp_value2 - 1
+    let add_value8 = 1 + sub_value2 * mul_value6
+    let resolution_value_x2 = resolution_value.x
+    let step_value2 = step(1.5, add_value8)
+    let mul_value7 = add_value8 * 0
+    let runs_along_y = vec2u(u32(1 + ((resolution_value_x2 + mul_value7) - 1) * step_value2), u32(1 + ((resolution_value.y + add_value8 * 1) - 1) * step_value2))
+  }
+  let textures3 = render @size(px(runs_along_y)) {
+    out runs = box_runs(textures2, vector2, add_value8, edges, 1)
+  }
+  let box_blur_1d_value3 = box_blur_1d(textures2, vector2, mul_value5, edges, run = add_value8, runs = textures3, paired = 1)
+  out color: vec4f "Color" = match runs { taps => box_blur_1d_value2, runs => box_blur_1d_value3 }
+}

@@ -7,79 +7,157 @@ group std-box-blur-1d "Box Blur 1D" {
   in edges: enum { clamp, repeat, mirror, transparent } "Edges"
   in premultiplied: bool "Premultiplied" = false
   in paired: bool "Paired" = false
+  in runs: texture "Runs"
+  @min(1) in run: f32 "Run" = 1
   frame "Spacing" "One pixel apart, or further once the radius needs more taps than it's given." {
-    let max_value = max(radius / 511, 1)
+    let max_value = max(radius / (511 + step(1.5, run) * 1000000000), 1)
     let spacing = max(radius, 0) / max_value
   }
   let add_value = spacing + 1
-  let ceil_value = ceil(spacing)
   let constant = f32(0)
   let choice = match edges { clamp | repeat | mirror => step(max_value, 1), transparent => constant }
-  frame "Taps" "One sample per tap along the direction, weighted,\nits colour premultiplied by its alpha." {
-    let add_value2 = ceil_value * 2 + 1
-    let constant2 = vec4f(0)
-    repeat add_value2 as i {
-      state sum: vec4f = constant2
-      state total: f32 = 0
-      let sub_value = f32(i) - ceil_value
-      let mul_value = sub_value * max_value
-      let add_value3 = uv() + direction * mul_value
-      let clamp_value = clamp(add_value - abs(sub_value), 0, 1)
-      let sample_texture_value = sample_texture(texture, add_value3, linear, edges, 0)
-      let mul_value2 = sample_texture_value.color.x * sample_texture_value.color.w
-      let mul_value3 = sample_texture_value.color.y * sample_texture_value.color.w
-      let mul_value4 = sample_texture_value.color.z * sample_texture_value.color.w
-      let add_value4 = sum + vec4f(mul_value2, mul_value3, mul_value4, sample_texture_value.color.w) * clamp_value
-      let taps = total + clamp_value
-      sum = add_value4
-      total = taps
-    }
+  frame "Runs" "The runs the box is made of, where the first starts, and the taps left before and after them,\nwith the part tap at each end." {
+    let floor_value = floor(spacing)
+    let add_value2 = floor_value * 2 + 1
+    let mul_value = step(1.5, run) * floor(add_value2 / run)
+    let mul_value2 = mul_value * run
+    let sub_value = add_value2 - mul_value2
+    let floor_value2 = floor(sub_value / 2)
+    let sub_value2 = floor_value2 - floor_value
+    let add_value3 = sub_value2 + mul_value2
+    let ceil_value = ceil(spacing - floor_value)
+    let add_value4 = floor_value2 + ceil_value
+    let runs2 = (sub_value - floor_value2) + ceil_value
   }
-  frame "Taps" "One sample per tap along the direction, weighted, from premultiplied colour.\nWhile taps are a pixel apart, each pair of neighbours takes one sample between them." {
-    let mul_value5 = (ceil_value * 2 + 1) * (1 - choice)
-    let constant3 = vec4f(0)
-    repeat mul_value5 as i2 {
-      @label("sum") state sum2: vec4f = constant3
-      @label("total") state total2: f32 = 0
-      let sub_value2 = f32(i2) - ceil_value
-      let mul_value6 = sub_value2 * max_value
-      let add_value5 = uv() + direction * mul_value6
-      let clamp_value2 = clamp(add_value - abs(sub_value2), 0, 1)
-      let add_value6 = sum2 + sample_texture(texture, add_value5, linear, edges, 0).color * clamp_value2
-      let add_value7 = total2 + clamp_value2
-      sum2 = add_value6
-      total2 = add_value7
-    }
-    let mul_value7 = ceil(ceil_value * 0.5) * choice
-    repeat mul_value7 as i3 {
-      @label("sum") state sum3: vec4f = sum2
-      @label("total") state total3: f32 = total2
-      let add_value8 = f32(i3) * 2 + 1
-      let add_value9 = add_value8 + 1
-      let clamp_value3 = clamp(add_value - abs(add_value8), 0, 1)
-      let clamp_value4 = clamp(add_value - abs(add_value9), 0, 1)
-      let add_value10 = clamp_value3 + clamp_value4
-      let mul_value8 = direction * ((add_value8 * clamp_value3 + add_value9 * clamp_value4) / max(add_value10, 0.000000000000000000000000000001))
-      let add_value11 = uv() + mul_value8
-      let sub_value3 = uv() - mul_value8
-      let add_value12 = sum3 + (sample_texture(texture, add_value11, linear, edges, 0).color + sample_texture(texture, sub_value3, linear, edges, 0).color) * add_value10
-      let add_value13 = total3 + add_value10 * 2
-      sum3 = add_value12
-      total3 = add_value13
-    }
-    let mul_value9 = choice * clamp(add_value - abs(constant), 0, 1)
-    let add_value14 = sum3 + sample_texture(texture, uv(), linear, edges, 0).color * mul_value9
-    let taps2 = total3 + mul_value9
+  let resolution_value = resolution()
+  frame "Axis" "The axis the box runs along, and the picture's length on it." {
+    let abs_value = abs(sign(direction))
+    let axis = component_sum(resolution_value * abs_value)
   }
-  let choice2 = match paired { off => sum, on => add_value14 }
-  let choice3 = match paired { off => total, on => taps2 }
-  let div_value = choice2 / choice3
+  let floor_value3 = floor(component_sum((uv() * resolution_value) * abs_value))
+  let negate_value = -run
+  let sub_value3 = axis - 1
+  let mul_value3 = axis * 2
+  let add_value5 = axis + run
+  let sub_value4 = 1 - abs_value
+  let constant2 = vec4f(0)
+  repeat mul_value as i {
+    state sum: vec4f = constant2
+    let add_value6 = sub_value2 + f32(i) * run
+    let add_value7 = floor_value3 + add_value6
+    let clamp_value = clamp(add_value7, negate_value, sub_value3)
+    let sub_value5 = add_value7 - axis * floor(add_value7 / axis)
+    let sub_value6 = add_value7 - mul_value3 * floor(add_value7 / mul_value3)
+    let step_value = step(axis, sub_value6)
+    let step_value2 = step((mul_value3 - run) + 1, sub_value6)
+    let sub_value7 = (mul_value3 - sub_value6) - run
+    let sub_value8 = sub_value6 - mul_value3
+    let mix_value = mix(sub_value7, sub_value8, step_value2)
+    let mix_value2 = mix(sub_value6, mix_value, step_value)
+    let choice2 = match edges { clamp | transparent => clamp_value, repeat => sub_value5, mirror => mix_value2 }
+    let constant3 = f32(1)
+    let choice3 = match edges { clamp | repeat | mirror => constant3, transparent => step(negate_value, add_value7) * step(add_value7, sub_value3) }
+    let add_value8 = (choice2 + run) + 0.5
+    let div_value = add_value8 / add_value5
+    let uv_value = uv()
+    let add_value9 = sum + sample_texture(runs, uv_value * sub_value4 + abs_value * div_value, closest, clamp, 0).color * (run * choice3)
+    sum = add_value9
+  }
+  let mul_value4 = mul_value * run
+  let sub_value9 = sub_value2 - 1
+  repeat add_value4 as i2 {
+    @label("sum") state sum2: vec4f = sum
+    state total: f32 = mul_value4
+    let add_value10 = sub_value9 + f32(i2) * -1
+    let add_value11 = uv() + direction * (add_value10 * max_value)
+    let clamp_value2 = clamp(add_value - abs(add_value10), 0, 1)
+    let sample_texture_value = sample_texture(texture, add_value11, linear, edges, 0)
+    let mul_value5 = sample_texture_value.color.x * sample_texture_value.color.w
+    let mul_value6 = sample_texture_value.color.y * sample_texture_value.color.w
+    let mul_value7 = sample_texture_value.color.z * sample_texture_value.color.w
+    let add_value12 = sum2 + vec4f(mul_value5, mul_value6, mul_value7, sample_texture_value.color.w) * clamp_value2
+    let add_value13 = total + clamp_value2
+    sum2 = add_value12
+    total = add_value13
+  }
+  repeat runs2 as i3 {
+    @label("sum") state sum3: vec4f = sum2
+    @label("total") state total2: f32 = total
+    let add_value14 = add_value3 + f32(i3) * 1
+    let add_value15 = uv() + direction * (add_value14 * max_value)
+    let clamp_value3 = clamp(add_value - abs(add_value14), 0, 1)
+    let sample_texture_value2 = sample_texture(texture, add_value15, linear, edges, 0)
+    let mul_value8 = sample_texture_value2.color.x * sample_texture_value2.color.w
+    let mul_value9 = sample_texture_value2.color.y * sample_texture_value2.color.w
+    let mul_value10 = sample_texture_value2.color.z * sample_texture_value2.color.w
+    let add_value16 = sum3 + vec4f(mul_value8, mul_value9, mul_value10, sample_texture_value2.color.w) * clamp_value3
+    let add_value17 = total2 + clamp_value3
+    sum3 = add_value16
+    total2 = add_value17
+  }
+  let mul_value11 = add_value4 * (1 - choice)
+  repeat mul_value11 as i4 {
+    @label("sum") state sum4: vec4f = sum
+    @label("total") state total3: f32 = mul_value4
+    let add_value18 = sub_value9 + f32(i4) * -1
+    let add_value19 = uv() + direction * (add_value18 * max_value)
+    let clamp_value4 = clamp(add_value - abs(add_value18), 0, 1)
+    let add_value20 = sum4 + sample_texture(texture, add_value19, linear, edges, 0).color * clamp_value4
+    let add_value21 = total3 + clamp_value4
+    sum4 = add_value20
+    total3 = add_value21
+  }
+  let mul_value12 = ceil(add_value4 * 0.5) * choice
+  repeat mul_value12 as i5 {
+    @label("sum") state sum5: vec4f = sum4
+    @label("total") state total4: f32 = total3
+    let add_value22 = sub_value9 + f32(i5) * -2
+    let add_value23 = add_value22 + -1
+    let clamp_value5 = clamp(add_value - abs(add_value22), 0, 1)
+    let clamp_value6 = clamp(add_value - abs(add_value23), 0, 1)
+    let add_value24 = clamp_value5 + clamp_value6
+    let div_value2 = (add_value22 * clamp_value5 + add_value23 * clamp_value6) / max(add_value24, 0.000000000000000000000000000001)
+    let add_value25 = sum5 + sample_texture(texture, uv() + direction * div_value2, linear, edges, 0).color * add_value24
+    let add_value26 = total4 + add_value24
+    sum5 = add_value25
+    total4 = add_value26
+  }
+  let mul_value13 = runs2 * (1 - choice)
+  repeat mul_value13 as i6 {
+    @label("sum") state sum6: vec4f = sum5
+    @label("total") state total5: f32 = total4
+    let add_value27 = add_value3 + f32(i6) * 1
+    let add_value28 = uv() + direction * (add_value27 * max_value)
+    let clamp_value7 = clamp(add_value - abs(add_value27), 0, 1)
+    let add_value29 = sum6 + sample_texture(texture, add_value28, linear, edges, 0).color * clamp_value7
+    let add_value30 = total5 + clamp_value7
+    sum6 = add_value29
+    total5 = add_value30
+  }
+  let mul_value14 = ceil(runs2 * 0.5) * choice
+  repeat mul_value14 as i7 {
+    @label("sum") state sum7: vec4f = sum6
+    @label("total") state total6: f32 = total5
+    let add_value31 = add_value3 + f32(i7) * 2
+    let add_value32 = add_value31 + 1
+    let clamp_value8 = clamp(add_value - abs(add_value31), 0, 1)
+    let clamp_value9 = clamp(add_value - abs(add_value32), 0, 1)
+    let add_value33 = clamp_value8 + clamp_value9
+    let div_value3 = (add_value31 * clamp_value8 + add_value32 * clamp_value9) / max(add_value33, 0.000000000000000000000000000001)
+    let add_value34 = sum7 + sample_texture(texture, uv() + direction * div_value3, linear, edges, 0).color * add_value33
+    let add_value35 = total6 + add_value33
+    sum7 = add_value34
+    total6 = add_value35
+  }
+  let choice4 = match paired { off => sum3, on => sum7 }
+  let choice5 = match paired { off => total2, on => total6 }
+  let div_value4 = choice4 / choice5
   frame "Normalised" "The sum over the weights' sum, its colour divided by its alpha again." {
-    let div_value2 = choice2 / choice3
-    let div_value3 = div_value2.x / div_value2.w
-    let div_value4 = div_value2.y / div_value2.w
-    let div_value5 = div_value2.z / div_value2.w
-    let normalised = vec4f(div_value3, div_value4, div_value5, div_value2.w)
+    let div_value5 = choice4 / choice5
+    let div_value6 = div_value5.x / div_value5.w
+    let div_value7 = div_value5.y / div_value5.w
+    let div_value8 = div_value5.z / div_value5.w
+    let normalised = vec4f(div_value6, div_value7, div_value8, div_value5.w)
   }
-  out color: vec4f "Color" = match premultiplied { off => normalised, on => div_value }
+  out color: vec4f "Color" = match premultiplied { off => normalised, on => div_value4 }
 }

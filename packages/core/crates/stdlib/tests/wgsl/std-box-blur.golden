@@ -10,34 +10,38 @@ pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 0, 0], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 5e182d1f2dc6466a 4307
-pass 2 eca34267d006dafc 6579
-pass 3 0d05a575283fba1e 1570
-pass 4 83ca78b5a857aa87 1282
+pass 1 48378031f7a9528b 5188
+pass 2 aac6492aa303c5cc 9423
+pass 3 d5bd22fde3b6d827 6101
+pass 4 1c5428b87f57f31c 12138
+pass 5 0d05a575283fba1e 1570
+pass 6 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 0, 0], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 e8683a0028dacb10 4306
-pass 2 6af3da4c40a2829e 6578
-pass 3 0d05a575283fba1e 1570
-pass 4 83ca78b5a857aa87 1282
+pass 1 b1eca503d4486969 5187
+pass 2 1d0259e11e383f4a 9422
+pass 3 97c30eb63bb07919 6100
+pass 4 324019513a587dfc 12137
+pass 5 0d05a575283fba1e 1570
+pass 6 83ca78b5a857aa87 1282
 case std-box-blur, enums [0, 0, 1], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 ec536c8220520316 4807
+pass 1 b57a78fa98bd27da 8668
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [0, 0, 1], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 9006813a27d8e882 4806
+pass 1 88673df0de0bd55a 8667
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 0, 1], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 ec536c8220520316 4807
+pass 1 b57a78fa98bd27da 8668
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 0, 1], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 9006813a27d8e882 4806
+pass 1 88673df0de0bd55a 8667
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [0, 1, 0], types ["f32"]
@@ -52,34 +56,38 @@ pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 1, 0], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 49a8293d8235520a 4309
-pass 2 aff318eb55d0aa2a 6584
-pass 3 0d05a575283fba1e 1570
-pass 4 83ca78b5a857aa87 1282
+pass 1 29c703ae840f47a3 5190
+pass 2 e7c960130399f0c2 9463
+pass 3 04882829d09378ad 6104
+pass 4 1af553790d7c99b9 12180
+pass 5 0d05a575283fba1e 1570
+pass 6 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 1, 0], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 0b8932e50dad0f84 4308
-pass 2 2c601abd0ef3e8f6 6583
-pass 3 0d05a575283fba1e 1570
-pass 4 83ca78b5a857aa87 1282
+pass 1 a7f21c09e6aa76ed 5189
+pass 2 ab7d78ed531d8738 9462
+pass 3 bc17e8869c1c1ed9 6103
+pass 4 b1827d8539bf7b25 12179
+pass 5 0d05a575283fba1e 1570
+pass 6 83ca78b5a857aa87 1282
 case std-box-blur, enums [0, 1, 1], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 1bf6fda66e3f80fa 4809
+pass 1 eddb25e21e7afea2 8708
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [0, 1, 1], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 6c4d100e916bc912 4808
+pass 1 6902580095a01756 8707
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 1, 1], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 1bf6fda66e3f80fa 4809
+pass 1 eddb25e21e7afea2 8708
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 1, 1], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 6c4d100e916bc912 4808
+pass 1 6902580095a01756 8707
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [0, 2, 0], types ["f32"]
@@ -94,34 +102,38 @@ pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 2, 0], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 137404aa08f94fc2 4309
-pass 2 27b7ccbb6eaa898e 6584
-pass 3 0d05a575283fba1e 1570
-pass 4 83ca78b5a857aa87 1282
+pass 1 7aa0612133c94193 5190
+pass 2 44fb6c24622305b9 9927
+pass 3 dda7732e800a470d 6104
+pass 4 04b51a10791b5c98 12633
+pass 5 0d05a575283fba1e 1570
+pass 6 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 2, 0], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 1661c01e5530bf90 4308
-pass 2 0f11fe97bd58049a 6583
-pass 3 0d05a575283fba1e 1570
-pass 4 83ca78b5a857aa87 1282
+pass 1 d2c3d35e52e50b21 5189
+pass 2 81f6bc5c6de18185 9926
+pass 3 aae41775900bafcd 6103
+pass 4 16da5fad7297f312 12632
+pass 5 0d05a575283fba1e 1570
+pass 6 83ca78b5a857aa87 1282
 case std-box-blur, enums [0, 2, 1], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 b539392f10647e56 4809
+pass 1 1588da04805653da 9173
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [0, 2, 1], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 3b6f088e9bfd598a 4808
+pass 1 fcbacd81957cf1bc 9172
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 2, 1], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 b539392f10647e56 4809
+pass 1 1588da04805653da 9173
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 2, 1], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 3b6f088e9bfd598a 4808
+pass 1 fcbacd81957cf1bc 9172
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [0, 3, 0], types ["f32"]
@@ -136,33 +148,37 @@ pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 3, 0], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 9a6ed56fafbee85d 4473
-pass 2 3a223f71f839fc67 6895
-pass 3 0d05a575283fba1e 1570
-pass 4 83ca78b5a857aa87 1282
+pass 1 7c002c4aa2ef1c4b 5354
+pass 2 27115b5cb001c10f 9728
+pass 3 33e7bee7e3e25fe3 6324
+pass 4 2e70f93c2e52810f 12531
+pass 5 0d05a575283fba1e 1570
+pass 6 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 3, 0], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 ba4064c39187d823 4472
-pass 2 1e1a8937647cf005 6894
-pass 3 0d05a575283fba1e 1570
-pass 4 83ca78b5a857aa87 1282
+pass 1 4c2bf99fc7d67843 5353
+pass 2 c9e6b1f8a1cae197 9727
+pass 3 5e1a371f87e43895 6323
+pass 4 f1347286197ed7c1 12530
+pass 5 0d05a575283fba1e 1570
+pass 6 83ca78b5a857aa87 1282
 case std-box-blur, enums [0, 3, 1], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 11a101282195bbfa 4973
+pass 1 89bf3ae2471a5d98 8973
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [0, 3, 1], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 3a1ed1236e3d8af0 4972
+pass 1 ca072eab562ca3ac 8972
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 3, 1], types ["f32"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 11a101282195bbfa 4973
+pass 1 89bf3ae2471a5d98 8973
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282
 case std-box-blur, enums [1, 3, 1], types ["vec2f"]
 pass 0 80c9cab9db461ea3 1672
-pass 1 3a1ed1236e3d8af0 4972
+pass 1 ca072eab562ca3ac 8972
 pass 2 0d05a575283fba1e 1570
 pass 3 83ca78b5a857aa87 1282

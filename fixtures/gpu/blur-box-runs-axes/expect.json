@@ -1,0 +1,21 @@
+{
+	"description": "Box Blur at radii per axis (a run on one axis only, or on the other) with mirrored edges, against one-pixel taps.",
+	"size": {
+		"width": 96,
+		"height": 64
+	},
+	"format": "rgba32float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 96,
+				"height": 64
+			},
+			"maxError": 0.000980392156862745
+		}
+	]
+}

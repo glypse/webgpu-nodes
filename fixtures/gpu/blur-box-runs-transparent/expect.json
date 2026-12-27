@@ -1,0 +1,21 @@
+{
+	"description": "Box Blur at radii of 1 (64 pixels), 1.2 (76.8) and 3 (192, past the canvas) of the height with transparent edges, against the box of one-pixel taps: within a quarter of a step of 8 bits.",
+	"size": {
+		"width": 96,
+		"height": 64
+	},
+	"format": "rgba32float",
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 96,
+				"height": 64
+			},
+			"maxError": 0.000980392156862745
+		}
+	]
+}

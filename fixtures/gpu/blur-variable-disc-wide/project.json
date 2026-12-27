@@ -1,6 +1,6 @@
 {
 	"definitions": {
-		"test-blur@ea084b84c38721a5": {
+		"test-blur@d8cf0704ccdb50df": {
 			"nodes": [
 				{
 					"id": "2d68fbdc-57a7-4b74-9256-9c8dd4a7aa5b",
@@ -284,7 +284,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "test-blur@ea084b84c38721a5",
+						"definitionRef": "test-blur@d8cf0704ccdb50df",
 						"locked": false
 					}
 				},

@@ -1,0 +1,32 @@
+case std-box-blur-axes, enums [0, 0], types []
+pass 0 5803ee570e1cd1f0 7386
+pass 1 5b98622b260d88f4 9957
+case std-box-blur-axes, enums [1, 0], types []
+pass 0 d4bb3348305fb724 3460
+pass 1 4f7052e2bf263773 7558
+pass 2 76c2d9f114844188 4153
+pass 3 0b47b10f7580ae19 10097
+case std-box-blur-axes, enums [0, 1], types []
+pass 0 d2133dd110a7e269 7458
+pass 1 2b885cc60886233f 10032
+case std-box-blur-axes, enums [1, 1], types []
+pass 0 d0be2d104189aa16 3462
+pass 1 5d64c894da9de059 7560
+pass 2 8f3663b202be1644 4156
+pass 3 e9112aef11bbeecb 10105
+case std-box-blur-axes, enums [0, 2], types []
+pass 0 5e3a4543423b3bf8 7948
+pass 1 9eb6d907305265c4 10534
+case std-box-blur-axes, enums [1, 2], types []
+pass 0 3ec6db846f162c26 3462
+pass 1 e37313e22fe76205 8049
+pass 2 4f5b294d6576b278 4156
+pass 3 be0a935cff0a75a0 10607
+case std-box-blur-axes, enums [0, 3], types []
+pass 0 b0c20c1abdbb9880 7686
+pass 1 e1d31a0ccf21aef3 10377
+case std-box-blur-axes, enums [1, 3], types []
+pass 0 a908d0475b049948 3626
+pass 1 16df69b72e90a163 7858
+pass 2 baaa5344b8e8b3f1 4376
+pass 3 176aede9ad04eeb3 10517

@@ -22153,7 +22153,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-box-blur-1d@870b175f276dfaf0",
+					"definitionRef": "std-box-blur-1d@b2398cb6278691f9",
 					"choices": [
 						[
 							{
@@ -22335,7 +22335,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-box-blur@ebf40c4c0c284bb0",
+					"definitionRef": "std-box-blur@95fa3ec247969371",
 					"choices": [
 						[
 							{
@@ -22427,7 +22427,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-box-blur-once@eb54e674540cd3b3",
+					"definitionRef": "std-box-blur-once@bcd1b37c78eb3bf8",
 					"choices": [
 						[
 							{
@@ -27820,7 +27820,7 @@
 					"heading": "Texture",
 					"section": ["Compute"],
 					"kind": "group",
-					"definitionRef": "std-error-diffusion@11e7d95f436946f3",
+					"definitionRef": "std-error-diffusion@54060b2540745285",
 					"choices": [
 						[
 							{
@@ -28424,7 +28424,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-bokeh-blur@fd28ea57696ae5ca",
+					"definitionRef": "std-bokeh-blur@384b7d1d5401341e",
 					"choices": [
 						[
 							{
@@ -28811,7 +28811,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-bokeh-sprites@c2ea946e412bdafd",
+					"definitionRef": "std-bokeh-sprites@eac92bbbb3c76cfd",
 					"choices": [
 						[
 							{
@@ -28871,6 +28871,150 @@
 									}
 								},
 								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-box-runs",
+					"label": "Box Runs",
+					"aliases": ["Box Mean Runs"],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-box-runs@24c23b1c955ddffe",
+					"choices": [
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"1589a624-7237-49f6-bd41-f98760ba92f8": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"1589a624-7237-49f6-bd41-f98760ba92f8": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"1589a624-7237-49f6-bd41-f98760ba92f8": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"1589a624-7237-49f6-bd41-f98760ba92f8": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"ca7439aa-268b-4afb-94f0-548b572d8bba": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"ca7439aa-268b-4afb-94f0-548b572d8bba": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-box-blur-axes",
+					"label": "Box Blur Axes",
+					"aliases": ["Separable Box Blur"],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-box-blur-axes@8c580c404963371f",
+					"choices": [
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"7f50fa2f-81e6-4625-ad5d-9225560a888d": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"7f50fa2f-81e6-4625-ad5d-9225560a888d": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"7f50fa2f-81e6-4625-ad5d-9225560a888d": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"7f50fa2f-81e6-4625-ad5d-9225560a888d": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Taps",
+								"data": {
+									"values": {
+										"288d3445-3779-4d57-af3d-ca029dc09e4d": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Runs",
+								"data": {
+									"values": {
+										"288d3445-3779-4d57-af3d-ca029dc09e4d": 1.0
+									}
+								},
+								"isDefault": true
 							}
 						]
 					],

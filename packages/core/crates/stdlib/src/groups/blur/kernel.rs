@@ -16,7 +16,7 @@ pub const GAUSSIAN_BLUR_2D: &str = "std-gaussian-blur-2d";
 pub const BOX_BLUR_2D: &str = "std-box-blur-2d";
 
 /// The most taps on either side of the centre a repeat zone's iterations can run.
-const MAX_REACH: f64 = ((DEFAULT_MAX_ITERATIONS - 1) / 2) as f64;
+pub(super) const MAX_REACH: f64 = ((DEFAULT_MAX_ITERATIONS - 1) / 2) as f64;
 
 /// The edge modes a blur reads its taps with.
 pub fn edges(g: &GroupBuilder<'_>) -> EnumRef {
@@ -31,7 +31,7 @@ pub enum Profile {
 
 /// The weight of each tap of a kernel, its constants computed once per kernel.
 #[derive(Clone, Copy)]
-enum Weights {
+pub(super) enum Weights {
     Gaussian {
         negative_two_variance: Ref,
         floor: Ref,
@@ -45,7 +45,7 @@ impl Weights {
     /// Three standard deviations reach the radius, where weights fall to about
     /// 1%. The floor lowers them to reach 0 one tap past it, or each tap the
     /// kernel gains would show as a step where the radius varies.
-    fn new(g: &GroupBuilder<'_>, profile: Profile, taps: Ref) -> Self {
+    pub(super) fn new(g: &GroupBuilder<'_>, profile: Profile, taps: Ref) -> Self {
         match profile {
             Profile::Gaussian => g.frame(
                 Frame::new("Spread")
@@ -76,7 +76,7 @@ impl Weights {
     }
 
     /// The weight of tap `k`, a signed tap index.
-    fn at(self, g: &GroupBuilder<'_>, k: Ref) -> Ref {
+    pub(super) fn at(self, g: &GroupBuilder<'_>, k: Ref) -> Ref {
         match self {
             Self::Gaussian {
                 negative_two_variance,
@@ -374,11 +374,33 @@ pub fn all() -> Vec<GroupSpec> {
                 "edges",
                 "premultiplied",
                 "paired",
+                "runs",
+                "run",
             ],
             &["color"],
-            |g| build_1d(g, Profile::Box),
+            super::runs::build_box_1d,
         )
         .aliases(&["Box Kernel", "Mean Filter"])
+        .helper(&["Blur"]),
+        GroupSpec::new(
+            super::runs::BOX_RUNS,
+            "Box Runs",
+            "texture",
+            &["texture", "direction", "run", "edges", "paired"],
+            &["color"],
+            super::runs::build_runs,
+        )
+        .aliases(&["Box Mean Runs"])
+        .helper(&["Blur"]),
+        GroupSpec::new(
+            super::runs::BOX_BLUR_AXES,
+            "Box Blur Axes",
+            "texture",
+            &["texture", "radius", "edges", "runs"],
+            &["color"],
+            super::runs::build_axes,
+        )
+        .aliases(&["Separable Box Blur"])
         .helper(&["Blur"]),
     ]
 }

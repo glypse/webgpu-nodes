@@ -1870,6 +1870,16 @@ function blurModel(
 	prelude = "",
 ): Fixture["model"] {
 	const source = `group test-blur {\n  in image: texture\n${prelude}  let made = ${call}\n  out result = made.texture\n}`;
+	return blurModelOf(name, source, content, premultiplied);
+}
+
+/** The graph of `blurModel` for group text `source`, whose last group is the test group. */
+function blurModelOf(
+	name: string,
+	source: string,
+	content: string,
+	premultiplied: boolean,
+): Fixture["model"] {
 	const built = buildGroupText(source, []);
 	if (!built.ok) {
 		throw new Error(`${name}: ${built.errors.map((e) => JSON.stringify(e)).join("\n")}`);
@@ -2021,6 +2031,7 @@ function blurFixtures(): Fixture[] {
 		blurTimingFixture("gaussian", 0.1, "auto"),
 		blurTimingFixture("box", 0.01),
 		blurTimingFixture("box", 0.1),
+		blurTimingFixture("box", 0.3),
 		blurTimingFixture("variable", 0.01),
 		blurTimingFixture("variable", 0.1),
 		// A variable blur of a uniform radius: the Gaussian Blur's picture (separable, at Exact quality),
@@ -2079,6 +2090,157 @@ function blurFixtures(): Fixture[] {
 			BLUR_CONTENT_HDR,
 		),
 		...variablePictures(small),
+		...boxRunsFixtures(small),
+	];
+}
+
+/**
+ * A box blur of one-pixel taps along an axis, as a premultiplied colour: the truth the box blur
+ * made of runs is compared with. Each tap is a texture read at a whole pixel, weighted by how much
+ * of the radius it is.
+ */
+const PLAIN_BOX = `group plain-box-1d {
+  in texture: texture
+  in direction: vec2f
+  in radius: f32
+  in edges: enum { clamp, repeat, mirror, transparent }
+  in premultiplied: bool
+  let reach = ceil(radius)
+  frame "Taps" "One read per pixel, weighted." {
+    repeat reach * 2 + 1 as i {
+      state sum: vec4f = vec4f(0)
+      state total: f32 = 0
+      let k = f32(i) - reach
+      let weight = clamp(radius + 1 - abs(k), 0, 1)
+      let texel = sample_texture(texture, uv() + direction * k, linear, edges, 0).color
+      let tap = match premultiplied { off => vec4f(texel.x * texel.w, texel.y * texel.w, texel.z * texel.w, texel.w), on => texel }
+      sum = sum + tap * weight
+      total = total + weight
+    }
+  }
+  out color: vec4f = sum / total
+}
+`;
+
+/**
+ * Content with hard edges and alpha from clear to half: a stripe, a checker and a slope of alpha.
+ * Half floats hold values under a half to within 2^-12, which a quarter of a step of 8 bits is
+ * three times as large as.
+ */
+const BOX_CONTENT = `let alpha = 0.5 * clamp(3.0 * uv.x - 0.25, 0.0, 1.0) * select(1.0, 0.1, uv.y > 0.7);
+let stripe = select(0.05, 0.95, fract(7.0 * (uv.x + uv.y)) < 0.5);
+let checker = select(0.0, 1.0, (floor(uv.x * 6.0) + floor(uv.y * 4.0)) % 2.0 < 1.0);
+color = vec4f(uv.x, stripe, checker, alpha);`;
+
+/**
+ * Box Blur against one-pixel taps, `iterations` times where it has them, over `radii` of the
+ * canvas' height (each a number or a vec2f): the largest difference of the premultiplied colours
+ * must stay under a quarter of a step of 8 bits, whatever the radius.
+ */
+function boxRunsFixture(
+	name: string,
+	edges: "clamp" | "repeat" | "mirror" | "transparent",
+	radii: string[],
+	size: Size,
+	description: string,
+	iterations = 1,
+): Fixture {
+	const lines: string[] = [];
+	const names: string[] = [];
+	radii.forEach((radius, i) => {
+		const r = `radius${String(i)}`;
+		lines.push(`  let ${r} = vec2f(1) * ${radius} * resolution().y`);
+		// The truth is kept at 32 bits between its passes: what the blur's 16 bits lose is its own.
+		let source = "image";
+		let blurred = "image";
+		for (let pass = 0; pass < iterations; pass++) {
+			const a = `across${String(i)}_${String(pass)}`;
+			const d = `down${String(i)}_${String(pass)}`;
+			lines.push(
+				`  let ${a} = render { @format(rgba32float) out c: vec4f = plain_box_1d(${source}, vec2f(1 / resolution().x, 0), ${r}.x, ${edges}, ${pass === 0 ? "0" : "1"}).color }`,
+				`  let ${d} = plain_box_1d(${a}.c, vec2f(0, 1 / resolution().y), ${r}.y, ${edges}, 1).color`,
+			);
+			// The next pass reads this one's picture, a texture again.
+			if (pass + 1 < iterations) {
+				lines.push(
+					`  let ${d}_texture = render { @format(rgba32float) out c: vec4f = ${d} }`,
+				);
+				source = `${d}_texture.c`;
+			}
+			blurred = d;
+		}
+		const call =
+			iterations === 1
+				? `box_blur_once(image, radius = vec2f(1) * ${radius}, edges = ${edges})`
+				: `box_blur(image, radius = vec2f(1) * ${radius}, edges = ${edges}, iterations = ${String(iterations)})`;
+		lines.push(
+			`  let made${String(i)} = ${call}`,
+			`  let got${String(i)} = sample_texture(made${String(i)}.texture, uv(), closest, clamp, 0).color`,
+			`  let diff${String(i)} = abs(vec4f(got${String(i)}.x * got${String(i)}.w, got${String(i)}.y * got${String(i)}.w, got${String(i)}.z * got${String(i)}.w, got${String(i)}.w) - ${blurred})`,
+		);
+		names.push(`diff${String(i)}`);
+	});
+	const largest = names.reduce((a, b) => `max(${a}, ${b})`);
+	const source = `${PLAIN_BOX}\ngroup test-blur {\n  in image: texture\n${lines.join("\n")}\n  out result = ${largest}\n}`;
+	const zero = new Expected({ x: 0, y: 0, ...size });
+	zero.data.fill(0);
+	return {
+		name,
+		model: blurModelOf(name, source, BOX_CONTENT, false),
+		expect: {
+			description,
+			size,
+			format: "rgba32float",
+			checks: [
+				{
+					kind: "image",
+					file: "expected.rgba32f",
+					region: zero.region,
+					maxError: 0.25 / 255,
+				},
+			],
+		},
+		files: new Map([["expected.rgba32f", new Uint8Array(zero.data.buffer)]]),
+	};
+}
+
+/**
+ * Box Blur made of runs against one-pixel taps: a whole, a fractional and a very large radius
+ * (past the canvas' size) of every edge mode, with alpha, then radii per axis and iterations.
+ */
+function boxRunsFixtures(small: Size): Fixture[] {
+	return [
+		...(["clamp", "repeat", "mirror", "transparent"] as const).map((edges) =>
+			boxRunsFixture(
+				`blur-box-runs-${edges}`,
+				edges,
+				["1.0", "1.2", "3.0"],
+				small,
+				`Box Blur at radii of 1 (64 pixels), 1.2 (76.8) and 3 (192, past the canvas) of the height with ${edges} edges, against the box of one-pixel taps: within a quarter of a step of 8 bits.`,
+			),
+		),
+		boxRunsFixture(
+			"blur-box-runs-axes",
+			"mirror",
+			["vec2f(0.9, 0.2)", "vec2f(0.2, 0.9)"],
+			small,
+			"Box Blur at radii per axis (a run on one axis only, or on the other) with mirrored edges, against one-pixel taps.",
+		),
+		boxRunsFixture(
+			"blur-box-runs-varying",
+			"clamp",
+			["(0.9 + 0.0 * uv().x)"],
+			small,
+			"Box Blur at 0.9 of the height written as a value that varies per pixel (though it doesn't), which a copy of runs can't be sized by: the box of taps, against one-pixel taps.",
+		),
+		boxRunsFixture(
+			"blur-box-runs-iterations",
+			"clamp",
+			["0.8"],
+			small,
+			"Box Blur at 0.8 of the height, twice, against two boxes of one-pixel taps.",
+			2,
+		),
 	];
 }
 

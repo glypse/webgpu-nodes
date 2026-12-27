@@ -1,0 +1,47 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Box Mean Runs") @helper("Blur")
+group std-box-runs {
+  in texture: texture "Texture"
+  in direction: vec2f "Direction" = vec2f(0, 0)
+  @min(1) in run: f32 "Run" = 1
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  in paired: bool "Paired" = false
+  frame "Runs" "The axis, the picture's size, and a pixel's step along the axis in UV.\nThe copy is one run longer than the picture along it." {
+    let resolution_value = resolution()
+    let abs_value = abs(sign(direction))
+    let mul_value = abs_value * run
+    let max_value = max(resolution_value - mul_value, 1)
+    let runs = abs_value / max_value
+  }
+  let resolution_value2 = resolution()
+  let uv_value = uv()
+  let div_value = (uv_value * resolution_value2 - abs_value * run) / max_value
+  let constant = vec4f(0)
+  repeat run as i {
+    state sum: vec4f = constant
+    let sample_texture_value = sample_texture(texture, div_value + runs * f32(i), linear, edges, 0)
+    let mul_value2 = sample_texture_value.color.x * sample_texture_value.color.w
+    let mul_value3 = sample_texture_value.color.y * sample_texture_value.color.w
+    let mul_value4 = sample_texture_value.color.z * sample_texture_value.color.w
+    let add_value = sum + vec4f(mul_value2, mul_value3, mul_value4, sample_texture_value.color.w)
+    sum = add_value
+  }
+  let constant2 = f32(1)
+  let constant3 = f32(0)
+  let choice = match edges { clamp | repeat | mirror => constant2, transparent => constant3 }
+  let sub_value = run - floor(run / 2) * 2
+  let add_value2 = run * (1 - choice) + sub_value * choice
+  let constant4 = vec4f(0)
+  repeat add_value2 as i2 {
+    @label("sum") state sum2: vec4f = constant4
+    let add_value3 = sum2 + sample_texture(texture, div_value + runs * (f32(i2) + choice * (run - 1)), linear, edges, 0).color
+    sum2 = add_value3
+  }
+  let mul_value5 = floor(run / 2) * choice
+  repeat mul_value5 as i3 {
+    @label("sum") state sum3: vec4f = sum2
+    let add_value4 = sum3 + sample_texture(texture, div_value + runs * (f32(i3) * 2 + 0.5), linear, edges, 0).color * 2
+    sum3 = add_value4
+  }
+  out color: vec4f "Color" = match paired { off => sum, on => sum3 } / run
+}
