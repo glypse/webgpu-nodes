@@ -22,7 +22,7 @@ export type LiveInputOptions = {
 /** Why live input can't run in this page, or undefined when it can. */
 export function liveUnavailableReason(): string | undefined {
 	if (!globalThis.crossOriginIsolated) {
-		return "Live input needs the page to be cross-origin isolated, and this server doesn't send the headers for it.";
+		return "This page isn't cross-origin isolated, and its service worker couldn't isolate it (private windows may refuse service workers).";
 	}
 	if (typeof AudioWorkletNode === "undefined") return "This browser has no AudioWorklet.";
 	// Undefined outside secure contexts, which the DOM types don't say.

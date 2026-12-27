@@ -18,6 +18,8 @@ export const config: Config = {
 			filename.split(/[/\\]/).includes("node_modules") ? undefined : true,
 	},
 	adapter: adapter(),
+	// hooks.client.ts registers the worker itself: SvelteKit's own registration would race it, and can't wait for control before the app starts.
+	serviceWorker: { register: false },
 	paths: {
 		base: base as "" | `/${string}`,
 	},

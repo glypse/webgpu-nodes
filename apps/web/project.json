@@ -29,6 +29,11 @@
 					"env": "GPU_TESTS_ALL"
 				}
 			],
+			"isolation": [
+				{
+					"env": "BASE_PATH"
+				}
+			],
 			"live": [
 				{
 					"env": "LIVE_SOAK"
@@ -54,7 +59,13 @@
 				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/copy-player.ts && bun run scripts/build-mode-init.ts && bun --bun vite build",
 				"cwd": "{projectRoot}"
 			},
-			"inputs": ["production", "^production", "core-binary", "fixtures"]
+			"inputs": [
+				"production",
+				"^production",
+				"core-binary",
+				"fixtures",
+				{ "env": "BASE_PATH" }
+			]
 		},
 		"dev": {
 			"executor": "nx:run-commands",
@@ -75,7 +86,7 @@
 		"check": {
 			"executor": "nx:run-commands",
 			"options": {
-				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/build-mode-init.ts && bun --bun svelte-kit sync && bun --bun svelte-check --tsconfig ./tsconfig.json",
+				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/build-mode-init.ts && bun --bun svelte-kit sync && bun --bun svelte-check --tsconfig ./tsconfig.json && bun --bun tsc --noEmit -p src/service-worker/tsconfig.json",
 				"cwd": "{projectRoot}"
 			}
 		},

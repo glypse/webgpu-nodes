@@ -13,12 +13,16 @@ import {
 
 import { config } from "./kit.config.ts";
 
-// Cross-origin isolation, for SharedArrayBuffer and the live audio path. `credentialless`
-// lets cross-origin media and images load without credentials, so assets from other origins still work.
-const isolation = {
-	"Cross-Origin-Opener-Policy": "same-origin",
-	"Cross-Origin-Embedder-Policy": "credentialless",
-};
+// Cross-origin isolation, for SharedArrayBuffer and the live audio path. Matches the
+// headers the service worker adds on GitHub Pages. WEBGPU_NODES_HEADERLESS=1 serves
+// without them, to test that worker.
+const isolation: Record<string, string> =
+	process.env.WEBGPU_NODES_HEADERLESS === "1"
+		? {}
+		: {
+				"Cross-Origin-Opener-Policy": "same-origin",
+				"Cross-Origin-Embedder-Policy": "require-corp",
+			};
 
 /** Sets the isolation headers on every response, ahead of SvelteKit's own middleware, which answers pages without Vite's header setting. */
 function isolationHeaders(): Plugin {
@@ -67,7 +71,6 @@ export default defineConfig(({ command }) => {
 				},
 			},
 		},
-		// GitHub Pages (where the release deploys) sets no headers, so the built app isn't isolated there.
 		preview: { headers: isolation },
 		server: {
 			headers: isolation,
