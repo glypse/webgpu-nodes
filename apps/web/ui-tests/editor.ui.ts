@@ -1352,6 +1352,32 @@ describe("one undo step per action", () => {
 		await expectNoErrors();
 	});
 
+	test("a drag that reaches a side button before the pointer lock is granted still scrubs", async () => {
+		await startTest();
+		const original = await markSpeed();
+		const from = await settledCenterOf(view, SPEED);
+		// A grant that comes late, as on a busy machine: the first move, 6 px right, lands on the
+		// field's right side button before it, and the rest of the drag goes on with the lock.
+		await view.evaluate(`(() => {
+			const request = Element.prototype.requestPointerLock;
+			window.__restoreLock = () => { Element.prototype.requestPointerLock = request; };
+			Element.prototype.requestPointerLock = function (options) {
+				return new Promise((resolve) => setTimeout(resolve, 200)).then(() => request.call(this, options));
+			};
+		})()`);
+		try {
+			await drag(view, from, { x: from.x + 60, y: from.y }, 10);
+		} finally {
+			await view.evaluate(`window.__restoreLock()`);
+		}
+		await settleFrames(view);
+		expect(await view.evaluate(`document.querySelector("${SPEED}").value`)).not.toBe(original);
+
+		await undo();
+		await waitForSpeed(original);
+		await expectNoErrors();
+	});
+
 	test("undoes a value typed character by character at once", async () => {
 		await startTest();
 		const original = await markSpeed();
