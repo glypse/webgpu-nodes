@@ -232,8 +232,12 @@ export async function ensureChromiumLauncher(): Promise<string | null> {
 		`exec '${chrome}' ${build.flags.join(" ")} "$@"`,
 		"",
 	];
-	await Bun.write(launcher, script.join("\n"));
-	await chmod(launcher, 0o755);
+	// Test files run side by side: one may be starting Chrome from the script, which can't be
+	// written to while it runs, so a new one takes its place whole.
+	const written = `${launcher}.${String(process.pid)}`;
+	await Bun.write(written, script.join("\n"));
+	await chmod(written, 0o755);
+	await rename(written, launcher);
 	return launcher;
 }
 

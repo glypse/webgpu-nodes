@@ -206,7 +206,13 @@ async function shown(which: readonly string[]): Promise<Map<string, Shown>> {
 			result = await evaluateJson<Shown[]>(view, PIXELS);
 			if (
 				result.length === which.length &&
-				result.every((s) => s.drawnWith === "webgl2" && s.width > 0)
+				// The renderer is chosen before its first frame: until then the canvas is empty.
+				result.every(
+					(s) =>
+						s.drawnWith === "webgl2" &&
+						s.width > 0 &&
+						s.pixels.some((value) => value !== 0),
+				)
 			) {
 				break;
 			}

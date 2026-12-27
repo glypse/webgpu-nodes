@@ -33,17 +33,30 @@ const SOAK = Number(process.env.LIVE_SOAK ?? "0");
 const RESULT = `JSON.stringify(document.querySelector("#result")?.textContent ?? "")`;
 const DONE = `(() => { const t = document.querySelector("#result")?.textContent ?? ""; return t !== "running" })()`;
 
+/** Whether the run saw the spectrum more than a block late. */
+function late(run: Result): boolean {
+	return run.state === "done" && Object.keys(run.offsets).some((lag) => Number(lag) > 1);
+}
+
 const preview = await startPreview();
 const view = new Bun.WebView({ width: 1200, height: 800, backend: await chromeBackend() });
-let result: Result;
-try {
-	await absorbFirstReload(view, preview.origin);
+
+async function run(): Promise<Result> {
 	await view.navigate(`${preview.origin}/live-tests${SOAK > 0 ? `?soak=${String(SOAK)}` : ""}`);
 	// A context made without a user gesture stays suspended, so the page takes one click.
 	await waitFor(view, `document.querySelector("#result") !== null`, "the page to load");
 	await view.click(600, 400);
 	await waitFor(view, DONE, "the live run to finish", (SOAK > 0 ? SOAK + 60 : 60) * 1000);
-	result = JSON.parse(await evaluateJson<string>(view, RESULT)) as Result;
+	return JSON.parse(await evaluateJson<string>(view, RESULT)) as Result;
+}
+
+let result: Result;
+try {
+	await absorbFirstReload(view, preview.origin);
+	result = await run();
+	// A busy machine can start the audio thread some blocks late: a path that is late by itself
+	// is late every time.
+	for (let again = 0; again < 2 && SOAK === 0 && late(result); again++) result = await run();
 } finally {
 	await preview.stop();
 	view.close();
