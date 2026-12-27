@@ -14,6 +14,7 @@ The native renderer: draws what `player-core` records, with wgpu. It carries out
 - `tests/gpu_fixtures.rs`: `fixtures/gpu` through the native renderer, with the browser page's checks.
 - What a plan's textures and buffers take, without a GPU: `shader-graph/tests/gpu_memory.rs` (ignored tool, `MEMORY_PROJECTS="path@WxH"`).
 - `tests/gpu_memory_native.rs` (ignored tool): the process's GPU memory per stage of a plan's life (`nvidia-smi` for its pid, wgpu's allocator, the peak between stages), with `MEMORY_PROJECTS`, `MEMORY_HINTS`, `MEMORY_AS=fixture`, `MEMORY_PACED`. A frame's resources all live until its submission retires, so peaks show only in the sampled column.
+- `tests/pass_timing.rs` (ignored tool, `TIMING=<fixture,...|file.json>`, `TIMING_RUNS`, `TIMING_PATCH=<json list of find/replace applied to every pass's WGSL>`): a frame drawn whole, timed from the draw to the queue's completion. To see what a change to the WGSL is worth before making it in the generator. Noise between runs is about 10%: alternate the variants and compare minimums over several runs.
 - `examples/render.rs`: one frame of a `project.bin` to a PNG.
 
 ## Rules

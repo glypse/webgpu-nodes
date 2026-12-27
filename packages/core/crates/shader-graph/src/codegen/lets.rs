@@ -1,7 +1,8 @@
 //! Simplifies a function body's `let`s. A `let` whose whole value is an
 //! identifier bound by another `let` or a parameter is dropped, and its reads
 //! use that identifier instead. A `let` nothing reads is dropped when its value
-//! has no effect, along with whatever only it read.
+//! has no effect, along with whatever only it read. A `select` whose condition is the literal
+//! `true` or `false` is its chosen operand.
 //!
 //! The work is on tokens, never substrings: a name changes only where it is a
 //! whole identifier outside a member access (`x.y`). A name declared more than
@@ -329,6 +330,118 @@ const PURE_BUILTINS: &[&str] = &[
     "quantizeToF16",
 ];
 
+/// `text` with each `select(x, y, true)` written as `y`, and `select(x, y, false)` as `x`: the
+/// same value bit for bit, as `select` only picks one of its two operands. `None` when there
+/// is none to fold. A `select` stays when its other operand has an effect, or when the chosen
+/// one may owe its type to the other (`1`, `vec2(1, 2)`).
+fn fold_constant_selects(text: &str, is_pure_group: &dyn Fn(&str) -> bool) -> Option<String> {
+    if !text.contains("select(") || !(text.contains(", true)") || text.contains(", false)")) {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    let mut changed = false;
+    while let Some(found) = text[at..].find("select(") {
+        let start = at + found;
+        let open = start + "select".len();
+        let named =
+            start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
+        let Some((args, close)) = (!named).then(|| select_operands(text, open)).flatten() else {
+            out.push_str(&text[at..open]);
+            at = open;
+            continue;
+        };
+        let keep = match args[2].trim() {
+            "true" => 1,
+            "false" => 0,
+            _ => {
+                out.push_str(&text[at..open]);
+                at = open;
+                continue;
+            }
+        };
+        let pure = identifiers(args[1 - keep])
+            .all(|(name, called)| !called || pure_call(name, is_pure_group));
+        if !pure || !has_own_type(args[keep]) {
+            out.push_str(&text[at..open]);
+            at = open;
+            continue;
+        }
+        let kept = fold_constant_selects(args[keep], is_pure_group)
+            .unwrap_or_else(|| args[keep].to_owned());
+        let kept = kept.trim();
+        let simple = kept
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.');
+        let whole = text[..start].ends_with("= ") && text[close + 1..].starts_with(';');
+        out.push_str(&text[at..start]);
+        if simple || whole {
+            out.push_str(kept);
+        } else {
+            out.push('(');
+            out.push_str(kept);
+            out.push(')');
+        }
+        at = close + 1;
+        changed = true;
+    }
+    out.push_str(&text[at..]);
+    changed.then_some(out)
+}
+
+/// The identifiers of `text`, each with whether it's called.
+fn identifiers(text: &str) -> impl Iterator<Item = (&str, bool)> {
+    tokenize(text)
+        .into_iter()
+        .filter(|token| token.class == Class::Ident)
+        .map(move |token| {
+            let called = text[token.end..].trim_start().starts_with('(');
+            (&text[token.start..token.end], called)
+        })
+}
+
+/// Whether an expression names a value or a type, so its type doesn't come from what it's used
+/// with, as that of `1`, `min(1, 2)` or `vec2(1, 2)` does.
+fn has_own_type(text: &str) -> bool {
+    identifiers(text).any(|(name, called)| {
+        !called
+            || !(PURE_BUILTINS.contains(&name)
+                || matches!(name, "vec2" | "vec3" | "vec4" | "array")
+                || name.starts_with("mat"))
+    })
+}
+
+/// The three operands of the call whose `(` is at `open`, and where its `)` is.
+fn select_operands(text: &str, open: usize) -> Option<([&str; 3], usize)> {
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut cuts = Vec::new();
+    for (i, &b) in bytes.iter().enumerate().skip(open) {
+        match b {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return (cuts.len() == 2).then(|| {
+                        (
+                            [
+                                &text[open + 1..cuts[0]],
+                                &text[cuts[0] + 1..cuts[1]],
+                                &text[cuts[1] + 1..i],
+                            ],
+                            i,
+                        )
+                    });
+                }
+            }
+            b',' if depth == 1 => cuts.push(i),
+            _ => {}
+        }
+    }
+    None
+}
+
 /// The group placeholder names a text holds, in order.
 pub(super) fn placeholders(text: &str) -> Vec<&str> {
     let mut names = Vec::new();
@@ -420,6 +533,11 @@ pub(super) fn simplify_body(
     params: &[&str],
     is_pure_group: &dyn Fn(&str) -> bool,
 ) {
+    for text in lines.iter_mut().chain(tails.iter_mut()) {
+        if let Some(folded) = fold_constant_selects(text, is_pure_group) {
+            *text = folded;
+        }
+    }
     let body_len = lines.len();
     let items: Vec<&str> = lines
         .iter()

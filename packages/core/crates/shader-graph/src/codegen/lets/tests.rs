@@ -186,3 +186,61 @@ fn a_call_to_a_group_is_dropped_only_when_the_group_is_pure() {
         assert_eq!(lines.first().map_or("", String::as_str), expected);
     }
 }
+
+#[test]
+fn a_select_of_a_constant_condition_is_its_chosen_operand() {
+    let (lines, tails) = run(
+        &[
+            "let a = f(p);",
+            "let b = g(p) + 1.0;",
+            "let c = select(a, b, true);",
+            "let d = select(a, b, false) * 2.0;",
+            "let e = select(a, b + a, true) * 2.0;",
+        ],
+        &["c", "d", "e"],
+        &["p"],
+    );
+    assert_eq!(
+        lines,
+        [
+            "let a = f(p);",
+            "let b = g(p) + 1.0;",
+            "let d = a * 2.0;",
+            "let e = (b + a) * 2.0;"
+        ]
+    );
+    assert_eq!(tails, ["b", "d", "e"]);
+}
+
+#[test]
+fn a_select_whose_chosen_operand_takes_its_type_from_the_other_is_kept() {
+    for operand in ["1", "-1", "(1 + 2)", "vec2(1, 2)", "min(1, 2)"] {
+        let source = [format!("let c = select(p, {operand}, true);")];
+        let source = source.each_ref().map(String::as_str);
+        let (lines, _) = run(&source, &["c"], &["p"]);
+        assert_eq!(lines, source);
+    }
+    let (lines, _) = run(
+        &["let c = select(p, vec2f(1, 2), true);"],
+        &["c * c"],
+        &["p"],
+    );
+    assert_eq!(lines, ["let c = vec2f(1, 2);"]);
+}
+
+#[test]
+fn a_select_whose_other_operand_has_an_effect_is_kept() {
+    let source = ["let c = select(atomicAdd(&count, 1), p, true);"];
+    let (lines, _) = run(&source, &["c"], &["p"]);
+    assert_eq!(lines, source);
+}
+
+#[test]
+fn a_select_of_a_condition_is_kept() {
+    let source = [
+        "let c = select(p, q, p > q);",
+        "let d = select(p, q, alltrue);",
+    ];
+    let (lines, _) = run(&source, &["c", "d"], &["p", "q"]);
+    assert_eq!(lines, source);
+}

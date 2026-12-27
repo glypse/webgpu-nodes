@@ -106,7 +106,7 @@ fn division_uses_a_guarded_helper() {
 }
 
 #[test]
-fn switch_selects_by_a_bool() {
+fn switch_of_a_literal_bool_is_its_chosen_case() {
     let mut g = TestGraph::new();
     let switch = g.add("switch");
     g.set(&switch, "condition", true);
@@ -115,7 +115,7 @@ fn switch_selects_by_a_bool() {
     g.force_type(&declare, WgslType::Vec4f);
     g.link((&switch, "result"), (&declare, "x"));
     g.link((&declare, "value"), (&out, "color"));
-    assert!(g.literal_program().program.code.contains("select("));
+    assert!(!g.literal_program().program.code.contains("select("));
     let _ = InputValue::from(true);
 }
 
