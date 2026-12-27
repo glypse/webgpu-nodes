@@ -16,6 +16,10 @@ pub mod given;
 pub mod graph;
 pub mod layout;
 pub mod library;
+#[cfg(test)]
+mod library_encode;
+mod library_format;
+mod library_reader;
 pub mod node_tables;
 pub mod nodes;
 pub mod passes;

@@ -15,7 +15,7 @@ Builds the standard library's groups from their group text sources into `crates/
 - `src/generate.rs`: a description printed as its source (`text`), the source of an id (`source_path`), writing the generated sources (`write`).
 - `src/groups/`: the descriptions of the generated groups; `all()` lists them. Helpers are the builders they share. Matrices come from `graph_math::color`.
 - `src/json.rs`: the file's text (tabs, scalar arrays on one line, whole floats as integers) and its value; `unplaced` zeroes node positions.
-- `src/files.rs`: reading and writing library files, listing a new file in `library.rs`' `SOURCES`, and `update_refs` (rewrites refs to rebuilt groups in files that aren't built from a source here, until none moves, and in `packages/core/src/scenes/*.json`).
+- `src/files.rs`: reading and writing library files, listing a new file in `library.rs`' `IDS`, and `update_refs` (rewrites refs to rebuilt groups in files that aren't built from a source here, until none moves, and in `packages/core/src/scenes/*.json`).
 - `src/validate.rs`: compiles a node of each group for every combination of enum values and type variables (every pair of them, for a group with over `MAX_COMBINATIONS`) and validates the WGSL with naga.
 - `src/layout.rs`: `layout_headless`, through `GraphModel::layout_document`: the layout in `shader-graph/src/layout/`, no browser or editor.
 - `src/main.rs`: the `stdlib` command.

@@ -21,7 +21,7 @@ pub enum FilesError {
     Json { path: PathBuf, source: JsonError },
     #[error("{path}: {source}")]
     Bundle { path: PathBuf, source: BundleError },
-    #[error("{0} has no SOURCES list to register a library file in")]
+    #[error("{0} has no IDS list to register a library file in")]
     NoSources(PathBuf),
 }
 
@@ -103,28 +103,25 @@ pub fn write_group(group: &BuiltGroup) -> Result<(), FilesError> {
     register(&group.id)
 }
 
-/// Add `id` to the library's embedded sources if it isn't there.
+/// Add `id` to the library's list of files if it isn't there.
 fn register(id: &str) -> Result<(), FilesError> {
     let path = shader_graph_src().join("library.rs");
     let source = fs::read_to_string(&path).map_err(io_error(&path))?;
-    let file = format!("library/{id}.json");
-    if source.contains(&format!("\"{file}\"")) {
-        return Ok(());
-    }
     let list = source
-        .find("const SOURCES")
+        .find("const IDS")
         .ok_or_else(|| FilesError::NoSources(path.clone()))?;
     let end = source
         .get(list..)
         .and_then(|rest| rest.find("\n];"))
         .map(|at| list + at + 1)
         .ok_or_else(|| FilesError::NoSources(path.clone()))?;
-    let single = format!("    (\"{id}\", include_str!(\"{file}\")),\n");
-    let entry = if single.trim_end().len() <= 100 {
-        single
-    } else {
-        format!("    (\n        \"{id}\",\n        include_str!(\"{file}\"),\n    ),\n")
-    };
+    let entry = format!("    \"{id}\",\n");
+    if source
+        .get(list..end)
+        .is_some_and(|ids| ids.contains(&entry))
+    {
+        return Ok(());
+    }
     let mut updated = source.clone();
     updated.insert_str(end, &entry);
     fs::write(&path, updated).map_err(io_error(&path))

@@ -34,6 +34,41 @@ fn the_library_loads() {
 }
 
 #[test]
+fn the_compact_form_holds_what_the_files_do() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/library");
+    let files: Vec<serde_json::Value> = library::IDS
+        .iter()
+        .map(|id| {
+            let text =
+                std::fs::read_to_string(dir.join(format!("{id}.json"))).expect("a library file");
+            serde_json::from_str(&text).expect("a library file is JSON")
+        })
+        .collect();
+    let sources: Vec<_> = library::IDS
+        .iter()
+        .zip(&files)
+        .map(|(id, value)| crate::library_encode::SourceFile { id, value })
+        .collect();
+    // What the build embeds, and what the encoder writes now, which is the same.
+    let encoded = crate::library_encode::encode(&sources);
+    assert!(
+        encoded == library::LIBRARY_BYTES,
+        "the embedded form is stale"
+    );
+    let compact = crate::library_reader::read_all::<serde_json::Value>(library::LIBRARY_BYTES)
+        .expect("the compact form reads");
+    assert_eq!(compact.len(), files.len());
+    for ((id, read), file) in library::IDS.iter().zip(&compact).zip(&files) {
+        // Compared as text: it also holds the order of each object's keys.
+        assert!(
+            serde_json::to_string(read).expect("JSON")
+                == serde_json::to_string(file).expect("JSON"),
+            "{id} reads back differently from its file"
+        );
+    }
+}
+
+#[test]
 fn nested_groups_are_in_the_library() {
     for entry in entries() {
         for reference in entry

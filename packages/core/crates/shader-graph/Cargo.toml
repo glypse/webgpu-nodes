@@ -57,10 +57,17 @@ xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 # Parses Custom WGSL to find the built-ins it calls, for the compatibility analysis.
 # `glsl-out` translates passes for WebGL2 (GLSL ES 3.00).
 naga = { version = "31", features = ["wgsl-in", "glsl-out"] }
+# The ids of the library's groups are made again from their names when it loads (`library_format`).
+sha1_smol = "1"
 hound = "3.5"
 rubato = "5"
 audioadapter-buffers = "5.2.0"
 audioadapter = "5"
+
+[build-dependencies]
+# `build.rs` writes the library's compact form from its JSON files, as the crate reads them.
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+sha1_smol = "1"
 
 [features]
 default = ["native", "layout", "print"]
