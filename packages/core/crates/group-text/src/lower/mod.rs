@@ -270,6 +270,8 @@ pub(super) struct Lowerer<'a> {
     /// The zones being lowered, innermost last, by id.
     zones: Vec<usize>,
     zone_ids: usize,
+    /// How the editor draws the sink statement being lowered, from its attributes.
+    sink_shown: group_builder::Shown,
     types: Vec<(String, TypeVar)>,
     /// The Separate Vector of each value that has been swizzled, by value.
     swizzles: Vec<(Operand, Ref)>,
@@ -314,6 +316,7 @@ impl<'a> Lowerer<'a> {
             scope: 0,
             zones: Vec::new(),
             zone_ids: 0,
+            sink_shown: group_builder::Shown::default(),
             types: Vec::new(),
             swizzles: Vec::new(),
             owners: Vec::new(),

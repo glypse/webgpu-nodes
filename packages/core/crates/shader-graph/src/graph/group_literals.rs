@@ -41,6 +41,7 @@ pub(crate) fn constant_value(order: &Order<'_>, i: usize) -> Option<(WgslType, I
     let node = &order.nodes[i];
     if node.node_type != "declare"
         || node.data.label.is_some()
+        || node.data.hide_unlinked.is_some()
         || node.data.name.is_some()
         || !node.data.settings.is_empty()
         || node.data.types.len() != 1

@@ -1,0 +1,13 @@
+group shown "Shown" {
+  in a: f32
+  @hide_unlinked_sockets let doubled = a * 2
+  @label("Wire") @wireless @hide_links(false) let wire = doubled
+  @hide_unlinked_sockets @note("Alone") frame {
+    @hide_unlinked_sockets let inside = wire + 1
+  }
+  @label(input = "Start", output = "End") @hide_unlinked_sockets(input) repeat 2 as i {
+    state s: f32 = inside
+    s += 1
+  }
+  out r = s
+}

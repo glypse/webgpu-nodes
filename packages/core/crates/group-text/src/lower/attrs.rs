@@ -11,6 +11,17 @@ use super::literal::{Lit, fold};
 use super::{Lowerer, names};
 use crate::ast::{Attr, AttrArg, BinOp, Expr, ExprKind, Ident, Pos, TypeKind, UnOp};
 use crate::error::Code;
+use group_builder::{Shown, ZoneNode};
+
+/// The attributes of a `let`.
+#[derive(Default)]
+pub(super) struct LetAttrs {
+    pub label: Option<String>,
+    pub wireless: bool,
+    pub shown: Shown,
+    /// Where `@hide_links` was written, which only a wireless reroute takes.
+    pub hide_links_at: Option<Pos>,
+}
 
 /// A group's `@widget(mode, rgb(red, green, blue), …)`: the enum input that picks
 /// the colour mode, and one entry per mode with its three component inputs.
@@ -431,40 +442,174 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The `@label` and `@wireless` of a `let`: the label, and whether it's a wireless reroute.
-    pub(super) fn let_attrs(&mut self, attrs: &[Attr], name: &str) -> (Option<String>, bool) {
-        let mut label = None;
-        let mut wireless = false;
+    /// The attributes of a `let`: its label, whether it's a wireless reroute, and how the
+    /// editor draws its node.
+    pub(super) fn let_attrs(&mut self, attrs: &[Attr], name: &str) -> LetAttrs {
+        let mut found = LetAttrs::default();
         for attr in attrs {
             match attr.name.text.as_str() {
                 "label" => match texts(attr).as_deref() {
-                    Some([text]) => label = Some(text.clone()),
+                    Some([text]) => found.label = Some(text.clone()),
                     _ => self.error(attr.pos, Code::Syntax, "@label takes one string"),
                 },
                 "wireless" => {
-                    wireless = true;
+                    found.wireless = true;
                     if let Some(args) = &attr.args {
                         match args.as_slice() {
-                            [arg] => label = text_of(arg),
+                            [arg] => found.label = text_of(arg),
                             _ => self.error(attr.pos, Code::Syntax, "@wireless takes one name"),
                         }
                     }
-                    label.get_or_insert_with(|| names::title(name));
+                    found
+                        .label
+                        .get_or_insert_with(|| names::title(name));
+                }
+                "hide_unlinked_sockets" => {
+                    found.shown.hide_unlinked = self.flag(attr).or(found.shown.hide_unlinked);
+                }
+                "hide_links" => {
+                    found.shown.hide_links = self.flag(attr).or(found.shown.hide_links);
+                    found.hide_links_at = Some(attr.pos);
                 }
                 other => self.error(
                     attr.pos,
                     Code::UnknownName,
-                    format!("no attribute @{other} on a let; use @label or @wireless"),
+                    format!(
+                        "no attribute @{other} on a let; use @label, @wireless, @hide_unlinked_sockets or @hide_links"
+                    ),
                 ),
             }
         }
-        (label, wireless)
+        found
     }
 
-    /// The `@tint` of a frame, one of the frame tints the editor draws.
-    pub(super) fn frame_tint(&mut self, attrs: &[Attr]) -> Option<shader_graph::graph::FrameTint> {
-        let mut tint = None;
+    /// A switch an attribute turns on, or off when it's written `@name(false)`.
+    pub(super) fn flag(&mut self, attr: &Attr) -> Option<bool> {
+        match attr.args.as_deref() {
+            None => Some(true),
+            Some(
+                [
+                    AttrArg::Value(Expr {
+                        kind: ExprKind::Bool(on),
+                        ..
+                    }),
+                ],
+            ) => Some(*on),
+            Some(_) => {
+                self.error(
+                    attr.pos,
+                    Code::Syntax,
+                    format!(
+                        "@{0} takes no arguments, or false to show what it hides: @{0}(false)",
+                        attr.name.text
+                    ),
+                );
+                None
+            }
+        }
+    }
+
+    /// The attributes of a zone block that state its two nodes: `@label(input = "…", output = "…")`
+    /// and `@hide_unlinked_sockets`, which names the nodes it hides the unlinked sockets of (`input`,
+    /// `output`, both when it names neither), or is `(false)` to show them all.
+    pub(super) fn zone_nodes(&mut self, attrs: &[Attr]) -> Option<[ZoneNode; 2]> {
+        let mut nodes = [ZoneNode::default(), ZoneNode::default()];
+        let mut stated = false;
         for attr in attrs {
+            match attr.name.text.as_str() {
+                "label" => {
+                    stated = true;
+                    for arg in attr.args.as_deref().unwrap_or(&[]) {
+                        let side = match arg {
+                            AttrArg::Named {
+                                name,
+                                value:
+                                    Expr {
+                                        kind: ExprKind::Str(text),
+                                        ..
+                                    },
+                            } if name.text == "input" => Some((0, text.clone())),
+                            AttrArg::Named {
+                                name,
+                                value:
+                                    Expr {
+                                        kind: ExprKind::Str(text),
+                                        ..
+                                    },
+                            } if name.text == "output" => Some((1, text.clone())),
+                            _ => None,
+                        };
+                        match side {
+                            Some((at, text)) => nodes[at].label = Some(text),
+                            None => self.error(
+                                attr.pos,
+                                Code::Syntax,
+                                "a zone has two nodes: @label(input = \"…\", output = \"…\")",
+                            ),
+                        }
+                    }
+                    if attr.args.is_none() {
+                        self.error(
+                            attr.pos,
+                            Code::Syntax,
+                            "a zone has two nodes: @label(input = \"…\", output = \"…\")",
+                        );
+                    }
+                }
+                "hide_unlinked_sockets" => {
+                    stated = true;
+                    let args = attr.args.as_deref().unwrap_or(&[]);
+                    let names: Vec<&str> = args
+                        .iter()
+                        .filter_map(|arg| match arg {
+                            AttrArg::Value(Expr {
+                                kind: ExprKind::Name(name),
+                                ..
+                            }) if name == "input" || name == "output" => Some(name.as_str()),
+                            _ => None,
+                        })
+                        .collect();
+                    if !names.is_empty() && names.len() == args.len() {
+                        for name in names {
+                            nodes[usize::from(name == "output")].shown.hide_unlinked = Some(true);
+                        }
+                    } else if let Some(on) = self.flag(attr) {
+                        for node in &mut nodes {
+                            node.shown.hide_unlinked = Some(on);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        stated.then_some(nodes)
+    }
+
+    /// The `@tint` of a frame, one of the frame tints the editor draws, its `@hide_unlinked_sockets`, and
+    /// its `@note`, which is how a frame with no title states one.
+    pub(super) fn frame_attrs(
+        &mut self,
+        attrs: &[Attr],
+    ) -> (
+        Option<shader_graph::graph::FrameTint>,
+        Option<bool>,
+        Option<(Pos, String)>,
+    ) {
+        let mut tint = None;
+        let mut hide_unlinked = None;
+        let mut note = None;
+        for attr in attrs {
+            if attr.name.text == "hide_unlinked_sockets" {
+                hide_unlinked = self.flag(attr).or(hide_unlinked);
+                continue;
+            }
+            if attr.name.text == "note" {
+                match texts(attr).as_deref() {
+                    Some([text]) => note = Some((attr.pos, text.clone())),
+                    _ => self.error(attr.pos, Code::Syntax, "@note takes one string"),
+                }
+                continue;
+            }
             match (attr.name.text.as_str(), texts(attr).as_deref()) {
                 ("tint", Some([name])) => {
                     tint = shader_graph::graph::FrameTint::ALL
@@ -492,11 +637,11 @@ impl Lowerer<'_> {
                 (other, _) => self.error(
                     attr.pos,
                     Code::UnknownName,
-                    format!("no attribute @{other} on a frame; use @tint"),
+                    format!("no attribute @{other} on a frame; use @tint, @note or @hide_unlinked_sockets"),
                 ),
             }
         }
-        tint
+        (tint, hide_unlinked, note)
     }
 
     /// A union of WGSL types, as `f32 | vec2f`; a type is named by its id.

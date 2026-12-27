@@ -13,8 +13,8 @@ pub use entry::{Menu, check_entry, check_entry_with, entry_of, set_whole_library
 pub use error::{BuildError, BuildErrors, ErrorKind};
 pub use group::{
     CustomCompute, CustomWgsl, Finished, Frame, GroupBuilder, Node, NodeBuilder, OpenZone, Raw,
-    RenderItem, RenderOptions, RepeatBody, RepeatItem, Repeated, ResolvedGroup, Resolver, Size,
-    Source, Switch,
+    RenderItem, RenderOptions, RepeatBody, RepeatItem, Repeated, ResolvedGroup, Resolver, Shown,
+    Size, Source, Switch, ZoneNode, settle_shown,
 };
 pub use ids::{handle_id, stable_id};
 pub use interface::{EnumRef, Input, Output, TypeVar, Variant};

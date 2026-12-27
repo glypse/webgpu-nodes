@@ -104,6 +104,8 @@ impl Lowerer<'_> {
                 unroll = Some(attr.pos);
             } else if attr.name.text == "max_iterations" {
                 max = self.max_iterations(kind, attr);
+            } else if matches!(attr.name.text.as_str(), "label" | "hide_unlinked_sockets") {
+                // Stated with the zone's nodes, below.
             } else {
                 self.error(
                     attr.pos,
@@ -144,6 +146,9 @@ impl Lowerer<'_> {
         self.zones.push(zone_id);
 
         let mut open = self.record(stmt.pos, |g| g.start_zone(kind, count));
+        if let Some([input, output]) = self.zone_nodes(&stmt.attrs) {
+            self.g.show_zone(&open, input, output);
+        }
         if let Some(max) = max {
             self.record(stmt.pos, |g| g.cap_zone(&open, max));
         }
@@ -389,6 +394,9 @@ impl Lowerer<'_> {
         self.zones.push(zone_id);
 
         let mut open = self.record(stmt.pos, |g| g.start_zone(ZoneKind::Compute, None));
+        if let Some([input, output]) = self.zone_nodes(&stmt.attrs) {
+            self.g.show_zone(&open, input, output);
+        }
         if let Some(clock) = &zone.clock {
             let texel = self.record(clock.pos, |g| g.compute_input(&open, TEXEL_HANDLE));
             let uv = self.record(clock.pos, |g| g.compute_input(&open, UV_HANDLE));
@@ -586,6 +594,7 @@ impl Lowerer<'_> {
                 ) if callee.text == "px" => {
                     found.domain_size = Some((attr.pos, expr.clone()));
                 }
+                ("label" | "hide_unlinked_sockets", _) => {}
                 ("workgroup" | "texels", _) => self.error(
                     attr.pos,
                     Code::Syntax,
@@ -600,7 +609,7 @@ impl Lowerer<'_> {
                     attr.pos,
                     Code::UnknownName,
                     format!("no attribute @{other} on a compute zone"),
-                    "use @workgroup, @texels or @domain".to_owned(),
+                    "use @workgroup, @texels, @domain, @label or @hide_unlinked_sockets".to_owned(),
                 ),
             }
         }

@@ -1,11 +1,12 @@
 //! Statements of a group's body: its interface, `let`s and frames.
 
-use group_builder::{Frame, Operand, Ref};
+use group_builder::{Frame, Operand, Ref, Shown};
 use shader_graph::types::WgslType;
 
+use super::attrs::LetAttrs;
 use super::literal::{Lit, constructed, constructor_literal, fold};
 use super::{Lowerer, PendingOutput, Role, Val, names};
-use crate::ast::{AssignOp, Attr, Expr, ExprKind, Ident, Output, Stmt, StmtKind, Target};
+use crate::ast::{AssignOp, Attr, Expr, ExprKind, Ident, Output, Pos, Stmt, StmtKind, Target};
 use crate::error::Code;
 
 impl Lowerer<'_> {
@@ -319,7 +320,22 @@ impl Lowerer<'_> {
     /// `let name = value`: a binding. A constructor of literals bound this way is a
     /// Constant node; a `@label` names the node, and `@wireless` makes a reroute.
     pub(super) fn let_(&mut self, name: &Ident, value: &Expr, attrs: &[Attr]) {
-        let (label, wireless) = self.let_attrs(attrs, &name.text);
+        let LetAttrs {
+            label,
+            wireless,
+            shown,
+            hide_links_at,
+        } = self.let_attrs(attrs, &name.text);
+        if let Some(at) = hide_links_at
+            && !wireless
+        {
+            self.error(
+                at,
+                Code::Type,
+                "@hide_links is for a wireless reroute: `@wireless @hide_links(false) let name = …`",
+            );
+        }
+        let made_from = self.g.element_counts().0;
         // An integer with a suffix is a constant of its type, as a constructor is.
         let typed = constructor_literal(value).or_else(|| match fold(value)? {
             lit @ Lit::Sized(ty, _) => Some((ty, vec![lit])),
@@ -338,6 +354,7 @@ impl Lowerer<'_> {
                             None => node.first(),
                         }
                     });
+                    self.show_made(value.pos, Some(node), shown, made_from);
                     self.bind(&name.text, name.pos, Val::Op(Operand::Ref(node)), None);
                 }
                 Err(message) => self.error(value.pos, Code::Type, message),
@@ -350,7 +367,13 @@ impl Lowerer<'_> {
             _ => None,
         };
         // A wireless reroute takes the label itself; the value it passes on is unlabelled.
-        let value_label = if wireless { None } else { label.as_deref() };
+        // A swizzle makes a Separate Vector, which is named once it's made.
+        let swizzle = matches!(strip_parens(value).kind, ExprKind::Member { .. });
+        let value_label = if wireless || swizzle {
+            None
+        } else {
+            label.as_deref()
+        };
         // A failed value still binds its name, so later uses don't report it as unbound.
         let Some(val) = self.expr_labelled(value, value_label) else {
             self.bind(
@@ -369,20 +392,53 @@ impl Lowerer<'_> {
             }
             val => val,
         };
+        if !wireless {
+            if let (true, Some(label)) = (swizzle, &label)
+                && !val_ref(&val).is_some_and(|node| self.g.label_made(node, label, made_from))
+            {
+                self.error(
+                    value.pos,
+                    Code::Type,
+                    "a label names a node, and this is a socket",
+                );
+            }
+            self.show_made(value.pos, val_ref(&val), shown, made_from);
+        }
         if wireless {
             let Some(source) = self.operand(val, value.pos) else {
                 return;
             };
             let label = label.unwrap_or_else(|| names::title(&name.text));
             let reroute = self.record(value.pos, |g| g.wireless(&label, source).first());
+            self.show_made(value.pos, Some(reroute), shown, made_from);
             self.bind(&name.text, name.pos, Val::Op(Operand::Ref(reroute)), None);
             return;
         }
         self.bind(&name.text, name.pos, val, variants);
     }
 
+    /// States how the editor draws the node a statement made, when its attributes say.
+    pub(super) fn show_made(
+        &mut self,
+        pos: Pos,
+        node: Option<Ref>,
+        shown: Shown,
+        made_from: usize,
+    ) {
+        if !shown.is_stated() {
+            return;
+        }
+        if !node.is_some_and(|node| self.g.show(node, shown, made_from)) {
+            self.error(
+                pos,
+                Code::Type,
+                "@hide_unlinked_sockets and @hide_links name a node, and this makes none: it is a name, a literal or a socket",
+            );
+        }
+    }
+
     fn frame(&mut self, stmt: &Stmt, frame: &crate::ast::Frame) {
-        let tint = self.frame_tint(&stmt.attrs);
+        let (tint, hide_unlinked, attr_note) = self.frame_attrs(&stmt.attrs);
         let mut layout = match &frame.title {
             Some(title) => Frame::new(title.clone()),
             None => Frame::unlabelled(),
@@ -390,11 +446,42 @@ impl Lowerer<'_> {
         if let Some(text) = &frame.text {
             layout = layout.note(text.clone());
         }
+        if let Some((at, note)) = attr_note {
+            if frame.title.is_some() {
+                self.error(
+                    at,
+                    Code::Syntax,
+                    "a frame with a title states its note after it: `frame \"Title\" \"note\" { … }`; @note is for a frame with no title",
+                );
+            } else {
+                layout = layout.note(note);
+            }
+        }
         if let Some(tint) = tint {
             layout = layout.tint(tint);
+        }
+        if let Some(hide) = hide_unlinked {
+            layout = layout.hide_unlinked(hide);
         }
         self.record(stmt.pos, |g| g.begin_frame(layout));
         self.statements(&frame.body);
         self.g.end_frame();
     }
+}
+
+/// An output of the node a value is: the node's, when the value is one.
+pub(super) fn val_ref(val: &Val) -> Option<Ref> {
+    match val {
+        Val::Op(Operand::Ref(node)) => Some(*node),
+        Val::Multi { any, .. } => Some(*any),
+        Val::Items { items, .. } => items.first().map(|(_, node)| *node),
+        Val::Op(_) => None,
+    }
+}
+
+fn strip_parens(mut expr: &Expr) -> &Expr {
+    while let ExprKind::Paren(inner) = &expr.kind {
+        expr = inner;
+    }
+    expr
 }

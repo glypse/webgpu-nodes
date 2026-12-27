@@ -545,15 +545,20 @@ impl Lowerer<'_> {
         name: &str,
         callee: Callee,
         args: &[Arg],
+        label: Option<&str>,
+        shown: group_builder::Shown,
     ) {
         let Some(operands) = self.group_operands(name, &callee, args) else {
             return;
         };
         let group = callee.resolved;
         self.record(pos, |g| {
-            let mut builder = g.call_resolved(group);
+            let mut builder = g.call_resolved(group).shown(shown);
             for (key, operand) in operands {
                 builder = builder.input(&key, vec![operand]);
+            }
+            if let Some(label) = label {
+                builder = builder.label(label);
             }
             builder.add();
         });

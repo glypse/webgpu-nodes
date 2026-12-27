@@ -61,7 +61,10 @@ pub struct GroupMeta<'a> {
 /// Finds the definition of a group by its ref.
 pub type Lookup<'a> = &'a dyn Fn(&str) -> Option<&'a GraphDocument>;
 
-/// The fields of a node's data that group text doesn't write yet, by name, and whether they're set.
+/// The fields of a node's data that group text doesn't write on a node of a plain kind, by name,
+/// and whether they're set. The nodes that hold them write them in their own forms. A frame's
+/// note and tint, and a reroute's links, mean nothing on a plain node: they aren't written
+/// there, and an edit leaves them as they are.
 pub(crate) fn extra_fields(data: &NodeData) -> Vec<(&'static str, bool)> {
     vec![
         ("code", data.code.is_some()),
@@ -70,11 +73,45 @@ pub(crate) fn extra_fields(data: &NodeData) -> Vec<(&'static str, bool)> {
         ("paired output", data.paired_output.is_some()),
         ("max iterations", data.max_iterations.is_some()),
         ("cases", data.cases.is_some()),
-        ("note", data.note.is_some()),
-        ("tint", data.tint.is_some()),
-        ("hide links", data.hide_links.is_some()),
-        ("hide unlinked", data.hide_unlinked.is_some()),
     ]
+}
+
+/// How the editor draws a node, as the attributes that state it: `@hide_unlinked_sockets`, and
+/// `@hide_links(false)` on a wireless reroute, which hides them unless told otherwise.
+fn shown_attrs(node: &GraphNode) -> String {
+    let mut attrs = String::new();
+    if node.data.hide_unlinked == Some(true) {
+        attrs.push_str("@hide_unlinked_sockets ");
+    }
+    if node.is(REROUTE) && node.data.hide_links != Some(true) {
+        attrs.push_str("@hide_links(false) ");
+    }
+    attrs
+}
+
+/// What a zone block states of its two nodes: their labels, and which of them show only
+/// their linked sockets.
+fn zone_attrs(input: &GraphNode, output: &GraphNode) -> String {
+    let mut attrs = String::new();
+    let labels: Vec<String> = [("input", input), ("output", output)]
+        .iter()
+        .filter_map(|(side, node)| {
+            node.data
+                .label
+                .as_deref()
+                .map(|label| format!("{side} = {}", quoted(label)))
+        })
+        .collect();
+    if !labels.is_empty() {
+        let _ = write!(attrs, "@label({}) ", labels.join(", "));
+    }
+    match (input.data.hide_unlinked, output.data.hide_unlinked) {
+        (Some(true), Some(true)) => attrs.push_str("@hide_unlinked_sockets "),
+        (Some(true), _) => attrs.push_str("@hide_unlinked_sockets(input) "),
+        (_, Some(true)) => attrs.push_str("@hide_unlinked_sockets(output) "),
+        _ => {}
+    }
+    attrs
 }
 
 /// Node types the group text doesn't write yet.
@@ -1063,16 +1100,8 @@ impl<'a, 'c> Printer<'a, 'c> {
                 {
                     return Err(format!("{what} can't be written yet"));
                 }
-                // Display-only fields aren't written in a document; a group keeps its notes.
-                let display_only = |field: &str| {
-                    self.document.is_some()
-                        && matches!(field, "hide links" | "hide unlinked" | "note" | "tint")
-                };
                 let extras = extra_fields(&node.data);
-                if let Some((field, _)) = extras
-                    .iter()
-                    .find(|(field, present)| *present && !display_only(field))
-                {
+                if let Some((field, _)) = extras.iter().find(|(_, present)| *present) {
                     return Err(format!(
                         "a {} node's {field} can't be written yet",
                         node.node_type
@@ -1794,9 +1823,8 @@ impl<'a, 'c> Printer<'a, 'c> {
             let Some(plan) = self.plans[k].clone() else {
                 continue;
             };
-            if !plan.inlinable()
-                || self.order.nodes[k].data.label.is_some() && plan_is_not_separate(&plan)
-            {
+            let data = &self.order.nodes[k].data;
+            if !plan.inlinable() || data.label.is_some() || data.hide_unlinked == Some(true) {
                 continue;
             }
             let owners = self.owners[k].clone();
@@ -1928,10 +1956,6 @@ impl<'a, 'c> Printer<'a, 'c> {
     }
 }
 
-fn plan_is_not_separate(plan: &Plan) -> bool {
-    !matches!(plan, Plan::Separate { .. })
-}
-
 fn curve_kind_name(kind: CurvePointKind) -> &'static str {
     match kind {
         CurvePointKind::Vector => "vector",
@@ -2005,10 +2029,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             if self.order.nodes[k].data.label.is_some() {
                 continue;
             }
-            let key = self.doc.outputs[oi]
-                .key
-                .clone()
-                .unwrap_or_else(|| self.doc.outputs[oi].id.clone());
+            let key = handle_key(&self.doc.outputs[oi]);
             if key != name {
                 self.used.remove(&name);
                 let named = self.alloc(&key);
@@ -2494,6 +2515,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             (_, None) => return Err(format!("zone {} has no count", nodes[z].id)),
         };
         indent(out, depth);
+        out.push_str(&zone_attrs(&nodes[input], &nodes[z]));
         out.push_str(&header);
         out.push('\n');
         self.check_frame(z)?;
@@ -2748,18 +2770,19 @@ impl<'a, 'c> Printer<'a, 'c> {
         if let Some(tint) = node.data.tint {
             let _ = write!(out, "@tint({}) ", tint_name(tint));
         }
-        out.push_str("frame");
-        match &node.data.label {
-            Some(label) => {
-                let _ = write!(out, " {}", quoted(label));
+        out.push_str(&shown_attrs(node));
+        match (&node.data.label, &node.data.note) {
+            (Some(label), note) => {
+                let _ = write!(out, "frame {}", quoted(label));
+                if let Some(note) = note {
+                    let _ = write!(out, " {}", quoted(note));
+                }
             }
-            None if node.data.note.is_some() => {
-                return Err(format!("frame {} has a note but no label", node.id));
+            // The text after `frame` is its title, so a note alone is stated before it.
+            (None, Some(note)) => {
+                let _ = write!(out, "@note({}) frame", quoted(note));
             }
-            None => {}
-        }
-        if let Some(note) = &node.data.note {
-            let _ = write!(out, " {}", quoted(note));
+            (None, None) => out.push_str("frame"),
         }
         out.push_str(" {\n");
         Ok(())
@@ -2835,8 +2858,14 @@ impl<'a, 'c> Printer<'a, 'c> {
             return Ok(());
         }
         if self.is_sink(k) {
+            let node = &self.order.nodes[k];
+            let label = node
+                .data
+                .label
+                .as_deref()
+                .map_or_else(String::new, |label| format!("@label({}) ", quoted(label)));
             indent(out, depth);
-            let _ = writeln!(out, "{}", self.plan_text(plan)?);
+            let _ = writeln!(out, "{label}{}{}", shown_attrs(node), self.plan_text(plan)?);
             return Ok(());
         }
         let name = self
@@ -2861,7 +2890,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             }
             (_, Some(label)) => format!("@label({}) ", quoted(label)),
             _ => String::new(),
-        };
+        } + &shown_attrs(node);
         let rhs = match plan {
             Plan::Separate { base } => {
                 let component = self.first_component.get(&k).copied().unwrap_or('x');
@@ -4059,7 +4088,8 @@ impl<'a, 'c> Printer<'a, 'c> {
             head.push_str(" @mips");
         }
         indent(out, depth);
-        let attr = label.map_or_else(String::new, |label| format!("@label({}) ", quoted(label)));
+        let attr = label.map_or_else(String::new, |label| format!("@label({}) ", quoted(label)))
+            + &shown_attrs(&self.order.nodes[k]);
         let _ = writeln!(out, "{attr}let {name} = {head} {{");
         for part in items {
             check_text_name(&part.name)?;
@@ -4592,12 +4622,21 @@ impl<'a, 'c> Printer<'a, 'c> {
             let Some(plan) = self.plans[k].clone() else {
                 continue;
             };
-            if matches!(plan, Plan::Separate { .. }) {
+            let data = &self.order.nodes[k].data;
+            if matches!(plan, Plan::Separate { .. })
+                && data.hide_unlinked != Some(true)
+                && data.label.is_none()
+            {
                 self.inline[k] = true;
                 continue;
             }
             // A constant isn't inlined: read back inline it would be a literal value, not a node.
-            if !plan.inlinable() || self.order.nodes[k].data.name.is_some() || self.mentions[k] != 1
+            // A node that states a label or how it shows is a statement, which says it.
+            if !plan.inlinable()
+                || data.name.is_some()
+                || data.label.is_some()
+                || data.hide_unlinked == Some(true)
+                || self.mentions[k] != 1
             {
                 continue;
             }

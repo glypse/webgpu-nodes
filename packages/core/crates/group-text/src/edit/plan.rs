@@ -664,7 +664,9 @@ pub(super) fn plan(
         placed_pos.insert(want.id.clone(), position);
 
         let reference = refs.get(&want.id).cloned().unwrap_or_default();
-        let mut data: NodeData = want.node.data.clone();
+        let mut settled = want.node.clone();
+        group_builder::settle_shown(&mut settled);
+        let mut data: NodeData = settled.data;
         data.name = None;
         let mut data_json = serde_json::to_value(&data).map_err(|e| {
             vec![Error::new(
@@ -782,9 +784,9 @@ pub(super) fn plan(
             sockets: _,
             note,
             tint,
-            // How the editor shows the node, which an edit leaves alone.
-            hide_links: _,
-            hide_unlinked: _,
+            // How the editor shows the node: stated by attributes, else left as it is.
+            hide_links,
+            hide_unlinked,
             // Set below, each through its own command.
             curve,
             ramp: _,
@@ -898,10 +900,22 @@ pub(super) fn plan(
                 ops.push(json!({ "kind": "setZoneUnroll", "args": { "zoneId": existing_id, "unroll": unroll } }));
             }
         }
-        if *note != existing.data.note {
+        for (key, wanted, had) in [
+            ("hideLinks", hide_links, existing.data.hide_links),
+            ("hideUnlinked", hide_unlinked, existing.data.hide_unlinked),
+        ] {
+            if let Some(wanted) = *wanted
+                && wanted.then_some(true) != had
+            {
+                patch.insert(key.to_owned(), json!(wanted.then_some(true)));
+            }
+        }
+        // Only a frame states them: on any other node they mean nothing, and are left.
+        let frame = want.node.node_type == LAYOUT_FRAME;
+        if frame && *note != existing.data.note {
             patch.insert("note".to_owned(), json!(note));
         }
-        if *tint != existing.data.tint {
+        if frame && *tint != existing.data.tint {
             patch.insert("tint".to_owned(), json!(tint));
         }
         if !patch.is_empty() {

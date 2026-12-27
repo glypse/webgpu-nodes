@@ -219,6 +219,7 @@ impl<'a> Order<'a> {
         if node.node_type != "declare"
             || node.data.label.is_some()
             || node.data.name.is_some()
+            || node.data.hide_unlinked.is_some()
             || !node.data.settings.is_empty()
         {
             return false;

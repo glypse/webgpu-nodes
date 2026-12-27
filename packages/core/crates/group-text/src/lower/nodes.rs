@@ -101,6 +101,7 @@ impl Lowerer<'_> {
 
     /// A node with no output, such as a sink: made for its inputs, with no value to read.
     fn add_sink(&mut self, pos: Pos, spec: NodeSpec) -> Option<Val> {
+        let shown = std::mem::take(&mut self.sink_shown);
         self.record(pos, |g| {
             let mut builder = g
                 .node(&spec.node_type)
@@ -118,7 +119,7 @@ impl Lowerer<'_> {
             if let Some(label) = &spec.label {
                 builder = builder.label(label);
             }
-            builder.add();
+            builder.shown(shown).add();
         });
         Some(Val::Op(Operand::Ref(group_builder::Ref::INVALID)))
     }

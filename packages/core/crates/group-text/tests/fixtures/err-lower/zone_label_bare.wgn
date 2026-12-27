@@ -1,0 +1,8 @@
+group pick "Pick" {
+  in a: f32
+  @label("Target") repeat 2 as i {
+    state s: f32 = a
+    s += 1
+  }
+  out r = s
+}

@@ -245,18 +245,20 @@ frame "6 · Mip levels" "A Render Texture with mips on also keeps smaller and sm
   let _yt = render @size(scale(like = _oj)) @mips {
     out sharp = sample_texture(_oj, uv()).color
   }
-  let _ffa = sin(time().seconds)
-  let _yn = sample_texture(_yt, uv(), level = (_ffa + 1) * 2.5)
+  let _tn = time()
+  @label("Level") let _nt = (sin(_tn.seconds) + 1) * 2.5
+  let _yn = sample_texture(_yt, uv(), level = _nt)
 }
 frame "7 · Glow" "A Repeat Passes zone (enter Glow): whole passes repeated as many times as a value says, here one that changes with Time. Each pass knows its iteration, and reads farther than the last." {
-  let _kc = time().seconds * 1.5
-  let _ts = (sin(_kc) + 1) * 5
-  let _ifg = scene_glow(_oj, passes = i32(_ts + 1))
+  let _ya = time()
+  let _ak = sin(_ya.seconds * 1.5) + 1
+  @label("Passes") let _yy = i32(_ak * 5 + 1)
+  let _ifg = scene_glow(_oj, passes = _yy)
 }
 frame "8 · Pixelate by Halves" "A Repeat Passes zone whose texture is half the size in each iteration. The result is read with the Closest filter, so its texels show." {
-  let _qi = time().seconds * 0.7853981633974483
-  let _li = (sin(_qi) + 1) * 3.5
-  let _ma = sample_texture(scene_pyramid(_oj, i32(_li)), uv(), closest)
+  let _dv = sin(time().seconds * 0.7853981633974483)
+  @label("Steps") let _zu = i32((_dv + 1) * 3.5)
+  let _ma = sample_texture(scene_pyramid(_oj, _zu), uv(), closest)
 }
 frame "9 · Exact texels" "A picture drawn at 64×36 pixels whatever the canvas, then read texel by texel with Load Texel." {
   let _fj = vec2u(64, 36)
@@ -276,4 +278,4 @@ frame "Tiles" "One Render Texture draws several values at once, as many to a pas
     out texels "Texels" = _qc
   }
 }
-frag_output(scene_contact_sheet(_vk, _oj, _ee.flow, _ee.arrows, _ee.error, image_value, _ee.mips, _ee.glow, _ee.halves, _ee.texels))
+@hide_unlinked_sockets frag_output(scene_contact_sheet(_vk, _oj, _ee.flow, _ee.arrows, _ee.error, image_value, _ee.mips, _ee.glow, _ee.halves, _ee.texels))

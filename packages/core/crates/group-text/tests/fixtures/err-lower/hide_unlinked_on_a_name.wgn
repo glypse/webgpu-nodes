@@ -1,0 +1,5 @@
+group shown "Shown" {
+  in a: f32
+  @hide_unlinked_sockets let b = a
+  out r = b
+}

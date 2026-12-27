@@ -262,7 +262,7 @@ impl Lowerer<'_> {
                 true
             }
             StmtKind::Expr(expr) => {
-                self.edit_sink(expr);
+                self.edit_sink(expr, &stmt.attrs);
                 true
             }
             StmtKind::Input(_) | StmtKind::Output(_) | StmtKind::TypeDecl { .. } => {
@@ -428,7 +428,15 @@ impl Lowerer<'_> {
     }
 
     /// A call statement: a sink, such as `frag_output(color = x)`, or a group with no output.
-    fn edit_sink(&mut self, expr: &Expr) {
+    fn edit_sink(&mut self, expr: &Expr, attrs: &[crate::ast::Attr]) {
+        let looks = self.let_attrs(attrs, "");
+        if looks.wireless || looks.hide_links_at.is_some() {
+            self.error(
+                expr.pos,
+                Code::Type,
+                "a sink is no reroute: @wireless and @hide_links are for a `let`",
+            );
+        }
         let crate::ast::ExprKind::Call { callee, args, .. } = &expr.kind else {
             self.error(
                 expr.pos,
@@ -439,10 +447,19 @@ impl Lowerer<'_> {
         };
         match self.group_named(&callee.text) {
             Some(group) if group.resolved.outputs.is_empty() => {
-                self.group_sink(expr.pos, &callee.text, group, args);
+                self.group_sink(
+                    expr.pos,
+                    &callee.text,
+                    group,
+                    args,
+                    looks.label.as_deref(),
+                    looks.shown,
+                );
             }
             _ => {
-                let _ = self.expr(expr);
+                self.sink_shown = looks.shown;
+                let _ = self.expr_labelled(expr, looks.label.as_deref());
+                self.sink_shown = group_builder::Shown::default();
             }
         }
     }

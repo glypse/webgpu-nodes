@@ -489,12 +489,39 @@ impl<'g> Node<'g> {
     }
 }
 
+/// What a zone block states of one of its two nodes.
+#[derive(Clone, Debug, Default)]
+pub struct ZoneNode {
+    pub label: Option<String>,
+    pub shown: Shown,
+}
+
+/// What a finished node stores of how it's drawn: a stated `false` is the default, so it
+/// is nothing, and a wireless reroute that states nothing hides its links.
+pub fn settle_shown(node: &mut GraphNode) {
+    node.data.hide_unlinked = node.data.hide_unlinked.filter(|hide| *hide);
+    node.data.hide_links = match node.data.hide_links {
+        None if node.is(REROUTE) && node.data.label.is_some() => Some(true),
+        links => links.filter(|hide| *hide),
+    };
+}
+
+fn apply_shown(data: &mut NodeData, shown: Shown) {
+    if shown.hide_unlinked.is_some() {
+        data.hide_unlinked = shown.hide_unlinked;
+    }
+    if shown.hide_links.is_some() {
+        data.hide_links = shown.hide_links;
+    }
+}
+
 /// A frame around the nodes a description adds.
 #[derive(Clone, Debug)]
 pub struct Frame {
     label: Option<String>,
     note: Option<String>,
     tint: Option<FrameTint>,
+    hide_unlinked: Option<bool>,
 }
 
 impl Frame {
@@ -503,6 +530,7 @@ impl Frame {
             label: Some(label.into()),
             note: None,
             tint: None,
+            hide_unlinked: None,
         }
     }
 
@@ -512,6 +540,7 @@ impl Frame {
             label: None,
             note: None,
             tint: None,
+            hide_unlinked: None,
         }
     }
 
@@ -523,6 +552,29 @@ impl Frame {
     pub fn tint(mut self, tint: FrameTint) -> Self {
         self.tint = Some(tint);
         self
+    }
+
+    /// Whether the frame shows only its linked sockets, as stated: `None` leaves it as it is.
+    pub fn hide_unlinked(mut self, hide: bool) -> Self {
+        self.hide_unlinked = Some(hide);
+        self
+    }
+}
+
+/// How the editor draws a node, which its type doesn't say. A field left `None` is not
+/// stated: an edit leaves what the node has, and a new node gets the default. A stated
+/// `false` is the opposite of the default, which a finished group stores as nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    /// Only the node's linked sockets are shown.
+    pub hide_unlinked: Option<bool>,
+    /// A reroute's links out are drawn as tags on the inputs they reach.
+    pub hide_links: Option<bool>,
+}
+
+impl Shown {
+    pub fn is_stated(self) -> bool {
+        self.hide_unlinked.is_some() || self.hide_links.is_some()
     }
 }
 
@@ -543,6 +595,7 @@ pub struct NodeBuilder<'g> {
     settings: Vec<(String, String)>,
     types: Vec<(String, WgslType)>,
     label: Option<String>,
+    shown: Shown,
     /// What a Curve, Color Ramp, Image, Video or Audio In node holds besides its inputs.
     held: NodeHeld,
     /// The group a call runs, when the caller knows it (instead of the builder's resolver).
@@ -570,6 +623,7 @@ impl<'g> NodeBuilder<'g> {
             settings: Vec::new(),
             types: Vec::new(),
             label: None,
+            shown: Shown::default(),
             held: NodeHeld::default(),
             resolved: None,
         }
@@ -634,6 +688,12 @@ impl<'g> NodeBuilder<'g> {
     /// Name the node, shown instead of its type's.
     pub fn label(mut self, label: &str) -> Self {
         self.label = Some(label.to_owned());
+        self
+    }
+
+    /// How the editor draws the node.
+    pub fn shown(mut self, shown: Shown) -> Self {
+        self.shown = shown;
         self
     }
 
@@ -1391,6 +1451,49 @@ impl<'r> GroupBuilder<'r> {
         node
     }
 
+    /// States how the editor draws the node `at` is an output of, when it's one of those
+    /// added after the first `since` (see `element_counts`). Returns whether it is.
+    pub fn show(&self, at: Ref, shown: Shown, since: usize) -> bool {
+        if at == Ref::INVALID || (at.node as usize) < since {
+            return false;
+        }
+        match self.state.borrow_mut().nodes.get_mut(at.node as usize) {
+            Some(rec) => {
+                apply_shown(&mut rec.node.data, shown);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Names the node `at` is an output of, when it's one of those added after the first
+    /// `since` (see `element_counts`). Returns whether it is.
+    pub fn label_made(&self, at: Ref, label: &str, since: usize) -> bool {
+        if at == Ref::INVALID || (at.node as usize) < since {
+            return false;
+        }
+        match self.state.borrow_mut().nodes.get_mut(at.node as usize) {
+            Some(rec) => {
+                rec.node.data.label = Some(label.to_owned());
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// States the labels of a zone's two nodes, and how the editor draws each.
+    pub fn show_zone(&self, open: &OpenZone, input: ZoneNode, output: ZoneNode) {
+        let mut state = self.state.borrow_mut();
+        for (index, stated) in [(open.input, input), (open.output, output)] {
+            if let Some(rec) = state.nodes.get_mut(index as usize) {
+                if let Some(label) = stated.label {
+                    rec.node.data.label = Some(label);
+                }
+                apply_shown(&mut rec.node.data, stated.shown);
+            }
+        }
+    }
+
     /// A reroute passing `source` on.
     pub fn reroute(&self, source: impl Into<Operand>) -> Node<'_> {
         self.raw_reroute(None, source.into())
@@ -1406,7 +1509,6 @@ impl<'r> GroupBuilder<'r> {
         let mut state = self.state.borrow_mut();
         let data = NodeData {
             label: label.map(str::to_owned),
-            hide_links: label.map(|_| true),
             ..Default::default()
         };
         let frame = state.frames.last().cloned();
@@ -1655,6 +1757,7 @@ impl<'r> GroupBuilder<'r> {
             };
             set_frame_note(&mut data, frame.note.as_deref());
             set_frame_tint(&mut data, frame.tint);
+            data.hide_unlinked = frame.hide_unlinked;
             let parent = state.frames.last().cloned();
             let index = state.add_node(
                 &self.id,
@@ -2248,6 +2351,7 @@ impl<'r> GroupBuilder<'r> {
             playback: b.held.playback,
             ..Default::default()
         };
+        apply_shown(&mut data, b.shown);
         let holds = |kind: &str, fits: bool, given: bool| {
             if given && !fits {
                 Err(ErrorKind::Invalid(format!(
@@ -2551,10 +2655,11 @@ impl<'r> GroupBuilder<'r> {
             state.dependencies.push(resolved.reference.clone());
         }
         let frame = state.frames.last().cloned();
-        let data = NodeData {
+        let mut data = NodeData {
             label: b.label,
             ..Default::default()
         };
+        apply_shown(&mut data, b.shown);
         let index = state.add_node(
             &self.id,
             NODE_GROUP,
@@ -2786,7 +2891,14 @@ impl<'r> GroupBuilder<'r> {
         if !errors.is_empty() {
             return Err(errors);
         }
-        let nodes: Vec<GraphNode> = nodes.into_iter().map(|r| r.node).collect();
+        let nodes: Vec<GraphNode> = nodes
+            .into_iter()
+            .map(|r| {
+                let mut node = r.node;
+                settle_shown(&mut node);
+                node
+            })
+            .collect();
         let mut keys = branch_keys(&nodes, &edges).into_iter();
         let branches = reroute_branches(
             &nodes,
