@@ -86,7 +86,12 @@ export async function createSite(
 				if (!source) throw new Error(`${fixture.project} has no asset ${asset.id}`);
 				const target = join(dir, "assets", asset.file);
 				await mkdir(dirname(target), { recursive: true });
-				await cp(join(FIXTURE_DIR, fixture.project, source.file), target);
+				// A picture is stored once, by its hash, in `fixtures/assets/images` (see `fixtures/README.md`).
+				const from =
+					source.kind === "image"
+						? join(FIXTURE_DIR, "assets/images", `${source.hash}.png`)
+						: join(FIXTURE_DIR, fixture.project, source.file);
+				await cp(from, target);
 			}
 			if (exported.player) {
 				const manifest = JSON.parse(

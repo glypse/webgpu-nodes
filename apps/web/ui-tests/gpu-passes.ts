@@ -158,13 +158,19 @@ export async function evaluatorDigest(): Promise<string> {
 	return digestFiles(await filesUnder(join(REPO, EVALUATOR_DIR)));
 }
 
-/** A digest of each fixture folder's asset bytes, by folder name. */
+/** A digest of each fixture folder's files and the pictures its project names, by folder name. */
 export async function assetDigests(): Promise<Record<string, string>> {
 	const root = join(REPO, "fixtures/gpu");
 	const digests: Record<string, string> = {};
 	for (const folder of await readdir(root)) {
 		const files = await filesUnder(join(root, folder), (name) => !DATA_FILES.has(name));
-		digests[folder] = await digestFiles(files);
+		const project = (await Bun.file(join(root, folder, "project.json")).json()) as {
+			assets?: { kind: string; hash: string }[];
+		};
+		const pictures = (project.assets ?? [])
+			.filter((asset) => asset.kind === "image")
+			.map((asset) => join(REPO, "fixtures/assets/images", `${asset.hash}.png`));
+		digests[folder] = await digestFiles([...files, ...pictures]);
 	}
 	return digests;
 }

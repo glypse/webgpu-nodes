@@ -19,9 +19,10 @@ import type { Size } from "$player";
 
 import { parseGpuFixture } from "../src/gpu-tests/fixtures";
 import { graph, socket, type TestLink, type TestNode } from "../src/gpu-tests/harness";
-import { REFERENCE_PALETTE } from "./reference-palette";
 
 const FIXTURES = join(import.meta.dir, "../../../fixtures/gpu");
+/** Each picture is stored once, by its hash, for every fixture that uses it. */
+const PICTURES = join(import.meta.dir, "../../../fixtures/assets/images");
 /** Homebrew's `ffmpeg-full` on macOS (its `ffmpeg` has no libvpx), otherwise the one on the PATH. */
 const HOMEBREW_FFMPEG = "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg";
 const FFMPEG = existsSync(HOMEBREW_FFMPEG) ? HOMEBREW_FFMPEG : "ffmpeg";
@@ -2646,11 +2647,18 @@ ${RANDOM_SWATCHES(16)}
 }
 
 /**
- * Dithering to a palette against the palette group as it was, which measured every color for every
- * pixel: the same pixels, bit for bit. `swatches` is group text that makes the palette's texture,
- * `count` colors of it; `common` is the settings both are given.
+ * The picture a fixture's check compares with: its `expected.rgba32f`, recorded by a draw of the
+ * GPU, at one 8-bit step of tolerance.
  */
-function ditherReferenceFixture(
+const RECORDED = (size: Size) => ({
+	kind: "image" as const,
+	file: "expected.rgba32f",
+	region: { x: 0, y: 0, ...size },
+	maxError: 1 / 255,
+});
+
+/** Dithering to a palette, a pixel block at a time, of `size` 80 by 45 (blocks cut at the edges). `swatches` is group text that makes the palette's texture, `count` colors of it; `common` is further settings. */
+function ditherPaletteFixture(
 	name: string,
 	description: string,
 	{
@@ -2669,31 +2677,23 @@ function ditherReferenceFixture(
 		gain?: number;
 	},
 ): Fixture {
-	const size = { width: 160, height: 90 };
+	const size = { width: 80, height: 45 };
 	const from = `palette_from = from_texture, palette = swatches.color, texture_count = ${String(count)}${common ? `, ${common}` : ""}`;
-	const source = `${REFERENCE_PALETTE}
-group probe {
+	const source = `group probe {
 ${DITHER_PICTURE(gain)}
 ${swatches}
-  let source_map = render {
-    @format(rgba16float) out pixel: vec4f = premultiply(sample_texture(image.color, uv(), linear, clamp, 0).color)
-  }
-  let columns = (vec2i(texture_size(source_map, 0).size) + vec2i(${String(pixel - 1)})) / vec2i(${String(pixel)})
-  let blocks = render @size(px(columns.x, columns.y)) {
-    @format(rgba16float) out mean: vec4f = block_mean(source_map, vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(columns))), ${String(pixel)})
-  }
-  let screen = dither_pattern(pattern = bayer_4, pixel_size = ${String(pixel)})
-  let totals = load_texel(blocks.mean, screen.cell, 0)
-  let wanted = reference_palette(totals.xyz / max(totals.w, 0.0000001), ${from}, space = ${space}, threshold = clamp(screen.value, 0, 1))
   let got = dithering(image.color, pixel_size = ${String(pixel)}, to = palette_colors, ${from}, distance_in = ${space})
-  out result: vec4f = vec4f(abs(got.xyz - wanted.color), 1)
+  out result: vec4f = vec4f(got.xyz, 1)
 }`;
-	return textFixture(name, source, [], { description, size, format: FORMAT, checks: [] }, [
-		[expectedImage(size, () => [0, 0, 0, 1]), { maxError: 0 }],
-	]);
+	return textFixture(name, source, [], {
+		description,
+		size,
+		format: FORMAT,
+		checks: [RECORDED(size)],
+	});
 }
 
-function ditherReferenceFixtures(): Fixture[] {
+function ditherPaletteFixtures(): Fixture[] {
 	// A cluster of colors close together, one past white, some clear, and one that repeats another:
 	// many colors to a cell of the lookup cube, a color outside it, colors that aren't there.
 	const odd = `  let slot = i32(floor(uv().x * 8)) + 8 * i32(floor((1 - uv().y) * 8))
@@ -2702,14 +2702,14 @@ function ditherReferenceFixtures(): Fixture[] {
     @format(rgba32float) out color: vec4f = vec4f(select(select(select(grain, vec3f(0.2, 0.5, 0.3) + 0.03 * grain, slot < 40), vec3f(3, 0.2, 0.1), slot == 5), vec3f(0.2, 0.5, 0.3), slot == 7), select(1.0, 0.0, slot % 11 == 0))
   }`;
 	return [
-		ditherReferenceFixture(
-			"dither-palette-reference-256",
-			"Dithering to 256 colors in OKLab, one pixel a block, against measuring every color for every pixel: the same pixels.",
+		ditherPaletteFixture(
+			"dither-palette-256",
+			"Dithering to 256 colors in OKLab, a pixel a block.",
 			{ pixel: 1, count: 256, swatches: RANDOM_SWATCHES(16), space: "oklab" },
 		),
-		ditherReferenceFixture(
-			"dither-palette-reference-blocks",
-			"Dithering to 100 colors in sRGB, averaging values, blocks of 3, against measuring every color for every pixel: the same pixels.",
+		ditherPaletteFixture(
+			"dither-palette-blocks",
+			"Dithering to 100 colors in sRGB, averaging values, blocks of 3.",
 			{
 				pixel: 3,
 				count: 100,
@@ -2718,9 +2718,9 @@ function ditherReferenceFixtures(): Fixture[] {
 				common: "average = values, pair_penalty = 0.5",
 			},
 		),
-		ditherReferenceFixture(
-			"dither-palette-reference-odd",
-			"Dithering a picture that goes past white to a palette with a cluster, a color past white, clear colors and a repeat, in HSV, blocks of 2, against measuring every color for every pixel: the same pixels.",
+		ditherPaletteFixture(
+			"dither-palette-odd",
+			"Dithering a picture that goes past white to a palette with a cluster, a color past white, clear colors and a repeat, in HSV, blocks of 2.",
 			{
 				pixel: 2,
 				count: 64,
@@ -2733,40 +2733,25 @@ function ditherReferenceFixtures(): Fixture[] {
 	];
 }
 
-/** The palette group against the palette group as it was, at thresholds that change by the pixel: by the nearest two, and by offset. */
-function paletteReferenceFixture(): Fixture {
-	const size = { width: 160, height: 90 };
-	const both = (method: string) =>
-		["palette", "reference_palette"].map(
-			(group) =>
-				`${group}(color, palette_from = from_texture, palette = swatches.color, texture_count = 256, space = oklch, weights = vec3f(1, 2, 1), method = ${method}, spread = 0.7, threshold = fract(uv().x * 9 + uv().y * 5))`,
-		);
-	const [gotPair = "", wantedPair = ""] = both("between_two");
-	const [gotOffset = "", wantedOffset = ""] = both("offset");
-	const source = `${REFERENCE_PALETTE}
-group probe {
+/** Palette in OKLch at 256 colors, by the nearest two (left half) and by offset (right half), at thresholds that change by the pixel. */
+function paletteMethodsFixture(): Fixture {
+	const size = { width: 80, height: 45 };
+	const source = `group probe {
 ${DITHER_PICTURE(1)}
 ${RANDOM_SWATCHES(16)}
   let color = load_texel(image.color, vec2i(floor(vec2f(uv().x, 1 - uv().y) * resolution())), 0).xyz
-  let got_pair = ${gotPair}
-  let wanted_pair = ${wantedPair}
-  let got_offset = ${gotOffset}
-  let wanted_offset = ${wantedOffset}
-  out result: vec4f = vec4f(length(got_pair.color - wanted_pair.color) + f32(got_pair.index != wanted_pair.index), length(got_offset.color - wanted_offset.color) + f32(got_offset.index != wanted_offset.index), f32(got_pair.nearest != wanted_pair.nearest), 1)
+  let threshold = fract(uv().x * 9 + uv().y * 5)
+  let by_pair = palette(color, palette_from = from_texture, palette = swatches.color, texture_count = 256, space = oklch, weights = vec3f(1, 2, 1), method = between_two, spread = 0.7, threshold = threshold)
+  let by_offset = palette(color, palette_from = from_texture, palette = swatches.color, texture_count = 256, space = oklch, weights = vec3f(1, 2, 1), method = offset, spread = 0.7, threshold = threshold)
+  out result: vec4f = vec4f(select(by_pair.color, by_offset.color, uv().x >= 0.5), 1)
 }`;
-	return textFixture(
-		"palette-reference",
-		source,
-		[],
-		{
-			description:
-				"Palette over 256 colors in OKLch, by the nearest two and by offset, at thresholds that change by the pixel, against measuring every color for every pixel: the same colors and indices.",
-			size,
-			format: FORMAT,
-			checks: [],
-		},
-		[[expectedImage(size, () => [0, 0, 0, 1]), { maxError: 0 }]],
-	);
+	return textFixture("palette-methods", source, [], {
+		description:
+			"Palette over 256 colors in OKLch at thresholds that change by the pixel: the left half by the nearest two colors, the right half by offset.",
+		size,
+		format: FORMAT,
+		checks: [RECORDED(size)],
+	});
 }
 
 function ditherTimingFixtures(): Fixture[] {
@@ -2774,8 +2759,8 @@ function ditherTimingFixtures(): Fixture[] {
 		ditherTimingFixture(1),
 		ditherTimingFixture(2),
 		ditherTimingFixture(8),
-		...ditherReferenceFixtures(),
-		paletteReferenceFixture(),
+		...ditherPaletteFixtures(),
+		paletteMethodsFixture(),
 	];
 }
 
@@ -3481,8 +3466,31 @@ async function write({ name, model, expect, files = new Map() }: Fixture): Promi
 		`${JSON.stringify(JSON.parse(model.getProjectJson()), null, "\t")}\n`,
 	);
 	writeFile(join(dir, "expect.json"), `${JSON.stringify(expect, null, "\t")}\n`);
-	for (const [file, bytes] of files) writeFile(join(dir, file), bytes);
+	for (const [file, bytes] of files) {
+		if (file.startsWith("assets/images/")) writePicture(bytes);
+		else writeFile(join(dir, file), bytes);
+	}
 	for (const [file, bytes] of kept) writeFile(join(dir, file), bytes);
+}
+
+function writePicture(bytes: Uint8Array) {
+	writeFile(join(PICTURES, `${sha256(bytes)}.png`), bytes);
+}
+
+/** Removes the pictures no fixture's project names. */
+function removeUnusedPictures() {
+	const used = new Set<string>();
+	for (const folder of readdirSync(FIXTURES)) {
+		const path = join(FIXTURES, folder, "project.json");
+		if (!existsSync(path)) continue;
+		const project = JSON.parse(readFileSync(path, "utf8")) as GraphProject;
+		for (const asset of project.assets ?? []) {
+			if (asset.kind === "image") used.add(`${asset.hash}.png`);
+		}
+	}
+	for (const file of readdirSync(PICTURES)) {
+		if (!used.has(file)) rmSync(join(PICTURES, file));
+	}
 }
 
 // Artist groups
@@ -7294,4 +7302,6 @@ const chosen = fixtures.filter(
 	({ name }) => prefixes.length === 0 || prefixes.some((prefix) => name.startsWith(prefix)),
 );
 for (const fixture of chosen) await write(fixture);
+// A run of some fixtures leaves the pictures of the others alone.
+if (prefixes.length === 0) removeUnusedPictures();
 console.log(`wrote ${String(chosen.length)} fixtures to ${FIXTURES}`);

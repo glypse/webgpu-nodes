@@ -63,6 +63,12 @@
 		query: "?url&no-inline",
 		import: "default",
 	});
+	// Each picture is stored once, by its hash (see `fixtures/README.md`).
+	const pictureGlob = import.meta.glob<string>("../../../../../fixtures/assets/images/*", {
+		eager: true,
+		query: "?url&no-inline",
+		import: "default",
+	});
 
 	function split(path: string): { folder: string; file: string } {
 		const match = FIXTURE_PATH.exec(path);
@@ -83,6 +89,12 @@
 		const { folder, file } = split(path);
 		return DATA_FILES.has(file) ? [] : [{ folder, file, url }];
 	});
+	const pictureUrls = new Map(
+		Object.entries(pictureGlob).map(([path, url]) => [
+			path.slice(path.lastIndexOf("/") + 1),
+			url,
+		]),
+	);
 
 	const nodeGlob = import.meta.glob<unknown>("../../../../../fixtures/nodes/*.json", {
 		eager: true,
@@ -260,15 +272,25 @@
 		}
 		const expect = await parseGpuFixture(json);
 		const files = new SvelteMap<string, Blob>();
-		await Promise.all(
-			assetUrls
+		await Promise.all([
+			...assetUrls
 				.filter((asset) => asset.folder === folder)
 				.map(async ({ file, url }) => {
 					const response = await fetch(url);
 					if (!response.ok) throw new Error(`could not fetch "${file}" of "${folder}"`);
 					files.set(file, await response.blob());
 				}),
-		);
+			...(project.assets ?? [])
+				.filter((asset) => asset.kind === "image")
+				.map(async (asset) => {
+					const url = pictureUrls.get(`${asset.hash}.png`);
+					if (!url) throw new Error(`no picture for "${asset.id}" of "${folder}"`);
+					const response = await fetch(url);
+					if (!response.ok)
+						throw new Error(`could not fetch "${asset.id}" of "${folder}"`);
+					files.set(asset.file, await response.blob());
+				}),
+		]);
 		return { project, expect, files };
 	}
 

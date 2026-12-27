@@ -51,7 +51,6 @@ fn smi_mib() -> Option<u64> {
 
 struct Scene {
     text: String,
-    folder: PathBuf,
 }
 
 impl Scene {
@@ -61,15 +60,11 @@ impl Scene {
         let mut videos = HashSet::new();
         for asset in project_json["assets"].as_array().into_iter().flatten() {
             let id = asset["id"].as_str().ok_or("asset id")?;
-            let file = asset["file"].as_str().ok_or("asset file")?;
             if asset["kind"].as_str() == Some("video") {
                 videos.insert(id.to_owned());
                 continue;
             }
-            media.insert(
-                id.to_owned(),
-                fs::read(self.folder.join(file)).map_err(|e| format!("asset {id}: {e}"))?,
-            );
+            media.insert(id.to_owned(), crate::gpu_fixtures::image_bytes(asset)?);
         }
         let model =
             GraphModel::new(GraphProject::from_json(&self.text).map_err(|e| e.to_string())?);
@@ -246,7 +241,6 @@ fn memory_by_stage() {
         let full_path = repo_root().join(path);
         let scene = Scene {
             text: fs::read_to_string(&full_path).expect("the project"),
-            folder: full_path.parent().expect("a folder").to_path_buf(),
         };
         println!(
             "{path} at {w}x{h} (hints {}, as {})",

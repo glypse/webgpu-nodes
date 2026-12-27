@@ -143,6 +143,19 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")
 }
 
+/// An image asset's bytes. Each picture is stored once, under its hash, in
+/// `fixtures/assets/images`; the project's `file` is a bundle path, with no file behind it.
+pub(crate) fn image_bytes(asset: &Value) -> Result<Vec<u8>, String> {
+    let id = asset["id"].as_str().ok_or("an asset has no id")?;
+    let hash = asset["hash"]
+        .as_str()
+        .ok_or_else(|| format!("asset {id} has no hash"))?;
+    let path = repo_root()
+        .join("fixtures/assets/images")
+        .join(format!("{hash}.png"));
+    fs::read(&path).map_err(|e| format!("asset {id}: {e}"))
+}
+
 fn fixture_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = fs::read_dir(repo_root().join("fixtures/gpu"))
         .expect("the GPU fixtures are there")
@@ -245,12 +258,11 @@ fn run_fixture(
     let mut videos = HashSet::new();
     for asset in project_json["assets"].as_array().into_iter().flatten() {
         let id = asset["id"].as_str().ok_or("an asset has no id")?;
-        let file = asset["file"].as_str().ok_or("an asset has no file")?;
         if asset["kind"].as_str() == Some("video") {
             videos.insert(id.to_owned());
             continue;
         }
-        let bytes = fs::read(dir.join(file)).map_err(|e| format!("asset {id}: {e}"))?;
+        let bytes = image_bytes(asset)?;
         media.insert(id.to_owned(), bytes);
     }
     let name = dir.file_name().unwrap_or_default().to_string_lossy();
@@ -313,6 +325,8 @@ fn draw_and_check(
     let expect_json = serde_json::to_vec(expect).map_err(|e| e.to_string())?;
     let files = folder.map_or(Ok(String::new()), gpu_passes::folder_digest);
     let files = files.map_err(|e| format!("the fixture's files: {e}"))?;
+    // The pictures are outside the folder, so their bytes are part of the key themselves.
+    let media_key = gpu_passes::media_digest(media);
     let cpu = expect["checks"]
         .as_array()
         .is_some_and(|checks| checks.iter().any(|c| c["kind"] == "cpu"));
@@ -325,6 +339,7 @@ fn draw_and_check(
             ("project", project_text.as_bytes()),
             ("expect", expect_json.as_slice()),
             ("files", files.as_bytes()),
+            ("media", media_key.as_bytes()),
             ("plan", plan_json.as_slice()),
             ("frame-program", program_json.as_slice()),
             ("shaders", shaders_json.as_bytes()),
@@ -1052,9 +1067,7 @@ fn compare_through_changes(
             ));
         }
         let id = asset["id"].as_str().ok_or("an asset has no id")?;
-        let file = asset["file"].as_str().ok_or("an asset has no file")?;
-        let folder = path.parent().ok_or("no folder")?;
-        let bytes = fs::read(folder.join(file)).map_err(|e| format!("asset {id}: {e}"))?;
+        let bytes = image_bytes(asset)?;
         media.insert(id.to_owned(), bytes);
     }
     let project = GraphProject::from_json(&text).map_err(|e| format!("project: {e}"))?;

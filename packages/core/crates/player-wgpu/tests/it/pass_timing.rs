@@ -63,16 +63,16 @@ fn median(mut samples: Vec<f64>) -> f64 {
 
 fn time_fixture(renderer: &mut Renderer, name: &str, patches: &[(String, String)], runs: usize) {
     // A fixture of `fixtures/gpu`, or a project file (relative to the repository) at 1080p.
-    let (dir, project, expect) = if name.ends_with(".json") {
+    let (project, expect) = if name.ends_with(".json") {
         let file = repo_root().join(name);
         let expect = serde_json::json!({ "size": { "width": 1920, "height": 1080 } });
-        (file.parent().expect("a folder").to_owned(), file, expect)
+        (file, expect)
     } else {
         let dir = repo_root().join("fixtures/gpu").join(name);
         let expect: Value =
             serde_json::from_str(&fs::read_to_string(dir.join("expect.json")).expect("expect"))
                 .expect("expect parses");
-        (dir.clone(), dir.join("project.json"), expect)
+        (dir.join("project.json"), expect)
     };
     let text = fs::read_to_string(project).expect("the project");
     let project_json: Value = serde_json::from_str(&text).expect("project parses");
@@ -80,12 +80,14 @@ fn time_fixture(renderer: &mut Renderer, name: &str, patches: &[(String, String)
     let mut videos = HashSet::new();
     for asset in project_json["assets"].as_array().into_iter().flatten() {
         let id = asset["id"].as_str().expect("id");
-        let file = asset["file"].as_str().expect("file");
         if asset["kind"].as_str() == Some("video") {
             videos.insert(id.to_owned());
             continue;
         }
-        media.insert(id.to_owned(), fs::read(dir.join(file)).expect("asset"));
+        media.insert(
+            id.to_owned(),
+            crate::gpu_fixtures::image_bytes(asset).expect("asset"),
+        );
     }
     let model = GraphModel::new(GraphProject::from_json(&text).expect("loads"));
     let options = ShaderOptions {

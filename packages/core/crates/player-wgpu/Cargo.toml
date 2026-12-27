@@ -6,7 +6,7 @@ license.workspace = true
 description = "The player's native renderer: executes player-core's command list with wgpu, offscreen or on a caller's surface"
 
 [package.metadata.nx]
-inputs = ["fixtures/{gpu,nodes,perf}/**/*"]
+inputs = ["fixtures/{assets,gpu,nodes,perf}/**/*"]
 env = ["GPU_TESTS_ALL"]
 runtime = ["bun tools/os-version.ts"]
 
