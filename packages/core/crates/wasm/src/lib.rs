@@ -532,14 +532,7 @@ impl PlayerCore {
     /// The block arrays' values for the next frame, one after another, in `arraySources` order.
     #[wasm_bindgen(js_name = setArrays)]
     pub fn set_arrays(&mut self, values: &[f32]) {
-        let mut arrays = Vec::new();
-        let mut at = 0usize;
-        for (_, _, length) in self.inner.array_sources() {
-            let end = (at + length as usize).min(values.len());
-            arrays.push(values.get(at..end).unwrap_or(&[]).to_vec());
-            at += length as usize;
-        }
-        self.inner.set_arrays(arrays);
+        self.inner.set_arrays(values);
     }
 
     /// Records the commands of a frame. `present` is 0 for none, 1 for the surface `target`, else the readback texture.

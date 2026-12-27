@@ -33,6 +33,20 @@ const SHOWN_SAMPLE: u64 = 7;
 const NO_SAMPLE: u64 = 0;
 const UNREPEATED: u64 = 8;
 
+/// Empties each vector of `stack` into `spare`, which keeps their capacity for the next frame.
+fn recycle<T>(stack: &mut Vec<Vec<T>>, spare: &mut Vec<Vec<T>>) {
+    for mut list in stack.drain(..) {
+        list.clear();
+        spare.push(list);
+    }
+}
+
+/// Gives a vector back to `spare`, cleared, to be taken again instead of made.
+fn give<T>(spare: &mut Vec<Vec<T>>, mut list: Vec<T>) {
+    list.clear();
+    spare.push(list);
+}
+
 /// The sample covering `t` seconds, as `VideoStream.covering` in the player finds it.
 fn covering(samples: &[VideoSample], t: f64) -> Option<&VideoSample> {
     samples.iter().find(|s| t >= s.start && t < s.end)
@@ -69,24 +83,30 @@ impl Player {
         self.inputs = inputs;
         self.colour = colour;
         self.exact_media = exact_media;
-        self.scopes.clear();
-        self.borrowed.clear();
-        self.borrowed.push(Vec::new());
+        recycle(&mut self.scopes, &mut self.spare_scopes);
+        recycle(&mut self.borrowed, &mut self.spare_ids);
+        self.borrowed.push(self.spare_ids.pop().unwrap_or_default());
         self.iteration.iter_mut().for_each(|i| *i = None);
-        self.active.iter_mut().for_each(|a| *a = None);
+        for slot in self.active.iter_mut() {
+            if let Some(items) = slot.take() {
+                give(&mut self.spare_items, items);
+            }
+        }
         self.finals.iter_mut().for_each(|f| *f = None);
 
         if self.recreate {
             self.recreate_textures();
         }
-        if self.uniforms_dirty {
-            for (index, info) in loaded.passes.iter().enumerate() {
-                self.emit(
-                    WRITE_UNIFORMS,
-                    &[index as u32, info.uniform_at as u32, info.uniforms.size],
-                );
+        // Only the blocks whose bytes changed since the GPU was given them are written.
+        for (index, info) in loaded.passes.iter().enumerate() {
+            if !self.uniforms_stale[index] {
+                continue;
             }
-            self.uniforms_dirty = false;
+            self.uniforms_stale[index] = false;
+            self.emit(
+                WRITE_UNIFORMS,
+                &[index as u32, info.uniform_at as u32, info.uniforms.size],
+            );
         }
         // A frame that presents to a surface draws it directly when direct drawing is on.
         let direct_to = match present {
@@ -111,8 +131,11 @@ impl Player {
         }
         self.state_advance(&loaded)?;
         self.run_nodes(&loaded, &loaded.plan.nodes)?;
-        for id in self.borrowed.pop().unwrap_or_default() {
-            self.release(id);
+        if let Some(ids) = self.borrowed.pop() {
+            for &id in &ids {
+                self.release(id);
+            }
+            give(&mut self.spare_ids, ids);
         }
         self.trim_pool();
         self.decide_draws(&loaded, !idle);
@@ -171,15 +194,22 @@ impl Player {
             fields.extend_from_slice(targets);
             fields.extend_from_slice(textures);
             if COMPUTE {
-                let fills = self.draw_ids[draw.fills.0..draw.fills.1].to_vec();
-                for pair in fills.as_chunks::<2>().0 {
-                    self.emit(FILL_BUFFER, pair);
+                let end = draw.fills.1;
+                for at in (draw.fills.0..end)
+                    .step_by(2)
+                    .take_while(|at| at + 2 <= end)
+                {
+                    let pair = [self.draw_ids[at], self.draw_ids[at + 1]];
+                    self.emit(FILL_BUFFER, &pair);
                 }
                 let bound = draw.buffers.0..draw.buffers.1;
                 if !bound.is_empty() {
-                    let mut list = vec![bound.len() as u32];
+                    let mut list = std::mem::take(&mut self.bind_scratch);
+                    list.clear();
+                    list.push(bound.len() as u32);
                     list.extend_from_slice(&self.draw_ids[bound]);
                     self.emit(BIND_BUFFERS, &list);
+                    self.bind_scratch = list;
                 }
             }
             self.emit(draw.op, &fields);
@@ -291,7 +321,9 @@ impl Player {
                 self.emit_create(id as u32, spec, copy);
             }
         }
-        self.uniforms_dirty = true;
+        self.uniforms_stale
+            .iter_mut()
+            .for_each(|stale| *stale = true);
         self.recreate = false;
     }
 
@@ -366,10 +398,17 @@ impl Player {
     /// Makes the simulations' state textures for this frame, and steps each simulation.
     fn state_advance(&mut self, l: &Loaded) -> Result<(), u32> {
         let sims = self.steps.len();
-        let mut fresh = vec![false; sims];
-        let mut used_sims = vec![false; sims];
-        let mut used = vec![false; self.pairs.len()];
-        let mut order: Vec<u32> = Vec::new();
+        let mut fresh = std::mem::take(&mut self.fresh_scratch);
+        fresh.clear();
+        fresh.resize(sims, false);
+        let mut used_sims = std::mem::take(&mut self.used_sims_scratch);
+        used_sims.clear();
+        used_sims.resize(sims, false);
+        let mut used = std::mem::take(&mut self.used_scratch);
+        used.clear();
+        used.resize(self.pairs.len(), false);
+        let mut order = std::mem::take(&mut self.order_scratch);
+        order.clear();
         for index in 0..l.plan.resources.len() {
             let (texture, simulation, spec) = match &l.plan.resources[index] {
                 Resource::State {
@@ -441,7 +480,7 @@ impl Player {
             }
         }
         self.steps_now.iter_mut().for_each(|s| *s = None);
-        for sim in order {
+        for &sim in &order {
             let index = sim as usize;
             let step = if fresh[index] {
                 Step {
@@ -465,6 +504,10 @@ impl Player {
             });
             self.steps_now[index] = Some(step);
         }
+        self.fresh_scratch = fresh;
+        self.used_sims_scratch = used_sims;
+        self.used_scratch = used;
+        self.order_scratch = order;
         Ok(())
     }
 
@@ -1147,17 +1190,15 @@ impl Player {
             .iter()
             .map(|item| item.texture)
             .chain(buffers.iter().map(|b| b.buffer));
-        self.active[li] = Some(
-            pairs
-                .map(|texture| ItemRun {
-                    texture,
-                    current: None,
-                    next: None,
-                    current_lent: false,
-                    next_lent: false,
-                })
-                .collect(),
-        );
+        let mut items = self.spare_items.pop().unwrap_or_default();
+        items.extend(pairs.map(|texture| ItemRun {
+            texture,
+            current: None,
+            next: None,
+            current_lent: false,
+            next_lent: false,
+        }));
+        self.active[li] = Some(items);
         for k in 0..count_of_pairs {
             self.iteration[li] = Some(0.0);
             let spec = self.loop_spec(l, lp, k);
@@ -1172,7 +1213,7 @@ impl Player {
             self.iterate(l, lp, li, iteration)?;
         }
         let items = self.active[li].take().unwrap_or_default();
-        for item in items {
+        for item in &items {
             if let Some(next) = item.next
                 && !item.next_lent
             {
@@ -1187,6 +1228,7 @@ impl Player {
                 }
             }
         }
+        give(&mut self.spare_items, items);
         Ok(())
     }
 
@@ -1218,8 +1260,9 @@ impl Player {
 
     fn iterate(&mut self, l: &Loaded, lp: &Loop, li: usize, iteration: u32) -> Result<(), u32> {
         self.iteration[li] = Some(f64::from(iteration));
-        self.scopes.push(Vec::new());
-        self.borrowed.push(Vec::new());
+        self.scopes
+            .push(self.spare_scopes.pop().unwrap_or_default());
+        self.borrowed.push(self.spare_ids.pop().unwrap_or_default());
         for k in 0..lp.items.len() + if COMPUTE { lp.buffers.len() } else { 0 } {
             let spec = self.loop_spec(l, lp, k)?;
             let (next, lent) = self.active[li]
@@ -1247,9 +1290,14 @@ impl Player {
                 std::mem::swap(&mut item.current_lent, &mut item.next_lent);
             }
         }
-        self.scopes.pop();
-        for id in self.borrowed.pop().unwrap_or_default() {
-            self.release(id);
+        if let Some(scope) = self.scopes.pop() {
+            give(&mut self.spare_scopes, scope);
+        }
+        if let Some(ids) = self.borrowed.pop() {
+            for &id in &ids {
+                self.release(id);
+            }
+            give(&mut self.spare_ids, ids);
         }
         self.iteration[li] = None;
         Ok(())

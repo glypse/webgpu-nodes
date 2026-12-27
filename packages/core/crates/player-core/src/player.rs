@@ -202,6 +202,8 @@ pub(crate) struct Loaded {
     pub loop_names: Vec<String>,
     /// The resources that are block arrays, in order: `Player::set_arrays` gives their values in this order.
     pub array_resources: Vec<usize>,
+    /// The length of each block array, in the order of `array_resources`.
+    pub array_lengths: Vec<usize>,
     /// The Block to Frame node ids the program reads, in input order.
     pub block_ids: Vec<String>,
     /// Where the frame blocks start in the data region: after the uniform blocks.
@@ -234,6 +236,9 @@ pub(crate) struct FrameKey {
     uniforms: u32,
     blocks: u32,
 }
+
+/// Empty pool lists kept by `trim_pool`: see there.
+const KEPT_EMPTY_LISTS: usize = 16;
 
 /// A loop item as it runs: its texture id, and the two textures keeping it.
 #[derive(Clone, Copy, Debug)]
@@ -320,8 +325,11 @@ pub struct Player {
     /// The block arrays' values, in the order of `Loaded::array_resources`.
     pub(crate) arrays: Vec<Vec<f32>>,
     pub(crate) block_epoch: u32,
-    /// Set when the uniform blocks were packed since the last frame wrote them.
-    pub(crate) uniforms_dirty: bool,
+    /// Per pass: whether its uniform block's bytes differ from the ones the GPU was last
+    /// given, so the next frame writes them. A block is stale until it's written.
+    pub(crate) uniforms_stale: Vec<bool>,
+    /// The bytes a uniform block held before a refresh, to see whether the refresh changed them.
+    pub(crate) uniform_old: Vec<u8>,
     pub(crate) last_key: Option<FrameKey>,
     pub(crate) max_dimension: u32,
     /// The alignment of each frame and frame value block's start, at least 16: the device's
@@ -368,6 +376,17 @@ pub struct Player {
     pub(crate) finals: Vec<Option<u32>>,
     pub(crate) scopes: Vec<Vec<(u32, u32)>>,
     pub(crate) borrowed: Vec<Vec<u32>>,
+    /// Vectors the frame's stacks and lists are made of, kept between frames: a vector is given back
+    /// here (cleared) when its stack entry or list is done with, and taken from here when one is made.
+    pub(crate) spare_ids: Vec<Vec<u32>>,
+    pub(crate) spare_scopes: Vec<Vec<(u32, u32)>>,
+    pub(crate) spare_items: Vec<Vec<ItemRun>>,
+    /// Scratch of the walk: the buffers a draw binds, the simulations' flags and order.
+    pub(crate) bind_scratch: Vec<u32>,
+    pub(crate) fresh_scratch: Vec<bool>,
+    pub(crate) used_sims_scratch: Vec<bool>,
+    pub(crate) used_scratch: Vec<bool>,
+    pub(crate) order_scratch: Vec<u32>,
     pub(crate) draws: Vec<DrawRec>,
     pub(crate) draw_ids: Vec<u32>,
 
@@ -538,15 +557,23 @@ impl Player {
         }
         let media_texture = media_texture_ids(&plan);
         let block_ids = program.blocks.clone();
-        let array_resources = plan
+        let array_resources: Vec<usize> = plan
             .resources
             .iter()
             .enumerate()
             .filter(|(_, r)| matches!(r, Resource::Array { .. }))
             .map(|(i, _)| i)
             .collect();
+        let array_lengths = array_resources
+            .iter()
+            .map(|&i| match &plan.resources[i] {
+                Resource::Array { length, .. } => *length as usize,
+                _ => 0,
+            })
+            .collect();
         let loaded = Loaded {
             array_resources,
+            array_lengths,
             plan,
             program,
             passes,
@@ -625,7 +652,8 @@ impl Player {
             blocks: vec![0.0; loaded.block_ids.len()],
             arrays: vec![Vec::new(); loaded.array_resources.len()],
             block_epoch: 0,
-            uniforms_dirty: true,
+            uniforms_stale: vec![true; loaded.passes.len()],
+            uniform_old: Vec::new(),
             last_key: None,
             max_dimension: u32::MAX,
             block_alignment: 16,
@@ -670,6 +698,14 @@ impl Player {
             finals: vec![None; plan.loop_textures as usize],
             scopes: Vec::new(),
             borrowed: Vec::new(),
+            spare_ids: Vec::new(),
+            spare_scopes: Vec::new(),
+            spare_items: Vec::new(),
+            bind_scratch: Vec::new(),
+            fresh_scratch: Vec::new(),
+            used_sims_scratch: Vec::new(),
+            used_scratch: Vec::new(),
+            order_scratch: Vec::new(),
             draws: Vec::new(),
             draw_ids: Vec::new(),
             data: vec![0; data_len],
@@ -776,9 +812,16 @@ impl Player {
         self.reuse.forget();
     }
 
-    /// The block arrays' values for the next frame, in the order of `array_sources`.
-    pub fn set_arrays(&mut self, values: Vec<Vec<f32>>) {
-        self.arrays = values;
+    /// The block arrays' values for the next frame: every array's values one after another, in the order of
+    /// `array_sources`, each as long as the array. Values an array lacks read as 0. The arrays' storage is kept.
+    pub fn set_arrays(&mut self, values: &[f32]) {
+        let mut at = 0;
+        for (array, &length) in self.arrays.iter_mut().zip(&self.loaded.array_lengths) {
+            let end = (at + length).min(values.len());
+            array.clear();
+            array.extend_from_slice(values.get(at..end).unwrap_or(&[]));
+            at += length;
+        }
     }
 
     /// The node and handle, and length, of each block array the plan has, in the order `set_arrays` takes them.
@@ -844,9 +887,12 @@ impl Player {
         for (at, (name, values)) in self.uniforms.iter().enumerate() {
             places.insert(name.as_str(), (at, values.len()));
         }
-        for info in &loaded.passes {
+        for (index, info) in loaded.passes.iter().enumerate() {
             let at = info.uniform_at;
             let size = info.uniforms.size as usize;
+            self.uniform_old.clear();
+            self.uniform_old
+                .extend_from_slice(&self.data[at..at + size]);
             self.data[at..at + size].fill(0);
             for field in &info.uniforms.fields {
                 let Some(place) = places.get(field.name.as_str()).map(|&(at, _)| at) else {
@@ -854,6 +900,9 @@ impl Player {
                 };
                 let values = &self.uniforms[place].1;
                 store_components(&mut self.data[at..at + size], field, values);
+            }
+            if self.data[at..at + size] != self.uniform_old[..] {
+                self.uniforms_stale[index] = true;
             }
         }
         self.uniform_signatures.clear();
@@ -874,7 +923,6 @@ impl Player {
                 _ => *kind,
             })
             .collect();
-        self.uniforms_dirty = true;
     }
 
     /// The data region the commands' byte offsets are into.
@@ -1110,7 +1158,16 @@ impl Player {
                 }
             }
         }
-        self.pool_free.retain(|(_, ids)| !ids.is_empty());
+        // An emptied list is kept, so a frame that releases into its spec again doesn't make a
+        // list; only a few are kept, as a window's changing sizes would make a new spec each time.
+        let mut kept_empty = 0;
+        self.pool_free.retain(|(_, ids)| {
+            if !ids.is_empty() {
+                return true;
+            }
+            kept_empty += 1;
+            kept_empty <= KEPT_EMPTY_LISTS
+        });
         for id in doomed {
             self.free_texture(id);
         }

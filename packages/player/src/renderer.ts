@@ -137,6 +137,8 @@ export class CompiledPlan {
 	private recordCount = 0;
 	private submitted = 0;
 	private blockSource: BlockSource | undefined;
+	/** The block values the core was last given, by `feedBlocks`; a new core starts with none. */
+	private fed: { holds?: Float64Array; arrays?: Float32Array } = {};
 	private targetFormat: TextureFormat | undefined;
 
 	/** Whether the plan keeps state between frames, which drawing it then needs. */
@@ -231,6 +233,7 @@ export class CompiledPlan {
 	update(plan: PlanInput) {
 		this.executor.reset();
 		this.core.destroy();
+		this.fed = {};
 		// What was drawn is gone, so no canvas shows the plan's latest frame any more.
 		this.recordCount += 1;
 		this.plan = plan;
@@ -362,17 +365,23 @@ export class CompiledPlan {
 		}
 	}
 
+	/**
+	 * Gives the core the block values of this frame. The core keeps the last values it was
+	 * given, so a frame whose values are the ones it has (no block is new) isn't sent again.
+	 */
 	private feedBlocks(frame: FrameInputs) {
 		const source = this.blockSource;
 		if (!source) return;
 		const { core } = this;
 		// A plan with no block nodes or arrays has nothing to send, so the core isn't called.
 		if (core.blockNodes.length > 0) {
-			core.setBlocks(
-				Float64Array.from(core.blockNodes, (node) =>
-					source.hold(node, frame.time, frame.delta),
-				),
+			const holds = Float64Array.from(core.blockNodes, (node) =>
+				source.hold(node, frame.time, frame.delta),
 			);
+			if (!sameValues(holds, this.fed.holds)) {
+				core.setBlocks(holds);
+				this.fed.holds = holds;
+			}
 		}
 		if (core.arrays.length > 0) {
 			const parts = core.arrays.map(
@@ -385,7 +394,10 @@ export class CompiledPlan {
 				values.set(part, at);
 				at += part.length;
 			}
-			core.setArrays(values);
+			if (!sameValues(values, this.fed.arrays)) {
+				core.setArrays(values);
+				this.fed.arrays = values;
+			}
 		}
 	}
 
@@ -415,6 +427,13 @@ function unheld(presentation: Presentation): Presentation {
 /** The media source of each of a plan's assets, in the core's asset order. */
 function sourcesOf(plan: PlanInput): string[] {
 	return plan.player.assets.map((name) => plan.sources?.[name] ?? name);
+}
+
+/** Whether two value arrays hold the same numbers, in order. */
+function sameValues(a: ArrayLike<number>, b: ArrayLike<number> | undefined): boolean {
+	if (b?.length !== a.length) return false;
+	for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+	return true;
 }
 
 /** Whether two media infos are the same, so the core needn't hear of it again. */

@@ -4,7 +4,7 @@ import type { ColorSpace } from "$core";
 
 import type { Backend, Encoder, FrameTiming, Surface, Texture } from "./backend";
 import { CanvasTarget } from "./canvas";
-import type { FrameInputs, FrameOptions, PlayerCore } from "./core";
+import type { BlockSource, FrameInputs, FrameOptions, PlayerCore } from "./core";
 import { MEDIA_FLAG, OP, TARGET_KIND } from "./generated/commands";
 import { CompiledPlan, Renderer } from "./renderer";
 
@@ -15,11 +15,13 @@ const FRAME: FrameInputs = { time: 0, delta: 0, frame: 0 };
  * with one target: a draw when `redraw` is set, a present to surface 0 when the
  * frame presents and isn't held (or the target was drawn), and nothing else.
  */
-function fakeCore(assets: readonly string[] = []) {
+function fakeCore(assets: readonly string[] = [], blockNodes: string[] = []) {
 	const core = {
 		assets,
-		blockNodes: [],
+		blockNodes,
 		arrays: [],
+		/** How many times the block values were given. */
+		blockWrites: 0,
 		redraw: true,
 		drawAll: false,
 		/** Makes the next frame wait for a media request, before anything else. */
@@ -37,7 +39,9 @@ function fakeCore(assets: readonly string[] = []) {
 		setAlias: () => undefined,
 		setDirect: () => false,
 		invalidate: () => undefined,
-		setBlocks: () => undefined,
+		setBlocks() {
+			core.blockWrites += 1;
+		},
 		setArrays: () => undefined,
 		lost: () => undefined,
 		resetState: () => undefined,
@@ -276,6 +280,22 @@ describe("a canvas presents a plan only when what it shows changes", () => {
 		core.redraw = false;
 		await target.render(plan, FRAME);
 		expect(counts.presents).toBe(2);
+	});
+
+	test("block values are given to the core only when they change", async () => {
+		const core = fakeCore([], ["node"]);
+		const { target, plan } = await setup(core);
+		let value = 0.5;
+		const source: BlockSource = { hold: () => value, arrayAt: () => undefined };
+		plan.setBlockSource(source);
+		await target.render(plan, FRAME);
+		expect(core.blockWrites).toBe(1);
+		// The same values: the core keeps the ones it has, so nothing is given to it.
+		await target.render(plan, FRAME);
+		expect(core.blockWrites).toBe(1);
+		value = 0.75;
+		await target.render(plan, FRAME);
+		expect(core.blockWrites).toBe(2);
 	});
 
 	test("a frame that only requests media submits nothing and keeps the meter's value", async () => {

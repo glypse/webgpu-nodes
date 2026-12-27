@@ -4,6 +4,7 @@
 use frame_ir::Program;
 use player_core::commands::{
     CREATE_TEXTURE, DRAW, DRAW_SURFACE, FREE_TEXTURE, GENERATE_MIPS, PRESENT, TARGET_TEXTURE,
+    WRITE_UNIFORMS,
 };
 use player_core::player::{
     ColourSpace, FrameInputs, MediaInfo, Player, Present, PresentTo, VideoSample,
@@ -161,6 +162,15 @@ fn presented(
     out
 }
 
+/// The passes whose uniform blocks are written at frame `frame`, in order.
+fn written(player: &mut Player, frame: f64) -> Vec<u32> {
+    commands(player, frame, None)
+        .into_iter()
+        .filter(|&(op, _)| op == WRITE_UNIFORMS)
+        .map(|(_, pass)| pass)
+        .collect()
+}
+
 /// The programs drawn at frame `frame`, in order.
 fn drawn(player: &mut Player, frame: f64) -> Vec<u32> {
     commands(player, frame, None)
@@ -206,6 +216,19 @@ fn a_uniform_redraws_what_reads_it() {
     assert_eq!(drawn(&mut player, 0.0), [1, 2]);
     set(&mut player, "u1", 1.0);
     assert_eq!(drawn(&mut player, 0.0), [0u32; 0]);
+}
+
+#[test]
+fn a_uniform_block_is_written_only_when_its_bytes_change() {
+    let mut player = branches(&[]);
+    assert_eq!(written(&mut player, 0.0), [0, 1, 2]);
+    assert_eq!(written(&mut player, 1.0), [0u32; 0]);
+    // Pass 1's block alone changes; the others keep the bytes the GPU has.
+    set(&mut player, "u1", 1.0);
+    assert_eq!(written(&mut player, 1.0), [1]);
+    // The same value again changes no bytes, so nothing is written.
+    set(&mut player, "u1", 1.0);
+    assert_eq!(written(&mut player, 1.0), [0u32; 0]);
 }
 
 #[test]
@@ -540,10 +563,10 @@ fn a_block_array_is_drawn_again_when_its_values_change() {
         }],
         vec![Node::Pass(pass(0, &[TARGET], &[read(0)], &[]))],
     ));
-    player.set_arrays(vec![vec![1.0, 2.0]]);
+    player.set_arrays(&[1.0, 2.0]);
     assert_eq!(drawn(&mut player, 0.0), [0]);
     assert_eq!(drawn(&mut player, 1.0), [0u32; 0]);
-    player.set_arrays(vec![vec![1.0, 3.0]]);
+    player.set_arrays(&[1.0, 3.0]);
     assert_eq!(drawn(&mut player, 2.0), [0]);
 }
 

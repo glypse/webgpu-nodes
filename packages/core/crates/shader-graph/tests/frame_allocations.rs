@@ -14,8 +14,9 @@ use shader_graph::graph::{GraphModel, GraphProject};
 
 const WARM_UP: usize = 60;
 const COUNTED: usize = 10;
-/// Allocations allowed over the counted frames of each project.
-const MAX_ALLOCATIONS: u64 = 400;
+/// Allocations allowed over the counted frames of each project: a steady frame makes none, but a
+/// pool's list of free textures can still grow once in a while.
+const MAX_ALLOCATIONS: u64 = 10;
 const FPS: f64 = 60.0;
 const CANVAS: (u32, u32) = (512, 512);
 
@@ -96,7 +97,7 @@ fn clock() -> Clock {
 
 #[test]
 fn frames_allocate_within_the_bound() {
-    for name in ["demo", "large"] {
+    for name in ["demo", "large", "gpu/audio-level-spectrum"] {
         let mut player = load(name);
         let mut clock = clock();
         play(&mut player, &mut clock, WARM_UP);
