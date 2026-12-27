@@ -52,15 +52,6 @@ const printModule = once("code printer", async (): Promise<typeof PrintBindings>
 	return bindings;
 });
 
-/** The bytes `text` writes in base64. */
-function fromBase64(text: string): Uint8Array {
-	if (typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(text);
-	const binary = atob(text);
-	const bytes = new Uint8Array(binary.length);
-	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-	return bytes;
-}
-
 /**
  * The ELK graphs, laid out: for each, the placement of its nodes. The graph goes to the module as
  * the bytes the core wrote, and the positions come back as numbers.
@@ -70,7 +61,7 @@ export async function layOutGraphs(graphs: readonly LayoutGraph[]): Promise<Layo
 	return graphs.map(({ graph, ...question }) => ({
 		...question,
 		// ELK places no node `NaN` stands for, which JSON writes as `null`.
-		positions: Array.from(engine.layoutPositions(fromBase64(graph)), (at) =>
+		positions: Array.from(engine.layoutPositions(Uint8Array.fromBase64(graph)), (at) =>
 			Number.isNaN(at) ? null : at,
 		),
 	}));

@@ -23,11 +23,19 @@ import { graph, socket, type TestLink, type TestNode } from "../src/gpu-tests/ha
 const FIXTURES = join(import.meta.dir, "../../../fixtures/gpu");
 /** Each picture is stored once, by its hash, for every fixture that uses it. */
 const PICTURES = join(import.meta.dir, "../../../fixtures/assets/images");
+/** The recorded pictures of image checks: raw f32 RGBA, each stored once by its hash. */
+const RECORDED_PICTURES = join(import.meta.dir, "../../../fixtures/assets/pictures");
 /** Homebrew's `ffmpeg-full` on macOS (its `ffmpeg` has no libvpx), otherwise the one on the PATH. */
 const HOMEBREW_FFMPEG = "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg";
 const FFMPEG = existsSync(HOMEBREW_FFMPEG) ? HOMEBREW_FFMPEG : "ffmpeg";
 
-type ExpectFile = Partial<GpuFixture> & Pick<GpuFixture, "description" | "size" | "checks">;
+type StoredCheck = GpuFixture["checks"][number];
+type ImageCheck = Extract<StoredCheck, { kind: "image" }>;
+/** A check as a fixture is built: an image check names its picture by `file`, which `write` stores by hash. */
+type BuiltCheck =
+	Exclude<StoredCheck, { kind: "image" }> | (Omit<ImageCheck, "hash"> & { file: string });
+type ExpectFile = Partial<Omit<GpuFixture, "checks">> &
+	Pick<GpuFixture, "description" | "size"> & { checks: BuiltCheck[] };
 type Pixel = Extract<GpuFixture["checks"][number], { kind: "pixels" }>["pixels"][number];
 type Fixture = {
 	name: string;
@@ -2647,8 +2655,8 @@ ${RANDOM_SWATCHES(16)}
 }
 
 /**
- * The picture a fixture's check compares with: its `expected.rgba32f`, recorded by a draw of the
- * GPU, at one 8-bit step of tolerance.
+ * The picture a fixture's check compares with: recorded by a draw of the GPU, kept as it was,
+ * at one 8-bit step of tolerance.
  */
 const RECORDED = (size: Size) => ({
 	kind: "image" as const,
@@ -3450,36 +3458,103 @@ function writeFile(path: string, data: string | Uint8Array) {
 
 async function write({ name, model, expect, files = new Map() }: Fixture): Promise<void> {
 	const dir = join(FIXTURES, name);
-	// Expected images a fixture doesn't compute itself are kept as they were recorded.
-	const kept = new Map<string, Uint8Array>();
-	if (existsSync(dir)) {
-		for (const file of readdirSync(dir)) {
-			if (/^expected.*\.rgba32f$/.test(file) && !files.has(file)) {
-				kept.set(file, readFileSync(join(dir, file)));
-			}
-		}
-	}
+	// The checks a fixture doesn't compute its pictures for keep the ones they were recorded with.
+	const recorded = readStored(join(dir, "expect.json"))?.checks ?? [];
 	rmSync(dir, { recursive: true, force: true });
-	await parseGpuFixture(expect);
+	const stored = {
+		...expect,
+		checks: expect.checks.map((check) =>
+			storedCheck(name, check, expect.size, files, recorded),
+		),
+	};
+	await parseGpuFixture(stored);
 	writeFile(
 		join(dir, "project.json"),
 		`${JSON.stringify(JSON.parse(model.getProjectJson()), null, "\t")}\n`,
 	);
-	writeFile(join(dir, "expect.json"), `${JSON.stringify(expect, null, "\t")}\n`);
+	writeFile(join(dir, "expect.json"), `${JSON.stringify(stored, null, "\t")}\n`);
 	for (const [file, bytes] of files) {
 		if (file.startsWith("assets/images/")) writePicture(bytes);
-		else writeFile(join(dir, file), bytes);
+		else if (!/^expected.*\.rgba32f$/.test(file)) writeFile(join(dir, file), bytes);
 	}
-	for (const [file, bytes] of kept) writeFile(join(dir, file), bytes);
+}
+
+/** An expect.json as it was written, or nothing when the fixture has none. */
+function readStored(path: string): Partial<GpuFixture> | undefined {
+	if (!existsSync(path)) return undefined;
+	return JSON.parse(readFileSync(path, "utf8")) as Partial<GpuFixture>;
+}
+
+/**
+ * A check as it's stored. An image check's picture is written under its hash, or is all zeros,
+ * which is a zero check. A check with no picture built keeps the picture recorded for the same
+ * region and frame.
+ */
+function storedCheck(
+	name: string,
+	check: BuiltCheck,
+	size: Size,
+	files: Map<string, Uint8Array>,
+	recorded: readonly StoredCheck[],
+): StoredCheck {
+	if (check.kind !== "image") return check;
+	const region = check.region ?? { x: 0, y: 0, ...size };
+	const limits = { maxMean: check.maxMean, maxError: check.maxError };
+	const bytes = files.get(check.file) ?? keptPicture(name, check, size, recorded);
+	if (bytes === undefined) return { kind: "zero", frame: check.frame, region, ...limits };
+	if (bytes.every((byte) => byte === 0)) {
+		return { kind: "zero", frame: check.frame, region, ...limits };
+	}
+	return {
+		kind: "image",
+		frame: check.frame,
+		hash: writeRecordedPicture(bytes),
+		region: check.region,
+		...limits,
+		relativeError: check.relativeError,
+	};
+}
+
+/**
+ * The recorded picture of a check that builds none: the picture the stored check of the same
+ * region and frame names, read back, or nothing when that check was all zeros.
+ */
+function keptPicture(
+	name: string,
+	check: Extract<BuiltCheck, { kind: "image" }>,
+	size: Size,
+	recorded: readonly StoredCheck[],
+): Uint8Array | undefined {
+	const key = (region: unknown, frame: unknown) => JSON.stringify([region, frame ?? null]);
+	const region = check.region ?? { x: 0, y: 0, ...size };
+	const match = recorded.find(
+		(old) =>
+			(old.kind === "image" || old.kind === "zero") &&
+			key(old.region ?? { x: 0, y: 0, ...size }, old.frame) === key(region, check.frame),
+	);
+	if (match?.kind === "zero") return undefined;
+	if (match?.kind !== "image") {
+		throw new Error(`${name}: no recorded picture for the check of ${check.file}; record it`);
+	}
+	const path = join(RECORDED_PICTURES, `${match.hash}.rgba32f`);
+	if (!existsSync(path)) throw new Error(`${name}: ${path} is missing`);
+	return readFileSync(path);
 }
 
 function writePicture(bytes: Uint8Array) {
 	writeFile(join(PICTURES, `${sha256(bytes)}.png`), bytes);
 }
 
-/** Removes the pictures no fixture's project names. */
+function writeRecordedPicture(bytes: Uint8Array): string {
+	const hash = sha256(bytes);
+	writeFile(join(RECORDED_PICTURES, `${hash}.rgba32f`), bytes);
+	return hash;
+}
+
+/** Removes the pictures no fixture's project or image check names. */
 function removeUnusedPictures() {
 	const used = new Set<string>();
+	const recorded = new Set<string>();
 	for (const folder of readdirSync(FIXTURES)) {
 		const path = join(FIXTURES, folder, "project.json");
 		if (!existsSync(path)) continue;
@@ -3487,9 +3562,15 @@ function removeUnusedPictures() {
 		for (const asset of project.assets ?? []) {
 			if (asset.kind === "image") used.add(`${asset.hash}.png`);
 		}
+		for (const check of readStored(join(FIXTURES, folder, "expect.json"))?.checks ?? []) {
+			if (check.kind === "image") recorded.add(`${check.hash}.rgba32f`);
+		}
 	}
 	for (const file of readdirSync(PICTURES)) {
 		if (!used.has(file)) rmSync(join(PICTURES, file));
+	}
+	for (const file of readdirSync(RECORDED_PICTURES)) {
+		if (!recorded.has(file)) rmSync(join(RECORDED_PICTURES, file));
 	}
 }
 

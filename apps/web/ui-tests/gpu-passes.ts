@@ -158,7 +158,10 @@ export async function evaluatorDigest(): Promise<string> {
 	return digestFiles(await filesUnder(join(REPO, EVALUATOR_DIR)));
 }
 
-/** A digest of each fixture folder's files and the pictures its project names, by folder name. */
+/**
+ * A digest of each fixture folder's files, the pictures its project names and the recorded
+ * pictures its checks compare with, by folder name.
+ */
 export async function assetDigests(): Promise<Record<string, string>> {
 	const root = join(REPO, "fixtures/gpu");
 	const digests: Record<string, string> = {};
@@ -167,10 +170,16 @@ export async function assetDigests(): Promise<Record<string, string>> {
 		const project = (await Bun.file(join(root, folder, "project.json")).json()) as {
 			assets?: { kind: string; hash: string }[];
 		};
+		const expect = (await Bun.file(join(root, folder, "expect.json")).json()) as {
+			checks: { kind: string; hash?: string }[];
+		};
 		const pictures = (project.assets ?? [])
 			.filter((asset) => asset.kind === "image")
 			.map((asset) => join(REPO, "fixtures/assets/images", `${asset.hash}.png`));
-		digests[folder] = await digestFiles([...files, ...pictures]);
+		const recorded = expect.checks
+			.flatMap((check) => (check.kind === "image" && check.hash ? [check.hash] : []))
+			.map((hash) => join(REPO, "fixtures/assets/pictures", `${hash}.rgba32f`));
+		digests[folder] = await digestFiles([...files, ...pictures, ...recorded]);
 	}
 	return digests;
 }

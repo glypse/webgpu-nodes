@@ -6,8 +6,7 @@
 	},
 	"checks": [
 		{
-			"kind": "image",
-			"file": "expected.rgba32f",
+			"kind": "zero",
 			"region": {
 				"x": 0,
 				"y": 0,

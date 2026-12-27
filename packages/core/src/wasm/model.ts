@@ -160,10 +160,6 @@ function withPlacements(command: LayoutCommand, placements: LayoutPlacement[]): 
 	return { kind: command.kind, args: { options } };
 }
 
-function decodeBase64(text: string): Uint8Array {
-	return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-}
-
 /** The editor's state for a model, mirrored from the WASM core. */
 export type GraphModelState = {
 	project: HydratedGraphProject;
@@ -1484,7 +1480,7 @@ export class GraphModel {
 		const texts: { file: number; job: number }[] = [];
 		const files: ExportFile[] = wire.files.map((file, index) => {
 			if (file.contents.encoding === "base64") {
-				return { path: file.path, contents: decodeBase64(file.contents.base64) };
+				return { path: file.path, contents: Uint8Array.fromBase64(file.contents.base64) };
 			}
 			if (file.print) {
 				texts.push({ file: index, job: jobs.length });

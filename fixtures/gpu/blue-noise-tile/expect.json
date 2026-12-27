@@ -10,7 +10,7 @@
 	"checks": [
 		{
 			"kind": "image",
-			"file": "expected.rgba32f",
+			"hash": "4468b9df1d3170d385fa50857a0d82250eac5023fd149bb0e5ae66b0efa699eb",
 			"region": {
 				"x": 0,
 				"y": 0,

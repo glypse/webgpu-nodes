@@ -214,7 +214,7 @@ export async function screenCentre(view: Bun.WebView): Promise<number[] | null> 
 			const canvas = document.querySelector("root-interface").shadowRoot.querySelector("canvas");
 			if (!canvas.width) return null;
 			const rect = canvas.getBoundingClientRect();
-			const bytes = Uint8Array.from(atob(${JSON.stringify(png)}), (c) => c.charCodeAt(0));
+			const bytes = Uint8Array.fromBase64(${JSON.stringify(png)});
 			const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
 			const copy = document.createElement("canvas");
 			copy.width = bitmap.width;

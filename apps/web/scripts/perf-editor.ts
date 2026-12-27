@@ -136,7 +136,7 @@ async function load(view: Bun.WebView, bundle: string, count: number): Promise<v
 		HTMLInputElement.prototype.click = function () {
 			if (this.type !== "file") return click.call(this);
 			HTMLInputElement.prototype.click = click;
-			const bytes = Uint8Array.from(atob("${bundle}"), (c) => c.charCodeAt(0));
+			const bytes = Uint8Array.fromBase64("${bundle}");
 			const transfer = new DataTransfer();
 			transfer.items.add(new File([bytes], "perf.wgnodes"));
 			this.files = transfer.files;

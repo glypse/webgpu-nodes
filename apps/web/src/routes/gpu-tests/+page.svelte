@@ -69,6 +69,12 @@
 		query: "?url&no-inline",
 		import: "default",
 	});
+	// The recorded pictures of image checks, each stored once by its hash, raw f32 RGBA.
+	const recordedGlob = import.meta.glob<string>("../../../../../fixtures/assets/pictures/*", {
+		eager: true,
+		query: "?url&no-inline",
+		import: "default",
+	});
 
 	function split(path: string): { folder: string; file: string } {
 		const match = FIXTURE_PATH.exec(path);
@@ -92,6 +98,12 @@
 	const pictureUrls = new Map(
 		Object.entries(pictureGlob).map(([path, url]) => [
 			path.slice(path.lastIndexOf("/") + 1),
+			url,
+		]),
+	);
+	const recordedUrls = new Map(
+		Object.entries(recordedGlob).map(([path, url]) => [
+			path.slice(path.lastIndexOf("/") + 1, -".rgba32f".length),
 			url,
 		]),
 	);
@@ -289,6 +301,15 @@
 					if (!response.ok)
 						throw new Error(`could not fetch "${asset.id}" of "${folder}"`);
 					files.set(asset.file, await response.blob());
+				}),
+			...expect.checks
+				.flatMap((check) => (check.kind === "image" ? [check.hash] : []))
+				.map(async (hash) => {
+					const url = recordedUrls.get(hash);
+					if (!url) throw new Error(`no picture ${hash} of "${folder}"`);
+					const response = await fetch(url);
+					if (!response.ok) throw new Error(`could not fetch picture ${hash}`);
+					files.set(hash, await response.blob());
 				}),
 		]);
 		return { project, expect, files };

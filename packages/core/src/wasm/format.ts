@@ -101,14 +101,15 @@ const FlowCheckSchema = v.object({
 });
 
 /**
- * The drawn pixels of `region` (the canvas when absent) against expected ones: `file`, in the
- * fixture's folder, holds them as little-endian f32 RGBA, rows top first. A NaN component
- * isn't compared. A pixel's error is its largest channel difference.
+ * The drawn pixels of `region` (the canvas when absent) against expected ones: the picture
+ * `hash` names, `fixtures/assets/pictures/<hash>.rgba32f`, is little-endian f32 RGBA, rows top
+ * first. A NaN component isn't compared. A pixel's error is its largest channel difference.
  */
 const ImageCheckSchema = v.object({
 	kind: v.literal("image"),
 	frame: FrameIndexSchema,
-	file: v.string(),
+	/** SHA-256 of the picture's bytes, hex. */
+	hash: v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/)),
 	region: v.optional(RegionSchema),
 	/** Over the pixels with a compared component. */
 	maxMean: v.optional(Finite),
@@ -122,11 +123,26 @@ const ImageCheckSchema = v.object({
 	relativeError: v.optional(v.pipe(Finite, v.minValue(0))),
 });
 
+/**
+ * The drawn pixels of `region` (the canvas when absent) against zero everywhere: a picture of
+ * black and transparent needs no file, so the region gives its size.
+ */
+const ZeroCheckSchema = v.object({
+	kind: v.literal("zero"),
+	frame: FrameIndexSchema,
+	region: v.optional(RegionSchema),
+	/** Over the pixels with a compared component. */
+	maxMean: v.optional(Finite),
+	/** Of any one pixel. */
+	maxError: v.optional(Finite),
+});
+
 const CheckSchema = v.variant("kind", [
 	PixelsCheckSchema,
 	CpuCheckSchema,
 	FlowCheckSchema,
 	ImageCheckSchema,
+	ZeroCheckSchema,
 ]);
 export type Check = v.InferOutput<typeof CheckSchema>;
 

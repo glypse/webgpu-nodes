@@ -537,7 +537,7 @@ export async function pickBundle(
 		window.__picked = new Promise((resolve) => {
 			HTMLInputElement.prototype.click = function () {
 				if (this.type !== "file") return window.__picker.call(this);
-				const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
+				const bytes = Uint8Array.fromBase64(${JSON.stringify(base64)});
 				const transfer = new DataTransfer();
 				transfer.items.add(new File([bytes], "project.zip", { type: "application/zip" }));
 				this.files = transfer.files;

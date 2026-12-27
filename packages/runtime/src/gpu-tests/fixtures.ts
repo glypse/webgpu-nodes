@@ -28,7 +28,10 @@ import type { PassCheck } from "./passes";
 export type GpuFixtureFiles = {
 	project: GraphProject;
 	expect: GpuFixture;
-	/** By the `file` each asset names, relative to the fixture's folder. */
+	/**
+	 * By the `file` each asset names, relative to the fixture's folder; an image check's picture by
+	 * its `hash`, the key of `fixtures/assets/pictures`.
+	 */
 	files: ReadonlyMap<string, Blob>;
 };
 
@@ -155,10 +158,16 @@ export async function measureGpuFixture(
 					results.push(checkFlow(check, pixels, expect.size));
 					break;
 				case "image": {
-					const file = files.get(check.file);
-					if (!file) throw new Error(`fixture has no file "${check.file}"`);
+					const file = files.get(check.hash);
+					if (!file) throw new Error(`fixture has no picture "${check.hash}"`);
 					const data = new Float32Array(await file.arrayBuffer());
 					results.push(checkImage(check, data, pixels, expect.size));
+					break;
+				}
+				case "zero": {
+					const region = check.region ?? { x: 0, y: 0, ...expect.size };
+					const zeros = new Float32Array(region.width * region.height * 4);
+					results.push(checkImage(check, zeros, pixels, expect.size));
 					break;
 				}
 			}
@@ -416,8 +425,13 @@ function checkFlow(check: CheckOf<"flow">, pixels: Pixels, size: Size): CheckRes
 	return { summary: `flow mean error ${shown(mean)} px (${shown(bad)} off)` };
 }
 
+/** What an image or zero check compares, with the picture's size known from its region. */
+type PictureCheck = Pick<CheckOf<"image">, "region" | "maxMean" | "maxError"> & {
+	relativeError?: number;
+};
+
 function checkImage(
-	check: CheckOf<"image">,
+	check: PictureCheck,
 	expected: Float32Array,
 	pixels: Pixels,
 	size: Size,
@@ -425,7 +439,7 @@ function checkImage(
 	const region = check.region ?? { x: 0, y: 0, ...size };
 	if (expected.length !== region.width * region.height * 4) {
 		throw new Error(
-			`"${check.file}" doesn't hold the region's ${String(region.width * region.height)} pixels`,
+			`the picture doesn't hold the region's ${String(region.width * region.height)} pixels`,
 		);
 	}
 	let sum = 0;

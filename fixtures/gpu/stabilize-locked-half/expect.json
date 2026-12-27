@@ -103,7 +103,7 @@
 		},
 		{
 			"kind": "image",
-			"file": "expected.rgba32f",
+			"hash": "7a294a1908d14fbea1729b1466f6dfb3c3287ce39b403a9bbb78053f980835bb",
 			"region": {
 				"x": 60,
 				"y": 40,

@@ -453,7 +453,8 @@ fn draw_and_check(
             Some("pixels") => check_pixels(check, &pixels)?,
             Some("cpu") => check_cpu(&model, check, size, colour, frames[i], &pixels)?,
             Some("flow") => check_flow(check, &pixels)?,
-            Some("image") => check_image(check, folder, &pixels)?,
+            Some("image") => check_image(check, &pixels)?,
+            Some("zero") => check_zero(check, &pixels)?,
             other => return Err(format!("unknown check {other:?}")),
         };
         summaries.push(summary);
@@ -696,9 +697,12 @@ fn colour_of(colour: ColourSpace) -> GraphColour {
     }
 }
 
-fn check_image(check: &Value, folder: Option<&Path>, pixels: &Pixels) -> CheckResult {
-    let file = check["file"].as_str().ok_or("file")?;
-    let path = folder.ok_or("an image check needs a folder")?.join(file);
+/// An image check's picture, `fixtures/assets/pictures/<hash>.rgba32f`, compared with the drawn pixels.
+fn check_image(check: &Value, pixels: &Pixels) -> CheckResult {
+    let hash = check["hash"].as_str().ok_or("hash")?;
+    let path = repo_root()
+        .join("fixtures/assets/pictures")
+        .join(format!("{hash}.rgba32f"));
     let expected: Vec<f64> = fs::read(&path)
         .map_err(|e| format!("{}: {e}", path.display()))?
         .as_chunks::<4>()
@@ -706,23 +710,38 @@ fn check_image(check: &Value, folder: Option<&Path>, pixels: &Pixels) -> CheckRe
         .iter()
         .map(|&b| f64::from(f32::from_le_bytes(b)))
         .collect();
+    compare_picture(check, &format!("picture {hash}"), expected, pixels)
+}
+
+/// A zero check: the region's pixels all zero, so there's no picture to read.
+fn check_zero(check: &Value, pixels: &Pixels) -> CheckResult {
+    let (_, _, width, height) = region_of(check, pixels)?;
+    let expected = vec![0.0; width * height * 4];
+    compare_picture(check, "zero", expected, pixels)
+}
+
+/// The region a picture check compares, the whole canvas when it has none: x, y, width, height.
+fn region_of(check: &Value, pixels: &Pixels) -> Result<(usize, usize, usize, usize), String> {
+    let region = &check["region"];
+    if region.is_null() {
+        return Ok((0, 0, pixels.width, pixels.height));
+    }
+    let side = |key: &str| {
+        region[key]
+            .as_u64()
+            .map(|v| v as usize)
+            .ok_or_else(|| format!("region.{key}"))
+    };
+    Ok((side("x")?, side("y")?, side("width")?, side("height")?))
+}
+
+fn compare_picture(check: &Value, name: &str, expected: Vec<f64>, pixels: &Pixels) -> CheckResult {
     let relative = check["relativeError"].as_f64().unwrap_or(0.0);
     let max_error = check["maxError"].as_f64().unwrap_or(0.0);
-    let region = &check["region"];
-    let (rx, ry, rw, rh) = if region.is_null() {
-        (0, 0, pixels.width, pixels.height)
-    } else {
-        let side = |key: &str| {
-            region[key]
-                .as_u64()
-                .map(|v| v as usize)
-                .ok_or_else(|| format!("region.{key}"))
-        };
-        (side("x")?, side("y")?, side("width")?, side("height")?)
-    };
+    let (rx, ry, rw, rh) = region_of(check, pixels)?;
     if expected.len() != rw * rh * 4 {
         return Err(format!(
-            "{file} doesn't hold the region's {} pixels",
+            "{name} doesn't hold the region's {} pixels",
             rw * rh
         ));
     }
