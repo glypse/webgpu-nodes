@@ -336,6 +336,7 @@ export class CompiledPlan {
 			try {
 				await this.executor.run(recorded, encoder);
 			} catch (error) {
+				encoder?.discard();
 				this.core.invalidate();
 				throw error;
 			}
@@ -353,6 +354,7 @@ export class CompiledPlan {
 				else this.submitted = record;
 				return { record, submitted: true };
 			}
+			encoder?.discard();
 			this.executor.reset();
 			this.core.lost();
 			this.recordCount += 1;
@@ -489,9 +491,23 @@ export class Renderer {
 	 * display lag the page further, so it's only more than one where waiting
 	 * on one stalls.
 	 */
-	readonly framesInFlight: Promise<number>;
-	/** Milliseconds between submitting work and being told it's done, at the least. */
-	private completionLatency: Promise<number>;
+	get framesInFlight(): Promise<number> {
+		this.frames ??= this.completionLatency.then((latency) =>
+			latency > SLOW_COMPLETION_MS ? SLOW_COMPLETION_FRAMES_IN_FLIGHT : 1,
+		);
+		return this.frames;
+	}
+	private frames: Promise<number> | undefined;
+	private latency: Promise<number> | undefined;
+
+	/**
+	 * Milliseconds between submitting work and being told it's done, at the least. Measured on
+	 * first use, so a renderer that draws nothing submits nothing.
+	 */
+	private get completionLatency(): Promise<number> {
+		this.latency ??= completionLatency(this.backend).catch(() => 0);
+		return this.latency;
+	}
 
 	constructor(readonly backend: Backend) {
 		backend.onError = (message) => {
@@ -501,10 +517,6 @@ export class Renderer {
 		this.media.onError = (message, source) => {
 			this.onError(message, source);
 		};
-		this.completionLatency = completionLatency(backend).catch(() => 0);
-		this.framesInFlight = this.completionLatency.then((latency) =>
-			latency > SLOW_COMPLETION_MS ? SLOW_COMPLETION_FRAMES_IN_FLIGHT : 1,
-		);
 	}
 
 	/** Times the programs' passes, when the backend can. */

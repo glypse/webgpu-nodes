@@ -56,6 +56,7 @@ function recordingEncoder(uploads: { size: number; bytes: number[] }[]): Encoder
 		upload: (blocks: BlockBuffer, bytes: Uint8Array) => {
 			uploads.push({ size: blocks.size, bytes: [...bytes] });
 		},
+		discard: () => undefined,
 	};
 }
 
@@ -213,6 +214,34 @@ describe("Executor.run", () => {
 			store,
 		);
 		await noEncoder.run(frameOf([], [1, 2, 3, 4]), undefined);
+		expect(released).toEqual([4]);
+	});
+
+	it("releases the blocks of a frame whose commands throw", async () => {
+		const released: number[] = [];
+		const store = {
+			reserve: (size: number): BlockBuffer => ({
+				size,
+				release: () => released.push(size),
+			}),
+			destroy: () => undefined,
+		};
+		const executor = new Executor(
+			backend,
+			[{ instance: dispatchInstance(), frameSize: 4, valuesSize: 0 }],
+			[],
+			{} as unknown as MediaLibrary,
+			"test",
+			() => {
+				throw new Error("no surface");
+			},
+			store,
+		);
+		// Texture 7 was never made, so recording the dispatch throws.
+		const missing: Command = { ...dispatch, storage: [7] };
+		await expect(
+			executor.run(frameOf([missing], [1, 2, 3, 4]), recordingEncoder([])),
+		).rejects.toThrow("texture 7");
 		expect(released).toEqual([4]);
 	});
 });

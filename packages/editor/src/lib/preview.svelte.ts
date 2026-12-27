@@ -417,7 +417,10 @@ export class Preview {
 		this.compiling.add(source);
 		const input = planInput(source);
 		this.compilation = this.ensureRenderer()
-			.then((renderer) => renderer.compile(input))
+			.then((renderer) => {
+				this.measureFramesInFlight(renderer);
+				return renderer.compile(input);
+			})
 			.finally(() => this.compiling.delete(source))
 			.then(
 				(compiled) => {
@@ -608,6 +611,16 @@ export class Preview {
 		}
 	}
 
+	/**
+	 * Has the renderer time the GPU's completions, which submits work: only once a program
+	 * is going to draw, so a halted preview submits nothing.
+	 */
+	private measureFramesInFlight(renderer: Renderer) {
+		void renderer.framesInFlight.then((frames) => {
+			if (this.renderer === renderer) this.player.maxFramesInFlight = frames;
+		});
+	}
+
 	private ensureRenderer(): Promise<Renderer> {
 		if (this.rendererRequest) return this.rendererRequest;
 		const generation = this.generation;
@@ -621,9 +634,6 @@ export class Preview {
 				this.inFlight = { renderer, count: 0, finishedAt: -Infinity };
 				this.backend = kind;
 				this.connectCanvases();
-				void renderer.framesInFlight.then((frames) => {
-					if (this.renderer === renderer) this.player.maxFramesInFlight = frames;
-				});
 				renderer.media.setFiles(this.mediaFiles);
 				renderer.media.onChange = () => {
 					this.player.invalidate();

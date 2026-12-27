@@ -12,6 +12,8 @@ The native renderer: draws what `player-core` records, with wgpu. It carries out
 - `src/texture.rs`, `src/media.rs`: textures and half floats, image decoding. The blocks are in `src/plan.rs` (`Blocks`).
 - `tests/buffers.rs`: buffer commands and a buffer written and read, on a plan made by hand.
 - `tests/gpu_fixtures.rs`: `fixtures/gpu` through the native renderer, with the browser page's checks.
+- What a plan's textures and buffers take, without a GPU: `shader-graph/tests/gpu_memory.rs` (ignored tool, `MEMORY_PROJECTS="path@WxH"`).
+- `tests/gpu_memory_native.rs` (ignored tool): the process's GPU memory per stage of a plan's life (`nvidia-smi` for its pid, wgpu's allocator, the peak between stages), with `MEMORY_PROJECTS`, `MEMORY_HINTS`, `MEMORY_AS=fixture`, `MEMORY_PACED`. A frame's resources all live until its submission retires, so peaks show only in the sampled column.
 - `examples/render.rs`: one frame of a `project.bin` to a PNG.
 
 ## Rules

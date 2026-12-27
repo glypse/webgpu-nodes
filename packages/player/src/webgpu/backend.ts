@@ -358,9 +358,12 @@ export class WebGpuBackend implements Backend {
 	submit(encoder: Encoder) {
 		if (!(encoder instanceof GpuEncoder))
 			throw new Error("The encoder isn't a WebGPU encoder.");
-		encoder.writeUploads(this.device.queue);
-		this.device.queue.submit([encoder.native.finish()]);
-		encoder.releaseUploads();
+		try {
+			encoder.writeUploads(this.device.queue);
+			this.device.queue.submit([encoder.native.finish()]);
+		} finally {
+			encoder.releaseUploads();
+		}
 	}
 
 	done(): Promise<void> {

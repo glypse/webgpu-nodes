@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { GpuBlockStore } from "./blocks";
+import { type EncoderTools, GpuEncoder } from "./encoder";
 
 // The usage flags the store names, as the browser defines them.
 Object.assign(globalThis, { GPUBufferUsage: { UNIFORM: 0x40, COPY_DST: 0x8 } });
@@ -57,5 +58,23 @@ describe("GpuBlockStore", () => {
 		const b = store.reserve(512);
 		expect(a).toBe(b);
 		expect(made.length).toBe(1);
+	});
+});
+
+describe("GpuEncoder uploads", () => {
+	it("gives a replaced buffer back when the encoder is discarded without a submit", () => {
+		const made: Made[] = [];
+		const store = new GpuBlockStore(device(made));
+		const blocks = store.reserve(1024);
+		const encoder = new GpuEncoder(
+			{ createCommandEncoder: () => ({}) } as unknown as GPUDevice,
+			{} as EncoderTools,
+			undefined,
+		);
+		encoder.upload(blocks, new Uint8Array(4));
+		store.reserve(4096);
+		expect(made[0]?.destroyed).toBe(false);
+		encoder.discard();
+		expect(made[0]?.destroyed).toBe(true);
 	});
 });

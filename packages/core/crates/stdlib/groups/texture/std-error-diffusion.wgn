@@ -23,21 +23,18 @@ group std-error-diffusion "Error Diffusion" {
   @display(swatch) @show_if(palette_from == colors) in color_7: vec3f "Color 7" = vec3f(0.7, 0.05, 0.04)
   @display(swatch) @show_if(palette_from == colors) in color_8: vec3f "Color 8" = vec3f(0.03, 0.1, 0.55)
   in average: enum { auto "Auto", light "Light", values "Values" } "Average In" = auto
-  frame "Blocks" "One texel a block of pixel size, its mean light." {
+  frame "Blocks" "The source in half precision, and how many blocks of pixel size it holds across and down." {
     let size = max(pixel_size, 1)
     let source_map = render {
       @format(rgba16float) out pixel: vec4f = premultiply(sample_texture(texture, uv(), linear, clamp, 0).color)
     }
     let columns = (vec2i(texture_size(source_map, 0).size) + vec2i(size - 1)) / vec2i(size)
-    let blocks = render @size(px(columns.x, columns.y)) {
-      @format(rgba32float) out mean: vec4f = block_mean(source_map, vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(columns))), size)
-    }
   }
   frame "Values" "What the error is carried in: components of the space, or for a palette linear light (sRGB values when averaging values).\nAuto averages light, but values for Atkinson, which drops a quarter of its error and would crush shadows in light." {
     let in_light = average == light || (average == auto && kernel != atkinson)
     let measure = match to { component_levels => match space { srgb => 0, linear_rgb => 1, hsv => 2, oklab => 3, oklch => 4, luma => 5 }, palette_colors => select(0, 1, in_light) }
     let start = render @size(px(columns.x, columns.y)) {
-      @format(rgba32float) out value: vec4f = diffusion_value(load_texel(blocks.mean, vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(columns))), 0), measure, to == component_levels && space == luma && !keep_color)
+      @format(rgba32float) out value: vec4f = diffusion_value(block_mean(source_map, vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(columns))), size), measure, to == component_levels && space == luma && !keep_color)
     }
   }
   frame "Levels" "Counts, which components go round, and the curve from each component to light. As in ordered dithering, signed\ncomponents take the next odd count." {

@@ -102,6 +102,7 @@ function fakeBackend() {
 			dispatch: () => undefined,
 			generateMips: () => undefined,
 			upload: () => undefined,
+			discard: () => undefined,
 			present: () => {
 				counts.presents += 1;
 			},

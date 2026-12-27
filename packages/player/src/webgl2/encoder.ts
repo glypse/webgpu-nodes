@@ -55,6 +55,10 @@ export class GlEncoder implements Encoder {
 		this.commands.push({ kind: "drawSurface", draw, surface });
 	}
 
+	discard() {
+		this.uploads = [];
+	}
+
 	upload(blocks: BlockBuffer, bytes: Uint8Array) {
 		if (!(blocks instanceof GlBlockBuffer))
 			throw new Error("The blocks aren't a WebGL 2 buffer.");

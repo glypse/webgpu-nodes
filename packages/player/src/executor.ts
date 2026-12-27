@@ -190,18 +190,24 @@ export class Executor {
 		}
 		if (waits.length > 0) await Promise.all(waits);
 		const blocks = this.blocks.reserve(length);
-		index = 0;
-		for (const command of commands) {
-			if (command.op === "requestMedia") {
-				const view = this.viewOf(command);
-				if (command.flags & MEDIA_FLAG.wait) await this.media.ready(view);
-				this.borrowed[command.texture] = this.media.texture(view);
-			} else if (encoder) {
-				this.execute(command, data, blocks, encoder, index === first, index === last);
-			} else {
-				throw new Error("A frame that draws was run without an encoder.");
+		try {
+			index = 0;
+			for (const command of commands) {
+				if (command.op === "requestMedia") {
+					const view = this.viewOf(command);
+					if (command.flags & MEDIA_FLAG.wait) await this.media.ready(view);
+					this.borrowed[command.texture] = this.media.texture(view);
+				} else if (encoder) {
+					this.execute(command, data, blocks, encoder, index === first, index === last);
+				} else {
+					throw new Error("A frame that draws was run without an encoder.");
+				}
+				index++;
 			}
-			index++;
+		} catch (error) {
+			// Nothing was handed to the encoder yet, which would have released them.
+			blocks.release();
+			throw error;
 		}
 		// The encoder releases the blocks it uploads once it's submitted.
 		if (encoder && reads) encoder.upload(blocks, data);

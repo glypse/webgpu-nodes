@@ -78,6 +78,10 @@ export class GpuEncoder implements Encoder {
 		this.uploads = [];
 	}
 
+	discard() {
+		this.releaseUploads();
+	}
+
 	upload(blocks: BlockBuffer, bytes: Uint8Array) {
 		if (!(blocks instanceof GpuBlockBuffer))
 			throw new Error("The blocks aren't a WebGPU buffer.");

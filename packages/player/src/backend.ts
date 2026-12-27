@@ -194,6 +194,8 @@ export type Encoder = {
 	 * commands run. `bytes` is taken as it is: the caller must not change it after.
 	 */
 	upload(blocks: BlockBuffer, bytes: Uint8Array): void;
+	/** Give back what the encoder holds (the blocks its uploads wait for) when it won't be submitted. */
+	discard(): void;
 };
 
 /** Times a frame's passes on the GPU, where the backend can. */
