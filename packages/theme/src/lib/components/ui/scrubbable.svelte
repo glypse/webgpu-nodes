@@ -137,7 +137,8 @@
 			if (!pointerLocked && Math.abs(movedX) <= DRAG_THRESHOLD) return;
 			pendingScrub = false;
 			scrubbing = true;
-			(event.target as HTMLInputElement).blur();
+			// The pointer may already be over a side button, which then takes the move.
+			ref?.blur();
 		}
 		if (!scrubbing) return;
 

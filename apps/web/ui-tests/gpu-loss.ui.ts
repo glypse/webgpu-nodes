@@ -4,7 +4,7 @@
  * holds `queue.onSubmittedWorkDone` while a frame should stay unfinished, and counts what the
  * device is asked to do. Nothing here hangs the GPU.
  */
-import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import {
 	absorbFirstReload,
@@ -20,10 +20,11 @@ setDefaultTimeout(60_000);
 
 const preview = await startPreview();
 const views: Bun.WebView[] = [];
-afterAll(async () => {
-	for (const view of views) view.close();
-	await preview.stop();
+// Each page draws until it's closed: left open, they'd take the GPU from the tests after them.
+afterEach(() => {
+	for (const view of views.splice(0)) view.close();
 });
+afterAll(() => preview.stop());
 
 const LOSS_KEY = "webgpu-nodes:gpu-loss";
 /** A node the demo project computes with. */
@@ -172,6 +173,11 @@ const STOPPED = `document.body.textContent.includes("Drawing stopped")`;
 const RUN_AGAIN = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Run again")`;
 
 describe("a lost device", () => {
+	test("isn't made twice when a renderer is chosen in the preferences", async () => {
+		const view = await drawing();
+		expect(await num(view, "__adapterRequests")).toBe(1);
+	});
+
 	test("with a frame unfinished stops the program, makes a device again, and Run again draws", async () => {
 		const view = await drawing();
 		const devices = await num(view, "__devices.length");
