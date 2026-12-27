@@ -2,7 +2,7 @@
 //! so no other test allocates on the same global allocator.
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::cell::Cell;
 
 use frame_ir::block::{BlockInput, BlockProgram, Reduction, Shape};
 use frame_ir::block::{BlockKind, BlockStep, Wave};
@@ -20,7 +20,6 @@ fn col(reg: u32) -> In {
     })
 }
 
-/// Both programs run in one test: the counter is global, so parallel tests would count each other.
 #[test]
 fn blocks_allocate_nothing_after_the_first() {
     basic_steps_allocate_nothing();
@@ -29,18 +28,21 @@ fn blocks_allocate_nothing_after_the_first() {
 
 struct Counting;
 
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    /// Of this thread alone: the test runner's own thread allocates too.
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+}
 
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::SeqCst);
+        ALLOCATIONS.set(ALLOCATIONS.get() + 1);
         unsafe { System.alloc(layout) }
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         unsafe { System.dealloc(ptr, layout) }
     }
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::SeqCst);
+        ALLOCATIONS.set(ALLOCATIONS.get() + 1);
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 }
@@ -112,14 +114,14 @@ fn basic_steps_allocate_nothing() {
     program.run_block(&mut run, input);
     program.take_frame(&mut run);
 
-    let before = ALLOCATIONS.load(Ordering::SeqCst);
+    let before = ALLOCATIONS.get();
     for block in 0..2_000 {
         program.run_block(&mut run, input);
         if block % 10 == 0 {
             program.take_frame(&mut run);
         }
     }
-    let after = ALLOCATIONS.load(Ordering::SeqCst);
+    let after = ALLOCATIONS.get();
     assert_eq!(after - before, 0, "allocations across 2000 blocks");
 }
 
@@ -172,10 +174,10 @@ fn spectral_steps_allocate_nothing() {
     };
     program.run_block(&mut run, input);
 
-    let before = ALLOCATIONS.load(Ordering::SeqCst);
+    let before = ALLOCATIONS.get();
     for _ in 0..2_000 {
         program.run_block(&mut run, input);
     }
-    let after = ALLOCATIONS.load(Ordering::SeqCst);
+    let after = ALLOCATIONS.get();
     assert_eq!(after - before, 0, "allocations across 2000 spectral blocks");
 }

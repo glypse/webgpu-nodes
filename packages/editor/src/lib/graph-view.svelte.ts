@@ -62,6 +62,9 @@ export class GraphView implements DocumentView {
 	 */
 	private nodesWritten = $state(0);
 	private readonly shownNodes: GraphNode[];
+	/** The nodes SvelteFlow has written back with a size it measured. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- read where `shownNodes` derives, which a write triggers through `nodesWritten`
+	private measuredByFlow = new Set<string>();
 
 	constructor(
 		private graph: GraphManager,
@@ -90,7 +93,23 @@ export class GraphView implements DocumentView {
 		this.shownNodes = $derived.by(() => {
 			// eslint-disable-next-line @typescript-eslint/no-unused-expressions -- read to depend on writes
 			this.nodesWritten;
-			return [...this.placedNodes];
+			// SvelteFlow redraws links after measuring a node only when the size it
+			// measures differs from the one it's given: a node it hasn't measured, such
+			// as one in a document just entered, goes without the size kept from when
+			// it was last drawn.
+			const shown = this.placedNodes.map((node) =>
+				node.measured === undefined || this.measuredByFlow.has(node.id)
+					? node
+					: { ...node, measured: undefined },
+			);
+			if (this.measuredByFlow.size > 0) {
+				// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this derivation
+				const present = new Set(shown.map((node) => node.id));
+				for (const id of this.measuredByFlow) {
+					if (!present.has(id)) this.measuredByFlow.delete(id);
+				}
+			}
+			return shown;
 		});
 		this.unavailable = $derived(graph.unavailableLinks(this.document, this.path));
 		this.shownEdges = $derived.by(() => {
@@ -216,6 +235,9 @@ export class GraphView implements DocumentView {
 	}
 
 	set nodes(value: GraphNode[]) {
+		for (const node of value) {
+			if (node.measured?.width !== undefined) this.measuredByFlow.add(node.id);
+		}
 		this.nodesWritten++;
 		// A frame is drawn at a box derived from what it holds, not where it was
 		// saved: only a change from where it was drawn is a move.

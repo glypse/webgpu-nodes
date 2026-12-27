@@ -10,7 +10,7 @@ use frame_ir::block::{BlockRun, HoldStats, LiveProgram};
 
 #[cfg(target_arch = "wasm32")]
 #[global_allocator]
-static ALLOCATOR: talc::TalckWasm = talc::Talc::new(unsafe { talc::WasmHandler::new() }).lock();
+static ALLOCATOR: talc::wasm::WasmDynamicTalc = talc::wasm::new_wasm_dynamic_allocator();
 
 /// The samples in a block, one AudioWorklet quantum.
 pub const BLOCK_SAMPLES: usize = 128;

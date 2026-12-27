@@ -18,7 +18,7 @@ player-plan = { path = "../player-plan", features = ["serde"] }
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-talc = { version = "4", default-features = false, features = ["lock_api"], optional = true }
+talc = { version = "5", default-features = false, optional = true }
 
 # The tiers of the player binary (`scripts/build-player-wasm.ts` builds each combination). `compute` records
 # compute passes (dispatches and storage textures); without it a plan with compute passes doesn't load.

@@ -100,9 +100,9 @@
 			: `Saved with an older version of ${outdated?.label ?? "this group"}, which isn't available: the latest version is used instead, so its links may not match.`,
 	);
 
-	const connections = useNodeConnections({ handleType: "target" });
+	const connections = useNodeConnections(() => ({ handleType: "target" }));
 	const connectedHandles = $derived(new Set(connections.current.map((c) => c.targetHandle)));
-	const outgoing = useNodeConnections({ handleType: "source" });
+	const outgoing = useNodeConnections(() => ({ handleType: "source" }));
 	const linkedOutputs = $derived(new Set(outgoing.current.map((c) => c.sourceHandle)));
 
 	/** On a Group Output: the outputs linked on another Group Output node. */

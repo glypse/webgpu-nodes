@@ -22,7 +22,7 @@
 		"$export-checks": "workspace:*",
 		"@puppeteer/browsers": "3.3.3",
 		"@sveltejs/adapter-static": "^4.0.1",
-		"@sveltejs/kit": "^3.5.3",
+		"@sveltejs/kit": "^3.7.0",
 		"@tailwindcss/vite": "catalog:",
 		"@types/bun": "catalog:",
 		"eslint": "catalog:",

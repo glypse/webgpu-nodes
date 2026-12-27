@@ -1,4 +1,4 @@
-@import "@xyflow/svelte/dist/style.css" layer(base);
+@import "@xyflow/svelte/style.css";
 
 @reference "$theme/css";
 

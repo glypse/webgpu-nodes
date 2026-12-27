@@ -47,7 +47,7 @@ graph-layout = { path = "../graph-layout", optional = true }
 # Prints the generated TypeScript and JavaScript of an export. Without it an export's files
 # come back as written, with what to print them as, for the editor's module of its own.
 export-print = { path = "../export-print", optional = true }
-fancy-regex = "0.20"
+fancy-regex = "0.22"
 # Reads the serde attributes that shape a type on the wire. Fields with a custom
 # `deserialize_with` carry their wire type in a `#[ts]` attribute, so ts-rs's
 # warnings that it ignores those attributes are expected.

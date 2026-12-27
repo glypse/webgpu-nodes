@@ -500,7 +500,7 @@
 			{nodeTypes}
 			{edgeTypes}
 			defaultEdgeOptions={{ type: "gradient" }}
-			colorMode={mode.current}
+			forceColorMode={mode.current}
 			fitView
 			minZoom={0.1}
 			maxZoom={3}

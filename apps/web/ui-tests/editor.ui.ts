@@ -671,6 +671,9 @@ async function openMenuWith(view: Bun.WebView, selector: string, text: string, i
 		`"${item}" in the menu`,
 		5_000,
 	);
+	// SvelteFlow drops a click that comes in the same instant as the end of a press on a
+	// node, when the press ends over something else, here the menu that opened.
+	await settleFrames(view);
 }
 
 /**

@@ -12,7 +12,7 @@ extern crate alloc;
 /// SAFETY: The module runs single-threaded (WebAssembly without threads).
 #[cfg(all(target_arch = "wasm32", feature = "module"))]
 #[global_allocator]
-static ALLOCATOR: talc::TalckWasm = talc::Talc::new(unsafe { talc::WasmHandler::new() }).lock();
+static ALLOCATOR: talc::wasm::WasmDynamicTalc = talc::wasm::new_wasm_dynamic_allocator();
 
 /// Whether this build has the player binary's allocator, which a module linking the crate
 /// must not.

@@ -13,4 +13,4 @@ frame-ir = { path = "../frame-ir", features = ["serde"] }
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-talc = { version = "4", default-features = false, features = ["lock_api"] }
+talc = { version = "5", default-features = false }

@@ -35,9 +35,9 @@
 		"@codemirror/state": "^6.7.6",
 		"@codemirror/view": "^6.44.3",
 		"@lezer/highlight": "^1.2.5",
-		"@xyflow/svelte": "^1.7.1",
+		"@xyflow/svelte": "^2.1.0",
 		"codemirror": "^6.0.2",
-		"mediabunny": "^1.62.1",
+		"mediabunny": "^1.66.8",
 		"mode-watcher": "catalog:",
 		"phosphor-svelte": "catalog:"
 	},

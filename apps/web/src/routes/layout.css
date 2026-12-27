@@ -1,3 +1,6 @@
+/* Svelte Flow's styles are the `xyflow` layer: after Tailwind's base, before its components and utilities. */
+@layer theme, base, xyflow, components, utilities;
+
 @import "$theme/css";
 @source "../../../../packages/editor/src";
 @source "../../../../packages/theme/src";

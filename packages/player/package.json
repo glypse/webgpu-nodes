@@ -62,7 +62,7 @@
 		}
 	},
 	"dependencies": {
-		"mediabunny": "^1.62.1"
+		"mediabunny": "^1.66.8"
 	},
 	"devDependencies": {
 		"$core": "workspace:*",

@@ -3349,7 +3349,7 @@ const DENSE =
 	(value: number): Paint =>
 	() => [value * 255, value * 255, value * 255, 255];
 
-function rgbaPixel(x: number, y: number, rgba: Rgba | number[]): Pixel {
+function rgbaPixel(x: number, y: number, rgba: number[]): Pixel {
 	return { x, y, rgba: rgba as Rgba };
 }
 
