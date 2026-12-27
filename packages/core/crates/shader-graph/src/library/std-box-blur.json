@@ -21,8 +21,8 @@
 					]
 				},
 				"position": {
-					"x": 835,
-					"y": 0
+					"x": 837,
+					"y": 4
 				}
 			},
 			{
@@ -35,8 +35,8 @@
 					"pairedOutput": "e75c3303-6c36-4931-b51f-3356e8a7bef7"
 				},
 				"position": {
-					"x": 355,
-					"y": 0
+					"x": 357,
+					"y": 4
 				}
 			},
 			{
@@ -47,7 +47,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 71
+					"y": 165
 				}
 			},
 			{
@@ -55,8 +55,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 595,
-					"y": 11
+					"x": 597,
+					"y": 65
 				},
 				"group": {
 					"definitionRef": "std-box-blur-once@bcd1b37c78eb3bf8",
@@ -70,7 +70,7 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1180,
+					"x": 1182,
 					"y": 0
 				}
 			}

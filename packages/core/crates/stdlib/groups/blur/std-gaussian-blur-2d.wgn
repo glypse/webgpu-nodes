@@ -16,47 +16,89 @@ group std-gaussian-blur-2d "Gaussian Blur 2D" {
   frame "Spread" "σ = radius / 3, as 2σ², and the weight one tap past the radius." {
     let x_sigma = max(x_spacing / 3, 0.0001)
     let x_falloff = -((x_sigma * x_sigma) * 2)
-    let x_reach = x_spacing + 1
-    let x_edge = exp((x_reach * x_reach) / x_falloff)
+    let x_inverse = 1 / x_falloff
+    let x_past = x_spacing + 1
+    let x_floor = exp((x_past * x_past) * x_inverse)
+    let x_large = floor(min(abs(x_inverse) * 10, 1))
+    let x_small = x_inverse * (1 - x_large)
+    let x_p4 = 1 + x_small / 4 * (1 + x_small / 5)
+    let x_p3 = 1 + x_small / 3 * x_p4
+    let x_p2 = 1 + x_small / 2 * x_p3
+    let x_ratio = x_small * x_p2 + x_large * (exp(x_inverse) - 1 - x_small * x_p2)
+    let x_q = x_ratio * (x_ratio + 2)
   }
   frame "Spread" "σ = radius / 3, as 2σ², and the weight one tap past the radius." {
     let y_sigma = max(y_spacing / 3, 0.0001)
     let y_falloff = -((y_sigma * y_sigma) * 2)
-    let y_reach = y_spacing + 1
-    let y_edge = exp((y_reach * y_reach) / y_falloff)
+    let y_inverse = 1 / y_falloff
+    let y_past = y_spacing + 1
+    let y_floor = exp((y_past * y_past) * y_inverse)
+    let y_large = floor(min(abs(y_inverse) * 10, 1))
+    let y_small = y_inverse * (1 - y_large)
+    let y_p4 = 1 + y_small / 4 * (1 + y_small / 5)
+    let y_p3 = 1 + y_small / 3 * y_p4
+    let y_p2 = 1 + y_small / 2 * y_p3
+    let y_ratio = y_small * y_p2 + y_large * (exp(y_inverse) - 1 - y_small * y_p2)
+    let y_q = y_ratio * (y_ratio + 2)
   }
   let x_half = ceil(x_spacing)
   let y_half = ceil(y_spacing)
-  frame "Taps" "A row of taps per tap along y, each weighted by its weights\nalong both axes, its colour premultiplied by its alpha." {
-    let y_count = y_half * 2 + 1
+  frame "Taps" "Rows out from the centre, each with its pair above and below, and taps out from the centre along x, each with its pair either side. A walk steps each weight from the one before it, so no tap takes an exp; the centre counts half." {
     let zero = vec4f(0)
-    repeat y_count as i {
+    repeat y_half + 1 as i {
       state sum: vec4f = zero
       state total: f32 = 0
-      let y_index = f32(i) - y_half
-      let y_weight = max(exp((y_index * y_index) / y_falloff) - y_edge, 0)
-      let y_step = y_index * y_scale
-      let x_count = x_half * 2 + 1
-      repeat x_count as i2 {
+      state y_walk: f32 = 1
+      state y_ratio_walk: f32 = y_ratio
+      let y_index = f32(i)
+      let y_scale_factor = 0.5 + 0.5 * min(y_index, 1)
+      let y_weight = max(y_walk - y_floor, 0) * y_scale_factor
+      let y_offset = y_index * y_scale
+      repeat x_half + 1 as i2 {
         @label("sum") state row_sum: vec4f = sum
         @label("total") state row_total: f32 = total
-        let x_index = f32(i2) - x_half
-        let x_step = x_index * x_scale
-        let offset = vec2f(x_step, y_step)
-        let sample_at = uv() + step * offset
-        let x_weight = max(exp((x_index * x_index) / x_falloff) - x_edge, 0)
+        state x_walk: f32 = 1
+        state x_ratio_walk: f32 = x_ratio
+        let x_index = f32(i2)
+        let x_scale_factor = 0.5 + 0.5 * min(x_index, 1)
+        let x_weight = max(x_walk - x_floor, 0) * x_scale_factor
         let weight = x_weight * y_weight
-        let texel = sample_texture(texture, sample_at, linear, edges, 0)
-        let premul_red = texel.color.x * texel.color.w
-        let premul_green = texel.color.y * texel.color.w
-        let premul_blue = texel.color.z * texel.color.w
-        let next_sum = row_sum + vec4f(premul_red, premul_green, premul_blue, texel.color.w) * weight
-        let next_total = row_total + weight
+        let x_offset = x_index * x_scale
+        let at_pp = uv() + step * vec2f(x_offset, y_offset)
+        let at_mp = uv() + step * vec2f(-x_offset, y_offset)
+        let at_pm = uv() + step * vec2f(x_offset, -y_offset)
+        let at_mm = uv() + step * vec2f(-x_offset, -y_offset)
+        let pp = sample_texture(texture, at_pp, linear, edges, 0)
+        let mp = sample_texture(texture, at_mp, linear, edges, 0)
+        let pm = sample_texture(texture, at_pm, linear, edges, 0)
+        let mm = sample_texture(texture, at_mm, linear, edges, 0)
+        let pp_red = pp.color.x * pp.color.w
+        let pp_green = pp.color.y * pp.color.w
+        let pp_blue = pp.color.z * pp.color.w
+        let mp_red = mp.color.x * mp.color.w
+        let mp_green = mp.color.y * mp.color.w
+        let mp_blue = mp.color.z * mp.color.w
+        let pm_red = pm.color.x * pm.color.w
+        let pm_green = pm.color.y * pm.color.w
+        let pm_blue = pm.color.z * pm.color.w
+        let mm_red = mm.color.x * mm.color.w
+        let mm_green = mm.color.y * mm.color.w
+        let mm_blue = mm.color.z * mm.color.w
+        let quad_red = pp_red + mp_red + pm_red + mm_red
+        let quad_green = pp_green + mp_green + pm_green + mm_green
+        let quad_blue = pp_blue + mp_blue + pm_blue + mm_blue
+        let quad_alpha = pp.color.w + mp.color.w + pm.color.w + mm.color.w
+        let next_sum = row_sum + vec4f(quad_red, quad_green, quad_blue, quad_alpha) * weight
+        let next_total = row_total + 4 * weight
         row_sum = next_sum
         row_total = next_total
+        x_walk = x_walk + x_walk * x_ratio_walk
+        x_ratio_walk = x_ratio_walk + x_q + x_ratio_walk * x_q
       }
       sum = row_sum
       total = row_total
+      y_walk = y_walk + y_walk * y_ratio_walk
+      y_ratio_walk = y_ratio_walk + y_q + y_ratio_walk * y_q
     }
   }
   frame "Normalised" "The sum over the weights' sum, its colour divided by its alpha again." {

@@ -17,7 +17,7 @@
 
 use shader_graph::types::{InputValue, WgslType};
 
-use super::kernel::{Profile, Weights, edges, normalised, premultiplied_tap, stored_tap};
+use super::kernel::{Weights, edges, normalised, premultiplied_tap, stored_tap};
 use crate::builder::{
     EnumRef, Frame, GroupBuilder, Input, Output, Ref, RenderItem, RenderOptions, RepeatItem,
     Variant,
@@ -218,7 +218,7 @@ pub fn build_box_1d(g: &GroupBuilder<'_>) {
             (stride, taps)
         },
     );
-    let weight = Weights::new(g, Profile::Box, taps);
+    let weight = Weights::new(g, taps);
     let zero = g.constant(WgslType::F32, 0.0).first();
     let apart = f(g, "step", (stride, 1.0));
     let pairing = g

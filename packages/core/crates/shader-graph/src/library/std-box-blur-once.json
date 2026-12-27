@@ -21,7 +21,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 224
+					"y": 299
 				}
 			},
 			{
@@ -30,7 +30,7 @@
 				"data": {},
 				"position": {
 					"x": 24,
-					"y": 410
+					"y": 487
 				},
 				"frame": "eef48388-40d6-41c6-a464-f75f5a9a3cc5"
 			},
@@ -50,7 +50,7 @@
 				},
 				"position": {
 					"x": 264,
-					"y": 584
+					"y": 730
 				},
 				"frame": "eef48388-40d6-41c6-a464-f75f5a9a3cc5"
 			},
@@ -60,7 +60,7 @@
 				"data": {},
 				"position": {
 					"x": 504,
-					"y": 554
+					"y": 702
 				},
 				"frame": "eef48388-40d6-41c6-a464-f75f5a9a3cc5"
 			},
@@ -72,7 +72,7 @@
 				},
 				"position": {
 					"x": 264,
-					"y": 494
+					"y": 585
 				},
 				"frame": "eef48388-40d6-41c6-a464-f75f5a9a3cc5"
 			},
@@ -82,7 +82,7 @@
 				"data": {},
 				"position": {
 					"x": 504,
-					"y": 320
+					"y": 395
 				},
 				"frame": "eef48388-40d6-41c6-a464-f75f5a9a3cc5"
 			},
@@ -92,7 +92,7 @@
 				"data": {},
 				"position": {
 					"x": 744,
-					"y": 524
+					"y": 674
 				},
 				"frame": "eef48388-40d6-41c6-a464-f75f5a9a3cc5"
 			},
@@ -106,7 +106,7 @@
 					}
 				},
 				"position": {
-					"x": 1925,
+					"x": 1923,
 					"y": 0
 				}
 			},
@@ -126,7 +126,7 @@
 				},
 				"position": {
 					"x": 806,
-					"y": 860
+					"y": 1023
 				}
 			},
 			{
@@ -134,8 +134,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1925,
-					"y": 1056
+					"x": 1923,
+					"y": 1219
 				}
 			},
 			{
@@ -146,7 +146,7 @@
 				},
 				"position": {
 					"x": 806,
-					"y": 1112
+					"y": 1292
 				}
 			},
 			{
@@ -154,8 +154,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 3064,
-					"y": 1027
+					"x": 3068,
+					"y": 1168
 				},
 				"group": {
 					"definitionRef": "std-box-blur-axes@8c580c404963371f",
@@ -167,8 +167,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 3064,
-					"y": 805
+					"x": 3068,
+					"y": 895
 				},
 				"group": {
 					"definitionRef": "std-box-blur-2d@a1228d0d81e71212",
@@ -183,8 +183,8 @@
 					"note": "A pixel's step along the angle, in degrees from the x axis,\nand the radius that way: per axis radii make an ellipse."
 				},
 				"position": {
-					"x": 1133,
-					"y": 239
+					"x": 1131,
+					"y": 276
 				}
 			},
 			{
@@ -202,8 +202,8 @@
 					}
 				},
 				"position": {
-					"x": 1157,
-					"y": 731
+					"x": 1155,
+					"y": 833
 				},
 				"frame": "9aafe3e7-3611-4770-852a-ee12bd1740e0"
 			},
@@ -212,8 +212,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1397,
-					"y": 701
+					"x": 1395,
+					"y": 805
 				},
 				"frame": "9aafe3e7-3611-4770-852a-ee12bd1740e0"
 			},
@@ -224,8 +224,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1157,
-					"y": 425
+					"x": 1155,
+					"y": 492
 				},
 				"frame": "9aafe3e7-3611-4770-852a-ee12bd1740e0"
 			},
@@ -238,8 +238,8 @@
 					}
 				},
 				"position": {
-					"x": 1675,
-					"y": 671
+					"x": 1673,
+					"y": 777
 				},
 				"frame": "9aafe3e7-3611-4770-852a-ee12bd1740e0"
 			},
@@ -252,8 +252,8 @@
 					}
 				},
 				"position": {
-					"x": 1675,
-					"y": 521
+					"x": 1673,
+					"y": 600
 				},
 				"frame": "9aafe3e7-3611-4770-852a-ee12bd1740e0"
 			},
@@ -272,8 +272,8 @@
 					}
 				},
 				"position": {
-					"x": 1915,
-					"y": 641
+					"x": 1913,
+					"y": 749
 				},
 				"frame": "9aafe3e7-3611-4770-852a-ee12bd1740e0"
 			},
@@ -287,8 +287,8 @@
 					}
 				},
 				"position": {
-					"x": 2443,
-					"y": 340
+					"x": 2441,
+					"y": 394
 				},
 				"frame": "9aafe3e7-3611-4770-852a-ee12bd1740e0"
 			},
@@ -297,8 +297,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2193,
-					"y": 786
+					"x": 2191,
+					"y": 893
 				},
 				"frame": "9aafe3e7-3611-4770-852a-ee12bd1740e0"
 			},
@@ -311,8 +311,8 @@
 					}
 				},
 				"position": {
-					"x": 2443,
-					"y": 756
+					"x": 2441,
+					"y": 865
 				},
 				"frame": "9aafe3e7-3611-4770-852a-ee12bd1740e0"
 			},
@@ -321,8 +321,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 2693,
-					"y": 335
+					"x": 2691,
+					"y": 372
 				},
 				"group": {
 					"definitionRef": "std-box-blur-1d@b2398cb6278691f9",
@@ -335,8 +335,8 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 3381,
-					"y": 1057
+					"x": 3387,
+					"y": 1222
 				}
 			},
 			{
@@ -344,8 +344,8 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 3700,
-					"y": 997
+					"x": 3711,
+					"y": 1166
 				}
 			},
 			{
@@ -355,8 +355,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4000,
-					"y": 1027
+					"x": 4011,
+					"y": 1198
 				}
 			},
 			{
@@ -365,7 +365,7 @@
 				"data": {},
 				"position": {
 					"x": 365,
-					"y": 456
+					"y": 547
 				},
 				"frame": "eef48388-40d6-41c6-a464-f75f5a9a3cc5"
 			},
@@ -374,8 +374,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2026,
-					"y": 1006
+					"x": 2024,
+					"y": 1169
 				}
 			},
 			{
@@ -383,8 +383,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2026,
-					"y": 1218
+					"x": 2024,
+					"y": 1408
 				}
 			},
 			{
@@ -393,7 +393,7 @@
 				"data": {},
 				"position": {
 					"x": 984,
-					"y": 600
+					"y": 770
 				},
 				"frame": "eef48388-40d6-41c6-a464-f75f5a9a3cc5"
 			},
@@ -402,8 +402,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1637,
-					"y": 777
+					"x": 1635,
+					"y": 901
 				},
 				"frame": "9aafe3e7-3611-4770-852a-ee12bd1740e0"
 			},
@@ -412,8 +412,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2155,
-					"y": 717
+					"x": 2153,
+					"y": 845
 				},
 				"frame": "9aafe3e7-3611-4770-852a-ee12bd1740e0"
 			}
