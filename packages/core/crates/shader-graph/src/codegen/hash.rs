@@ -931,15 +931,32 @@ fn is_curve_number(input: &str) -> bool {
 /// Marks a node whose curve the hash holds only the length of, as it is in `removed`.
 const CURVE_SHAPE: &str = "\u{0}curve";
 
-/// The data of a node as the shader identity sees it: without its label, the values `removed`
-/// names and, where `removed` says so, its curve's points, which the shader reads as uniforms.
+/// The data of a node as the shader identity sees it: without its label and what only the editor
+/// shows (its note, its tint, the sockets and links it hides), the values `removed` names and, where `removed` says so, its curve's points, which the shader reads as uniforms.
 /// What the code is made from is the number of segments, which the count of points gives.
 pub(crate) fn identity_data<'a>(node: &'a GraphNode, removed: &[&str]) -> Cow<'a, NodeData> {
-    if node.data.label.is_none() && removed.is_empty() {
+    let NodeData {
+        label,
+        note,
+        tint,
+        hide_links,
+        hide_unlinked,
+        ..
+    } = &node.data;
+    let shown = label.is_some()
+        || note.is_some()
+        || tint.is_some()
+        || hide_links.is_some()
+        || hide_unlinked.is_some();
+    if !shown && removed.is_empty() {
         return Cow::Borrowed(&node.data);
     }
     let mut copy = node.data.clone();
     copy.label = None;
+    copy.note = None;
+    copy.tint = None;
+    copy.hide_links = None;
+    copy.hide_unlinked = None;
     copy.values
         .retain(|name, _| !removed.contains(&name.as_str()));
     if removed.contains(&CURVE_SHAPE) {

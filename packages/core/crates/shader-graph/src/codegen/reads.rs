@@ -21,7 +21,7 @@ use crate::frame::{FrameCompiler, FrameRef};
 use crate::graph::{GROUP_OUTPUT, GraphDocument, GraphNode, GraphProject, NODE_GROUP, ROOT_ID};
 use crate::nodes::{CUSTOM_COMPUTE, RENDER_TEXTURE};
 use crate::passes::{Instance, TextureSources};
-use crate::types::{InputValue, ResolvedNodeTypes, ScalarValue};
+use crate::types::{InputValue, NodeData, ResolvedNodeTypes, ScalarValue};
 use crate::zones::{enters_compute_zone, is_zone_node_type};
 
 thread_local! {
@@ -560,6 +560,12 @@ pub struct DefShape {
     nodes: Vec<usize>,
     /// The shapes of the definitions those nodes call.
     nested: Vec<Rc<DefShape>>,
+    /// A digest of the interface defaults, and of each covered node's values, found once: they are
+    /// the same for every pass that reads the shape.
+    values: std::cell::OnceCell<(u64, Vec<u64>)>,
+    /// The ids of the nodes of the shape and of the shapes it nests, and a digest of all of their
+    /// values: what a pass that holds none of those nodes' inputs as uniforms is made from.
+    tree: std::cell::OnceCell<(FxHashSet<u64>, u64)>,
 }
 
 /// The shapes of definitions, by definition and the outputs read.
@@ -595,6 +601,8 @@ impl DefStamps {
             structure: 0,
             nodes: Vec::new(),
             nested: Vec::new(),
+            values: Default::default(),
+            tree: Default::default(),
         });
         self.0.borrow_mut().insert(at.clone(), empty.clone());
         let shape = Rc::new(self.make(project, sources, key, reads));
@@ -615,6 +623,8 @@ impl DefStamps {
                 structure: 0,
                 nodes: Vec::new(),
                 nested: Vec::new(),
+                values: Default::default(),
+                tree: Default::default(),
             };
         };
         let zones = sources.zone_analysis(doc);
@@ -623,24 +633,33 @@ impl DefStamps {
         let nested: Vec<Rc<DefShape>> = if off(Check::GroupNested) {
             Vec::new()
         } else {
+            // The outputs of each call the covered links read, found in one walk of the links; all
+            // of them where the outputs are asked for everything.
+            let mut read_of: FxHashMap<&str, Vec<&str>> = FxHashMap::default();
+            if reads.is_some() {
+                for (edge, _) in doc
+                    .edges()
+                    .iter()
+                    .zip(&linked)
+                    .filter(|(_, linked)| **linked)
+                {
+                    read_of
+                        .entry(edge.source.as_str())
+                        .or_default()
+                        .push(edge.source_handle.as_str());
+                }
+            }
             nodes
                 .iter()
                 .filter_map(|&at| {
                     let node = &doc.nodes()[at];
                     let reference = node.definition_ref()?;
-                    // The outputs of a call the covered links read; all of them where the
-                    // outputs are asked for everything.
                     let read: Option<Vec<Rc<str>>> = reads.map(|_| {
-                        let mut read: Vec<Rc<str>> = doc
-                            .edges()
-                            .iter()
-                            .zip(&linked)
-                            .filter(|(e, linked)| **linked && e.source == node.id)
-                            .map(|(e, _)| Rc::from(e.source_handle.as_str()))
-                            .collect();
+                        let mut read: Vec<&str> =
+                            read_of.get(node.id.as_str()).cloned().unwrap_or_default();
                         read.sort_unstable();
                         read.dedup();
-                        read
+                        read.into_iter().map(Rc::from).collect()
                     });
                     let read = read.filter(|read| !read.is_empty());
                     Some(self.shape(project, sources, reference, read.as_deref()))
@@ -653,18 +672,29 @@ impl DefStamps {
                 .expect("interface serialises");
         }
         hasher.update(b"|");
+        // Whether the definition holds what its calls in a compute zone can't share a function
+        // for: found over every document, so an edit anywhere in the definition can change it.
+        hasher.update(&[u8::from(
+            crate::zones::zone_options(project).sharing.contains(key),
+        )]);
         with_identities(project, key, |identities| {
             for &at in &nodes {
                 let node = &doc.nodes()[at];
                 if !off(Check::Group) {
-                    let values: Vec<&str> = node.data.values.keys().map(String::as_str).collect();
-                    hasher.update(&identities.node(node, &values).to_le_bytes());
+                    hasher.update(&node_structure(identities, node).to_le_bytes());
                 }
             }
             hasher.update(b"|");
             if !off(Check::GroupLinks) {
                 for (edge, _) in doc.edges().iter().zip(&linked).filter(|(_, r)| **r) {
-                    hasher.update(&identities.edge(edge).to_le_bytes());
+                    for part in [
+                        &edge.source,
+                        &edge.source_handle,
+                        &edge.target,
+                        &edge.target_handle,
+                    ] {
+                        hash_text(&mut hasher, part);
+                    }
                     hasher.update(&[u8::from(zones.invalid_edges.contains(&edge.id))]);
                 }
             }
@@ -677,6 +707,8 @@ impl DefStamps {
             structure: hasher.digest(),
             nodes,
             nested,
+            values: Default::default(),
+            tree: Default::default(),
         }
     }
 
@@ -689,30 +721,93 @@ impl DefStamps {
     }
 }
 
+/// A node id as `DefShape` tells ids apart: two ids may share a hash, which only costs speed.
+fn id_hash(id: &str) -> u64 {
+    let mut hasher = FxHasher::default();
+    id.hash(&mut hasher);
+    hasher.finish()
+}
+
 impl DefShape {
     fn hash_values(&self, project: &GraphProject, removed: &Removed<'_>, hasher: &mut Xxh3) {
+        let (ids, full) = self.tree(project);
+        // What a pass holds as uniforms is rarely in a group: then the digest is the one of all.
+        if removed.hashes.iter().any(|id| ids.contains(id)) {
+            self.hash_values_of(project, removed, hasher);
+        } else {
+            hasher.update(&full.to_le_bytes());
+        }
+    }
+
+    /// The ids of the nodes of the shape and of the shapes it nests, as `id_hash` finds them, and
+    /// the digest of all their values.
+    fn tree(&self, project: &GraphProject) -> &(FxHashSet<u64>, u64) {
+        self.tree.get_or_init(|| {
+            let mut ids: FxHashSet<u64> = FxHashSet::default();
+            if let Some(doc) = project.document(&self.key) {
+                ids.extend(
+                    self.nodes
+                        .iter()
+                        .filter_map(|&at| doc.nodes().get(at))
+                        .map(|node| id_hash(&node.id)),
+                );
+            }
+            for shape in &self.nested {
+                ids.extend(shape.tree(project).0.iter().copied());
+            }
+            let mut hasher = Xxh3::new();
+            self.hash_values_of(project, &Removed::none(), &mut hasher);
+            (ids, hasher.digest())
+        })
+    }
+
+    fn hash_values_of(&self, project: &GraphProject, removed: &Removed<'_>, hasher: &mut Xxh3) {
         hasher.update(&self.structure.to_le_bytes());
         let Some(doc) = project.document(&self.key) else {
             return;
         };
-        if !off(Check::GroupInterface) {
+        let (defaults, per_node) = self.values.get_or_init(|| {
+            let mut hasher = Xxh3::new();
             // A uniform input keeps its default as the value it falls back to.
             for (handle, value) in &doc.defaults {
-                hash_text(hasher, handle);
-                hash_value(hasher, value);
+                hash_text(&mut hasher, handle);
+                hash_value(&mut hasher, value);
             }
+            let defaults = hasher.digest();
+            let per_node = self
+                .nodes
+                .iter()
+                .map(|&at| {
+                    let mut hasher = Xxh3::new();
+                    if let Some(node) = doc.nodes().get(at) {
+                        for (name, value) in &node.data.values {
+                            hash_text(&mut hasher, name);
+                            hash_value(&mut hasher, value);
+                        }
+                    }
+                    hasher.digest()
+                })
+                .collect();
+            (defaults, per_node)
+        });
+        if !off(Check::GroupInterface) {
+            hasher.update(&defaults.to_le_bytes());
             hasher.update(b"|");
         }
         if !off(Check::Group) {
-            for &at in &self.nodes {
+            for (&at, digest) in self.nodes.iter().zip(per_node) {
                 let Some(node) = doc.nodes().get(at) else {
                     continue;
                 };
-                let held = removed.by_node.get(node.id.as_str());
-                for (name, value) in &node.data.values {
-                    if !held.is_some_and(|held| held.contains(&name.as_str())) {
-                        hash_text(hasher, name);
-                        hash_value(hasher, value);
+                match removed.by_node.get(node.id.as_str()) {
+                    None => hasher.update(&digest.to_le_bytes()),
+                    Some(held) => {
+                        for (name, value) in &node.data.values {
+                            if !held.contains(&name.as_str()) {
+                                hash_text(hasher, name);
+                                hash_value(hasher, value);
+                            }
+                        }
                     }
                 }
                 hasher.update(b"|");
@@ -722,6 +817,73 @@ impl DefShape {
             shape.hash_values(project, removed, hasher);
         }
     }
+}
+
+/// A digest of a node without the values it holds, its label and what only the editor shows, as a
+/// definition's shape sees it.
+/// A node with no more than a name, a partner, settings and types is hashed as it is; the others are
+/// serialised, once for each revision.
+fn node_structure(identities: &mut DocIdentities<'_>, node: &GraphNode) -> u128 {
+    // Every field is named, so a new one is a compile error here, to be hashed or to make the
+    // node not plain.
+    let NodeData {
+        label: _,
+        name,
+        values,
+        settings,
+        types,
+        items,
+        paired_output,
+        max_iterations,
+        unroll,
+        cases,
+        curve,
+        ramp,
+        code,
+        module,
+        sockets,
+        note: _,
+        tint: _,
+        hide_links: _,
+        hide_unlinked: _,
+        asset,
+        playback,
+    } = &node.data;
+    let plain = items.is_none()
+        && max_iterations.is_none()
+        && unroll.is_none()
+        && cases.is_none()
+        && curve.is_none()
+        && ramp.is_none()
+        && code.is_none()
+        && module.is_none()
+        && sockets.is_none()
+        && asset.is_none()
+        && playback.is_none();
+    if !plain {
+        let values: Vec<&str> = values.keys().map(String::as_str).collect();
+        return identities.node(node, &values);
+    }
+    let mut hasher = Xxh3::new();
+    hash_text(&mut hasher, &node.id);
+    hash_text(&mut hasher, &node.node_type);
+    hash_text(&mut hasher, node.definition_ref().unwrap_or("\u{0}"));
+    for text in [name, paired_output] {
+        hash_text(&mut hasher, text.as_deref().unwrap_or("\u{0}"));
+    }
+    hasher.update(&(settings.len() as u32).to_le_bytes());
+    for (key, value) in settings {
+        hash_text(&mut hasher, key);
+        hash_text(&mut hasher, value);
+    }
+    hasher.update(&(types.len() as u32).to_le_bytes());
+    for (key, ty) in types {
+        hash_text(&mut hasher, key);
+        let mut fx = FxHasher::default();
+        ty.hash(&mut fx);
+        hasher.update(&fx.finish().to_le_bytes());
+    }
+    hasher.digest128()
 }
 
 /// Feeds a hasher what `io::Write` is given.
@@ -783,6 +945,8 @@ fn made_from(doc: &GraphDocument, reads: Option<&[Rc<str>]>) -> (Vec<bool>, Vec<
 /// The values of a pass's uniform inputs, which its shader doesn't hold: by node, the names.
 pub(super) struct Removed<'a> {
     by_node: FxHashMap<&'a str, Vec<&'a str>>,
+    /// `id_hash` of each node of `by_node`.
+    hashes: Vec<u64>,
 }
 
 impl<'a> Removed<'a> {
@@ -798,7 +962,15 @@ impl<'a> Removed<'a> {
             names.sort_unstable();
             names.dedup();
         }
-        Self { by_node }
+        let hashes = by_node.keys().map(|id| id_hash(id)).collect();
+        Self { by_node, hashes }
+    }
+
+    fn none() -> Self {
+        Self {
+            by_node: FxHashMap::default(),
+            hashes: Vec::new(),
+        }
     }
 
     fn of(&self, node: &GraphNode) -> Vec<&str> {

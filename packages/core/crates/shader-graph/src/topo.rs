@@ -11,19 +11,28 @@ use rustc_hash::FxHashMap;
 /// when there is one. Edges naming an id outside `ids` are ignored.
 pub fn topological_order<T: Copy + Eq + Hash>(ids: &[T], edges: &[(T, T)]) -> Vec<T> {
     let index: FxHashMap<T, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
-    let mut adjacency: Vec<Vec<usize>> = vec![Vec::new(); ids.len()];
-    let mut in_degree = vec![0usize; ids.len()];
-    for (s, t) in edges {
-        let (Some(&s), Some(&t)) = (index.get(s), index.get(t)) else {
-            continue;
-        };
+    let edges: Vec<(usize, usize)> = edges
+        .iter()
+        .filter_map(|(s, t)| Some((*index.get(s)?, *index.get(t)?)))
+        .collect();
+    topological_indices(ids.len(), &edges)
+        .into_iter()
+        .map(|i| ids[i])
+        .collect()
+}
+
+/// `topological_order` of the places `0..count`, with the links between them by place.
+pub fn topological_indices(count: usize, edges: &[(usize, usize)]) -> Vec<usize> {
+    let mut adjacency: Vec<Vec<usize>> = vec![Vec::new(); count];
+    let mut in_degree = vec![0usize; count];
+    for &(s, t) in edges {
         adjacency[s].push(t);
         in_degree[t] += 1;
     }
-    let mut queue: VecDeque<usize> = (0..ids.len()).filter(|&i| in_degree[i] == 0).collect();
-    let mut order = Vec::with_capacity(ids.len());
+    let mut queue: VecDeque<usize> = (0..count).filter(|&i| in_degree[i] == 0).collect();
+    let mut order = Vec::with_capacity(count);
     while let Some(i) = queue.pop_front() {
-        order.push(ids[i]);
+        order.push(i);
         for &next in &adjacency[i] {
             in_degree[next] -= 1;
             if in_degree[next] == 0 {

@@ -1531,6 +1531,32 @@ fn deleting_nodes_one_after_another(path: &str) {
     }
 }
 
+/// A group that holds a Workgroup Share its outputs don't read still gets a function for each
+/// call in a compute zone; one that doesn't, a function the calls share. Deleting the Share, which
+/// no node the calls are made from reaches, changes what a plan makes of them.
+#[test]
+fn deleting_what_makes_calls_share_no_function_remakes_the_pass_that_calls_them() {
+    let mut model = fixture("gpu/feature-compute-zone-group-share/project.json");
+    assert!(check(&model, "first plan"));
+    let definition = model
+        .root()
+        .nodes()
+        .iter()
+        .find_map(|n| n.definition_ref().map(str::to_owned))
+        .expect("a group call");
+    let path = model.path_to_definition(&definition).expect("a path");
+    model.jump_to_path(path);
+    // The Workgroup Read goes: the group's output no longer reaches the Share.
+    assert!(model.delete_nodes(&["tile-read".to_owned()], &[]));
+    model.jump_to_path(Vec::new());
+    assert!(check(&model, "the read deleted"));
+    let path = model.path_to_definition(&definition).expect("a path");
+    model.jump_to_path(path);
+    assert!(model.delete_nodes(&["tile-share".to_owned()], &[]));
+    model.jump_to_path(Vec::new());
+    assert!(check(&model, "the share deleted"));
+}
+
 #[test]
 fn deleting_a_node_leaves_a_plan_reusing_the_earlier_one_as_a_fresh_one() {
     for path in ["perf/demo.json", "perf/large.json"] {

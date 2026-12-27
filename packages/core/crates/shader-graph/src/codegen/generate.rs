@@ -53,7 +53,7 @@ use crate::passes::{
     TextureFormat, TextureSize, TextureSource, TextureSources, item_size_input_ids, loop_source,
     pack_state, same_size, state_source, unpack_state,
 };
-use crate::topo::topological_order;
+use crate::topo::topological_indices;
 use crate::types::{
     CtxEnv, GroupHandleDef, HelperName, InputValue, NodeDescriptor, ResolvedNodeTypes,
     SamplerAddress, SamplerFilter, ScalarKind, TypeBindings, TypeResolver, Value, WgslType,
@@ -2230,25 +2230,27 @@ impl<'a> BodyEmitter<'a> {
                 units.push(unit);
             }
         }
-        let mut unit_edges = Vec::new();
+        // Ties are broken by the order of the units, whatever the order of the links, which a
+        // pass's reads don't hold.
+        let place: FxHashMap<Unit, usize> =
+            units.iter().enumerate().map(|(i, &u)| (u, i)).collect();
+        let mut unit_edges: Vec<(usize, usize)> = Vec::new();
         for e in &self.edges {
             if let (Some(s), Some(t)) = (
                 Self::unit_in(&zones, scope, &e.source),
                 Self::unit_in(&zones, scope, &e.target),
             ) && s != t
+                && let (Some(&s), Some(&t)) = (place.get(&s), place.get(&t))
             {
                 unit_edges.push((s, t));
             }
         }
-        // Ties are broken by the order of the units, whatever the order of the links, which a
-        // pass's reads don't hold.
-        let place: FxHashMap<Unit, usize> =
-            units.iter().enumerate().map(|(i, &u)| (u, i)).collect();
-        unit_edges.sort_unstable_by_key(|(s, t)| (place[s], place[t]));
-        let order = topological_order(&units, &unit_edges);
+        unit_edges.sort_unstable();
+        let order = topological_indices(units.len(), &unit_edges);
         if order.len() != units.len() {
             return state.fail(CodegenError::Cycle);
         }
+        let order: Vec<Unit> = order.into_iter().map(|i| units[i]).collect();
         for unit in order {
             let unit = match unit {
                 Unit::Zone(zone_id) => {
@@ -4150,8 +4152,12 @@ fn hoists_in_decided<'g>(
     // What deciding asked is recorded for each instance, as asked of its own path: the content of
     // the nodes it looked at is behind those questions.
     if let Some((known, asked, origin)) = state.memo.instances.get(&key).cloned() {
-        let own = super::reads::retarget_log(&asked, &origin, &instance.shared_path);
-        state.note_frame_all(&own);
+        if *origin == *instance.shared_path {
+            state.note_frame_all(&asked);
+        } else {
+            let own = super::reads::retarget_log(&asked, &origin, &instance.shared_path);
+            state.note_frame_all(&own);
+        }
         return known;
     }
     let from = state.frame_reads_now();

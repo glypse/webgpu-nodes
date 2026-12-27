@@ -545,6 +545,22 @@ fn moves_change_neither_structure_nor_content_and_values_only_content() {
     assert!(model.project.content_revision() > content);
 }
 
+#[test]
+fn what_only_the_editor_shows_of_a_node_leaves_the_hash_alone() {
+    let mut model = wave();
+    let hash =
+        |model: &GraphModel| reachable_shader_hash(&model.project, &[], &FxHashSet::default());
+    let before = hash(&model);
+    model.update_node_data("k", |data| {
+        data.label = Some("K".to_owned());
+        data.hide_unlinked = Some(true);
+        data.hide_links = Some(true);
+    });
+    assert_eq!(hash(&model), before);
+    model.set_input_value("k", "x", Some(5.0.into()));
+    assert_ne!(hash(&model), before);
+}
+
 /// Which groups hold a Workgroup Share outside a compute zone depends on nodes and links of the
 /// root that nothing reads, and the code of a call of such a group is made for it.
 #[test]
