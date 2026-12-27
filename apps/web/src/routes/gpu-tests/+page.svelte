@@ -432,13 +432,13 @@
 		const run = async () => {
 			// `page.url` has no query in dev, since the layout is prerendered.
 			const query = new URLSearchParams(location.search);
-			const only = (query.get("only") ?? "").toLowerCase();
+			const only = (query.get("only") ?? "").toLowerCase().split(",");
 			const backendOnly = query.get("backend");
 			input = await hostInput();
 			if (input) stored = reusable(input);
 			const drafts = (await buildDrafts()).filter(
 				({ name, backend }) =>
-					name.toLowerCase().includes(only) &&
+					only.some((part) => name.toLowerCase().includes(part.trim())) &&
 					(backendOnly === null || backend.kind === backendOnly),
 			);
 			visible = drafts.map((draft, index) => ({ ...draft, index }));

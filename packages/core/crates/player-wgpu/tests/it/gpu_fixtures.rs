@@ -1,7 +1,8 @@
 //! Runs `fixtures/gpu` on the native renderer, with the checks the browser's
 //! `/gpu-tests` page makes (`measureGpuFixture` in `packages/runtime`): pixels read
 //! back, the CPU evaluator's colours, and flow. Each fixture prints a PASS, FAIL or
-//! SKIP line with its reason; run with `--nocapture` to see them.
+//! SKIP line with its reason; run with `--nocapture` to see them. `GPU_TESTS_ONLY=<names>` draws
+//! only the fixtures whose name holds one of these parts, comma separated.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -156,12 +157,24 @@ pub(crate) fn image_bytes(asset: &Value) -> Result<Vec<u8>, String> {
     fs::read(&path).map_err(|e| format!("asset {id}: {e}"))
 }
 
+/// Whether `GPU_TESTS_ONLY`, if it's set, asks for the project `name`.
+fn asked_for(name: &str) -> bool {
+    std::env::var("GPU_TESTS_ONLY").map_or(true, |only| {
+        only.split(',').any(|part| name.contains(part.trim()))
+    })
+}
+
 fn fixture_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = fs::read_dir(repo_root().join("fixtures/gpu"))
         .expect("the GPU fixtures are there")
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.join("project.json").is_file())
+        .filter(|p| asked_for(&p.file_name().unwrap_or_default().to_string_lossy()))
         .collect();
+    assert!(
+        !dirs.is_empty(),
+        "no fixture is named as GPU_TESTS_ONLY asks"
+    );
     dirs.sort();
     dirs
 }
@@ -1045,7 +1058,7 @@ fn leaving_passes_out_keeps_the_pixels() {
             ))
         })
         .collect();
-    for name in ["demo", "large"] {
+    for name in ["demo", "large"].into_iter().filter(|name| asked_for(name)) {
         let path = repo_root().join(format!("fixtures/perf/{name}.json"));
         projects.push((name.to_owned(), path, (64, 64)));
     }

@@ -3,7 +3,7 @@
  * test per row of the page; a row the page skipped, or whose backend is unavailable here, is a
  * skipped test. A row whose every fixture has a stored pass is "reused" and passes.
  *
- * `GPU_TESTS_ONLY` is the page's `?only=` filter, a part of the row's name. `GPU_TESTS_ALL=1`
+ * `GPU_TESTS_ONLY` is the page's `?only=` filter: parts of the rows' names, comma separated. `GPU_TESTS_ALL=1`
  * draws every fixture again; passes are still stored. What a timed fixture took is printed.
  */
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
