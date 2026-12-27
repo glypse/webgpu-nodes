@@ -1,6 +1,7 @@
 //! `GraphModel`: a project plus the editing state around it (the group being
 //! viewed, the selection, undo history) and every rule edits keep.
 
+use base64::Engine as _;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
@@ -1172,9 +1173,14 @@ impl GraphModel {
         self.type_choice_at(node_id, &self.path)
     }
 
+    /// Whether `type_choice` would give one for `node`, without working out its types.
+    pub(crate) fn has_type_choice(&self, node: &GraphNode) -> bool {
+        has_type_picker(node) && self.resolve_descriptor(node).has_pickable_types()
+    }
+
     pub fn type_choice_at(&self, node_id: &str, path: &[String]) -> Option<TypeChoice> {
         let node = self.node(node_id)?;
-        if node.is(NODE_GROUP) || node.side().is_some() || is_zone_node_type(&node.node_type) {
+        if !has_type_picker(node) {
             return None;
         }
         let descriptor = self.resolve_descriptor(node);
@@ -1987,8 +1993,9 @@ impl GraphModel {
             .collect();
         let zones = self.zone_analysis(doc);
         let frames = self.frame_analysis(doc);
+        let bindings = self.view_bindings(definition_ref, &self.path);
         let geometry = |node: &GraphNode| {
-            let estimate = self.estimated_geometry(doc, node);
+            let estimate = self.estimated_geometry_in(doc, node, Some(&bindings));
             match options
                 .measure
                 .and_then(|measure| measure(definition_ref, node))
@@ -2003,11 +2010,9 @@ impl GraphModel {
         };
         let mut engine = |graph: ElkGraph| -> Result<Option<Vec<Option<Point>>>, LayoutError> {
             if let LayoutEngine::Ask(asked) = options.engine {
-                let text = serde_json::to_string(&graph.root)
-                    .map_err(|e| LayoutError::Elk(e.to_string()))?;
                 asked.borrow_mut().push(LayoutGraph {
                     definition_ref: definition_ref.to_owned(),
-                    graph: text,
+                    graph: base64::prelude::BASE64_STANDARD.encode(&graph.graph),
                     nodes: graph.nodes,
                     sizes: graph.sizes,
                     ids: mint.made(),
@@ -2249,6 +2254,21 @@ impl GraphModel {
 
     /// A node's geometry when no front end measured it.
     pub(crate) fn estimated_geometry(&self, doc: &GraphDocument, node: &GraphNode) -> NodeGeometry {
+        let bindings = self
+            .project
+            .definition_ref_of(&node.id)
+            .map(|doc_ref| self.view_bindings(doc_ref, &self.path));
+        self.estimated_geometry_in(doc, node, bindings.as_ref())
+    }
+
+    /// `estimated_geometry` with the type bindings of the document the node is in (its
+    /// `view_bindings`), which are the same for every node of it.
+    pub(crate) fn estimated_geometry_in(
+        &self,
+        doc: &GraphDocument,
+        node: &GraphNode,
+        bindings: Option<&TypeBindings>,
+    ) -> NodeGeometry {
         if node.is(LAYOUT_FRAME) {
             let header = estimate_frame_header(&self.node_label(&node.id), frame_note(&node.data));
             return NodeGeometry {
@@ -2265,47 +2285,55 @@ impl GraphModel {
                 outputs: vec![("out".to_owned(), 9.0)],
             };
         }
-        estimate_node_geometry(&self.layout_rows(doc, node))
+        estimate_node_geometry(&self.layout_rows(doc, node, bindings))
     }
 
     /// What a node shows, top to bottom, for estimating its geometry.
-    fn layout_rows(&self, doc: &GraphDocument, node: &GraphNode) -> NodeRows {
+    fn layout_rows(
+        &self,
+        doc: &GraphDocument,
+        node: &GraphNode,
+        bindings: Option<&TypeBindings>,
+    ) -> NodeRows {
         let descriptor = self.resolve_descriptor(node);
-        let linked: FxHashSet<&str> = doc
+        let linked: Vec<&str> = doc
             .edges_into(&node.id)
             .map(|e| e.target_handle.as_str())
             .collect();
-        let linked_out: FxHashSet<&str> = doc
+        let linked_out: Vec<&str> = doc
             .edges_from(&node.id)
             .map(|e| e.source_handle.as_str())
             .collect();
-        let hidden = self.hidden_inputs(&node.id);
-        let shown = |id: &str, linked_to: &FxHashSet<&str>| {
-            node.data.hide_unlinked != Some(true) || linked_to.contains(id)
+        // Only a group node or a Color Ramp has inputs to hide.
+        let hidden = if node.is(COLOR_RAMP) || node.definition_ref().is_some() {
+            self.hidden_inputs(&node.id)
+        } else {
+            FxHashSet::default()
+        };
+        let shown = |id: &str, linked_to: &[&str]| {
+            node.data.hide_unlinked != Some(true) || linked_to.contains(&id)
         };
         let header = descriptor.settings.len()
-            + usize::from(self.type_choice(&node.id).is_some())
-            + self
-                .variable_choices(&node.id)
-                .iter()
-                .filter(|c| c.variable.types.len() > 1)
-                .count();
+            + usize::from(self.has_type_choice(node))
+            + self.variable_choice_count(node);
+        let types = bindings.map(|bindings| self.resolver.resolve(&self.project, node, bindings));
         NodeRows {
             header,
-            outputs: self
-                .resolve_node_outputs(&node.id)
-                .into_iter()
-                .map(|o| o.id)
-                .filter(|id| shown(id.as_str(), &linked_out))
+            outputs: types
+                .iter()
+                .flat_map(|types| &types.resolved_outputs)
+                .map(|o| o.id.as_str())
+                .filter(|id| shown(id, &linked_out))
+                .map(str::to_owned)
                 .collect(),
             widget: descriptor.widget.as_ref().map_or(0, widget_rows),
-            inputs: self
-                .resolve_node_inputs(&node.id)
-                .into_iter()
-                .filter(|i| !hidden.contains(&i.id) && shown(i.id.as_str(), &linked))
+            inputs: types
+                .iter()
+                .flat_map(|types| &types.resolved_inputs)
+                .filter(|i| !hidden.contains(&i.id) && shown(&i.id, &linked))
                 .map(|i| InputRow {
-                    editor: !linked.contains(i.id.as_str()) && !i.fallback && !i.variadic,
-                    id: i.id,
+                    editor: !linked.contains(&i.id.as_str()) && !i.fallback && !i.variadic,
+                    id: i.id.clone(),
                 })
                 .collect(),
         }
@@ -2339,6 +2367,11 @@ fn set_path_field(area: &mut Value, path: &[String]) {
     if let Some(editor) = area.get_mut("editor").and_then(Value::as_object_mut) {
         editor.insert("path".to_owned(), json!(path));
     }
+}
+
+/// Whether a node of this kind can show a type picker at all.
+fn has_type_picker(node: &GraphNode) -> bool {
+    !(node.is(NODE_GROUP) || node.side().is_some() || is_zone_node_type(&node.node_type))
 }
 
 /// A widget's height in rows, as the front end draws it.

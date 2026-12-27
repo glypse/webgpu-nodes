@@ -136,6 +136,19 @@ impl GraphModel {
         self.variable_choices_at(node_id, &self.path)
     }
 
+    /// How many of a group node's type variables offer a choice of types (`variable_choices`
+    /// that have more than one), without working out its types.
+    pub(crate) fn variable_choice_count(&self, node: &GraphNode) -> usize {
+        node.definition_ref()
+            .and_then(|r| self.project.document(r))
+            .map_or(0, |def| {
+                def.type_variables
+                    .iter()
+                    .filter(|variable| variable.types.len() > 1)
+                    .count()
+            })
+    }
+
     pub fn variable_choices_at(&self, node_id: &str, path: &[String]) -> Vec<VariableChoice> {
         let Some(node) = self.node(node_id) else {
             return Vec::new();

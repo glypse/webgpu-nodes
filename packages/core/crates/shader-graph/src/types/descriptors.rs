@@ -706,6 +706,18 @@ impl NodeDescriptor {
     /// The types the node's type picker offers and the key its pick is stored
     /// under: its `type_family`, or else its primary input's types, inferred
     /// from links until one is picked. `None` without a choice.
+    /// Whether `pickable_types` gives some.
+    pub fn has_pickable_types(&self) -> bool {
+        if let Some(family) = &self.type_family {
+            return family.types.len() >= 2;
+        }
+        self.primary_input
+            .as_deref()
+            .and_then(|id| self.input(id))
+            .or(self.inputs.first())
+            .is_some_and(|primary| primary.types.len() >= 2)
+    }
+
     pub fn pickable_types(&self) -> Option<PickableTypes> {
         if let Some(family) = &self.type_family {
             return (family.types.len() >= 2).then(|| PickableTypes {

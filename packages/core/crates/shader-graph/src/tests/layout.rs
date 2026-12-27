@@ -227,3 +227,42 @@ fn estimates_a_node_from_the_rows_it_shows() {
         ]
     );
 }
+
+/// What the geometry estimate asks of a node without working out its types is what the picker and
+/// the type variables of the node answer.
+#[test]
+fn the_cheap_header_questions_agree_with_the_pickers() {
+    use crate::graph::{GraphProject, IdSource};
+
+    let mut asked = 0;
+    for name in ["demo", "large"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../../../fixtures/perf/{name}.json"));
+        let text = std::fs::read_to_string(&path).expect("the fixture");
+        let model = GraphModel::with_ids(
+            GraphProject::from_json(&text).expect("loads"),
+            IdSource::sequential(),
+        );
+        for node in model.root().nodes() {
+            assert_eq!(
+                model.has_type_choice(node),
+                model.type_choice(&node.id).is_some(),
+                "{name}: the type picker of {}",
+                node.id
+            );
+            let with_choice = model
+                .variable_choices(&node.id)
+                .iter()
+                .filter(|c| c.variable.types.len() > 1)
+                .count();
+            assert_eq!(
+                model.variable_choice_count(node),
+                with_choice,
+                "{name}: the type variables of {}",
+                node.id
+            );
+            asked += 1;
+        }
+    }
+    assert!(asked > 1000);
+}

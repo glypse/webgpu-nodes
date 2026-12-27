@@ -2,8 +2,8 @@
 //! and the positions read back from ELK's output.
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use serde_json::{Value, json};
 
+use super::binary::{Endpoint, GraphWriter, NONE, Options};
 use super::{LayoutError, LayoutSpacing, NodeGeometry};
 use crate::graph::{
     Bounds, EMPTY_FRAME_SIZE, FRAME_PADDING, FrameAnalysis, GraphEdge, GraphNode, LAYOUT_FRAME,
@@ -55,52 +55,38 @@ pub fn compute_layout(
         .map(|n| (n.id.as_str(), (input.geometry)(n)))
         .collect();
 
-    let mut elk_nodes: FxHashMap<&str, Value> = FxHashMap::default();
+    let mut specs: FxHashMap<&str, Laid<'_>> = FxHashMap::default();
     for node in nodes {
         if is_frame_block(input.frames, node, &ids) {
             continue;
         }
-        let Some(geometry) = geometries.get(node.id.as_str()).cloned() else {
+        let Some(geometry) = geometries.get(node.id.as_str()) else {
             continue;
         };
-        let geometry = empty_frame_size(node, geometry);
-        let mut ports = Ports::default();
+        let (width, height) = empty_frame_size(node, geometry);
+        let mut ports = Vec::with_capacity(geometry.inputs.len() + geometry.outputs.len());
         for (handle, y) in &geometry.inputs {
-            ports.add(input_port(&node.id, handle, *y));
+            add_port(&mut ports, false, handle, *y);
         }
         for (handle, y) in &geometry.outputs {
-            ports.add(output_port(&node.id, handle, *y, geometry.width));
+            add_port(&mut ports, true, handle, *y);
         }
         // Links to handles the geometry doesn't know of still get a port.
         for e in touching.get(node.id.as_str()).into_iter().flatten() {
             if e.target == node.id {
-                ports.add(input_port(
-                    &node.id,
-                    &e.target_handle,
-                    geometry.height / 2.0,
-                ));
+                add_port(&mut ports, false, &e.target_handle, height / 2.0);
             }
             if e.source == node.id {
-                ports.add(output_port(
-                    &node.id,
-                    &e.source_handle,
-                    geometry.height / 2.0,
-                    geometry.width,
-                ));
+                add_port(&mut ports, true, &e.source_handle, height / 2.0);
             }
         }
-        elk_nodes.insert(
+        specs.insert(
             node.id.as_str(),
-            object([
-                ("id", Value::from(node.id.clone())),
-                ("width", Value::from(geometry.width)),
-                ("height", Value::from(geometry.height)),
-                ("ports", Value::Array(ports.into_values())),
-                (
-                    "layoutOptions",
-                    json!({ "elk.portConstraints": "FIXED_POS" }),
-                ),
-            ]),
+            Laid {
+                width,
+                height,
+                ports,
+            },
         );
     }
 
@@ -113,7 +99,7 @@ pub fn compute_layout(
             .push(Child::Block(index));
     }
     for node in nodes {
-        if !elk_nodes.contains_key(node.id.as_str()) {
+        if !specs.contains_key(node.id.as_str()) {
             continue;
         }
         let container = blocks.of_node.get(&node.id).copied().flatten();
@@ -122,43 +108,42 @@ pub fn compute_layout(
             .or_default()
             .push(Child::Node(node.id.as_str()));
     }
+    let mut writer = GraphWriter::default();
+    let root_options = record(&mut writer, &root_options(spacing));
+    let root = writer.node(None, None, root_options);
     let mut builder = Builder {
         blocks: &blocks.list,
         children,
-        elk_nodes,
+        specs: &specs,
+        node_options: writer.options(&[("elk.portConstraints", "FIXED_POS")]),
+        west: writer.options(&[("elk.port.side", "WEST")]),
+        east: writer.options(&[("elk.port.side", "EAST")]),
+        placed: FxHashMap::default(),
+        writer,
     };
-    let root_children = builder.build(None);
+    builder.build(None, root);
+    let Builder {
+        mut writer, placed, ..
+    } = builder;
 
-    let mut elk_edges: Vec<Value> = links
-        .iter()
-        .map(|e| {
-            json!({
-                "id": e.id,
-                "sources": [port_key(&e.source, "out", &e.source_handle)],
-                "targets": [port_key(&e.target, "in", &e.target_handle)],
-            })
-        })
-        .collect();
+    for e in &links {
+        let source = placed_port(&specs, &placed, &e.source, true, &e.source_handle)?;
+        let target = placed_port(&specs, &placed, &e.target, false, &e.target_handle)?;
+        writer.edge(source, target);
+    }
     // Keeps a zone's input left of its output, even with nothing in between.
     for block in &blocks.list {
         if block.kind != BlockKind::Zone {
             continue;
         }
         if let Some(zone) = input.zones.zones.get(&block.id) {
-            elk_edges.push(json!({
-                "id": format!("zone-link:{}", zone.id),
-                "sources": [zone.input_id],
-                "targets": [zone.output_id],
-            }));
+            writer.edge(
+                placed_node(&placed, &zone.input_id)?,
+                placed_node(&placed, &zone.output_id)?,
+            );
         }
     }
 
-    let root = object([
-        ("id", Value::from("root")),
-        ("layoutOptions", root_options(spacing)),
-        ("children", Value::Array(root_children)),
-        ("edges", Value::Array(elk_edges)),
-    ]);
     let sizes: Vec<f64> = nodes
         .iter()
         .flat_map(|n| {
@@ -169,8 +154,12 @@ pub fn compute_layout(
             ]
         })
         .collect();
+    let slots: Vec<u32> = nodes
+        .iter()
+        .map(|n| placed.get(n.id.as_str()).map_or(NONE, |(index, _)| *index))
+        .collect();
     let graph = ElkGraph {
-        root,
+        graph: writer.finish(&slots),
         nodes: nodes.iter().map(|n| n.id.clone()).collect(),
         sizes: sizes.clone(),
     };
@@ -188,7 +177,8 @@ pub fn compute_layout(
 /// What a document's layout sends to ELK: its graph, and the nodes it holds with their sizes
 /// (`width, height` for each), in one order.
 pub struct ElkGraph {
-    pub root: Value,
+    /// The graph in the engine's binary form, framed with where its nodes are (see `binary`).
+    pub graph: Vec<u8>,
     pub nodes: Vec<String>,
     pub sizes: Vec<f64>,
 }
@@ -254,79 +244,92 @@ pub fn finish_layout(
     positions
 }
 
-/// A JSON object of `entries`, moved in: `json!` would copy a value it is given through
-/// serialisation, which copies every port and node of the graph again.
-fn object<const N: usize>(entries: [(&str, Value); N]) -> Value {
-    Value::Object(
-        entries
-            .into_iter()
-            .map(|(key, value)| (key.to_owned(), value))
-            .collect(),
-    )
+/// What a node is laid out as: its size and its ports, in the order ELK gets them.
+struct Laid<'a> {
+    width: f64,
+    height: f64,
+    ports: Vec<PortSpec<'a>>,
 }
 
-/// A port's id and its JSON; a port id given twice is kept once.
-#[derive(Default)]
-struct Ports(Vec<(String, Value)>);
+struct PortSpec<'a> {
+    /// On the right of the node, else on its left.
+    output: bool,
+    handle: &'a str,
+    /// Offset from the top of the node.
+    y: f64,
+}
 
-impl Ports {
-    fn add(&mut self, (id, port): (String, Value)) {
-        if !self.0.iter().any(|(existing, _)| *existing == id) {
-            self.0.push((id, port));
-        }
-    }
-
-    fn into_values(self) -> Vec<Value> {
-        self.0.into_iter().map(|(_, port)| port).collect()
+/// A port, unless the node has it already.
+fn add_port<'a>(ports: &mut Vec<PortSpec<'a>>, output: bool, handle: &'a str, y: f64) {
+    if !ports
+        .iter()
+        .any(|p| p.output == output && p.handle == handle)
+    {
+        ports.push(PortSpec { output, handle, y });
     }
 }
 
-fn port_key(node_id: &str, side: &str, handle_id: &str) -> String {
-    format!("{node_id}:{side}:{handle_id}")
+/// Where the nodes and ports went in the graph: for each node, its index and that of its first
+/// port.
+type Placed<'a> = FxHashMap<&'a str, (u32, u32)>;
+
+fn placed_node(placed: &Placed<'_>, id: &str) -> Result<Endpoint, LayoutError> {
+    placed
+        .get(id)
+        .map(|(index, _)| Endpoint::node(*index))
+        .ok_or_else(|| LayoutError::Elk(format!("the node \"{id}\" isn't in the graph")))
 }
 
-fn input_port(node_id: &str, handle_id: &str, y: f64) -> (String, Value) {
-    let id = port_key(node_id, "in", handle_id);
-    let port = json!({
-        "id": id,
-        "x": 0,
-        "y": y,
-        "width": 0,
-        "height": 0,
-        "layoutOptions": { "elk.port.side": "WEST" },
+fn placed_port(
+    specs: &FxHashMap<&str, Laid<'_>>,
+    placed: &Placed<'_>,
+    id: &str,
+    output: bool,
+    handle: &str,
+) -> Result<Endpoint, LayoutError> {
+    let spec = specs.get(id).zip(placed.get(id));
+    let port = spec.and_then(|(spec, (_, first))| {
+        let at = spec
+            .ports
+            .iter()
+            .position(|p| p.output == output && p.handle == handle)?;
+        Some(first + at as u32)
     });
-    (id, port)
+    port.map(Endpoint::port)
+        .ok_or_else(|| LayoutError::Elk(format!("the port \"{id}:{handle}\" isn't in the graph")))
 }
 
-fn output_port(node_id: &str, handle_id: &str, y: f64, width: f64) -> (String, Value) {
-    let id = port_key(node_id, "out", handle_id);
-    let port = json!({
-        "id": id,
-        "x": width,
-        "y": y,
-        "width": 0,
-        "height": 0,
-        "layoutOptions": { "elk.port.side": "EAST" },
-    });
-    (id, port)
+/// Records options whose values are made here.
+fn record(writer: &mut GraphWriter, options: &[(&str, String)]) -> Options {
+    let borrowed: Vec<(&str, &str)> = options.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    writer.options(&borrowed)
 }
 
-fn root_options(spacing: LayoutSpacing) -> Value {
-    json!({
-        "elk.algorithm": "layered",
-        "elk.direction": "RIGHT",
-        "elk.hierarchyHandling": "INCLUDE_CHILDREN",
-        "elk.layered.spacing.nodeNodeBetweenLayers": spacing.between_layers.to_string(),
-        "elk.spacing.nodeNode": spacing.between_nodes.to_string(),
-        "elk.spacing.componentComponent": spacing.between_layers.to_string(),
-        "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
+fn root_options(spacing: LayoutSpacing) -> [(&'static str, String); 9] {
+    [
+        ("elk.algorithm", "layered".to_owned()),
+        ("elk.direction", "RIGHT".to_owned()),
+        ("elk.hierarchyHandling", "INCLUDE_CHILDREN".to_owned()),
+        (
+            "elk.layered.spacing.nodeNodeBetweenLayers",
+            spacing.between_layers.to_string(),
+        ),
+        ("elk.spacing.nodeNode", spacing.between_nodes.to_string()),
+        (
+            "elk.spacing.componentComponent",
+            spacing.between_layers.to_string(),
+        ),
+        (
+            "elk.layered.nodePlacement.strategy",
+            "NETWORK_SIMPLEX".to_owned(),
+        ),
         // More tries at ordering each column (default 7): measured on the
         // Voronoi groups, up to a quarter fewer crossings for under half again
         // the time.
-        "elk.layered.thoroughness": "30",
+        ("elk.layered.thoroughness", "30".to_owned()),
         // Links are drawn by the front end: only node positions matter.
-        "elk.edgeRouting": "POLYLINE",
-    })
+        ("elk.edgeRouting", "POLYLINE".to_owned()),
+    ]
 }
 
 /// Whether `node` is a frame holding nodes laid out: it's laid out as a block around them.
@@ -338,15 +341,14 @@ fn is_frame_block(frames: &FrameAnalysis, node: &GraphNode, ids: &FxHashSet<&str
 }
 
 /// An empty frame is laid out as a node of the size it's drawn at.
-fn empty_frame_size(node: &GraphNode, geometry: NodeGeometry) -> NodeGeometry {
+fn empty_frame_size(node: &GraphNode, geometry: &NodeGeometry) -> (f64, f64) {
     if !node.is(LAYOUT_FRAME) {
-        return geometry;
+        return (geometry.width, geometry.height);
     }
-    NodeGeometry {
-        width: geometry.width.max(EMPTY_FRAME_SIZE.width),
-        height: geometry.height + EMPTY_FRAME_SIZE.height,
-        ..geometry
-    }
+    (
+        geometry.width.max(EMPTY_FRAME_SIZE.width),
+        geometry.height + EMPTY_FRAME_SIZE.height,
+    )
 }
 
 fn top_left(points: impl Iterator<Item = Point>) -> Option<Point> {
@@ -371,11 +373,9 @@ struct Block {
     kind: BlockKind,
     /// The zone's or frame's id.
     id: String,
-    /// The ELK id of the block.
-    key: String,
     /// The nodes laid out inside it, at any depth.
     members: FxHashSet<String>,
-    options: Value,
+    options: [(&'static str, String); 3],
 }
 
 struct Blocks {
@@ -391,40 +391,52 @@ enum Child<'a> {
     Node(&'a str),
 }
 
-/// Builds the ELK tree: each container lists its blocks, then its nodes.
-struct Builder<'a> {
-    blocks: &'a [Block],
+/// Writes the ELK graph: each container lists its blocks, then its nodes.
+struct Builder<'a, 'b> {
+    blocks: &'b [Block],
     children: FxHashMap<Option<usize>, Vec<Child<'a>>>,
-    elk_nodes: FxHashMap<&'a str, Value>,
+    specs: &'b FxHashMap<&'a str, Laid<'a>>,
+    writer: GraphWriter,
+    node_options: Options,
+    west: Options,
+    east: Options,
+    placed: Placed<'a>,
 }
 
-impl Builder<'_> {
-    fn build(&mut self, container: Option<usize>) -> Vec<Value> {
+impl Builder<'_, '_> {
+    fn build(&mut self, container: Option<usize>, parent: u32) {
         let Some(children) = self.children.remove(&container) else {
-            return Vec::new();
+            return;
         };
-        let mut out = Vec::with_capacity(children.len());
         for child in children {
             match child {
                 Child::Block(index) => {
                     let Some(block) = self.blocks.get(index) else {
                         continue;
                     };
-                    let inner = self.build(Some(index));
-                    out.push(object([
-                        ("id", Value::from(block.key.clone())),
-                        ("layoutOptions", block.options.clone()),
-                        ("children", Value::Array(inner)),
-                    ]));
+                    let options = record(&mut self.writer, &block.options);
+                    let at = self.writer.node(Some(parent), None, options);
+                    self.build(Some(index), at);
                 }
                 Child::Node(id) => {
-                    if let Some(node) = self.elk_nodes.remove(id) {
-                        out.push(node);
+                    let Some(spec) = self.specs.get(id) else {
+                        continue;
+                    };
+                    let size = Some((spec.width, spec.height));
+                    let at = self.writer.node(Some(parent), size, self.node_options);
+                    let first = self.writer.next_port();
+                    for port in &spec.ports {
+                        let (x, options) = if port.output {
+                            (spec.width, self.east)
+                        } else {
+                            (0.0, self.west)
+                        };
+                        self.writer.port(at, x, port.y, options);
                     }
+                    self.placed.insert(id, (at, first));
                 }
             }
         }
-        out
     }
 }
 
@@ -455,7 +467,6 @@ fn layout_blocks(
         zone_blocks.push(Block {
             kind: BlockKind::Zone,
             id: zone.id.clone(),
-            key: format!("zone:{}", zone.id),
             members,
             options: pad(p, p, 0.0),
         });
@@ -530,7 +541,6 @@ fn layout_blocks(
         frame_blocks.push(Block {
             kind: BlockKind::Frame,
             id: frame.id.clone(),
-            key: format!("frame:{}", frame.id),
             members,
             options: pad(FRAME_PADDING + header.height, FRAME_PADDING, header.width),
         });
@@ -610,10 +620,13 @@ fn innermost(list: &[Block], frames: &FrameAnalysis, around: &[usize]) -> Option
     })
 }
 
-fn pad(top: f64, side: f64, min_width: f64) -> Value {
-    json!({
-        "elk.padding": format!("[top={top},left={side},bottom={side},right={side}]"),
-        "elk.nodeSize.constraints": "[MINIMUM_SIZE]",
-        "elk.nodeSize.minimum": format!("({min_width}, 0)"),
-    })
+fn pad(top: f64, side: f64, min_width: f64) -> [(&'static str, String); 3] {
+    [
+        (
+            "elk.padding",
+            format!("[top={top},left={side},bottom={side},right={side}]"),
+        ),
+        ("elk.nodeSize.constraints", "[MINIMUM_SIZE]".to_owned()),
+        ("elk.nodeSize.minimum", format!("({min_width}, 0)")),
+    ]
 }

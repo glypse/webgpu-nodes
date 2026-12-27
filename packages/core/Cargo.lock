@@ -1094,7 +1094,6 @@ name = "graph-layout"
 version = "0.1.0"
 dependencies = [
  "elk-layout",
- "serde_json",
  "wasm-bindgen",
 ]
 

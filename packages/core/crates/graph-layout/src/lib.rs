@@ -1,93 +1,164 @@
-//! ELK, the layout engine, behind plain data: an ELK graph in JSON in, the positions of its
-//! nodes out. The crate holds nothing else of the editor, so it
-//! can be a module of its own that the page loads when it first lays out.
+//! ELK, the layout engine, behind plain data: a graph in the engine's binary form in, the
+//! positions of its nodes out. The crate holds nothing else of the editor, so it can be a module
+//! of its own that the page loads when it first lays out.
+//!
+//! What it is given is a frame around the engine's graph, which the core writes (`binary` in
+//! `shader-graph`'s layout): the number of nodes whose positions are asked, for each the index in
+//! the graph of the node it is (`u32::MAX` for none), and the graph.
 
-use std::collections::HashMap;
+use elk_layout::graph_json::org::eclipse::elk::graph::json::binary_api::{
+    STATUS_OK, layout_binary_into,
+};
 
-use serde_json::Value;
+/// The index of a graph's node that stands for no node.
+const NONE: u32 = u32::MAX;
+const NODE_RECORD_BYTES: usize = 56;
+const HEADER_BYTES: usize = 40;
 
-/// Lays out one graph in elkjs's JSON shape.
-pub fn layout(graph: Value) -> Result<Value, String> {
-    elk_layout::layout_value(graph, "{}")
+fn word(bytes: &[u8], at: usize) -> Result<u32, String> {
+    bytes
+        .get(at..at + 4)
+        .and_then(|b| b.try_into().ok())
+        .map(u32::from_le_bytes)
+        .ok_or_else(|| "the graph to lay out is cut short".to_owned())
 }
 
-/// The top-left corner of each node of `ids` in a laid-out graph, summing the offsets of the
-/// blocks it sits in: `x, y` for each id in turn, `NaN` for an id the graph doesn't hold.
-pub fn positions(laid_out: &Value, ids: &[String]) -> Vec<f64> {
-    let wanted: HashMap<&str, usize> = ids.iter().map(String::as_str).zip(0..).collect();
-    let mut out = vec![f64::NAN; ids.len() * 2];
-    collect(laid_out, (0.0, 0.0), &wanted, &mut out);
-    out
-}
+/// Lays out the graph in `framed` and gives the top-left corner of each node asked of: `x, y`
+/// for each in turn, summing the offsets of the blocks it sits in, `NaN` for one the graph has
+/// no node for.
+pub fn layout_positions(framed: &[u8]) -> Result<Vec<f64>, String> {
+    let asked = word(framed, 0)? as usize;
+    let graph_at = 4 + asked * 4;
+    let graph = framed
+        .get(graph_at..)
+        .ok_or_else(|| "the graph to lay out is cut short".to_owned())?;
 
-fn collect(parent: &Value, offset: (f64, f64), wanted: &HashMap<&str, usize>, out: &mut [f64]) {
-    let Some(children) = parent.get("children").and_then(Value::as_array) else {
-        return;
-    };
-    for child in children {
-        let Some(id) = child.get("id").and_then(Value::as_str) else {
-            continue;
-        };
-        let at = (offset.0 + coord(child, "x"), offset.1 + coord(child, "y"));
-        if let Some(&index) = wanted.get(id) {
-            out[index * 2] = at.0;
-            out[index * 2 + 1] = at.1;
-        } else {
-            collect(child, at, wanted, out);
-        }
+    let mut answer = Vec::new();
+    layout_binary_into(graph, &mut answer)?;
+    if word(&answer, 0)? != STATUS_OK {
+        return Err("the layout engine can't lay this graph out in its binary form".to_owned());
     }
+
+    // Each node's offset in its parent, `x, y, width, height` in turn, after the status.
+    let nodes = word(graph, 8)? as usize;
+    let mut at = vec![(0.0, 0.0); nodes];
+    for index in 1..nodes {
+        let parent = word(graph, HEADER_BYTES + index * NODE_RECORD_BYTES)? as usize;
+        let from = at
+            .get(parent)
+            .copied()
+            .ok_or("a node's parent comes after it")?;
+        let own = 4 + index * 32;
+        let (x, y) = (read_f64(&answer, own)?, read_f64(&answer, own + 8)?);
+        at[index] = (from.0 + x, from.1 + y);
+    }
+
+    let mut out = vec![f64::NAN; asked * 2];
+    for slot in 0..asked {
+        let index = word(framed, 4 + slot * 4)?;
+        if index == NONE {
+            continue;
+        }
+        let (x, y) = at
+            .get(index as usize)
+            .ok_or("a node asked of isn't in the graph")?;
+        out[slot * 2] = *x;
+        out[slot * 2 + 1] = *y;
+    }
+    Ok(out)
 }
 
-/// ELK leaves a coordinate out when it's 0.
-fn coord(node: &Value, key: &str) -> f64 {
-    node.get(key).and_then(Value::as_f64).unwrap_or(0.0)
-}
-
-/// Lays out a graph given as JSON text and reads the positions of the nodes `ids` (a JSON array
-/// of ids) names, as `positions` does.
-pub fn layout_positions(graph: &str, ids: &str) -> Result<Vec<f64>, String> {
-    let graph: Value = serde_json::from_str(graph).map_err(|e| e.to_string())?;
-    let ids: Vec<String> = serde_json::from_str(ids).map_err(|e| e.to_string())?;
-    Ok(positions(&layout(graph)?, &ids))
+fn read_f64(bytes: &[u8], at: usize) -> Result<f64, String> {
+    bytes
+        .get(at..at + 8)
+        .and_then(|b| b.try_into().ok())
+        .map(f64::from_le_bytes)
+        .ok_or_else(|| "the layout engine's answer is cut short".to_owned())
 }
 
 #[cfg(target_arch = "wasm32")]
 mod module {
     use wasm_bindgen::prelude::*;
 
-    /// `layout_positions`, for the page: the graph as text in, the positions out.
+    /// `layout_positions`, for the page: the framed graph in, the positions out.
     #[wasm_bindgen(js_name = layoutPositions)]
-    pub fn layout_positions(graph: &str, ids: &str) -> Result<Vec<f64>, JsError> {
-        super::layout_positions(graph, ids).map_err(|e| JsError::new(&e))
+    pub fn layout_positions(framed: &[u8]) -> Result<Vec<f64>, JsError> {
+        super::layout_positions(framed).map_err(|e| JsError::new(&e))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
-    fn graph() -> Value {
-        json!({
-            "id": "root",
-            "layoutOptions": { "elk.algorithm": "layered", "elk.direction": "RIGHT" },
-            "children": [
-                { "id": "a", "width": 10, "height": 10 },
-                { "id": "b", "width": 10, "height": 10 },
-            ],
-            "edges": [{ "id": "e", "sources": ["a"], "targets": ["b"] }],
-        })
+    fn word_bytes(out: &mut Vec<u8>, value: u32) {
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+
+    /// Two nodes, `a` linked to `b`, framed asking for `a`, `b` and a node it has none for.
+    fn graph() -> Vec<u8> {
+        let mut out = Vec::new();
+        for value in [3, 1, 2, u32::MAX] {
+            word_bytes(&mut out, value);
+        }
+        // The header: nodes, ports, edges, labels, endpoints, options, strings (offset, length).
+        let strings = "elk.algorithmlayeredelk.directionRIGHT";
+        let tables = HEADER_BYTES + 3 * NODE_RECORD_BYTES + 36 + 8 + 2 * 16;
+        for value in [
+            0x454C_4B42,
+            1,
+            3,
+            0,
+            1,
+            0,
+            2,
+            2,
+            tables as u32,
+            strings.len() as u32,
+        ] {
+            word_bytes(&mut out, value);
+        }
+        // The root has the options, `a` and `b` a size of 10.
+        for (parent, options, size) in [(u32::MAX, 2, None), (0, 0, Some(10.0)), (0, 0, Some(10.0))]
+        {
+            for value in [
+                parent,
+                0,
+                0,
+                if size.is_some() { 12 } else { 0 },
+                0,
+                options,
+            ] {
+                word_bytes(&mut out, value);
+            }
+            for value in [0.0, 0.0, size.unwrap_or(0.0), size.unwrap_or(0.0)] {
+                out.extend_from_slice(&f64::to_le_bytes(value));
+            }
+        }
+        // The edge from node `a` (index 1) to node `b` (index 2), held by the root.
+        for value in [0, 0, 0, 0, 1, 1, 1, 0, 0] {
+            word_bytes(&mut out, value);
+        }
+        for value in [1 << 1, 2 << 1] {
+            word_bytes(&mut out, value);
+        }
+        for (name, value) in [((0, 13), (13, 7)), ((20, 13), (33, 5))] {
+            for v in [name.0, name.1, value.0, value.1] {
+                word_bytes(&mut out, v);
+            }
+        }
+        out.extend_from_slice(strings.as_bytes());
+        out
     }
 
     #[test]
     fn a_linked_node_is_placed_to_the_right_of_its_source() {
-        let at = layout_positions(&graph().to_string(), r#"["a","b","gone"]"#).expect("lays out");
+        let at = layout_positions(&graph()).expect("lays out");
         assert_eq!(at.len(), 6);
         assert!(at[2] > at[0]);
         assert!(
             at[4].is_nan() && at[5].is_nan(),
-            "an id the graph lacks has no position"
+            "a node the graph lacks has no position"
         );
     }
 }

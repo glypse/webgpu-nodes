@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
 use serde_json::{Value, json};
 use shader_graph::export::{
     ExportContents, ExportMode, ExportOptions, Framework, Language, Renderer,
@@ -44,8 +46,8 @@ fn laid_out(model: &GraphModel, kind: &str) -> Vec<Value> {
     asked
         .into_iter()
         .map(|asked| {
-            let nodes = serde_json::to_string(&asked.nodes).expect("JSON");
-            let at = graph_layout::layout_positions(&asked.graph, &nodes).expect("lays out");
+            let graph = BASE64_STANDARD.decode(&asked.graph).expect("base64");
+            let at = graph_layout::layout_positions(&graph).expect("lays out");
             json!({
                 "definitionRef": asked.definition_ref,
                 "nodes": asked.nodes,

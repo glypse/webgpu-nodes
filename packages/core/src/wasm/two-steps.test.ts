@@ -48,6 +48,22 @@ describe("the layout in its own module", () => {
 		expect(positionsOf(model, expected)).toEqual(expected);
 	});
 
+	test("gives the same positions where the browser has no base64 decoder", async () => {
+		const decoder = Object.getOwnPropertyDescriptor(Uint8Array, "fromBase64");
+		Object.defineProperty(Uint8Array, "fromBase64", { value: undefined, configurable: true });
+		try {
+			const model = demo();
+			const expected = recorded("demo-layout.json") as Record<
+				string,
+				Record<string, [number, number]>
+			>;
+			expect(await model.layout(LAYOUT_PROJECT)).toBe(true);
+			expect(positionsOf(model, expected)).toEqual(expected);
+		} finally {
+			if (decoder) Object.defineProperty(Uint8Array, "fromBase64", decoder);
+		}
+	});
+
 	test("is one undo step", async () => {
 		const model = demo();
 		const before = model.getProjectJson();

@@ -2,9 +2,9 @@
 
 /**
  * What a document's layout asks of the layout engine, for a build that has none: the ELK graph
- * as JSON text, the nodes it holds (their ids, in the order the answer numbers them) with their
- * sizes (`width, height` for each), and the ids the layout made for the reroutes that split
- * branching outputs, in the order it made them.
+ * in the engine's binary form (as base64 text), the nodes it holds (their ids, in the order the
+ * answer numbers them) with their sizes (`width, height` for each), and the ids the layout made
+ * for the reroutes that split branching outputs, in the order it made them.
  */
 export type LayoutGraph = {
 	definitionRef: string;
