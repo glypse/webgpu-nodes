@@ -371,6 +371,44 @@ export async function waitForPicture(
 	if (seen !== true) throw new Error(`timed out waiting for ${what}`);
 }
 
+/**
+ * Starts recording, in the page, what the editor draws: the nodes and links
+ * after every frame and every DOM change. `takeLinkGaps` reads it. The
+ * recording sees a frame in which nodes are drawn and the links aren't, as
+ * long as links were drawn before it.
+ */
+export async function watchLinks(view: Bun.WebView, node: string, edge: string): Promise<void> {
+	await view.evaluate(`(() => {
+		window.__linkWatch?.stop();
+		const watch = { gaps: [], seen: false, stopped: false, stop() { this.stopped = true; observer.disconnect(); } };
+		const look = (kind) => {
+			const nodes = document.querySelectorAll(${JSON.stringify(node)}).length;
+			const links = document.querySelectorAll(${JSON.stringify(edge)}).length;
+			if (links > 0) watch.seen = true;
+			else if (watch.seen && nodes > 0) watch.gaps.push(kind + ": " + nodes + " nodes, no links, at " + Math.round(performance.now()));
+		};
+		const frame = () => {
+			if (watch.stopped) return;
+			look("frame");
+			requestAnimationFrame(frame);
+		};
+		const observer = new MutationObserver(() => look("change"));
+		observer.observe(document.body, { subtree: true, childList: true });
+		requestAnimationFrame(frame);
+		window.__linkWatch = watch;
+	})()`);
+}
+
+/** The frames and changes `watchLinks` saw with nodes drawn and no links, and forgets them. */
+export async function takeLinkGaps(view: Bun.WebView): Promise<string[]> {
+	return evaluateJson<string[]>(view, `JSON.stringify(window.__linkWatch.gaps.splice(0))`);
+}
+
+/** Stops what `watchLinks` started. */
+export async function stopWatchingLinks(view: Bun.WebView): Promise<void> {
+	await view.evaluate(`window.__linkWatch?.stop()`);
+}
+
 /** Resolves after two animation frames, so the frame that follows an edit has been drawn. */
 export async function settleFrames(view: Bun.WebView): Promise<void> {
 	await view.evaluate(
@@ -400,39 +438,50 @@ export async function centerOf(
 /**
  * Like `centerOf`, once the element has stopped moving (a popover sliding in, a node
  * still being laid out) and is the one a click there would reach, not one drawn over it.
- * The test then clicks where a person could.
+ * The test then clicks where a person could. With `text`, the element is the first of
+ * `selector` whose text starts with it; with `left`, the point is that far from its left
+ * edge, not its centre.
  */
 export async function settledCenterOf(
 	view: Bun.WebView,
 	selector: string,
-	timeoutMs = 15_000,
+	{ text, left }: { text?: string; left?: number } = {},
 ): Promise<{ x: number; y: number }> {
 	const found: unknown = await view.evaluate(`new Promise((resolve) => {
-		const end = performance.now() + ${String(timeoutMs)};
+		const end = performance.now() + 15_000;
+		const wanted = ${JSON.stringify(text ?? null)};
+		const left = ${JSON.stringify(left ?? null)};
+		let reached = "nothing found";
 		let last = "";
 		let still = 0;
 		const check = () => {
-			const el = document.querySelector(${JSON.stringify(selector)});
+			const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find(
+				(e) => wanted === null || (e.textContent ?? "").trim().startsWith(wanted),
+			);
 			let at = null;
 			if (el) {
 				const r = el.getBoundingClientRect();
 				const key = [r.left, r.top, r.width, r.height].join();
 				still = key === last ? still + 1 : 0;
 				last = key;
-				const x = r.left + r.width / 2;
+				const x = r.left + (left ?? r.width / 2);
 				const y = r.top + r.height / 2;
 				const hit = document.elementFromPoint(x, y);
+				reached = "at " + [x, y].map(Math.round) + ": " + (hit?.cloneNode().outerHTML ?? "outside the page");
 				if (still >= 3 && r.width > 0 && hit && el.contains(hit)) at = { x, y };
 			} else {
 				still = 0;
 			}
-			if (at || performance.now() > end) resolve(JSON.stringify(at));
+			if (at || performance.now() > end) resolve(JSON.stringify({ at, reached }));
 			else requestAnimationFrame(check);
 		};
 		check();
 	})`);
-	const at = JSON.parse(String(found)) as { x: number; y: number } | null;
-	if (!at) throw new Error(`${selector} never stood still where a click reaches it`);
+	const { at, reached } = JSON.parse(String(found)) as {
+		at: { x: number; y: number } | null;
+		reached: string;
+	};
+	if (!at) throw new Error(`${selector} never stood still where a click reaches it (${reached})`);
 	return at;
 }
 
@@ -468,4 +517,42 @@ export async function drag(
 		);
 	}
 	await send("mouseReleased", to, 0);
+}
+
+/** Whether the question about replacing the open project is shown. */
+export const REPLACE_QUESTION_SHOWN = `[...document.querySelectorAll('[role="alertdialog"]')].some((e) => (e.textContent ?? "").includes("Replace the open project?"))`;
+
+/**
+ * File → Upload, which `choose` clicks, with the picker answering with the bundle
+ * `base64`. Returns whether the editor asks before replacing the open project: the
+ * question is drawn within two frames of the pick, or not at all.
+ */
+export async function pickBundle(
+	view: Bun.WebView,
+	base64: string,
+	choose: () => Promise<void>,
+): Promise<boolean> {
+	await view.evaluate(`(() => {
+		window.__picker = HTMLInputElement.prototype.click;
+		window.__picked = new Promise((resolve) => {
+			HTMLInputElement.prototype.click = function () {
+				if (this.type !== "file") return window.__picker.call(this);
+				const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
+				const transfer = new DataTransfer();
+				transfer.items.add(new File([bytes], "project.zip", { type: "application/zip" }));
+				this.files = transfer.files;
+				this.dispatchEvent(new Event("change"));
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+			};
+		});
+	})()`);
+	try {
+		await choose();
+		return await evaluateJson<boolean>(
+			view,
+			`window.__picked.then(() => JSON.stringify(${REPLACE_QUESTION_SHOWN}))`,
+		);
+	} finally {
+		await view.evaluate(`HTMLInputElement.prototype.click = window.__picker`);
+	}
 }

@@ -13,7 +13,9 @@ import { join } from "node:path";
 import {
 	evaluateJson,
 	openEditor,
+	pickBundle,
 	type Preview,
+	settledCenterOf,
 	settleFrames,
 	startPreview,
 	takeConsoleErrors,
@@ -366,23 +368,11 @@ async function saveBundle(): Promise<string> {
 	}
 }
 
-/** File → Upload, with the picker answering with the bundle `base64`. */
+/** File → Upload with the bundle `base64`, replacing the open project if the editor asks. */
 async function uploadBundle(base64: string) {
-	await view.evaluate(`(() => {
-		window.__picker = HTMLInputElement.prototype.click;
-		HTMLInputElement.prototype.click = function () {
-			if (this.type !== "file") return window.__picker.call(this);
-			const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
-			const transfer = new DataTransfer();
-			transfer.items.add(new File([bytes], "project.zip", { type: "application/zip" }));
-			this.files = transfer.files;
-			this.dispatchEvent(new Event("change"));
-		};
-	})()`);
-	try {
-		await menuItem("File", "Upload");
-	} finally {
-		await view.evaluate(`HTMLInputElement.prototype.click = window.__picker`);
+	if (await pickBundle(view, base64, () => menuItem("File", "Upload"))) {
+		const at = await settledCenterOf(view, '[role="alertdialog"] button', { text: "Replace" });
+		await view.click(at.x, at.y);
 	}
 }
 

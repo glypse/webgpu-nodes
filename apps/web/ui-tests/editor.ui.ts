@@ -16,14 +16,19 @@ import {
 	drag,
 	evaluateJson,
 	openEditor,
+	pickBundle,
 	type Preview,
+	REPLACE_QUESTION_SHOWN,
 	settledCenterOf,
 	settleFrames,
 	startPreview,
+	stopWatchingLinks,
 	takeConsoleErrors,
+	takeLinkGaps,
 	waitFor,
 	waitForJson,
 	waitForPicture,
+	watchLinks,
 } from "./harness";
 
 // A browser start and the editor's first render take longer than Bun's 5 s default.
@@ -114,11 +119,8 @@ async function redo() {
 
 /** Selects a node by clicking its left edge, clear of the header controls and the buttons. */
 async function selectNode(selector: string) {
-	const rect = await evaluateJson<{ left: number; top: number; height: number }>(
-		view,
-		`JSON.stringify(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`,
-	);
-	await view.click(rect.left + 3, rect.top + rect.height / 2);
+	const at = await settledCenterOf(view, selector, { left: 3 });
+	await view.click(at.x, at.y);
 	await waitFor(
 		view,
 		`document.querySelector(${JSON.stringify(selector)}).classList.contains("selected")`,
@@ -235,6 +237,30 @@ async function drawn(): Promise<Drawn> {
 	return evaluateJson<Drawn>(
 		view,
 		`JSON.stringify({ nodes: document.querySelectorAll(${JSON.stringify(NODE)}).length, edges: document.querySelectorAll(${JSON.stringify(EDGE)}).length })`,
+	);
+}
+
+/**
+ * What the view draws once it has stopped changing for 300 ms: a view just entered
+ * draws its links only after SvelteFlow has measured the nodes.
+ */
+async function settledDrawn(): Promise<Drawn> {
+	return evaluateJson<Drawn>(
+		view,
+		`new Promise((resolve) => {
+			const count = () => document.querySelectorAll(${JSON.stringify(NODE)}).length + "," + document.querySelectorAll(${JSON.stringify(EDGE)}).length;
+			let last = count();
+			let since = performance.now();
+			const check = () => {
+				const now = count();
+				if (now !== last) { last = now; since = performance.now(); }
+				if (performance.now() - since > 300) {
+					const [nodes, edges] = now.split(",").map(Number);
+					resolve(JSON.stringify({ nodes, edges }));
+				} else requestAnimationFrame(check);
+			};
+			check();
+		})`,
 	);
 }
 
@@ -530,7 +556,7 @@ describe("group navigation", () => {
 	test("leaving two nested groups, one level at a time, draws the root's links again", async () => {
 		await startTest();
 		await enterGroupWithButton();
-		const outer = await drawn();
+		const outer = await settledDrawn();
 		await enterGroupWithButton();
 		await waitForDepth(2);
 		await leaveByExitButton(1);
@@ -597,43 +623,54 @@ describe("library groups", () => {
 	});
 });
 
-/** File → Upload, with the picker answering with the bundle `base64`. */
-async function uploadBundle(target: Bun.WebView, base64: string) {
-	await target.evaluate(`(() => {
-		window.__picker = HTMLInputElement.prototype.click;
-		HTMLInputElement.prototype.click = function () {
-			if (this.type !== "file") return window.__picker.call(this);
-			const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
-			const transfer = new DataTransfer();
-			transfer.items.add(new File([bytes], "project.zip", { type: "application/zip" }));
-			this.files = transfer.files;
-			this.dispatchEvent(new Event("change"));
-		};
-	})()`);
-	try {
+/** File → Upload with the bundle `base64`, up to the picked file: whether the editor asks first. */
+function pickOver(target: Bun.WebView, base64: string): Promise<boolean> {
+	return pickBundle(target, base64, async () => {
 		await openMenuWith(target, '[role="menubar"] button', "File", "Upload");
 		await clickText(target, '[role="menuitem"]', "Upload");
-	} finally {
-		await target.evaluate(`HTMLInputElement.prototype.click = window.__picker`);
-	}
+	});
 }
 
 /**
- * Clicks a button until its menu shows an item: a click that lands while a
- * preview frame holds the main thread can be dropped.
+ * File → Upload with the bundle `base64`. A project with unsaved changes asks
+ * first, and these callers mean to replace it, so they answer Replace.
+ */
+async function uploadBundle(target: Bun.WebView, base64: string) {
+	if (await pickOver(target, base64)) {
+		await clickText(target, '[role="alertdialog"] button', "Replace");
+	}
+	// The menu and the question close with an animation, in which their backdrop still takes clicks.
+	await waitFor(
+		target,
+		`!document.querySelector('[role="menu"], [role="alertdialog"], [role="menubar"] [aria-expanded="true"]')`,
+		"the menu and the question closed",
+	);
+}
+
+/** File → Save's bundle, as base64. */
+async function saveBundle(): Promise<string> {
+	const { name, base64 } = await catchZipDownload(view, async () => {
+		await openMenuWith(view, '[role="menubar"] button', "File", "Save");
+		await clickText(view, '[role="menuitem"]', "Save");
+	});
+	expect(name).toBe("webGpuNodesProject.wgnodes");
+	return base64;
+}
+
+/**
+ * Opens the menu at the first of `selector` whose text starts with `text`, once
+ * it has stopped moving, and checks that it shows `item`: one click, so a lost
+ * click fails the test instead of being retried.
  */
 async function openMenuWith(view: Bun.WebView, selector: string, text: string, item: string) {
-	const shown = `[...document.querySelectorAll('[role="menuitem"]')].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(item)}))`;
-	for (let attempt = 1; ; attempt++) {
-		await clickText(view, selector, text);
-		try {
-			await waitFor(view, shown, `"${item}" in the menu`, 5_000);
-			return;
-		} catch (error) {
-			if (attempt === 3) throw error;
-			await view.press("Escape");
-		}
-	}
+	const at = await settledCenterOf(view, selector, { text });
+	await view.click(at.x, at.y);
+	await waitFor(
+		view,
+		`[...document.querySelectorAll('[role="menuitem"]')].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(item)}))`,
+		`"${item}" in the menu`,
+		5_000,
+	);
 }
 
 /**
@@ -1062,17 +1099,80 @@ async function catchZipDownload(
 	}
 }
 
-describe("deleting after a project is loaded over the open one", () => {
-	/** The bundle File → Save makes, as base64. */
-	async function saveBundle(): Promise<string> {
-		const { name, base64 } = await catchZipDownload(view, async () => {
-			await openMenuWith(view, '[role="menubar"] button', "File", "Save");
-			await clickText(view, '[role="menuitem"]', "Save");
-		});
-		expect(name).toBe("webGpuNodesProject.wgnodes");
-		return base64;
+describe("replacing the open project", () => {
+	/**
+	 * Leaves the open project with a node the saved scene lacks, unsaved: a project
+	 * picked over it is one that asks first. Returns the picked project's bundle and
+	 * the drawn view of the open project, from before the node was added.
+	 */
+	async function unsavedOverPicked(): Promise<{ other: string; before: Drawn }> {
+		await addNode("sin", SIN);
+		const other = await saveBundle();
+		await undo();
+		return { other, before: await drawn() };
 	}
 
+	test("asks before a picked project replaces unsaved changes, and Cancel keeps the open one", async () => {
+		await startTest();
+		const original = await saveBundle();
+		const { other, before } = await unsavedOverPicked();
+
+		expect(await pickOver(view, other)).toBe(true);
+		await waitFor(
+			view,
+			`document.activeElement?.textContent?.trim() === "Cancel"`,
+			"Cancel focused in the question",
+		);
+		await expectDrawn(before, "the open project kept while the question is shown");
+
+		await clickText(view, '[role="alertdialog"] button', "Cancel");
+		await waitFor(view, `!(${REPLACE_QUESTION_SHOWN})`, "the question closed");
+		await expectDrawn(before, "the open project kept after Cancel");
+
+		await uploadBundle(view, original);
+		await expectDrawn(loaded, "the scene back");
+		await expectNoErrors();
+	});
+
+	test("keeps its links drawn through an add, undo, redo, a save, the question and an upload", async () => {
+		await startTest();
+		const original = await saveBundle();
+		await watchLinks(view, NODE, EDGE);
+		try {
+			await addNode("sin", SIN);
+			const other = await saveBundle();
+			await undo();
+			await redo();
+			await undo();
+			expect(await pickOver(view, other)).toBe(true);
+			await clickText(view, '[role="alertdialog"] button', "Cancel");
+			await waitFor(view, `!(${REPLACE_QUESTION_SHOWN})`, "the question closed");
+			await uploadBundle(view, original);
+			await expectDrawn(loaded, "the scene back");
+			await settleFrames(view);
+			expect(await takeLinkGaps(view)).toEqual([]);
+		} finally {
+			await stopWatchingLinks(view);
+		}
+		await expectNoErrors();
+	});
+
+	test("replaces the open project with the picked one once the question is answered with Replace", async () => {
+		await startTest();
+		const original = await saveBundle();
+		const { other } = await unsavedOverPicked();
+
+		expect(await pickOver(view, other)).toBe(true);
+		await clickText(view, '[role="alertdialog"] button', "Replace");
+		await expectDrawn({ nodes: loaded.nodes + 1, edges: loaded.edges }, "the picked project");
+
+		await uploadBundle(view, original);
+		await expectDrawn(loaded, "the scene back");
+		await expectNoErrors();
+	});
+});
+
+describe("deleting after a project is loaded over the open one", () => {
 	/** The ends of each link drawn, by link id: its source and its target node. */
 	async function linkEnds(): Promise<Record<string, string[]>> {
 		return evaluateJson<Record<string, string[]>>(
@@ -1242,7 +1342,7 @@ describe("one undo step per action", () => {
 	test("undoes a whole scrub of a value at once", async () => {
 		await startTest();
 		const original = await markSpeed();
-		const from = await centerOf(view, SPEED);
+		const from = await settledCenterOf(view, SPEED);
 		await drag(view, from, { x: from.x + 60, y: from.y }, 20);
 		await settleFrames(view);
 		expect(await view.evaluate(`document.querySelector("${SPEED}").value`)).not.toBe(original);
@@ -1526,22 +1626,14 @@ describe("compute zones", () => {
 	}
 
 	/**
-	 * Opens a select and picks `option`, retrying while the sheet is still sliding
-	 * in or the option list is still moving, until `done` holds.
+	 * Opens a select and picks `option` once both have stopped moving, then waits
+	 * for `done`: one attempt, as `pickType` makes, so a lost click fails the test.
 	 */
 	async function pickFromSelect(trigger: string, option: string, done: string, what: string) {
-		const shown = `[...document.querySelectorAll('[role="option"]')].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(option)}))`;
-		for (let attempt = 1; ; attempt++) {
-			await clickAt(trigger);
-			try {
-				await waitFor(view, shown, `"${option}" in the menu`, 2_000);
-				await clickText(view, '[role="option"]', option);
-				await waitFor(view, done, what, 2_000);
-				return;
-			} catch (error) {
-				if (attempt === 5) throw error;
-			}
-		}
+		await clickAt(trigger);
+		const at = await settledCenterOf(view, '[role="option"]', { text: option });
+		await view.click(at.x, at.y);
+		await waitFor(view, done, what);
 	}
 
 	test("creates a compute zone, draws it in its colour, and sets its workgroup size", async () => {

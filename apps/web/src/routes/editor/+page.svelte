@@ -32,6 +32,8 @@
 		document.getElementById("loading-shell")?.remove();
 		// The layout engine and the code printer load apart from the core, once the browser is idle.
 		preloadEditorModules();
+		// The library groups' types, which the first link menu would otherwise work out.
+		graph.warmLibraryTypes();
 	});
 
 	const devTools = new DevTools(dev);
@@ -56,8 +58,19 @@
 		live.disconnect();
 	});
 
+	/** The project file picked over unsaved changes, until the user says to replace the open one. */
+	let pendingUpload = $state<File | null>(null);
+
 	async function handleUpload() {
 		const [file] = await pickFiles({ accept: BUNDLE_EXTENSIONS.project });
+		if (!file) return;
+		if (graph.hasUnsavedChanges()) pendingUpload = file;
+		else await graph.upload(file);
+	}
+
+	async function confirmUpload() {
+		const file = pendingUpload;
+		pendingUpload = null;
 		if (file) await graph.upload(file);
 	}
 
@@ -433,6 +446,31 @@
 					}}
 				>
 					OK
+				</AlertDialog.Action>
+			</AlertDialog.Footer>
+		</AlertDialog.Content>
+	</AlertDialog.Root>
+	<AlertDialog.Root
+		bind:open={
+			() => pendingUpload !== null,
+			(open) => {
+				if (!open) pendingUpload = null;
+			}
+		}
+	>
+		<AlertDialog.Content interactOutsideBehavior="ignore" showCloseButton={false}>
+			<AlertDialog.Header>
+				<AlertDialog.Title>Replace the open project?</AlertDialog.Title>
+				<AlertDialog.Description>
+					Changes made since the project was last saved will be lost.
+				</AlertDialog.Description>
+			</AlertDialog.Header>
+			<AlertDialog.Footer>
+				<AlertDialog.Cancel class={buttonVariants({ variant: "outline" })}>
+					Cancel
+				</AlertDialog.Cancel>
+				<AlertDialog.Action class={buttonVariants()} onclick={confirmUpload}>
+					Replace
 				</AlertDialog.Action>
 			</AlertDialog.Footer>
 		</AlertDialog.Content>
