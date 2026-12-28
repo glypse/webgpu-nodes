@@ -57,6 +57,13 @@ use wasm_bindgen::prelude::*;
 // talc, the player binary's allocator, slows down with every edit in the core's large heap.
 const _: () = assert!(!player_core::OWN_ALLOCATOR);
 
+/// A plan allocates millions of small blocks: with these lists it is made faster than with
+/// dlmalloc alone (measured in `docs/plans/faster-edits.md`, idea 8).
+#[cfg(target_arch = "wasm32")]
+#[global_allocator]
+static ALLOCATOR: size_class_alloc::SizeClasses<std::alloc::System> =
+    size_class_alloc::SizeClasses::new(std::alloc::System);
+
 mod audio;
 mod color;
 mod group_text_analysis;

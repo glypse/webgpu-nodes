@@ -1,0 +1,9 @@
+[package]
+name = "size-class-alloc"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "The core WebAssembly module's allocator: free lists by size class over the default allocator"
+
+[lints]
+workspace = true

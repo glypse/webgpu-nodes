@@ -3526,6 +3526,21 @@ impl<'a, 'g: 'a> DocumentLinks<'_, 'a, 'g> {
             .chain([node.id.clone()])
             .collect();
         let child = state.sources.instance(&path)?;
+        let probe = self
+            .probe
+            .filter(|p| p.path.first() == Some(&node.id))
+            .map(Probe::inner);
+        // Looking into a group costs about what emitting it does. A call with no
+        // probe in it, nothing decided and every output read leaves nothing out.
+        if probe.is_none()
+            && child.constants.is_empty()
+            && definition
+                .outputs
+                .iter()
+                .all(|o| read.contains(o.id.as_str()))
+        {
+            return None;
+        }
         let descriptor = self.instance.descriptor(node);
         let absent = absent_fallbacks(&descriptor, |input| {
             input_present(
@@ -3536,36 +3551,19 @@ impl<'a, 'g: 'a> DocumentLinks<'_, 'a, 'g> {
                 |node, input| self.link_into(node, input),
             )
         });
-        let bindings = self
-            .instance
-            .types(node)
-            .bindings
-            .clone()
-            .unwrap_or_default();
-        let constants = child.constants.clone();
-        let probe = self
-            .probe
-            .filter(|p| p.path.first() == Some(&node.id))
-            .map(Probe::inner);
-        // Looking into a group costs about what emitting it does. A call with no
-        // probe in it, nothing decided and every output read leaves nothing out.
-        if probe.is_none()
-            && constants.is_empty()
-            && definition
-                .outputs
-                .iter()
-                .all(|o| read.contains(o.id.as_str()))
-        {
-            return None;
-        }
         let hoists = probe.is_none() && hoists_in(state, definition_ref, &path);
         let key = LiveInputsCall {
             definition: definition_ref.to_owned(),
-            bindings: bindings.clone(),
+            bindings: self
+                .instance
+                .types(node)
+                .bindings
+                .clone()
+                .unwrap_or_default(),
             textures: texture_fingerprint(state, definition_ref, &path),
             hoisting: hoists.then(|| child.id),
-            constants: constants.clone(),
-            absent: absent.clone(),
+            constants: child.constants.clone(),
+            absent,
             read: read.iter().map(|h| (*h).to_owned()).collect(),
             probe: probe.as_ref().map_or_else(String::new, Probe::key),
         };
@@ -3576,8 +3574,8 @@ impl<'a, 'g: 'a> DocumentLinks<'_, 'a, 'g> {
         let asked_from = state.frame_reads_now();
         let scope = BodyScope {
             path: &path,
-            absent_inputs: &absent,
-            constants: &constants,
+            absent_inputs: &key.absent,
+            constants: &key.constants,
             workgroup_scope: "",
             hoists,
         };
@@ -4145,7 +4143,7 @@ fn hoists_in_decided<'g>(
         digest: super::reads::scan_digest(instance),
     });
     let caller = state.sources.parent(instance);
-    let varying: Vec<String> = match (&caller, instance.parent) {
+    let varying: Vec<&str> = match (&caller, instance.parent) {
         (Some(caller), Some((_, node))) => definition
             .inputs
             .iter()
@@ -4159,7 +4157,7 @@ fn hoists_in_decided<'g>(
                 });
                 answer
             })
-            .map(|h| h.id.clone())
+            .map(|h| h.id.as_str())
             .collect(),
         _ => Vec::new(),
     };
