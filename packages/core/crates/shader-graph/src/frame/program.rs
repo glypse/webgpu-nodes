@@ -17,8 +17,8 @@ use super::reuse::{FrameReuse, Kept, Reusing};
 use super::upstream::visit_upstream;
 use crate::assets::frame_interval;
 use crate::codegen::{
-    CodegenGraph, UniformInput, UniformValue, ident_suffix, param_value, uniform_name,
-    uniform_value,
+    CodegenGraph, UniformId, UniformInput, UniformNames, UniformValue, ident_suffix, param_value,
+    uniform_name, uniform_value,
 };
 use crate::given::given_inputs;
 use crate::graph::{GROUP_INPUT, GraphNode, NODE_GROUP, REROUTE, ROOT_ID};
@@ -58,7 +58,7 @@ pub enum FrameSource {
     /// The value of a Block to Frame node, by its id.
     Block(String),
     /// An input value that's a uniform, so editing it doesn't recompile.
-    Uniform(String),
+    Uniform(UniformId),
 }
 
 impl fmt::Display for FrameSource {
@@ -73,7 +73,10 @@ impl fmt::Display for FrameSource {
             Self::TextureSize(id) => write!(f, "texture-size:{id}"),
             Self::BufferLength(id) => write!(f, "buffer-length:{id}"),
             Self::Block(id) => write!(f, "block:{id}"),
-            Self::Uniform(name) => write!(f, "uniform:{name}"),
+            Self::Uniform(id) => match crate::codegen::uniform_names::current() {
+                Some(names) => names.with_name(*id, |name| write!(f, "uniform:{name}")),
+                None => write!(f, "uniform:#{}", id.index()),
+            },
         }
     }
 }
@@ -103,7 +106,8 @@ impl FrameSource {
                 } else if let Some(id) = text.strip_prefix("block:") {
                     Self::Block(id.to_owned())
                 } else {
-                    Self::Uniform(text.strip_prefix("uniform:")?.to_owned())
+                    let name = text.strip_prefix("uniform:")?;
+                    Self::Uniform(crate::codegen::uniform_names::current()?.intern(name))
                 }
             }
         })
@@ -385,17 +389,53 @@ pub struct FrameStep {
 
 /// The frame values a plan needs, as steps each reading only earlier ones
 /// (or the body of the loop they're in).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct FrameProgram {
     /// Shared with the programs of later plans that reuse them.
     pub steps: Vec<Rc<FrameStep>>,
+    /// The names of the uniforms the steps read, which they hold by number.
+    pub names: Rc<UniformNames>,
+}
+
+#[derive(Serialize)]
+struct ProgramOut<'a> {
+    steps: &'a [Rc<FrameStep>],
+}
+
+#[derive(Deserialize)]
+struct ProgramIn {
+    steps: Vec<Rc<FrameStep>>,
+}
+
+impl Serialize for FrameProgram {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let _writing = crate::codegen::uniform_names::Writing::with(&self.names);
+        ProgramOut { steps: &self.steps }.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for FrameProgram {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let names = UniformNames::new();
+        let _writing = crate::codegen::uniform_names::Writing::with(&names);
+        let ProgramIn { steps } = ProgramIn::deserialize(deserializer)?;
+        Ok(Self { steps, names })
+    }
 }
 
 impl FrameProgram {
     pub fn new(steps: Vec<FrameStep>) -> Self {
         Self {
             steps: steps.into_iter().map(Rc::new).collect(),
+            names: UniformNames::new(),
         }
+    }
+
+    /// Runs `f`, in which a step of this program serialises its uniforms by name, as the program
+    /// does.
+    pub fn with_names<R>(&self, f: impl FnOnce() -> R) -> R {
+        let _writing = crate::codegen::uniform_names::Writing::with(&self.names);
+        f()
     }
 
     /// Every input the program reads, in step order.
@@ -705,8 +745,8 @@ struct State {
     sized: BTreeMap<String, TextureSource>,
     /// The buffers whose lengths the program reads, by id.
     buffers: BTreeMap<String, BufferSource>,
-    uniforms: FxIndexMap<String, UniformValue>,
-    uniform_inputs: FxIndexMap<String, UniformInput>,
+    uniforms: FxIndexMap<UniformId, UniformValue>,
+    uniform_inputs: FxIndexMap<UniformId, UniformInput>,
     /// Whether each instance's unlinked inputs are uniforms, by `Instance::id`.
     scoped: FxHashMap<u32, bool>,
     /// What node steps share of their node's types, by the types' address
@@ -735,6 +775,8 @@ pub struct FrameCompiler<'g> {
     texture_size: bool,
     state: RefCell<State>,
     reusing: Option<Rc<Reusing<'g>>>,
+    /// The names of its uniforms, those of the earlier plan it reuses or its own.
+    names: Rc<UniformNames>,
 }
 
 impl<'g> FrameCompiler<'g> {
@@ -765,6 +807,9 @@ impl<'g> FrameCompiler<'g> {
                 )
             })
             .map(|(reuse, program)| Rc::new(Reusing::new(reuse, program)));
+        let names = reusing
+            .as_ref()
+            .map_or_else(UniformNames::new, |r| r.program.names.clone());
         let mut state = State::default();
         if let Some(reusing) = &reusing {
             (state.steps, state.dynamics) = reusing.prefix();
@@ -772,6 +817,7 @@ impl<'g> FrameCompiler<'g> {
         let analysis = FrameValueAnalysis::reusing(graph, sources.clone(), reusing.clone());
         let compiler = Rc::new(Self {
             reusing,
+            names,
             state: RefCell::new(state),
             graph,
             analysis,
@@ -784,13 +830,18 @@ impl<'g> FrameCompiler<'g> {
         compiler
     }
 
+    /// The names of its uniforms.
+    pub fn names(&self) -> &Rc<UniformNames> {
+        &self.names
+    }
+
     /// The values of the uniforms its program reads.
-    pub fn uniforms(&self) -> Vec<(String, UniformValue)> {
+    pub fn uniforms(&self) -> Vec<(UniformId, UniformValue)> {
         self.state
             .borrow()
             .uniforms
             .iter()
-            .map(|(n, v)| (n.clone(), v.clone()))
+            .map(|(n, v)| (*n, v.clone()))
             .collect()
     }
 
@@ -799,8 +850,8 @@ impl<'g> FrameCompiler<'g> {
     pub fn with_uniforms<R>(
         &self,
         f: impl FnOnce(
-            &IndexMap<String, UniformValue, rustc_hash::FxBuildHasher>,
-            &IndexMap<String, UniformInput, rustc_hash::FxBuildHasher>,
+            &IndexMap<UniformId, UniformValue, rustc_hash::FxBuildHasher>,
+            &IndexMap<UniformId, UniformInput, rustc_hash::FxBuildHasher>,
         ) -> R,
     ) -> R {
         let state = self.state.borrow();
@@ -813,8 +864,8 @@ impl<'g> FrameCompiler<'g> {
         &self,
         f: impl FnOnce(
             &[Rc<FrameStep>],
-            &IndexMap<String, UniformValue, rustc_hash::FxBuildHasher>,
-            &IndexMap<String, UniformInput, rustc_hash::FxBuildHasher>,
+            &IndexMap<UniformId, UniformValue, rustc_hash::FxBuildHasher>,
+            &IndexMap<UniformId, UniformInput, rustc_hash::FxBuildHasher>,
         ) -> R,
     ) -> R {
         let state = self.state.borrow();
@@ -822,12 +873,12 @@ impl<'g> FrameCompiler<'g> {
     }
 
     /// The inputs the uniforms its program reads are, by uniform name, in the order made.
-    pub fn uniform_inputs(&self) -> Vec<(String, UniformInput)> {
+    pub fn uniform_inputs(&self) -> Vec<(UniformId, UniformInput)> {
         self.state
             .borrow()
             .uniform_inputs
             .iter()
-            .map(|(n, i)| (n.clone(), i.clone()))
+            .map(|(n, i)| (*n, i.clone()))
             .collect()
     }
 
@@ -845,6 +896,7 @@ impl<'g> FrameCompiler<'g> {
     pub fn program(&self) -> FrameProgram {
         FrameProgram {
             steps: self.state.borrow().steps.clone(),
+            names: self.names.clone(),
         }
     }
 
@@ -950,6 +1002,7 @@ impl<'g> FrameCompiler<'g> {
                 state.made.clear();
                 std::mem::take(&mut state.steps)
             },
+            names: self.names.clone(),
         }
     }
 
@@ -1049,7 +1102,7 @@ impl<'g> FrameCompiler<'g> {
             InputFrom::Source {
                 source: FrameSource::Uniform(name),
             } => {
-                self.import_uniform(reusing, name);
+                self.import_uniform(reusing, *name);
                 return;
             }
             _ => return,
@@ -1064,7 +1117,7 @@ impl<'g> FrameCompiler<'g> {
                 InputFrom::Ref { reference } => stack.push(reference.step),
                 InputFrom::Source {
                     source: FrameSource::Uniform(name),
-                } => self.import_uniform(reusing, name),
+                } => self.import_uniform(reusing, *name),
                 _ => {}
             };
             match &steps[at].kind {
@@ -1139,25 +1192,26 @@ impl<'g> FrameCompiler<'g> {
     }
 
     /// Registers a uniform an earlier plan's value reads, as that plan did.
-    fn import_uniform(&self, reusing: &Reusing<'g>, name: &str) {
+    fn import_uniform(&self, reusing: &Reusing<'g>, name: UniformId) {
         // One this plan registered itself holds the value now, and the earlier plan may not hold
         // it: a step it kept that nothing read is found again by a value read from the same
         // place.
-        if self.state.borrow().uniform_inputs.contains_key(name) {
+        if self.state.borrow().uniform_inputs.contains_key(&name) {
             return;
         }
         let previous = reusing.previous;
-        let Some(input) = previous.uniform_inputs.get(name) else {
+        let Some(input) = previous.uniform_inputs.get(&name) else {
             debug_assert!(
                 false,
-                "the earlier plan reads a uniform it doesn't hold: {name}"
+                "the earlier plan reads a uniform it doesn't hold: {}",
+                self.names.name(name)
             );
             return;
         };
         let mut state = self.state.borrow_mut();
-        state.uniform_inputs.insert(name.to_owned(), input.clone());
-        if let Some(value) = previous.uniforms.get(name) {
-            state.uniforms.insert(name.to_owned(), value.clone());
+        state.uniform_inputs.insert(name, input.clone());
+        if let Some(value) = previous.uniforms.get(&name) {
+            state.uniforms.insert(name, value.clone());
         }
     }
 
@@ -1756,8 +1810,8 @@ impl<'g> FrameCompiler<'g> {
             let def = descriptor.inputs.iter().find(|i| i.id == input_id);
             if def.is_none_or(|d| input_control(d, ty).is_uniform()) {
                 let input = UniformInput {
-                    node: node.id.clone(),
-                    input: input_id.to_owned(),
+                    node: node.id.as_str().into(),
+                    input: input_id.into(),
                     ty,
                     fallback: descriptor.default_value(input_id).cloned(),
                 };
@@ -1777,8 +1831,8 @@ impl<'g> FrameCompiler<'g> {
         let ty = make_type(ScalarKind::F32, param.value.len());
         if self.scoped(instance) {
             let input = UniformInput {
-                node: node_id.to_owned(),
-                input: param.key.clone(),
+                node: node_id.into(),
+                input: param.key.as_str().into(),
                 ty,
                 fallback: None,
             };
@@ -1791,20 +1845,20 @@ impl<'g> FrameCompiler<'g> {
 
     /// Records a uniform the program reads, by its name, and returns the name.
     /// Its value is replaced when the same input is read again.
-    fn register_uniform(&self, input: UniformInput, value: UniformValue) -> String {
-        let name = uniform_name(&input.node, &input.input);
+    fn register_uniform(&self, input: UniformInput, value: UniformValue) -> UniformId {
+        let name = self.names.intern(&uniform_name(&input.node, &input.input));
         let mut state = self.state.borrow_mut();
         // A name read again keeps its place and takes the new value.
         match state.uniforms.get_mut(&name) {
             Some(known) => *known = value,
             None => {
-                state.uniforms.insert(name.clone(), value);
+                state.uniforms.insert(name, value);
             }
         }
         match state.uniform_inputs.get_mut(&name) {
             Some(known) => *known = input,
             None => {
-                state.uniform_inputs.insert(name.clone(), input);
+                state.uniform_inputs.insert(name, input);
             }
         }
         name

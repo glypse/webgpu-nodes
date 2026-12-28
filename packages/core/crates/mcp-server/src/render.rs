@@ -10,7 +10,7 @@ use player_core::player::{ColourSpace, FrameInputs, Player, Present, PresentTo};
 use player_wgpu::{Error as GpuError, FrameRequest, PlanInput, Renderer, shaders_from_render};
 use rmcp::model::{CallToolResult, ContentBlock};
 use shader_graph::assets::AssetKind;
-use shader_graph::codegen::{ShaderOptions, plan_uniforms, render_plan_wire_json, to_player_plan};
+use shader_graph::codegen::{ShaderOptions, render_plan_wire_json, to_player_plan};
 use shader_graph::graph::{ColorSpace, ROOT_ID};
 
 use crate::session::Loaded;
@@ -58,7 +58,7 @@ pub fn render(
         .map_err(|e| format!("The shaders can't be read: {e}"))?;
     let mut player = Player::load(player_plan, program)
         .map_err(|code| format!("The player can't load the plan (code {code})."))?;
-    let uniforms = plan_uniforms(&cached.plan, project)
+    let uniforms = shader_graph::codegen::plan_uniforms_text(&cached.plan, project)
         .into_iter()
         .map(|(name, value)| (name, value.values))
         .collect();

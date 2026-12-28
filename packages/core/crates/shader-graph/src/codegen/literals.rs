@@ -1,5 +1,6 @@
 use super::program::UniformScalar;
 use crate::types::{InputValue, ScalarKind, WgslType, scalar_number_of};
+use std::rc::Rc;
 
 /// WGSL identifiers can't contain characters like the dashes of a UUID.
 pub fn ident_suffix(id: &str) -> String {
@@ -146,8 +147,8 @@ pub fn uniform_name(node_id: &str, key: &str) -> String {
 /// type it's read as, and the value a node without one stores.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UniformInput {
-    pub node: String,
-    pub input: String,
+    pub node: Rc<str>,
+    pub input: Rc<str>,
     pub ty: WgslType,
     pub fallback: Option<InputValue>,
 }

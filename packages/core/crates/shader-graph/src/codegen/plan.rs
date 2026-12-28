@@ -26,6 +26,7 @@ use super::target::{
     ComputeBuffer, ComputeItem, ComputeZoneTarget, LoopStage, LoopTarget, RenderTextureTarget,
     ShaderTarget, SimulationStage, SimulationTarget,
 };
+use super::uniform_names::UniformId;
 use super::wire;
 use crate::assets::VideoPlayback;
 use crate::compatibility::NodePath;
@@ -285,14 +286,14 @@ pub fn plan_loops(nodes: &[PlanNode]) -> Vec<&LoopDecl> {
 /// How a frame is drawn. A pass is in the body of the innermost loop whose
 /// items or iteration it reads, directly or through other passes, and before
 /// all loops otherwise.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct RenderPlan {
     pub resources: Vec<ResourceDecl>,
     pub passes: Vec<PlanNode>,
     /// The uniform values of every pass: each program's block holds those it reads.
-    pub uniforms: Vec<(String, UniformValue)>,
+    pub uniforms: Vec<(UniformId, UniformValue)>,
     /// The unlinked inputs its uniforms hold, by uniform name, in the order they are met.
-    pub uniform_inputs: Vec<(String, UniformInput)>,
+    pub uniform_inputs: Vec<(UniformId, UniformInput)>,
     /// The frame values the passes' programs read, computed on the CPU for each pass.
     pub frame: FrameProgram,
 }
@@ -301,6 +302,22 @@ impl RenderPlan {
     /// The passes in the order they run; the last draws the frame.
     pub fn flat_passes(&self) -> Vec<&PassDecl> {
         plan_passes(&self.passes)
+    }
+
+    /// The uniforms' values by name, as answers and recorded results write them.
+    pub fn uniforms_text(&self) -> Vec<(String, UniformValue)> {
+        self.uniforms
+            .iter()
+            .map(|(id, value)| (self.frame.names.name(*id).to_string(), value.clone()))
+            .collect()
+    }
+
+    /// The uniform inputs by uniform name.
+    pub fn uniform_inputs_text(&self) -> Vec<(String, UniformInput)> {
+        self.uniform_inputs
+            .iter()
+            .map(|(id, input)| (self.frame.names.name(*id).to_string(), input.clone()))
+            .collect()
     }
 
     /// The pass drawing the frame.
@@ -497,8 +514,8 @@ pub struct GeneratedCompute {
     pub reads: PassReads,
     pub line_map: BTreeMap<String, Range<usize>>,
     /// The uniform values and unlinked inputs the program's uniform block holds.
-    pub uniforms: Vec<(String, UniformValue)>,
-    pub uniform_inputs: Vec<(String, UniformInput)>,
+    pub uniforms: Vec<(UniformId, UniformValue)>,
+    pub uniform_inputs: Vec<(UniformId, UniformInput)>,
     pub custom_refused: Vec<CustomRefusal>,
 }
 
@@ -565,7 +582,7 @@ fn generate_pass<'g>(
     match target {
         Some(ShaderTarget::ComputeZone(zone)) => {
             let source = generate_shader_with(graph, options, sources, target, size, frame, memo)?;
-            let (program, line_map) = zone.program(&source)?;
+            let (program, line_map) = zone.program(&source, frame.names())?;
             Ok(GeneratedPass::Compute(Box::new(GeneratedCompute {
                 program,
                 reads: source.reads,
@@ -604,8 +621,8 @@ struct PlanBuilder<'a, 'g> {
     resources: FxIndexMap<String, ResourceDecl>,
     /// The resources `declare_sized` made, which nothing but a frame step may read.
     declared: FxHashSet<String>,
-    uniforms: FxIndexMap<String, UniformValue>,
-    uniform_inputs: FxIndexMap<String, UniformInput>,
+    uniforms: FxIndexMap<UniformId, UniformValue>,
+    uniform_inputs: FxIndexMap<UniformId, UniformInput>,
     /// The loops each pass key's pass is inside of; a key is visited once.
     visited: FxHashMap<String, Inside>,
     /// The loops each texture made by a pass is inside of, by resource id.
@@ -637,11 +654,7 @@ impl<'g> PlanBuilder<'_, 'g> {
         };
         // Cheapest first, and the root before the frame compiler: asking it computes frame values,
         // which a graph that has changed may not want computed.
-        let removed = Removed::new(
-            uniform_inputs
-                .iter()
-                .map(|(_, u)| (u.node.as_str(), u.input.as_str())),
-        );
+        let removed = Removed::new(uniform_inputs.iter().map(|(_, u)| (&*u.node, &*u.input)));
         let env = StampEnv {
             project,
             defs: &self.memo.defs,
@@ -1561,15 +1574,16 @@ impl<'g> PlanBuilder<'_, 'g> {
         ) = match &*pass.source {
             GeneratedPass::Render(generated) => {
                 for (name, value) in &generated.uniforms {
-                    self.uniforms.insert(name.clone(), value.clone());
+                    self.uniforms.insert(*name, value.clone());
                 }
                 for (name, input) in &generated.uniform_inputs {
-                    self.uniform_inputs.insert(name.clone(), input.clone());
+                    self.uniform_inputs.insert(*name, input.clone());
                 }
                 let program = build_program(
                     &generated.fragment,
                     &generated.uniforms,
                     &super::program::ProgramParts {
+                        names: self.frame.names(),
                         textures: &generated.textures,
                         samplers: &generated.samplers,
                         buffers: &generated.buffers,
@@ -1591,10 +1605,10 @@ impl<'g> PlanBuilder<'_, 'g> {
             }
             GeneratedPass::Compute(generated) => {
                 for (name, value) in &generated.uniforms {
-                    self.uniforms.insert(name.clone(), value.clone());
+                    self.uniforms.insert(*name, value.clone());
                 }
                 for (name, input) in &generated.uniform_inputs {
-                    self.uniform_inputs.insert(name.clone(), input.clone());
+                    self.uniform_inputs.insert(*name, input.clone());
                 }
                 (
                     PassProgram::Compute(generated.program.clone()),
@@ -2385,12 +2399,12 @@ pub fn generate_render_plan_reusing<'g>(
     frame.with_uniforms(|values, inputs| {
         for (place, (name, value)) in values.iter().enumerate() {
             if live.values[place] {
-                builder.uniforms.insert(name.clone(), value.clone());
+                builder.uniforms.insert(*name, value.clone());
             }
         }
         for (place, (name, input)) in inputs.iter().enumerate() {
             if live.inputs[place] {
-                builder.uniform_inputs.insert(name.clone(), input.clone());
+                builder.uniform_inputs.insert(*name, input.clone());
             }
         }
     });

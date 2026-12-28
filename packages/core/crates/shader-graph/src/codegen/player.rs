@@ -63,7 +63,12 @@ pub fn to_player_plan_lowered(
     let uniforms = plan
         .uniforms
         .iter()
-        .map(|(name, value)| (name.clone(), value.values.clone()))
+        .map(|(name, value)| {
+            (
+                plan.frame.names.name(*name).to_string(),
+                value.values.clone(),
+            )
+        })
         .collect();
     Ok(player_plan::Plan {
         resources,

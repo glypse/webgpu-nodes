@@ -15,6 +15,7 @@ mod reads;
 mod renumber;
 mod target;
 mod texture_read;
+pub(crate) mod uniform_names;
 mod wire;
 
 pub use dependencies::*;
@@ -32,18 +33,19 @@ pub use target::{
     SimulationTarget,
 };
 pub use texture_read::*;
+pub use uniform_names::{UniformId, UniformNames};
 pub use wire::*;
 
 use crate::graph::GraphProject;
 use crate::types::TypeResolver;
 
 /// A generated frame: the program drawing it, after the passes it reads from.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Program {
     /// The pass drawing the frame (the plan's last).
     pub program: Box<ShaderProgram>,
     /// The uniform values of every pass.
-    pub uniforms: Vec<(String, UniformValue)>,
+    pub uniforms: Vec<(UniformId, UniformValue)>,
     /// The lines of `program`'s code each node's statements are on, by node id.
     pub line_map: std::collections::BTreeMap<String, std::ops::Range<usize>>,
     pub plan: Box<RenderPlan>,

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::codegen::{RenderPlan, UniformValue, plan_uniforms};
+use crate::codegen::{RenderPlan, UniformValue};
 use crate::frame::{FrameEnv, FrameRef};
 use crate::graph::{GraphModel, GraphProject};
 use crate::ramp::{RAMP_HSV, RAMP_HUES, RAMP_INTERPOLATIONS, RAMP_OKLCH, RAMP_RGB, RAMP_SPACES};
@@ -138,7 +138,7 @@ fn a_frame_value_follows_a_moved_stop_without_a_new_plan() {
         )
     };
     // Factor 0.5 lies between the green stop at 0.3 and the blue at 1.
-    let before = value_of(&plan.plan, &plan.uniforms);
+    let before = value_of(&plan.plan, &plan.plan.uniforms_text());
     assert_close(&before[..3], &[0.0, 5.0 / 7.0, 2.0 / 7.0]);
 
     g.model.set_color_ramp(
@@ -146,14 +146,14 @@ fn a_frame_value_follows_a_moved_stop_without_a_new_plan() {
         &stops(&[("stop-0", 0.0), ("stop-1", 0.6), ("stop-2", 1.0)]),
         &BTreeMap::new(),
     );
-    let refreshed = plan_uniforms(&plan.plan, g.model.project());
+    let refreshed = crate::codegen::plan_uniforms_text(&plan.plan, g.model.project());
     let after = value_of(&plan.plan, &refreshed);
     // Now between the red stop and the green one at 0.6.
     assert_close(&after[..3], &[1.0 / 6.0, 5.0 / 6.0, 0.0]);
     let fresh = g.program();
     assert_close(
         &after,
-        &value_of(&fresh.plan, &fresh.uniforms)
+        &value_of(&fresh.plan, &fresh.plan.uniforms_text())
             .iter()
             .map(|v| f64::from(*v))
             .collect::<Vec<_>>(),

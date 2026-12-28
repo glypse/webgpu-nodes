@@ -141,18 +141,22 @@ fn an_unlinked_root_input_is_a_uniform_its_default_writes() {
     let plan = model.render_plan(&root_options()).expect("plans");
     let (name, _) = plan
         .plan
-        .uniform_inputs
-        .iter()
-        .find(|(_, input)| input.input == handle)
+        .uniform_inputs_text()
+        .into_iter()
+        .find(|(_, input)| *input.input == *handle)
         .expect("the input is read as a uniform");
-    let uniforms = plan.plan.uniforms.iter().find(|(n, _)| n == name);
+    let uniforms = plan
+        .plan
+        .uniforms_text()
+        .into_iter()
+        .find(|(n, _)| *n == name);
     assert_eq!(uniforms.map(|(_, v)| v.values.clone()), Some(vec![2.0]));
 
     model.set_handle_default(ROOT_ID, &handle, Some(InputValue::from(3.0)));
     let plan = model.render_plan(&root_options()).expect("plans");
     let changes = plan.uniform_changes(model.project());
     assert_eq!(changes.len(), 1, "only the uniform changes");
-    assert_eq!(changes[0].0, *name);
+    assert_eq!(changes[0].0, name);
     assert_eq!(changes[0].1.values, vec![3.0]);
 }
 
@@ -181,7 +185,7 @@ fn an_enum_root_input_is_compiled_in_as_its_default() {
         plan.plan
             .uniform_inputs
             .iter()
-            .all(|(_, input)| input.input != handle.id),
+            .all(|(_, input)| *input.input != *handle.id),
         "an enum is never a uniform"
     );
     let props = model.props().expect("props");
@@ -354,7 +358,12 @@ fn an_unread_root_input_is_unused_and_a_read_one_is_a_uniform_of_its_components(
     };
     assert_eq!(*components, 3);
     let plan = model.render_plan(&root_options()).expect("plans");
-    assert!(plan.plan.uniform_inputs.iter().any(|(n, _)| n == name));
+    assert!(
+        plan.plan
+            .uniform_inputs_text()
+            .iter()
+            .any(|(n, _)| n == name)
+    );
 }
 
 #[test]

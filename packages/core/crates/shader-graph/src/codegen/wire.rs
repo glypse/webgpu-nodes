@@ -13,6 +13,7 @@ use super::program::{
     UniformScalar,
 };
 use super::target::SimulationStage;
+use super::uniform_names::{UniformId, UniformNames};
 use crate::frame::FrameRef;
 use crate::passes::{FrameArg, RenderItemDraw, SizeBase, StateRead, TextureSize, TextureSource};
 use crate::types::{InputValue, WgslType};
@@ -21,7 +22,7 @@ use crate::types::{InputValue, WgslType};
 /// `uniforms`, `uniformInputs` and `frame`.
 pub fn render_plan_json(plan: &RenderPlan) -> Value {
     let mut value = render_plan_wire_json(plan);
-    value["uniformInputs"] = uniform_inputs_json(&plan.uniform_inputs);
+    value["uniformInputs"] = uniform_inputs_json(&plan.uniform_inputs, &plan.frame.names);
     value["frame"] = serde_json::to_value(&plan.frame).unwrap_or(Value::Null);
     value
 }
@@ -33,7 +34,7 @@ pub fn render_plan_wire_json(plan: &RenderPlan) -> Value {
     json!({
         "resources": plan.resources.iter().map(resource_json).collect::<Vec<_>>(),
         "passes": plan.passes.iter().map(plan_node_json).collect::<Vec<_>>(),
-        "uniforms": uniforms_json(&plan.uniforms),
+        "uniforms": uniforms_json(&plan.uniforms, &plan.frame.names),
     })
 }
 
@@ -47,7 +48,7 @@ pub fn render_plan_wire_text(plan: &RenderPlan) -> serde_json::Result<String> {
     out.push_str(",\"passes\":");
     write_nodes(&mut out, &plan.passes)?;
     out.push_str(",\"uniforms\":");
-    out.push_str(&serde_json::to_string(&uniforms_json(&plan.uniforms))?);
+    out.push_str(&serde_json::to_string(&UniformsWire(plan))?);
     out.push('}');
     Ok(out)
 }
@@ -409,7 +410,7 @@ fn write_nodes(out: &mut String, nodes: &[PlanNode]) -> serde_json::Result<()> {
     Ok(())
 }
 
-fn uniform_inputs_json(inputs: &[(String, UniformInput)]) -> Value {
+fn uniform_inputs_json(inputs: &[(UniformId, UniformInput)], names: &UniformNames) -> Value {
     Value::Object(
         inputs
             .iter()
@@ -422,7 +423,7 @@ fn uniform_inputs_json(inputs: &[(String, UniformInput)]) -> Value {
                 if let Some(fallback) = &input.fallback {
                     object["fallback"] = input_value_json(fallback);
                 }
-                (name.clone(), object)
+                (names.name(*name).to_string(), object)
             })
             .collect(),
     )
@@ -434,11 +435,29 @@ fn input_value_json(value: &InputValue) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
-fn uniforms_json(uniforms: &[(String, UniformValue)]) -> Value {
+/// The uniforms as `uniforms_json` gives them, written with no copy of the names.
+struct UniformsWire<'a>(&'a RenderPlan);
+
+impl Serialize for UniformsWire<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let names = &self.0.frame.names;
+        let mut map = serializer.serialize_map(Some(self.0.uniforms.len()))?;
+        for (id, value) in &self.0.uniforms {
+            let name = names.name(*id);
+            match value.values.as_slice() {
+                [one] => map.serialize_entry(&*name, one)?,
+                many => map.serialize_entry(&*name, many)?,
+            }
+        }
+        map.end()
+    }
+}
+
+fn uniforms_json(uniforms: &[(UniformId, UniformValue)], names: &UniformNames) -> Value {
     Value::Object(
         uniforms
             .iter()
-            .map(|(name, value)| (name.clone(), uniform_value_json(value)))
+            .map(|(name, value)| (names.name(*name).to_string(), uniform_value_json(value)))
             .collect(),
     )
 }

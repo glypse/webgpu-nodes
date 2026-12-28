@@ -344,6 +344,7 @@ impl ComputeZoneTarget {
     pub fn program(
         &self,
         source: &ShaderSource,
+        names: &super::UniformNames,
     ) -> Result<(ComputeProgram, BTreeMap<String, Range<usize>>), CodegenError> {
         let [x, y] = self.workgroup_size;
         if x * y > MAX_WORKGROUP_INVOCATIONS {
@@ -469,6 +470,7 @@ impl ComputeZoneTarget {
             body: &body,
             workgroup_size: self.workgroup_size,
             uniforms: &source.uniforms,
+            names,
             frame_values: &source.frame_values,
             textures: &source.textures,
             samplers: &source.samplers,

@@ -102,14 +102,14 @@ pub fn of_plan(project: &GraphProject, plan: &RenderPlan) -> PropsSchema {
                 return None;
             };
             let uniform = plan.uniform_inputs.iter().find(|(_, input)| {
-                input.input == handle.id && group_inputs.contains(input.node.as_str())
+                *input.input == *handle.id && group_inputs.contains(&*input.node)
             });
             let binding = if handle.variants.is_some() || handle.compiled == Some(true) {
                 PropBinding::Compiled
             } else {
                 match uniform {
                     Some((name, _)) => PropBinding::Uniform {
-                        name: name.clone(),
+                        name: plan.frame.names.name(*name).to_string(),
                         components: wgsl.components(),
                     },
                     None => PropBinding::Unused,

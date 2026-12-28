@@ -30,5 +30,6 @@ mod queries;
 mod revisions;
 mod scenarios;
 mod two_steps;
+mod uniform_names;
 mod uniform_work;
 mod wire_text;

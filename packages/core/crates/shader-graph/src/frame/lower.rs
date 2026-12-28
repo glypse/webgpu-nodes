@@ -59,7 +59,7 @@ fn input_step(input: &FrameInput) -> Option<usize> {
     }
 }
 
-fn source_of(source: &FrameSource) -> Source {
+fn source_of(source: &FrameSource, names: &crate::codegen::UniformNames) -> Source {
     match source {
         FrameSource::Time => Source::Time,
         FrameSource::Delta => Source::Delta,
@@ -70,7 +70,7 @@ fn source_of(source: &FrameSource) -> Source {
         FrameSource::TextureSize(id) => Source::TextureSize(id.clone()),
         FrameSource::BufferLength(id) => Source::BufferLength(id.clone()),
         FrameSource::Block(id) => Source::Block(id.clone()),
-        FrameSource::Uniform(name) => Source::Uniform(name.clone()),
+        FrameSource::Uniform(id) => Source::Uniform(names.name(*id).to_string()),
     }
 }
 
@@ -192,7 +192,7 @@ impl<'p> Builder<'p> {
                 }
             }
             InputFrom::Source { source } => {
-                let source = source_of(source);
+                let source = source_of(source, &self.program.names);
                 let index = match self.source_index.get(&source) {
                     Some(&index) => index,
                     None => {
@@ -412,7 +412,7 @@ impl<'p> Builder<'p> {
 /// sources: each in order of first use, the layout of a flat array of inputs.
 type InputLayout = (Vec<String>, Vec<String>, Vec<String>, Vec<(String, u8)>);
 
-fn input_layout(layout: &[(FrameSource, u8)]) -> InputLayout {
+fn input_layout(layout: &[(FrameSource, u8)], names: &crate::codegen::UniformNames) -> InputLayout {
     let mut loops = Vec::new();
     let mut textures = Vec::new();
     let mut blocks = Vec::new();
@@ -424,7 +424,7 @@ fn input_layout(layout: &[(FrameSource, u8)]) -> InputLayout {
                 textures.push(id.clone())
             }
             FrameSource::Block(id) => blocks.push(id.clone()),
-            FrameSource::Uniform(name) => uniforms.push((name.clone(), *components)),
+            FrameSource::Uniform(id) => uniforms.push((names.name(*id).to_string(), *components)),
             FrameSource::Time
             | FrameSource::Delta
             | FrameSource::Frame
@@ -677,7 +677,7 @@ pub fn lower_frame_after(
             layout: layout.len() as u32,
         });
     }
-    let (loops, textures, blocks, uniforms) = input_layout(&layout);
+    let (loops, textures, blocks, uniforms) = input_layout(&layout, &program.names);
     // A frame program is a batch of one, so every register holds one value, and it keeps no state.
     let lowered = Program {
         batch: 1,

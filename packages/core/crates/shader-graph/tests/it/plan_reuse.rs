@@ -47,7 +47,10 @@ impl Canonical<'_> {
             let Some(step) = self.program.steps.get(at) else {
                 return format!("missing {at}");
             };
-            let mut value = serde_json::to_value(&**step).expect("a step serialises");
+            let mut value = self
+                .program
+                .with_names(|| serde_json::to_value(&**step))
+                .expect("a step serialises");
             // Steps read their inputs' values through `inputs`; a plan kept
             // through a uniform's edit keeps the value it was made with here.
             if let Some(data) = value.get_mut("data").and_then(Value::as_object_mut) {
@@ -101,14 +104,14 @@ fn comparable(
     };
     map.remove("frame");
     let current: FxHashMap<String, Value> = if now {
-        shader_graph::codegen::plan_uniforms(plan, project)
+        shader_graph::codegen::plan_uniforms_text(plan, project)
             .into_iter()
             .map(|(name, value)| (name, Value::String(format!("{value:?}"))))
             .collect()
     } else {
-        plan.uniforms
-            .iter()
-            .map(|(name, value)| (name.clone(), Value::String(format!("{value:?}"))))
+        plan.uniforms_text()
+            .into_iter()
+            .map(|(name, value)| (name, Value::String(format!("{value:?}"))))
             .collect()
     };
     if let Some(Value::Object(entries)) = map.get("uniforms") {
@@ -492,15 +495,18 @@ fn given_out_is_fresh(
             .is_some_and(|(p, _)| std::rc::Rc::ptr_eq(p, warm))
         {
             model.render_plan_text(options).expect("the plan's text");
-            *held = Some((warm.clone(), warm.plan.uniforms.iter().cloned().collect()));
+            *held = Some((
+                warm.clone(),
+                warm.plan.uniforms_text().into_iter().collect(),
+            ));
         }
         let (_, given) = held.as_mut().expect("a held plan");
         for (name, value) in warm.uniform_changes(model.project()) {
             given.insert(name, value);
         }
-        for (name, _) in &cold.uniform_inputs {
-            let fresh = cold
-                .uniforms
+        let cold_uniforms = cold.uniforms_text();
+        for (name, _) in &cold.uniform_inputs_text() {
+            let fresh = cold_uniforms
                 .iter()
                 .find(|(n, _)| n == name)
                 .map(|(_, v)| v);
@@ -749,14 +755,14 @@ fn number_edited(model: &mut GraphModel, ids: &[String], random: &mut Random) {
         .plan
         .uniform_inputs
         .iter()
-        .filter(|(_, input)| input.ty == WgslType::F32 && ids.contains(&input.node))
+        .filter(|(_, input)| input.ty == WgslType::F32 && ids.iter().any(|id| **id == *input.node))
         .filter(|(_, input)| {
             model
                 .project()
                 .resolve_node(&input.node)
                 .is_some_and(|n| !["curve", "color-ramp"].contains(&n.node_type.as_str()))
         })
-        .map(|(_, input)| (input.node.as_str(), input.input.as_str()))
+        .map(|(_, input)| (&*input.node, &*input.input))
         .collect();
     if let Some(&(node, input)) = inputs.get(random.below(inputs.len().max(1))) {
         let value = random.below(100) as f64 / 100.0;

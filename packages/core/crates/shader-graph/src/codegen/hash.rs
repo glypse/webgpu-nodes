@@ -819,21 +819,33 @@ fn resource_kind(resource: &ResourceDecl) -> &'static str {
 
 /// The uniforms of `plan` with the values its uniform inputs have in
 /// `project` now: editing one of them changes only these.
-pub fn plan_uniforms(plan: &RenderPlan, project: &GraphProject) -> Vec<(String, UniformValue)> {
-    let mut uniforms: IndexMap<String, UniformValue> = plan.uniforms.iter().cloned().collect();
+pub fn plan_uniforms(
+    plan: &RenderPlan,
+    project: &GraphProject,
+) -> Vec<(super::UniformId, UniformValue)> {
+    let mut uniforms: IndexMap<super::UniformId, UniformValue> =
+        plan.uniforms.iter().cloned().collect();
     // Each node's descriptor is looked up once, however many of its inputs are uniforms.
     let mut nodes: FxHashMap<&str, Option<(&GraphNode, Arc<NodeDescriptor>)>> =
         FxHashMap::default();
     for (name, input) in &plan.uniform_inputs {
         let entry = nodes
-            .entry(input.node.as_str())
+            .entry(&*input.node)
             .or_insert_with(|| uniform_node(project, &input.node));
-        uniforms.insert(
-            name.clone(),
-            uniform_input_value(project, input, entry.as_ref()),
-        );
+        uniforms.insert(*name, uniform_input_value(project, input, entry.as_ref()));
     }
     uniforms.into_iter().collect()
+}
+
+/// `plan_uniforms` with the uniforms' names written.
+pub fn plan_uniforms_text(
+    plan: &RenderPlan,
+    project: &GraphProject,
+) -> Vec<(String, UniformValue)> {
+    plan_uniforms(plan, project)
+        .into_iter()
+        .map(|(id, value)| (plan.frame.names.name(id).to_string(), value))
+        .collect()
 }
 
 /// A uniform input's node and its descriptor, when the project has the node.
@@ -857,7 +869,7 @@ pub(crate) fn uniform_input_value(
     {
         let default = project
             .document_of(&input.node)
-            .and_then(|doc| doc.defaults.get(&input.input));
+            .and_then(|doc| doc.defaults.get(&*input.input));
         return uniform_value(input.ty, default);
     }
     // A param's value is its descriptor's, which the node's data gives now.
@@ -865,11 +877,11 @@ pub(crate) fn uniform_input_value(
         descriptor
             .params
             .iter()
-            .find(|p| p.key == input.input)
+            .find(|p| *p.key == *input.input)
             .map(|p| param_value(&p.value))
     });
     let stored = param.as_ref().or_else(|| {
-        node.and_then(|(node, _)| node.data.values.get(&input.input))
+        node.and_then(|(node, _)| node.data.values.get(&*input.input))
             .or(input.fallback.as_ref())
     });
     uniform_value(input.ty, stored)
@@ -890,8 +902,8 @@ pub(crate) fn plan_uniform_pairs(plan: &RenderPlan) -> Vec<(&str, &str)> {
     let held = curve_names_held_by_frame(plan);
     plan.uniform_inputs
         .iter()
-        .filter(|(name, input)| !(is_curve_number(&input.input) && held.contains(name.as_str())))
-        .map(|(_, input)| (input.node.as_str(), input.input.as_str()))
+        .filter(|(name, input)| !(is_curve_number(&input.input) && held.contains(name)))
+        .map(|(_, input)| (&*input.node, &*input.input))
         .collect()
 }
 
@@ -905,7 +917,7 @@ pub(crate) fn has_curve_step(plan: &RenderPlan) -> bool {
 }
 
 /// The names of the uniforms the plan's frame steps of a Curve read.
-fn curve_names_held_by_frame(plan: &RenderPlan) -> FxHashSet<&str> {
+fn curve_names_held_by_frame(plan: &RenderPlan) -> FxHashSet<super::UniformId> {
     use crate::frame::{FrameSource, InputFrom, StepKind};
     let mut held = FxHashSet::default();
     for step in &plan.frame.steps {
@@ -920,7 +932,7 @@ fn curve_names_held_by_frame(plan: &RenderPlan) -> FxHashSet<&str> {
                 source: FrameSource::Uniform(name),
             } = &input.from
             {
-                held.insert(name.as_str());
+                held.insert(*name);
             }
         }
     }

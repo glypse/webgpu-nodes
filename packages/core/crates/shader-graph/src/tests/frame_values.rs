@@ -344,9 +344,9 @@ fn programs_read_unlinked_inputs_as_uniforms_in_the_scopes_asked() {
     assert_eq!(
         uniforms
             .iter()
-            .map(|(n, v)| (n.as_str(), v.values.clone()))
+            .map(|(n, v)| (frame.names().name(*n).to_string(), v.values.clone()))
             .collect::<Vec<_>>(),
-        [("u_d_x", vec![4.0])]
+        [("u_d_x".to_owned(), vec![4.0])]
     );
     let ten = [(
         "u_d_x".to_owned(),
@@ -525,7 +525,7 @@ fn hoisted_values_read_uniforms_where_inputs_are_so_editing_one_only_changes_the
         before.flat_passes()[0].program.code()
     );
     let uniform = |plan: &crate::codegen::RenderPlan| {
-        plan.uniforms
+        plan.uniforms_text()
             .iter()
             .find(|(n, _)| n == "u_k_x")
             .map(|(_, v)| v.values.clone())
@@ -537,7 +537,7 @@ fn hoisted_values_read_uniforms_where_inputs_are_so_editing_one_only_changes_the
         &after.frame,
         FrameEnv {
             time: 2.0,
-            uniforms: &after.uniforms,
+            uniforms: &after.uniforms_text(),
             ..env()
         },
     );
@@ -590,7 +590,7 @@ fn values_of_literals_are_folded_into_the_shader() {
             .keys()
             .all(|k| k == "unused")
     );
-    assert_eq!(plan.frame, FrameProgram::default());
+    assert!(plan.frame.steps.is_empty());
 }
 
 #[test]
@@ -1367,7 +1367,7 @@ fn a_passes_zone_iteration_read_from_the_frame_block_is_evaluated_for_each_round
             &plan.frame,
             FrameEnv {
                 iteration: Some(&iteration),
-                uniforms: &plan.uniforms,
+                uniforms: &plan.uniforms_text(),
                 ..env()
             },
         );

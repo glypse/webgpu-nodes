@@ -305,8 +305,10 @@ pub struct SamplerBinding {
 }
 
 /// What a fragment reads besides the frame and uniform blocks, and draws into.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ProgramParts<'a> {
+    /// The names of the uniforms `build_program` is given.
+    pub names: &'a super::UniformNames,
     pub textures: &'a [TextureBinding],
     pub samplers: &'a [SamplerBinding],
     pub buffers: &'a [BufferBinding],
@@ -463,7 +465,8 @@ struct Blocks {
 }
 
 fn blocks(
-    uniforms: &[(String, UniformValue)],
+    uniforms: &[(super::UniformId, UniformValue)],
+    names: &super::UniformNames,
     frame_values: &[FrameValueUse],
     texture_decls: &[TextureBinding],
     sampler_decls: &[SamplerBinding],
@@ -472,8 +475,8 @@ fn blocks(
 ) -> Blocks {
     let mut uniform_decls: Vec<Decl> = uniforms
         .iter()
-        .map(|(name, value)| Decl {
-            name: name.clone(),
+        .map(|(id, value)| Decl {
+            name: names.name(*id).to_string(),
             scalar: value.scalar,
             components: value.components() as u32,
         })
@@ -623,7 +626,7 @@ fn blocks(
 /// Wrap a fragment from `generate_shader_with` (which defines `frag`) into a full program.
 pub fn build_program(
     fragment: &str,
-    uniforms: &[(String, UniformValue)],
+    uniforms: &[(super::UniformId, UniformValue)],
     parts: &ProgramParts<'_>,
 ) -> ShaderProgram {
     let Blocks {
@@ -640,6 +643,7 @@ pub fn build_program(
         ..
     } = blocks(
         uniforms,
+        parts.names,
         parts.frame_values,
         parts.textures,
         parts.samplers,
@@ -726,7 +730,8 @@ pub struct ComputeParts<'a> {
     pub targets: Option<&'a [WgslType]>,
     pub body: &'a str,
     pub workgroup_size: [u32; 2],
-    pub uniforms: &'a [(String, UniformValue)],
+    pub uniforms: &'a [(super::UniformId, UniformValue)],
+    pub names: &'a super::UniformNames,
     pub frame_values: &'a [FrameValueUse],
     pub textures: &'a [TextureBinding],
     pub samplers: &'a [SamplerBinding],
@@ -754,6 +759,7 @@ pub fn build_compute_program(parts: &ComputeParts<'_>) -> ComputeProgram {
         bindings,
     } = blocks(
         parts.uniforms,
+        parts.names,
         parts.frame_values,
         parts.textures,
         parts.samplers,

@@ -36,10 +36,10 @@ use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 use crate::codegen::{
-    CodegenGraph, IgnoredValues, RenderPlan, ShaderOptions, UniformValue, editable_scopes,
-    generate_render_plan_reusing, has_curve_step, plan_uniform_pairs, plan_uniforms,
-    reachable_shader_hash, reachable_shader_hash_of, render_plan_wire_json, render_plan_wire_text,
-    uniform_input_value, uniform_node,
+    CodegenGraph, IgnoredValues, RenderPlan, ShaderOptions, UniformId, UniformValue,
+    editable_scopes, generate_render_plan_reusing, has_curve_step, plan_uniform_pairs,
+    plan_uniforms_text, reachable_shader_hash, reachable_shader_hash_of, render_plan_wire_json,
+    render_plan_wire_text, uniform_input_value, uniform_node,
 };
 use crate::evaluate::{Clock, EvalOptions, evaluate_with};
 use crate::frame::FrameValueAnalysis;
@@ -618,7 +618,7 @@ impl GraphModel {
             }
             Query::PlanUniforms { options } => {
                 let plan = self.render_plan(options)?;
-                ser(&plan_uniforms(&plan.plan, &self.project)
+                ser(&plan_uniforms_text(&plan.plan, &self.project)
                     .iter()
                     .map(|(name, value)| (name.clone(), UniformValueWire::from(value)))
                     .collect::<ById<UniformValueWire>>())?
@@ -920,40 +920,49 @@ fn find_plan(
     Some(plan)
 }
 
-/// Finds names in a list of `(name, value)` pairs. A name is looked for at the place after the
-/// one found last, which is where it is when both lists were made in the same order; a map of
-/// the list is built on the first miss, and then looked in.
+/// Finds uniforms in a list of `(uniform, value)` pairs. A uniform is looked for at the place after the
+/// one found last, which is where it is when both lists were made in the same order; a table of
+/// the places, by uniform number, is built on the first miss, and then looked in.
 struct NameCursor<'a, T> {
-    items: &'a [(String, T)],
+    items: &'a [(UniformId, T)],
     next: usize,
-    map: Option<rustc_hash::FxHashMap<&'a str, usize>>,
+    places: Option<Vec<u32>>,
 }
 
 impl<'a, T> NameCursor<'a, T> {
-    fn new(items: &'a [(String, T)]) -> Self {
+    fn new(items: &'a [(UniformId, T)]) -> Self {
         Self {
             items,
             next: 0,
-            map: None,
+            places: None,
         }
     }
 
-    fn find(&mut self, name: &str) -> Option<&'a T> {
+    fn find(&mut self, name: UniformId) -> Option<&'a T> {
         if let Some((found, value)) = self.items.get(self.next)
-            && found == name
+            && *found == name
         {
             self.next += 1;
             return Some(value);
         }
         let items = self.items;
-        let map = self.map.get_or_insert_with(|| {
-            items
+        let places = self.places.get_or_insert_with(|| {
+            let size = items
                 .iter()
-                .enumerate()
-                .map(|(at, (found, _))| (found.as_str(), at))
-                .collect()
+                .map(|(id, _)| id.index() + 1)
+                .max()
+                .unwrap_or(0);
+            let mut places = vec![u32::MAX; size];
+            for (at, (id, _)) in items.iter().enumerate() {
+                places[id.index()] = at as u32;
+            }
+            places
         });
-        let at = *map.get(name)?;
+        let at = *places.get(name.index())?;
+        if at == u32::MAX {
+            return None;
+        }
+        let at = at as usize;
         self.next = at + 1;
         Some(&items[at].1)
     }
@@ -1002,7 +1011,7 @@ pub struct CachedPlan {
     /// plan is still kept.
     lowered_from: RefCell<Option<std::rc::Weak<CachedPlan>>>,
     /// The places of the uniform inputs in `plan.uniform_inputs`, by node.
-    inputs_by_node: Vec<(String, Vec<usize>)>,
+    inputs_by_node: Vec<(Rc<str>, Vec<usize>)>,
     /// The uniform inputs' values as the plan's JSON gives them.
     generated: Rc<UniformReport>,
     /// The uniform inputs' values as last given out, by the JSON or `uniform_changes`.
@@ -1027,10 +1036,10 @@ impl CachedPlan {
         project: &super::GraphProject,
         previous: Option<&Rc<CachedPlan>>,
     ) -> Self {
-        let mut by_node: Vec<(String, Vec<usize>)> = Vec::new();
+        let mut by_node: Vec<(Rc<str>, Vec<usize>)> = Vec::new();
         let mut places: rustc_hash::FxHashMap<&str, usize> = rustc_hash::FxHashMap::default();
         for (at, (_, input)) in plan.uniform_inputs.iter().enumerate() {
-            let place = *places.entry(input.node.as_str()).or_insert_with(|| {
+            let place = *places.entry(&*input.node).or_insert_with(|| {
                 by_node.push((input.node.clone(), Vec::new()));
                 by_node.len() - 1
             });
@@ -1046,7 +1055,7 @@ impl CachedPlan {
             values: plan
                 .uniform_inputs
                 .iter()
-                .map(|(name, _)| given.find(name).cloned())
+                .map(|(name, _)| given.find(*name).cloned())
                 .collect(),
         });
         Self {
@@ -1083,6 +1092,10 @@ impl CachedPlan {
             .take()
             .and_then(|w| w.upgrade());
         let earlier = from.as_ref().and_then(|from| {
+            // Its steps name uniforms by the numbers of its own table.
+            if !Rc::ptr_eq(&from.plan.frame.names, &self.plan.frame.names) {
+                return None;
+            }
             let (program, lowering) = from.lowered.get()?;
             Some(crate::frame::Lowered {
                 program: &from.plan.frame,
@@ -1103,11 +1116,16 @@ impl CachedPlan {
     /// a frame step it kept holds the values of the plan that first made it, maybe not this one.
     /// This plan's own are the project's for the nodes not edited since; the others are resolved.
     fn take_current_values(&self, plan: &mut RenderPlan, project: &super::GraphProject) {
+        // A plan with a table of its own reused nothing, so its values are the project's already,
+        // and its numbers mean other uniforms here.
+        if !Rc::ptr_eq(&self.plan.frame.names, &plan.frame.names) {
+            return;
+        }
         let was: rustc_hash::FxHashMap<&str, Option<(u64, u64)>> = self
             .inputs_by_node
             .iter()
             .zip(&self.generated.revisions)
-            .map(|((node, _), revision)| (node.as_str(), *revision))
+            .map(|((node, _), revision)| (&**node, *revision))
             .collect();
         let mut known = NameCursor::new(&self.plan.uniforms);
         // An input can become another type through a node upstream, with its own node as it was.
@@ -1116,17 +1134,17 @@ impl CachedPlan {
         let mut nodes: rustc_hash::FxHashMap<&str, (bool, Option<(&super::GraphNode, _)>)> =
             rustc_hash::FxHashMap::default();
         for (name, value) in &mut plan.uniforms {
-            let Some(input) = inputs.find(name) else {
+            let Some(input) = inputs.find(*name) else {
                 continue;
             };
-            let node = input.node.as_str();
+            let node = &*input.node;
             let (same, resolved) = nodes.entry(node).or_insert_with(|| {
                 let now = node_revision(project, node);
                 let same = now.is_some() && was.get(node) == Some(&now);
                 (same, (!same).then(|| uniform_node(project, node)).flatten())
             });
-            match known.find(name) {
-                Some(known) if *same && read.find(name) == Some(input) => {
+            match known.find(*name) {
+                Some(known) if *same && read.find(*name) == Some(input) => {
                     if value != known {
                         *value = known.clone();
                     }
@@ -1164,7 +1182,7 @@ impl CachedPlan {
                 let value = uniform_input_value(project, input, resolved.as_ref());
                 if reported.values[at].as_ref() != Some(&value) {
                     reported.values[at] = Some(value.clone());
-                    changes.push((name.clone(), value));
+                    changes.push((self.plan.frame.names.name(*name).to_string(), value));
                 }
             }
         }
@@ -1271,12 +1289,12 @@ impl GraphModel {
             let of_a: rustc_hash::FxHashSet<(&str, &str)> = a
                 .uniform_inputs
                 .iter()
-                .map(|(_, input)| (input.node.as_str(), input.input.as_str()))
+                .map(|(_, input)| (&*input.node, &*input.input))
                 .collect();
             of_a.len() == a.uniform_inputs.len()
                 && b.uniform_inputs
                     .iter()
-                    .all(|(_, input)| of_a.contains(&(input.node.as_str(), input.input.as_str())))
+                    .all(|(_, input)| of_a.contains(&(&*input.node, &*input.input)))
         }
         // An edit mostly leaves the plan's uniform inputs as they were, and a Curve's numbers
         // are held by the frame program or not as they were.

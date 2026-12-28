@@ -189,7 +189,7 @@ fn compiled_digests(plan: &RenderPlan, compiled: &frame_ir::Program) -> Vec<(Dig
     let mut run = compiled.run_state();
     (0..ENVIRONMENTS.len())
         .map(|index| {
-            let sources = with_environment(index, &plan.uniforms, |env| {
+            let sources = with_environment(index, &plan.uniforms_text(), |env| {
                 frame_source_values(compiled, &env)
             });
             let schedule = compiled.schedule(&located);
@@ -326,7 +326,9 @@ fn check_alone(name: &str, label: &str, plan: &RenderPlan, compiled: &frame_ir::
         .iter()
         .map(|r| locate_value(compiled, r).expect("every reference is located"))
         .collect();
-    let sources = with_environment(1, &plan.uniforms, |env| frame_source_values(compiled, &env));
+    let sources = with_environment(1, &plan.uniforms_text(), |env| {
+        frame_source_values(compiled, &env)
+    });
     let values = |asked: &[frame_ir::Ref]| {
         let schedule = compiled.schedule(asked);
         let mut read = vec![frame_ir::Lanes::scalar(f64::NAN); sources.len()];
@@ -377,7 +379,7 @@ fn scripted_values(
     schedule: &Schedule,
     fresh: bool,
 ) -> Vec<Vec<Vec<u64>>> {
-    let mut uniforms = plan.uniforms.clone();
+    let mut uniforms = plan.uniforms_text();
     let mut run = compiled.run_state();
     let mut last_key = None;
     let mut uniform_changes = 0u32;
@@ -541,7 +543,7 @@ fn frame_evaluation_time_per_frame() {
         let start = std::time::Instant::now();
         for frame in 0..FRAMES {
             let env_index = (frame as usize) % ENVIRONMENTS.len();
-            let sources = with_environment(env_index, &plan.uniforms, |env| {
+            let sources = with_environment(env_index, &plan.uniforms_text(), |env| {
                 frame_source_values(&compiled, &env)
             });
             assert!(compiled.run(&mut run, &sources, true, &schedule, |_, v| {

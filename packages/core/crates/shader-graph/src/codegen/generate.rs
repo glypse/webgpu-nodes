@@ -30,6 +30,7 @@ use super::program::{
 };
 use super::target::{ComputeBuffer, ComputeItem, Probe, ProbeKind, ShaderTarget, SimulationStage};
 use super::texture_read::{ReadEnv, ReadOptions, read_texture, texel_as_color};
+use super::uniform_names::UniformId;
 use crate::compatibility::NodePath;
 use crate::enums::{
     EdgeList, EnumDocument, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
@@ -110,7 +111,7 @@ pub struct ShaderOptions {
 pub struct ShaderSource {
     pub fragment: String,
     /// In the order the shader declares them.
-    pub uniforms: Vec<(String, UniformValue)>,
+    pub uniforms: Vec<(UniformId, UniformValue)>,
     /// The lines of `fragment` each node's statements are on, by node id.
     pub line_map: BTreeMap<String, Range<usize>>,
     /// The textures the shader reads, in binding order.
@@ -129,7 +130,7 @@ pub struct ShaderSource {
     /// nothing else of any texture. The texture's size and format may still differ from the target's.
     pub copies_texture: bool,
     /// The unlinked inputs its uniforms hold, by uniform name, in the order they are met.
-    pub uniform_inputs: Vec<(String, UniformInput)>,
+    pub uniform_inputs: Vec<(UniformId, UniformInput)>,
     /// The Custom WGSL nodes whose code it holds, in emission order.
     pub custom_nodes: Vec<NodePath>,
     /// The developer nodes it holds, in emission order.
@@ -602,7 +603,7 @@ struct ShaderState<'s, 'g> {
     samplers: Vec<SamplerBinding>,
     /// The simulation the shader computes something of (by `SimulationRef::id`), if any.
     simulation: Option<String>,
-    uniform_inputs: FxIndexMap<String, UniformInput>,
+    uniform_inputs: FxIndexMap<UniformId, UniformInput>,
     /// What the frame values read depend on, for the sizes of loop items.
     deps: DepsCache,
     /// Every group's generated function (and, for the first one, its output
@@ -630,7 +631,7 @@ struct ShaderState<'s, 'g> {
     /// those of the groups it nests, and every link from the output asks for it.
     group_outputs: RefCell<FxHashMap<GroupOutputCall, Option<Known>>>,
     hoisting: bool,
-    uniforms: FxIndexMap<String, UniformValue>,
+    uniforms: FxIndexMap<UniformId, UniformValue>,
     error: Option<CodegenError>,
     reads: RefCell<PassReads>,
     /// What it asked the frame compiler, as asked (see `FrameLogItem`).
@@ -849,8 +850,8 @@ impl ShaderState<'_, '_> {
         name
     }
 
-    fn set_uniform(&mut self, name: &str, value: UniformValue) {
-        self.uniforms.insert(name.to_owned(), value);
+    fn set_uniform(&mut self, id: UniformId, value: UniformValue) {
+        self.uniforms.insert(id, value);
     }
 }
 
@@ -1769,15 +1770,15 @@ impl<'a> BodyEmitter<'a> {
     ) -> String {
         let value = self.doc.defaults.get(handle);
         if state.root_interface_uniform() {
-            let name = uniform_name(&node.id, handle);
+            let name = state.frame.names().intern(&uniform_name(&node.id, handle));
             let input = UniformInput {
-                node: node.id.clone(),
-                input: handle.to_owned(),
+                node: node.id.as_str().into(),
+                input: handle.into(),
                 ty,
                 fallback: None,
             };
-            state.uniform_inputs.insert(name.clone(), input);
-            return Self::uniform_expr(state, &name, ty, value);
+            state.uniform_inputs.insert(name, input);
+            return Self::uniform_expr(state, name, ty, value);
         }
         format_wgsl_literal(ty, value)
     }
@@ -1816,15 +1817,15 @@ impl<'a> BodyEmitter<'a> {
                 .input(input)
                 .is_none_or(|i| input_control(i, target).is_uniform());
             if uniform {
-                let name = uniform_name(&node.id, input);
+                let name = state.frame.names().intern(&uniform_name(&node.id, input));
                 let input = UniformInput {
-                    node: node.id.clone(),
-                    input: input.to_owned(),
+                    node: node.id.as_str().into(),
+                    input: input.into(),
                     ty: target,
                     fallback: fallback.cloned(),
                 };
-                state.uniform_inputs.insert(name.clone(), input);
-                return Self::uniform_expr(state, &name, target, value);
+                state.uniform_inputs.insert(name, input);
+                return Self::uniform_expr(state, name, target, value);
             }
         }
         format_wgsl_literal(target, value)
@@ -1848,15 +1849,15 @@ impl<'a> BodyEmitter<'a> {
         let ty = make_type(crate::types::ScalarKind::F32, value.len());
         let stored = param_value(value);
         if self.uniforms {
-            let name = uniform_name(&node.id, key);
+            let name = state.frame.names().intern(&uniform_name(&node.id, key));
             let input = UniformInput {
-                node: node.id.clone(),
-                input: key.to_owned(),
+                node: node.id.as_str().into(),
+                input: key.into(),
                 ty,
                 fallback: None,
             };
-            state.uniform_inputs.insert(name.clone(), input);
-            return Self::uniform_expr(state, &name, ty, Some(&stored));
+            state.uniform_inputs.insert(name, input);
+            return Self::uniform_expr(state, name, ty, Some(&stored));
         }
         format_wgsl_literal(ty, Some(&stored))
     }
@@ -1864,7 +1865,7 @@ impl<'a> BodyEmitter<'a> {
     /// Declare a uniform holding `value`, and read it as `target`.
     fn uniform_expr(
         state: &mut ShaderState,
-        name: &str,
+        name: UniformId,
         target: WgslType,
         value: Option<&InputValue>,
     ) -> String {
@@ -1874,7 +1875,11 @@ impl<'a> BodyEmitter<'a> {
             kind => kind,
         };
         let source = make_type(kind, target.components());
-        convert_var(&format!("{UNIFORMS_VAR}.{name}"), source, target)
+        let field = state
+            .frame
+            .names()
+            .with_name(name, |name| format!("{UNIFORMS_VAR}.{name}"));
+        convert_var(&field, source, target)
     }
 
     fn node_path(&self, node_id: &str) -> NodePath {
@@ -4851,10 +4856,7 @@ pub fn generate_shader_with<'g>(
         && let Some(instance) = sources.instance(&[])
     {
         let removed = super::reads::Removed::new(
-            state
-                .uniform_inputs
-                .values()
-                .map(|u| (u.node.as_str(), u.input.as_str())),
+            state.uniform_inputs.values().map(|u| (&*u.node, &*u.input)),
         );
         let env = super::reads::StampEnv {
             project: graph.project,

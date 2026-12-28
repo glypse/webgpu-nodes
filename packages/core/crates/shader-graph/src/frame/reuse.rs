@@ -23,7 +23,7 @@ use super::program::{
     CompiledFrameValue, FrameInput, FrameProgram, FrameSource, FrameStep, InputFrom, StepKind,
 };
 use crate::assets::Asset;
-use crate::codegen::{UniformInput, UniformValue};
+use crate::codegen::{UniformId, UniformInput, UniformValue};
 use crate::graph::{GraphDocument, GraphProject, ROOT_ID};
 use crate::passes::{Instance, OutputTable, TextureSources};
 use crate::types::{TypeBindings, WgslType};
@@ -102,8 +102,8 @@ pub struct FrameReuse {
     /// Whether each step reads the size of a texture or the length of a buffer, which what is
     /// reusable depends on as the plan's textures and buffers do.
     reads_sizes: Vec<bool>,
-    pub(super) uniforms: FxIndexMap<String, UniformValue>,
-    pub(super) uniform_inputs: FxIndexMap<String, UniformInput>,
+    pub(super) uniforms: FxIndexMap<UniformId, UniformValue>,
+    pub(super) uniform_inputs: FxIndexMap<UniformId, UniformInput>,
     /// What each step's value depends on, where the plan looked.
     pub deps: Vec<Option<Rc<crate::codegen::FrameDeps>>>,
     /// The length of the program of the last plan that reused nothing, before this.
@@ -124,8 +124,8 @@ pub(super) struct Kept {
     pub memo: OutputTable<Option<CompiledFrameValue>>,
     pub analysis: Table,
     pub dynamics: Vec<bool>,
-    pub uniforms: FxIndexMap<String, UniformValue>,
-    pub uniform_inputs: FxIndexMap<String, UniformInput>,
+    pub uniforms: FxIndexMap<UniformId, UniformValue>,
+    pub uniform_inputs: FxIndexMap<UniformId, UniformInput>,
 }
 
 impl FrameReuse {
@@ -227,6 +227,7 @@ impl FrameReuse {
             && self.texture_size == texture_size
             && self.assets == project.assets
             && program.steps.len() <= self.fresh_len + self.fresh_len / 4 + STEPS_LEFT
+            && program.names.fits(self.uniforms.len())
     }
 }
 
