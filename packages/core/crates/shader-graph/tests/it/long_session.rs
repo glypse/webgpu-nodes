@@ -36,35 +36,43 @@ fn editor_reads(model: &GraphModel) {
     query(model, "renderPlan", options);
 }
 
-/// The time of a window's quick runs, a quarter in: a run the machine holds up counts for nothing.
+/// The time of the quick runs, a quarter in: a run the machine holds up counts for nothing.
 fn quick(samples: &[f64]) -> f64 {
     let mut sorted = samples.to_vec();
     sorted.sort_by(f64::total_cmp);
     sorted[sorted.len() / 4]
 }
 
-/// Runs `step` `runs` times, then checks the last tenth of the runs took no
-/// longer than the first, and that the caches stopped growing once `settled`
-/// runs were done.
+/// Runs `step` `runs` times, then checks it takes no longer than on a model just opened, and that
+/// the caches stopped growing once `settled` runs were done. The two models take turns, so that
+/// whatever else the machine does slows both.
 fn session(name: &str, runs: usize, settled: usize, mut step: impl FnMut(&mut GraphModel, usize)) {
+    const WARM: usize = 3;
+    const TURNS: usize = 20;
+    let mut timed = |model: &mut GraphModel, i: usize| {
+        let start = Instant::now();
+        step(model, i);
+        start.elapsed().as_secs_f64() * 1000.0
+    };
     let mut model = large_model();
     let mut samples = Vec::with_capacity(runs);
     let mut sizes = CacheSizes::default();
     for i in 0..runs {
-        let start = Instant::now();
-        step(&mut model, i);
-        samples.push(start.elapsed().as_secs_f64() * 1000.0);
+        samples.push(timed(&mut model, i));
         if i + 1 == settled {
             sizes = model.cache_sizes();
         }
     }
-    let window = runs / 10;
-    let first = quick(&samples[..window]);
-    let last = quick(&samples[runs - window..]);
-    println!(
-        "{name}: first {first:.2} ms, last {last:.2} ms, {:?}",
-        model.cache_sizes()
-    );
+    let end = model.cache_sizes();
+    let mut fresh = large_model();
+    for i in 0..WARM {
+        timed(&mut fresh, i);
+    }
+    let (first, last): (Vec<f64>, Vec<f64>) = (runs..runs + TURNS)
+        .map(|i| (timed(&mut fresh, i), timed(&mut model, i)))
+        .unzip();
+    let (first, last) = (quick(&first), quick(&last));
+    println!("{name}: a fresh model {first:.2} ms, after {runs} runs {last:.2} ms, {end:?}");
     if std::env::var_os("LONG_SESSION_TRACE").is_some() {
         for (i, ms) in samples.iter().enumerate() {
             println!("  {i:>4} {ms:>8.2}");
@@ -72,9 +80,8 @@ fn session(name: &str, runs: usize, settled: usize, mut step: impl FnMut(&mut Gr
     }
     assert!(
         last <= 1.5 * first,
-        "{name}: the last runs took {last:.2} ms, the first {first:.2} ms"
+        "{name}: a run took {last:.2} ms after {runs} runs, {first:.2} ms on a fresh model"
     );
-    let end = model.cache_sizes();
     assert!(
         within(end, sizes),
         "{name}: the caches grew after run {settled}: {sizes:?} to {end:?}"
