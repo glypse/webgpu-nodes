@@ -188,8 +188,8 @@ export function analyse(
 		const waited = Math.max(0, end(test) - lastEnd(test));
 		warnings.push(
 			`${test.name} takes ${show(test.seconds)} and has no priority: it started at ` +
-				`${show(test.start)} and the run waited ${show(waited)} for it with idle cores at ` +
-				`the end. To start it first, ${priorityAdvice(test.name)}.`,
+				`${show(test.start)}${waited >= 0.05 ? ` and the run waited ${show(waited)} for it with idle cores at the end` : ""}. ` +
+				`To start it first, ${priorityAdvice(test.name)}.`,
 		);
 	}
 
