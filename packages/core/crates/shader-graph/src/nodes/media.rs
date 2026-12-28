@@ -52,12 +52,13 @@ pub const MEDIA_TEXTURE: &str = "texture";
 /// Node types reading a project asset (`NodeData.asset`).
 pub const MEDIA_NODE_TYPES: [&str; 3] = [IMAGE, VIDEO, AUDIO_IN];
 
-/// The node type showing an asset of each kind.
-pub const fn media_node_of(kind: AssetKind) -> &'static str {
+/// The node type showing an asset of each kind: none for a recording, which no node reads.
+pub const fn media_node_of(kind: AssetKind) -> Option<&'static str> {
     match kind {
-        AssetKind::Image => IMAGE,
-        AssetKind::Video => VIDEO,
-        AssetKind::Audio => AUDIO_IN,
+        AssetKind::Image => Some(IMAGE),
+        AssetKind::Video => Some(VIDEO),
+        AssetKind::Audio => Some(AUDIO_IN),
+        AssetKind::Recording => None,
     }
 }
 

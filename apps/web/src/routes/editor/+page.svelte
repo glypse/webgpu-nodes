@@ -4,6 +4,7 @@
 	import {
 		DevTools,
 		Editor,
+		encodeVideo,
 		exportFrame,
 		GraphManager,
 		LiveBridge,
@@ -12,6 +13,7 @@
 		pickFiles,
 		Preferences,
 		Preview,
+		recordingNotes,
 		renderFrame,
 		setDevTools,
 		setGraphManager,
@@ -49,6 +51,14 @@
 	preview.play();
 	$effect(() => () => {
 		preview.destroy();
+	});
+
+	// The UI tests drive the preview and the project from the page where there are no controls yet.
+	onMount(() => {
+		if (!new URLSearchParams(location.search).has("test-handles")) return;
+		Object.assign(globalThis, {
+			wgn: { graph, preview, encodeVideo, recordingNotes, renderFrame },
+		});
 	});
 
 	const live = new LiveBridge({

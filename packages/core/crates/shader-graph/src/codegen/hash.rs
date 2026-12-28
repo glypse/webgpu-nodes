@@ -63,6 +63,33 @@ pub fn reachable_shader_hash(
     reachable_shader_hash_of(project, assets, &IgnoredValues::new(ignored))
 }
 
+/// The assets some node of the project names, which are the only ones a plan can read: adding,
+/// renaming or removing any other leaves the shader as it was.
+fn assets_read<'a>(project: &GraphProject, assets: &'a [Asset]) -> Vec<&'a Asset> {
+    if assets.is_empty() {
+        return Vec::new();
+    }
+    let mut named: FxHashSet<&str> = FxHashSet::default();
+    let documents = std::iter::once(project.root()).chain(
+        project
+            .definitions
+            .iter_with_facts()
+            .map(|(_, document, _)| document),
+    );
+    for document in documents {
+        named.extend(
+            document
+                .nodes()
+                .iter()
+                .filter_map(|n| n.data.asset.as_deref()),
+        );
+    }
+    assets
+        .iter()
+        .filter(|asset| named.contains(asset.id()))
+        .collect()
+}
+
 /// `reachable_shader_hash` with the ignored values already indexed, as a plan keeps them.
 pub(crate) fn reachable_shader_hash_of(
     project: &GraphProject,
@@ -74,7 +101,8 @@ pub(crate) fn reachable_shader_hash_of(
     let reach = memo.reach(project);
 
     let mut identity = Identity::default();
-    serde_json::to_writer(&mut identity, assets).expect("assets serialise");
+    let read = assets_read(project, assets);
+    serde_json::to_writer(&mut identity, &read).expect("assets serialise");
     identity.separate();
     identity.write_bytes(&reach.zones.to_le_bytes());
     let root_nodes = reach.nodes.iter().filter_map(|&at| root.nodes().get(at));

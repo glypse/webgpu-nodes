@@ -64,6 +64,7 @@ Values from the real world drive a graph: where the cursor is, what a finger or 
 
 - A recording stores **values** in the project: every live value the graph reads, with its time, as an asset. **Webcam images stay in memory only, until the page reloads**, compressed, with a limit and a notice when it's reached.
 - Playing it back replaces the devices, so a **video export** takes a recording and has its cursor, body points and, before a reload, its webcam images. After a reload the values still work, and the export says the images are gone.
+- Built (step 4, without the editor's controls): `frame-ir/src/recording.rs` (format: header, names, f64 times, f32 columns for each name, a CRC-32 trailer; and `Playback`), the `recording` asset kind, `Preview.startRecording`/`stopRecording`/`playRecording`, and `VideoExport.recording`. The webcam pictures are a WebM kept in memory (1 GB over all recordings; past it, or with no encoder, values only with a notice).
 - A recording stays raw. A command turns chosen values into **keyframes** (`animation.md`), dropping the keys a chosen tolerance makes needless.
 
 ## Steps

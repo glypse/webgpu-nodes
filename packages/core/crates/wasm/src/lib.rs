@@ -68,6 +68,7 @@ mod audio;
 mod color;
 mod group_text_analysis;
 mod menu;
+mod recording;
 
 fn js_error(message: impl std::fmt::Display) -> JsError {
     JsError::new(&message.to_string())
@@ -1083,7 +1084,8 @@ pub fn constants() -> Result<String, JsError> {
         json!([
             to_value(AssetKind::Image)?,
             to_value(AssetKind::Video)?,
-            to_value(AssetKind::Audio)?
+            to_value(AssetKind::Audio)?,
+            to_value(AssetKind::Recording)?
         ]),
     );
     map.insert(

@@ -10,7 +10,12 @@ pub enum AssetKind {
     Image,
     Video,
     Audio,
+    /// Live values recorded over time (`frame_ir::recording`), played back in place of the devices.
+    Recording,
 }
+
+/// The media type of a recording's file.
+pub const RECORDING_MIME: &str = "application/x-webgpu-nodes-recording";
 
 impl AssetKind {
     /// Where a project bundle keeps the kind's files.
@@ -19,6 +24,7 @@ impl AssetKind {
             Self::Image => "assets/images",
             Self::Video => "assets/videos",
             Self::Audio => "assets/audio",
+            Self::Recording => "assets/recordings",
         }
     }
 }
@@ -66,6 +72,18 @@ pub struct AudioFile {
     pub duration: f64,
 }
 
+/// A recording's own metadata: how long it plays, and how many frames it holds.
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[ts(optional_fields)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordingFile {
+    #[serde(flatten)]
+    pub file: AssetFile,
+    /// Seconds: the project time of its last frame.
+    pub duration: f64,
+    pub frames: u32,
+}
+
 /// A file the project uses, e.g. an image. Its bytes live outside the model.
 #[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -73,6 +91,7 @@ pub enum Asset {
     Image(AssetFile),
     Video(VideoFile),
     Audio(AudioFile),
+    Recording(RecordingFile),
 }
 
 impl Asset {
@@ -81,6 +100,7 @@ impl Asset {
             Self::Image(_) => AssetKind::Image,
             Self::Video(_) => AssetKind::Video,
             Self::Audio(_) => AssetKind::Audio,
+            Self::Recording(_) => AssetKind::Recording,
         }
     }
 
@@ -89,6 +109,7 @@ impl Asset {
             Self::Image(file) => file,
             Self::Video(video) => &video.file,
             Self::Audio(audio) => &audio.file,
+            Self::Recording(recording) => &recording.file,
         }
     }
 
@@ -97,6 +118,7 @@ impl Asset {
             Self::Image(file) => file,
             Self::Video(video) => &mut video.file,
             Self::Audio(audio) => &mut audio.file,
+            Self::Recording(recording) => &mut recording.file,
         }
     }
 
@@ -120,14 +142,21 @@ impl Asset {
     pub fn video(&self) -> Option<&VideoFile> {
         match self {
             Self::Video(video) => Some(video),
-            Self::Image(_) | Self::Audio(_) => None,
+            Self::Image(_) | Self::Audio(_) | Self::Recording(_) => None,
         }
     }
 
     pub fn audio(&self) -> Option<&AudioFile> {
         match self {
             Self::Audio(audio) => Some(audio),
-            Self::Image(_) | Self::Video(_) => None,
+            Self::Image(_) | Self::Video(_) | Self::Recording(_) => None,
+        }
+    }
+
+    pub fn recording(&self) -> Option<&RecordingFile> {
+        match self {
+            Self::Recording(recording) => Some(recording),
+            Self::Image(_) | Self::Video(_) | Self::Audio(_) => None,
         }
     }
 
@@ -141,9 +170,13 @@ impl Asset {
                 && v.frame_rate >= 0.0
         }) && self
             .audio()
-            .is_none_or(|a| a.duration.is_finite() && a.duration >= 0.0);
-        // Audio has no picture: its sizes stay zero.
+            .is_none_or(|a| a.duration.is_finite() && a.duration >= 0.0)
+            && self
+                .recording()
+                .is_none_or(|r| r.duration.is_finite() && r.duration >= 0.0 && r.frames > 0);
+        // Audio and recordings have no picture: their sizes stay zero.
         let sized = match self {
+            Self::Recording(_) => info.width == 0 && info.height == 0,
             Self::Audio(_) => {
                 info.width == 0
                     && info.height == 0
@@ -201,13 +234,18 @@ pub fn asset_file(kind: AssetKind, id: &str, filename: &str) -> String {
 /// and end up as zip entries: anything else could stand for the bundle's
 /// JSON, or lead out of the folder it's extracted to.
 pub fn is_asset_path(path: &str) -> bool {
-    [AssetKind::Image, AssetKind::Video, AssetKind::Audio]
-        .iter()
-        .any(|kind| {
-            path.strip_prefix(kind.folder())
-                .and_then(|rest| rest.strip_prefix('/'))
-                .is_some_and(is_file_name)
-        })
+    [
+        AssetKind::Image,
+        AssetKind::Video,
+        AssetKind::Audio,
+        AssetKind::Recording,
+    ]
+    .iter()
+    .any(|kind| {
+        path.strip_prefix(kind.folder())
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(is_file_name)
+    })
 }
 
 /// A file's name in its folder: its asset's id, then the extension `asset_file` kept, if any.
@@ -232,6 +270,9 @@ fn is_file_name(name: &str) -> bool {
 /// The kind of asset a file of `mime` type makes, if any. SVG is a
 /// document: opened as one, it runs its scripts.
 pub fn asset_kind_of(mime: &str) -> Option<AssetKind> {
+    if mime == RECORDING_MIME {
+        return Some(AssetKind::Recording);
+    }
     let (kind, subtype) = mime.split_once('/')?;
     let valid = subtype
         .chars()

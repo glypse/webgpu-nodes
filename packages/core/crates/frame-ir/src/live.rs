@@ -35,6 +35,14 @@
 //! takes the lowest free one and keeps it until it lifts), or a gamepad's, 0 to 3. `<name>` is one
 //! of `GAMEPAD_BUTTONS`, named by position on the standard mapping: `south` is the bottom button
 //! of the four on the right (A, Cross).
+//!
+//! # Kinds
+//!
+//! A name is of one [`Kind`], which says how a recording of it (`recording.rs`) is played at a
+//! frame rate other than the one it was made at: a *level* (a position, a held state) is the last
+//! value at or before the frame; an *event* (`pressed`) is a pulse none may be lost from; a *sum*
+//! (the wheel) is the movement since the frame before, so the frames add up to the same total.
+//! [`kind_of`] is the one place that says which a name is.
 
 /// The names of the cursor's buttons, in the order the Cursor node lists their outputs.
 pub const CURSOR_BUTTONS: [&str; 3] = ["left", "middle", "right"];
@@ -113,6 +121,46 @@ pub fn camera_of(name: &str) -> Option<(&str, bool)> {
     }
 }
 
+/// How a live value behaves between frames, and so how a recording of it is played at other
+/// frame rates than its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A position or a held state: its value is the last one at or before the frame.
+    Level,
+    /// A pulse (`pressed`): 1 for the frame an event shows, none lost.
+    Event,
+    /// A movement since the last frame (the wheel): the frames' values add up to its total.
+    Sum,
+}
+
+/// The kind of the live value `name`.
+pub fn kind_of(name: &str) -> Kind {
+    if name.ends_with(".pressed") {
+        Kind::Event
+    } else if name.starts_with("cursor.wheel.") {
+        Kind::Sum
+    } else {
+        Kind::Level
+    }
+}
+
+/// The held state an event implies, which is down on the frame the event shows (a press shorter
+/// than a frame still has its button down for that one): `cursor.left.down` for
+/// `cursor.left.pressed`.
+pub fn held_by_event(name: &str) -> Option<String> {
+    name.strip_suffix(".pressed")
+        .map(|rest| format!("{rest}.down"))
+}
+
+/// Whether `name` is let go of once a recording has ended: a button, a finger or a trigger no
+/// longer pressed, where a position stays where it was last.
+pub fn released_at_end(name: &str) -> bool {
+    name.ends_with(".down")
+        || name == TOUCH_COUNT
+        || (name.starts_with("gamepad.")
+            && (name.contains(".button.") || name.contains(".trigger.")))
+}
+
 /// The value a live value has until a host gives it one.
 pub fn default_of(name: &str) -> f64 {
     match name {
@@ -188,6 +236,62 @@ mod tests {
             assert_eq!(default_of(&name), default, "{name}");
         }
         assert_eq!(default_of("nobody.knows"), 0.0);
+    }
+
+    #[test]
+    fn a_name_is_a_level_unless_it_is_a_pulse_or_a_movement() {
+        assert_eq!(kind_of("cursor.x"), Kind::Level);
+        assert_eq!(kind_of("cursor.left.down"), Kind::Level);
+        assert_eq!(kind_of("touch.3.id"), Kind::Level);
+        assert_eq!(kind_of("gamepad.0.button.south"), Kind::Level);
+        assert_eq!(kind_of("cursor.right.pressed"), Kind::Event);
+        assert_eq!(kind_of("touch.3.pressed"), Kind::Event);
+        assert_eq!(kind_of("cursor.wheel.x"), Kind::Sum);
+        assert_eq!(kind_of("cursor.wheel.y"), Kind::Sum);
+        let kinds: Vec<_> = names().into_iter().map(|(n, _)| kind_of(&n)).collect();
+        assert_eq!(
+            kinds.iter().filter(|k| **k == Kind::Event).count(),
+            3 + TOUCH_FINGERS
+        );
+        assert_eq!(kinds.iter().filter(|k| **k == Kind::Sum).count(), 2);
+    }
+
+    #[test]
+    fn an_event_implies_the_button_held_for_its_frame_and_buttons_come_up_at_the_end() {
+        assert_eq!(
+            held_by_event("cursor.left.pressed").as_deref(),
+            Some("cursor.left.down")
+        );
+        assert_eq!(
+            held_by_event("touch.2.pressed").as_deref(),
+            Some("touch.2.down")
+        );
+        assert_eq!(held_by_event("cursor.x"), None);
+        for (name, _) in names() {
+            if kind_of(&name) == Kind::Event {
+                let held = held_by_event(&name).expect("an event has its held state");
+                assert!(names().iter().any(|(n, _)| *n == held), "{held}");
+            }
+        }
+        for name in [
+            "cursor.left.down",
+            "touch.1.down",
+            "touch.count",
+            "gamepad.2.button.start",
+            "gamepad.0.trigger.right",
+        ] {
+            assert!(released_at_end(name), "{name}");
+        }
+        for name in [
+            "cursor.x",
+            "cursor.inside",
+            "touch.1.x",
+            "touch.1.id",
+            "gamepad.0.left.x",
+            "gamepad.0.connected",
+        ] {
+            assert!(!released_at_end(name), "{name}");
+        }
     }
 
     #[test]

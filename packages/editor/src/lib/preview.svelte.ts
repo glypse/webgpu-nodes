@@ -1,4 +1,5 @@
 import {
+	type Asset,
 	type ColorSpace,
 	type Diagnostic,
 	type FrameProgram,
@@ -7,12 +8,15 @@ import {
 	type RenderPlan,
 } from "$core";
 import {
+	type CameraPictures,
 	CanvasTarget,
 	type CompiledPlan,
 	type DeviceLost,
 	type FrameInputs,
 	type FrameRate,
 	type LiveInputs,
+	LiveRecorder,
+	type LiveValueSource,
 	measureRefreshRate,
 	type MediaFiles,
 	planInput,
@@ -20,6 +24,7 @@ import {
 	playerClock,
 	ProgramError,
 	readPixels,
+	RecordedInputs,
 	Renderer,
 	type Size,
 	startLiveInputs,
@@ -37,6 +42,12 @@ import { AudioPlayback } from "./audio/playback";
 import { forgetLoss, lossRecorded, recordLoss } from "./gpu-loss";
 import type { RendererChoice } from "./preferences.svelte";
 import type { PreviewView } from "./preview-view.svelte";
+import {
+	PICTURE_MEMORY_LIMIT,
+	PictureRecorder,
+	PictureStore,
+	RecordedPictures,
+} from "./recorded-pictures";
 
 export type PreviewError = {
 	title: string;
@@ -152,6 +163,25 @@ export class Preview {
 	cameraNotice = $state<PreviewError | null>(null);
 	/** The cameras the plan shown reads, open while it is shown. */
 	private cameras: { program: CompiledPlan; release: () => void } | undefined;
+	/**
+	 * The pictures of the cameras in the recordings made since the page loaded, which are never
+	 * saved with the project: a reload loses them, and the recordings' values stay.
+	 */
+	readonly pictures = new PictureStore();
+	/** Whether a recording is being made (`startRecording`). */
+	recording = $state(false);
+	/** The project time of the last frame recorded, in seconds. */
+	recordingSeconds = $state(0);
+	/**
+	 * Why the webcam pictures of a recording stopped (no video encoder here, or the memory set
+	 * aside for them is full) while its values go on; cleared by `startRecording`.
+	 */
+	recordingNotice = $state<PreviewError | null>(null);
+	/** The recording playing in place of the devices (`playRecording`), or none. */
+	replaying = $state.raw<{ asset: string; duration: number; pictures: boolean } | null>(null);
+	private recorder: { values: LiveRecorder; pictures: PictureRecorder } | undefined;
+	private replay:
+		{ asset: string; inputs: RecordedInputs; pictures: RecordedPictures } | undefined;
 	private liveRedraw: ReturnType<typeof setInterval> | undefined;
 	private audioSources: AudioSource[] = [];
 
@@ -488,8 +518,148 @@ export class Preview {
 		this.syncAudio();
 	}
 
+	/**
+	 * Starts recording the live values the plan reads (and the pictures of its webcams) as the
+	 * project plays. The project starts again from 0, simulations included, as an export runs it,
+	 * and plays in real time; a recording playing stops first. `stopRecording` ends it.
+	 */
+	startRecording() {
+		if (this.recorder) return;
+		this.stopReplay();
+		this.recordingNotice = null;
+		this.recordingSeconds = 0;
+		this.recorder = {
+			values: new LiveRecorder(),
+			pictures: new PictureRecorder(
+				Math.max(0, PICTURE_MEMORY_LIMIT - this.pictures.bytes),
+				(notice) => {
+					this.recordingNotice = notice;
+				},
+			),
+		};
+		this.recording = true;
+		this.startFromZero();
+	}
+
+	/**
+	 * Goes back to the start of the project and draws its first frame, which restarts simulations
+	 * and has an export from the start (which draws it first) and a playback start alike, then
+	 * plays.
+	 */
+	private startFromZero() {
+		this.seek(0);
+		this.player.drawNow();
+		this.play();
+	}
+
+	/**
+	 * Ends the recording, if one is being made, and gives its file to `save`, which puts it in the
+	 * project as an asset and returns it (the editor's `GraphManager.addRecording`). Its webcam
+	 * pictures are kept in memory under the asset until the page reloads (`pictures`). Resolves to
+	 * the asset, or to nothing when no frame was recorded.
+	 */
+	async stopRecording(save: (bytes: Uint8Array) => Asset): Promise<Asset | undefined> {
+		const recorder = this.recorder;
+		if (!recorder) return undefined;
+		this.recorder = undefined;
+		this.recording = false;
+		const bytes = recorder.values.finish();
+		const videos = await recorder.pictures.finish();
+		if (!bytes) return undefined;
+		const asset = save(bytes);
+		this.pictures.set(asset.id, videos);
+		return asset;
+	}
+
+	/** Ends the recording being made, keeping nothing of it. */
+	async cancelRecording() {
+		const recorder = this.recorder;
+		if (!recorder) return;
+		this.recorder = undefined;
+		this.recording = false;
+		await recorder.pictures.cancel();
+	}
+
+	/**
+	 * Plays the recording `asset` in place of the devices (nothing is listened to, no gamepad is
+	 * read and no camera is open) from the start of the project, with the webcam pictures
+	 * recorded with it while they are in memory, and with `undefined` stops it, giving the devices
+	 * back. Throws, saying why, for a recording that is damaged.
+	 */
+	async playRecording(asset: string | undefined) {
+		if (asset === undefined) {
+			this.stopReplay();
+			return;
+		}
+		if (this.recorder) throw new Error("A recording is being made: stop it first.");
+		const opened = await this.openReplay(asset);
+		this.stopReplay();
+		this.replay = { asset, ...opened };
+		this.replaying = {
+			asset,
+			duration: opened.inputs.duration,
+			pictures: opened.pictures.any,
+		};
+		this.inputs?.devices.stop();
+		this.inputs = undefined;
+		this.inputNotice = null;
+		this.renderer?.media.replayCameras(opened.pictures);
+		this.syncCameras(this.program);
+		this.startFromZero();
+	}
+
+	/**
+	 * The recording `asset` opened for frames drawn apart from the preview's (an export's), with
+	 * a playback state of its own: the preview's, if it plays the same, isn't disturbed. Free it
+	 * with `closeReplay`. Throws, saying why, for a recording that is damaged or has no file.
+	 */
+	async openReplay(
+		asset: string,
+	): Promise<{ inputs: RecordedInputs; pictures: RecordedPictures }> {
+		const file = this.mediaFiles(asset);
+		if (!file) throw new Error("The recording's file isn't there.");
+		const inputs = new RecordedInputs(new Uint8Array(await file.arrayBuffer()));
+		try {
+			const pictures = await RecordedPictures.open(this.pictures.get(asset), () => undefined);
+			return { inputs, pictures };
+		} catch (error) {
+			inputs.free();
+			throw error;
+		}
+	}
+
+	closeReplay(replay: { inputs: RecordedInputs; pictures: RecordedPictures }) {
+		replay.pictures.close();
+		replay.inputs.free();
+	}
+
+	/**
+	 * Has the frames drawn show `pictures` in place of the cameras until the returned function is
+	 * called, which gives back what showed before: a video export from a recording.
+	 */
+	showPictures(pictures: CameraPictures): () => void {
+		const media = this.renderer?.media;
+		media?.replayCameras(pictures);
+		return () => {
+			media?.replayCameras(this.replay?.pictures);
+		};
+	}
+
+	private stopReplay() {
+		const replay = this.replay;
+		if (!replay) return;
+		this.replay = undefined;
+		this.replaying = null;
+		this.renderer?.media.replayCameras(undefined);
+		replay.pictures.close();
+		replay.inputs.free();
+		// The next frame starts the devices and opens the cameras again.
+		this.player.invalidate();
+	}
+
 	/** Jump to `time` seconds (on the frame grid at a fixed frame rate). */
 	seek(time: number) {
+		this.replay?.inputs.seek();
 		this.player.seek(time);
 		this.syncPlayback();
 		this.syncAudio();
@@ -497,6 +667,8 @@ export class Preview {
 
 	/** Pause and move by whole frames. */
 	step(frames: number) {
+		// A step forward is the next frame, which shows what happened since the last: only going back is a jump.
+		if (frames < 0) this.replay?.inputs.seek();
 		this.player.step(frames);
 		this.syncPlayback();
 		this.syncAudio();
@@ -564,12 +736,12 @@ export class Preview {
 	 * A copy of the program with its own simulation state, for frames drawn
 	 * apart from the preview's (an export's). Destroy it once done.
 	 */
-	forkProgram(): CompiledPlan {
+	forkProgram(live?: LiveValueSource): CompiledPlan {
 		if (!this.program) throw new Error("The shader hasn't compiled yet.");
 		const forked = this.program.fork();
-		// Frames drawn apart from the preview's have the live values' defaults, as there is no
-		// recording of them yet: the caller may give some.
-		forked.setLiveSource(undefined);
+		// Frames drawn apart from the preview's have the live values' defaults unless the caller
+		// gives some (a recording's, see `openReplay`).
+		forked.setLiveSource(live);
 		return forked;
 	}
 
@@ -579,10 +751,13 @@ export class Preview {
 		size: Size,
 		state: CompiledPlan,
 		signal?: AbortSignal,
+		/** Called before each frame is drawn: where a recording moves to the frame. */
+		prepare?: (frame: FrameInputs) => void | Promise<void>,
 	) {
 		await this.ensureRenderer();
 		for (const frame of frames) {
 			if (signal?.aborted) throw new DOMException("The export was cancelled.", "AbortError");
+			await prepare?.(frame);
 			await state.draw(frame, {
 				size,
 				colour: this.colorSpace,
@@ -617,6 +792,11 @@ export class Preview {
 		this.inputs = undefined;
 		this.cameras?.release();
 		this.cameras = undefined;
+		void this.recorder?.pictures.cancel();
+		this.recorder = undefined;
+		this.replay?.pictures.close();
+		this.replay?.inputs.free();
+		this.replay = undefined;
 		this.program?.destroy();
 		this.source?.player.free();
 		for (const target of this.targets.values()) target?.destroy();
@@ -663,6 +843,7 @@ export class Preview {
 				this.backend = kind;
 				this.connectCanvases();
 				renderer.media.setFiles(this.mediaFiles);
+				renderer.media.replayCameras(this.replay?.pictures);
 				renderer.media.onChange = () => {
 					this.player.invalidate();
 				};
@@ -775,6 +956,11 @@ export class Preview {
 		this.syncCameras(program);
 		if (!program) return undefined;
 		this.inputs?.devices.advance(frame.frame, this.player.playing);
+		if (this.replay) {
+			this.replay.inputs.advance(frame.time);
+			this.replay.pictures.advance(frame.time);
+		}
+		this.record(program, frame.time);
 		this.live.analysis?.snapshot();
 		program.setBlockSource(this.live.analysis ?? this.audio);
 		const timing = this.timesGpu() ? this.renderer?.timer?.begin() : undefined;
@@ -827,7 +1013,9 @@ export class Preview {
 	 * light goes off) when no plan reads them. A paused preview keeps them open and shows the
 	 * picture it had, drawing a new one only when something else asks for a frame.
 	 */
-	private syncCameras(program: CompiledPlan | undefined) {
+	private syncCameras(shown: CompiledPlan | undefined) {
+		// A recording's pictures stand in for the cameras, which stay closed meanwhile.
+		const program = this.replay ? undefined : shown;
 		if (this.cameras?.program === program) return;
 		const previous = this.cameras;
 		this.cameras = undefined;
@@ -860,13 +1048,18 @@ export class Preview {
 	 * player advanced to.
 	 */
 	private syncInputs(program: CompiledPlan | undefined) {
+		// A recording plays in place of the devices: none is listened to.
+		if (this.replay) {
+			program?.setLiveSource(this.replay.inputs.source);
+			return;
+		}
 		const names = program?.liveNames ?? [];
 		const current = this.inputs;
 		if (
 			current?.names.length === names.length &&
 			current.names.every((name, i) => name === names[i])
 		) {
-			program?.setLiveSource(current.devices.source);
+			program?.setLiveSource(this.liveSource());
 			return;
 		}
 		current?.devices.stop();
@@ -894,8 +1087,34 @@ export class Preview {
 				this.inputNotice = notice ?? null;
 			},
 		});
-		program.setLiveSource(devices?.source);
 		if (devices) this.inputs = { names, devices };
+		program.setLiveSource(this.liveSource());
+	}
+
+	/** What the plan shown reads its live values from: the recording playing, else the devices. */
+	private liveSource(): LiveValueSource | undefined {
+		if (this.replay) return this.replay.inputs.source;
+		// A recording is of the values rounded as it keeps them, so playing it back draws the same.
+		return this.recorder
+			? this.recorder.values.source(this.inputs?.devices.source)
+			: this.inputs?.devices.source;
+	}
+
+	/**
+	 * Records the frame at `time` while a recording is being made. A frame drawn again at the
+	 * time it was (paused) adds nothing; one stepped to, paused, does.
+	 */
+	private record(program: CompiledPlan | undefined, time: number) {
+		const recorder = this.recorder;
+		if (!recorder || !program) return;
+		recorder.values.record(time, program.liveNames, this.liveSource());
+		this.recordingSeconds = recorder.values.seconds;
+		const cameras = this.renderer?.media.cameras;
+		if (!cameras) return;
+		for (const device of program.cameras) {
+			const picture = cameras.picture(device);
+			if (picture) recorder.pictures.add(device, picture, time);
+		}
 	}
 
 	/**

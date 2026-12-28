@@ -184,6 +184,8 @@ async function freePort(): Promise<number> {
 export async function openEditor(
 	origin: string,
 	preferences: Record<string, unknown> = {},
+	/** The editor's address after the origin: `?test-handles` gives the page `window.wgn`. */
+	path = "/editor",
 ): Promise<Bun.WebView> {
 	const view = new Bun.WebView({
 		width: 1400,
@@ -198,7 +200,7 @@ export async function openEditor(
 	await view.evaluate(
 		`localStorage.setItem("webgpu-nodes:preferences", ${JSON.stringify(JSON.stringify(preferences))})`,
 	);
-	await view.navigate(`${origin}/editor`);
+	await view.navigate(`${origin}${path}`);
 	await waitFor(view, `document.querySelectorAll(".svelte-flow__node").length > 0`, "the graph");
 	await view.evaluate(CAPTURE_ERRORS);
 	return view;

@@ -84,6 +84,7 @@ fn kind_name(kind: AssetKind) -> &'static str {
         AssetKind::Image => "image",
         AssetKind::Video => "video",
         AssetKind::Audio => "audio file",
+        AssetKind::Recording => "recording",
     }
 }
 
@@ -683,6 +684,6 @@ impl Lowerer<'_> {
 fn article(kind: AssetKind) -> &'static str {
     match kind {
         AssetKind::Image | AssetKind::Audio => "an",
-        AssetKind::Video => "a",
+        AssetKind::Video | AssetKind::Recording => "a",
     }
 }

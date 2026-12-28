@@ -1503,7 +1503,7 @@ impl<'a, 'c> Printer<'a, 'c> {
         if let Some(id) = &data.asset {
             let kind = [AssetKind::Image, AssetKind::Video, AssetKind::Audio]
                 .into_iter()
-                .find(|k| media_node_of(*k) == self.order.nodes[i].node_type);
+                .find(|k| media_node_of(*k) == Some(self.order.nodes[i].node_type.as_str()));
             let of_kind = |a: &&Asset| Some(a.kind()) == kind;
             let named = self
                 .context

@@ -154,7 +154,7 @@ impl GraphModel {
             None => true,
             Some(id) => self
                 .asset(id)
-                .is_some_and(|a| media_node_of(a.kind()) == node.node_type),
+                .is_some_and(|a| media_node_of(a.kind()) == Some(node.node_type.as_str())),
         };
         if kind_fits {
             let asset = asset_id.map(str::to_owned);
@@ -204,7 +204,8 @@ impl GraphModel {
             asset: Some(asset_id.to_owned()),
             ..NodeData::default()
         };
-        self.add_node_with(media_node_of(asset.kind()), position, Some(data))
+        let node_type = media_node_of(asset.kind())?;
+        self.add_node_with(node_type, position, Some(data))
     }
 
     /// Assets dropped at `position`: onto an Image or Video node (`onto`), the
@@ -222,7 +223,7 @@ impl GraphModel {
         if let Some((node, node_type)) = target {
             let fitting = asset_ids.iter().find(|id| {
                 self.asset(id)
-                    .is_some_and(|a| media_node_of(a.kind()) == node_type)
+                    .is_some_and(|a| media_node_of(a.kind()) == Some(node_type.as_str()))
             });
             if let Some(asset) = fitting {
                 let asset = asset.clone();

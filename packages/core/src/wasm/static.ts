@@ -64,7 +64,7 @@ type Constants = Limits & {
 	wgslTypes: WgslType[];
 	textureFormats: TextureFormat[];
 	frameTints: FrameTint[];
-	assetKinds: ("image" | "video" | "audio")[];
+	assetKinds: ("image" | "video" | "audio" | "recording")[];
 	videoEnds: VideoEnd[];
 };
 

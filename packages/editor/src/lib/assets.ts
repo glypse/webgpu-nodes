@@ -35,7 +35,8 @@ async function probeImage(file: Blob) {
  */
 export async function describeAsset(file: File, id: string): Promise<Asset | undefined> {
 	const kind = assetKindOf(file.type);
-	if (!kind) return undefined;
+	// A recording is made by recording, not imported from a file.
+	if (!kind || kind === "recording") return undefined;
 	if (kind === "audio") return describeAudioFile(file, id);
 	const common = {
 		id,

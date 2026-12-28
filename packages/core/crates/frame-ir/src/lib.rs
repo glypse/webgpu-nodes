@@ -15,6 +15,7 @@ pub mod live;
 mod ops;
 pub mod pixel;
 mod program;
+pub mod recording;
 mod schedule;
 mod value;
 

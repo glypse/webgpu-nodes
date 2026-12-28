@@ -84,6 +84,8 @@ export class MediaLibrary {
 	/** The last picture of cameras given back by who still shows it (a paused component). */
 	private keptPictures = new Map<string, CameraPicture>();
 	private cameraViews = new Map<string, CameraView>();
+	/** The pictures a recording plays, standing in for the cameras (`replayCameras`). */
+	private replay: CameraPictures | undefined;
 	private held: Map<string, CameraPicture | undefined> | undefined;
 	/** The cameras leased and not given back, which `destroy` gives back. */
 	private cameraLeases = new Set<() => void>();
@@ -167,7 +169,21 @@ export class MediaLibrary {
 		};
 	}
 
+	/**
+	 * Shows `pictures` (a recording's) in place of what the cameras see, or the cameras again with
+	 * `undefined`. The host gives the cameras back while it replays: nothing here opens one. A
+	 * device `pictures` has none of is transparent. The host moves the pictures along the project's
+	 * time and says through `onChange` when a new one is there.
+	 */
+	replayCameras(pictures: CameraPictures | undefined) {
+		if (this.replay === pictures) return;
+		this.replay = pictures;
+		for (const view of this.cameraViews.values()) view.shown = undefined;
+		this.onChange();
+	}
+
 	private pictureOf(device: string): CameraPicture | undefined {
+		if (this.replay) return this.replay.picture(device);
 		if (!this.held) return this.cameras?.picture(device) ?? this.keptPictures.get(device);
 		if (!this.held.has(device)) {
 			const picture = this.cameras?.picture(device) ?? this.keptPictures.get(device);

@@ -29,6 +29,10 @@ pub fn render(
 
     let mut media = HashMap::new();
     for asset in &project.assets {
+        // A recording's values aren't media: no node reads it (and `render` takes its values by name).
+        if asset.kind() == AssetKind::Recording {
+            continue;
+        }
         match loaded.files.get(asset.file()) {
             Some(bytes) => {
                 media.insert(asset.id().to_owned(), bytes.clone());

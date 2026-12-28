@@ -81,7 +81,12 @@
 	>
 		<Select.Trigger
 			class="w-full"
-			title={{ image: "Image file", video: "Video file", audio: "Audio file" }[media]}
+			title={{
+				image: "Image file",
+				video: "Video file",
+				audio: "Audio file",
+				recording: "Recording",
+			}[media]}
 		>
 			<span class="truncate">{asset?.name ?? "None"}</span>
 		</Select.Trigger>

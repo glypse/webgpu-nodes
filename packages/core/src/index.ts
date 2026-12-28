@@ -145,6 +145,12 @@ export {
 	trackFromBytes,
 	wavClip,
 } from "./wasm/audio";
+export {
+	describeRecording,
+	encodeRecording,
+	openRecording,
+	type RecordingPlayback,
+} from "./wasm/recording";
 export { packBundle, parseGroups, unpackBundle, verifiedFiles } from "./wasm/bundle";
 export { packZip } from "./wasm/zip";
 export type { Bundle, BundleKind, GroupsFile } from "./wasm/bundle";

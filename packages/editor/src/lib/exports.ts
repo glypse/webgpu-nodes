@@ -1,6 +1,12 @@
 import type { ExportOptions, GraphModel } from "$core";
 import { packZip } from "$core";
-import { type InlineManifest, inlinePlayerFiles, type Size } from "$runtime";
+import {
+	type CompiledPlan,
+	type FrameInputs,
+	type InlineManifest,
+	inlinePlayerFiles,
+	type Size,
+} from "$runtime";
 import {
 	BufferTarget,
 	getFirstEncodableVideoCodec,
@@ -33,6 +39,11 @@ export type VideoQuality = keyof typeof VIDEO_QUALITIES;
 export type VideoExport = {
 	format: VideoFormat;
 	quality: VideoQuality;
+	/**
+	 * The id of the recording (an asset) whose live values the frames are drawn with, and its
+	 * webcam pictures while they are in memory; without one the values are their defaults.
+	 */
+	recording?: string;
 	/** Seconds of the first frame. */
 	start: number;
 	/** Seconds. */
@@ -100,17 +111,27 @@ export async function encodeVideo(
 	});
 	// Simulations run from the start, so the frames before the first are drawn too.
 	await preview.upToDate();
-	const state = preview.forkProgram();
-	// A Webcam shows the picture it has now in every frame, until there are recordings.
-	const releaseCameras = preview.holdCameras();
+	let replay: Awaited<ReturnType<Preview["openReplay"]>> | undefined;
+	let state: CompiledPlan | undefined;
+	let releaseCameras: (() => void) | undefined;
 	try {
+		if (options.recording) replay = await preview.openReplay(options.recording);
+		state = preview.forkProgram(replay?.inputs.source);
+		// A Webcam shows the pictures recorded with the recording at the time of each frame, or
+		// without one the picture it has now in every frame.
+		releaseCameras = replay ? preview.showPictures(replay.pictures) : preview.holdCameras();
+		const prepare = async ({ time }: FrameInputs) => {
+			replay?.inputs.advance(time);
+			await replay?.pictures.prepare(time);
+		};
 		if (preview.simulates) {
 			const before = Array.from({ length: first }, (_, frame) => frameAt(frame));
-			await preview.simulate(before, size, state, signal);
+			await preview.simulate(before, size, state, signal, prepare);
 		}
 		for (let i = 0; i < total; i++) {
 			if (signal?.aborted) throw signal.reason;
 			const frame = first + i;
+			await prepare(frameAt(frame));
 			const pixels = await preview.readFrame(frameAt(frame), size, "srgb", state);
 			const sample = new VideoSample(pixels, {
 				format: "RGBX",
@@ -129,11 +150,21 @@ export async function encodeVideo(
 		await output.cancel();
 		throw error;
 	} finally {
-		releaseCameras();
-		state.destroy();
+		releaseCameras?.();
+		if (replay) preview.closeReplay(replay);
+		state?.destroy();
 	}
 	if (!target.buffer) throw new Error("The video encoder produced no data.");
 	return new Blob([target.buffer], { type: format.mimeType });
+}
+
+/**
+ * What a video export from the recording `recording` can't have, for the dialog to say:
+ * `picturesGone` when the project reads a camera and the recording's webcam pictures are no longer
+ * in memory (the page was reloaded since), so a Webcam is transparent in every frame.
+ */
+export function recordingNotes(preview: Preview, recording: string): { picturesGone: boolean } {
+	return { picturesGone: preview.readsCamera() && !preview.pictures.has(recording) };
 }
 
 /** Download the frame shown as a PNG. */
@@ -153,22 +184,34 @@ export async function renderFrame(
 	time: number,
 	size: Size,
 	fps: number,
-	/** The live values to draw with, by name (`cursor.x`); the others have their defaults. */
+	/**
+	 * The live values to draw with, by name (`cursor.x`); the others come from the recording that
+	 * plays in the preview, if one does, and else have their defaults.
+	 */
 	live: Readonly<Record<string, number>> = {},
 ): Promise<Blob> {
 	const frameAt = (frame: number) => ({ time: frame / fps, delta: 1 / fps, frame });
 	const frame = Math.round(time * fps);
 	await preview.upToDate();
-	const state = preview.forkProgram();
-	state.setLiveSource((name) => live[name]);
+	const asset = preview.replaying?.asset;
+	const replay = asset ? await preview.openReplay(asset) : undefined;
+	const state = preview.forkProgram((name) => live[name] ?? replay?.inputs.source(name));
+	const releaseCameras = replay?.pictures.any ? preview.showPictures(replay.pictures) : undefined;
 	let pixels: Uint8ClampedArray<ArrayBuffer>;
 	try {
+		const prepare = async ({ time: at }: FrameInputs) => {
+			replay?.inputs.advance(at);
+			await replay?.pictures.prepare(at);
+		};
 		if (preview.simulates) {
 			const before = Array.from({ length: frame }, (_, i) => frameAt(i));
-			await preview.simulate(before, size, state);
+			await preview.simulate(before, size, state, undefined, prepare);
 		}
+		await prepare(frameAt(frame));
 		pixels = await preview.readFrame(frameAt(frame), size, preview.output.colorSpace, state);
 	} finally {
+		releaseCameras?.();
+		if (replay) preview.closeReplay(replay);
 		state.destroy();
 	}
 	const canvas = new OffscreenCanvas(size.width, size.height);

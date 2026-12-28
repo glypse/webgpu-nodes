@@ -1858,6 +1858,17 @@
 						}
 					},
 					"required": ["kind"]
+				},
+				{
+					"$ref": "#/$defs/RecordingFile",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "recording"
+						}
+					},
+					"required": ["kind"]
 				}
 			],
 			"description": "A file the project uses, e.g. an image. Its bytes live outside the model."
@@ -2023,6 +2034,67 @@
 				"duration"
 			],
 			"description": "An audio file's own metadata. Its samples are resampled when they are\nanalysed; `duration` is in seconds at the file's own rate."
+		},
+		"RecordingFile": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string",
+					"description": "Shown to the user; the file's name without its extension when imported."
+				},
+				"file": {
+					"type": "string",
+					"description": "The file's path in the project bundle (see `asset_file`)."
+				},
+				"mime": {
+					"type": "string"
+				},
+				"bytes": {
+					"type": "integer",
+					"format": "uint64",
+					"minimum": 0
+				},
+				"hash": {
+					"type": "string",
+					"description": "SHA-256 of the file, hex: importing the same file twice reuses the asset."
+				},
+				"width": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"height": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"duration": {
+					"type": "number",
+					"format": "double",
+					"description": "Seconds: the project time of its last frame."
+				},
+				"frames": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				}
+			},
+			"required": [
+				"id",
+				"name",
+				"file",
+				"mime",
+				"bytes",
+				"hash",
+				"width",
+				"height",
+				"duration",
+				"frames"
+			],
+			"description": "A recording's own metadata: how long it plays, and how many frames it holds."
 		},
 		"OutdatedLibraryWire": {
 			"type": "object",

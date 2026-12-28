@@ -109,6 +109,14 @@
 		preview.setMediaFiles((id) => files.get(id));
 	});
 
+	// A recording's webcam pictures are only in memory, and go with its asset.
+	$effect(() => {
+		const ids = graph.assets.map((asset) => asset.id);
+		untrack(() => {
+			preview.pictures.keepOnly(ids);
+		});
+	});
+
 	// Audio is analysed as the project changes, and played with the clock; microphone Audio Ins run live.
 	$effect(() => {
 		// Reads the content revision, so the analysis follows every edit.

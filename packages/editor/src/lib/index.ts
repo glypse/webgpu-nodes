@@ -10,7 +10,7 @@ export { Preview, getPreview, setPreview } from "./preview.svelte";
 export { toggleMode } from "./colour-mode";
 export { Preferences, getPreferences, setPreferences } from "./preferences.svelte";
 export * from "./utils";
-export { exportFrame, renderFrame } from "./exports";
+export { encodeVideo, exportFrame, recordingNotes, renderFrame } from "./exports";
 export { DEFAULT_LIVE_PORT, getLiveBridge, LiveBridge, setLiveBridge } from "./live-bridge.svelte";
 export { webHost } from "./host/web";
 export { default as LiveBridgeStatus } from "./components/LiveBridgeStatus.svelte";

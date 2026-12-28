@@ -1,4 +1,7 @@
-use crate::assets::{Asset, AssetFile, AssetKind, VideoEnd, VideoFile, asset_file};
+use crate::assets::{
+    Asset, AssetFile, AssetKind, BundleKind, ImportFile, NoVideos, RECORDING_MIME, VideoEnd,
+    VideoFile, asset_file, describe_asset, pack_bundle, unpack_bundle, verified_files,
+};
 use crate::graph::{GraphModel, GraphProject, PlaybackChange};
 use crate::testing::TestGraph;
 
@@ -206,4 +209,134 @@ fn webcams_of_one_camera_share_a_texture_and_another_device_has_its_own() {
     assert_eq!(media.len(), 2, "{media:?}");
     assert_eq!(media[0].1, "camera:mirror:");
     assert_eq!(media[1].1, "camera:mirror:other");
+}
+
+/// A recording of a cursor over a second, as a file, and its asset.
+fn recording() -> (Vec<u8>, Asset) {
+    let recording = frame_ir::recording::Recording::new(
+        vec!["cursor.x".to_owned()],
+        vec![0.0, 0.5, 1.0],
+        vec![vec![0.1, 0.5, 0.9]],
+    )
+    .expect("a recording");
+    let bytes = recording.to_bytes();
+    let file = ImportFile {
+        name: "Take 1.wgrec",
+        mime: RECORDING_MIME,
+        bytes: &bytes,
+    };
+    let asset = describe_asset("r1", file, &NoVideos).expect("describes");
+    (bytes, asset)
+}
+
+#[test]
+fn a_recording_is_an_asset_that_is_saved_bundled_and_undone_but_no_node_reads() {
+    let (bytes, asset) = recording();
+    assert_eq!(asset.kind(), AssetKind::Recording);
+    let mut g = TestGraph::new();
+    assert!(g.model.add_asset(asset.clone()));
+    assert!(g.model.add_asset(image()));
+
+    // No Image, Video or Audio In node takes it, and dropping it adds nothing.
+    for node_type in ["image", "video", "audio-in"] {
+        let id = g.add(node_type);
+        g.model.set_node_asset(&id, Some("r1"));
+        assert_eq!(g.model.node(&id).and_then(|n| n.data.asset.clone()), None);
+    }
+    assert_eq!(g.model.add_asset_node("r1", Default::default()), None);
+    assert!(
+        g.model
+            .drop_assets(&["r1".to_owned()], Default::default(), None)
+            .is_empty()
+    );
+
+    // Saved and loaded as it is; bundled beside the project's JSON with its bytes checked.
+    let json = g.model.project().to_json();
+    let loaded = GraphProject::from_json(&json).expect("loads");
+    assert_eq!(loaded.assets, [asset.clone(), image()]);
+    let bundle = pack_bundle(
+        BundleKind::Project,
+        &json,
+        [(asset.file(), bytes.as_slice())],
+    )
+    .expect("packs");
+    let unpacked = unpack_bundle(&bundle, BundleKind::Project).expect("unpacks");
+    let verified = verified_files(unpacked, &loaded.assets);
+    assert_eq!(verified.files.get("r1"), Some(&bytes));
+    assert!(verified.altered.is_empty());
+
+    // Renamed, removed and brought back by undo like the others.
+    g.model.rename_asset("r1", "Dance");
+    g.model.remove_asset("r1");
+    assert!(g.model.asset("r1").is_none());
+    g.model.undo();
+    assert_eq!(g.model.asset("r1").map(Asset::name), Some("Dance"));
+}
+
+#[test]
+fn a_recording_asset_is_only_valid_with_a_recordings_own_media_type_folder_and_no_picture() {
+    let (_, asset) = recording();
+    assert!(asset.is_valid());
+    let broken = |f: &dyn Fn(&mut Asset)| {
+        let mut asset = asset.clone();
+        f(&mut asset);
+        asset.is_valid()
+    };
+    assert!(!broken(&|a| a.file_info_mut().mime = "audio/wav".into()));
+    assert!(!broken(&|a| a.file_info_mut().width = 4));
+    assert!(!broken(
+        &|a| a.file_info_mut().file = "assets/audio/r1.wgrec".into()
+    ));
+    assert!(!broken(&|a| {
+        if let Asset::Recording(r) = a {
+            r.frames = 0;
+        }
+    }));
+    assert!(!broken(&|a| {
+        if let Asset::Recording(r) = a {
+            r.duration = f64::NAN;
+        }
+    }));
+}
+
+#[test]
+fn an_asset_nothing_reads_leaves_the_shader_hash_and_the_plan_as_they_were() {
+    use std::rc::Rc;
+
+    use crate::codegen::ShaderOptions;
+
+    let mut g = TestGraph::new();
+    assert!(g.model.add_asset(image()));
+    let reader = g.add("image");
+    g.model.set_node_asset(&reader, Some("a1"));
+    let options = ShaderOptions::default();
+    let hash = g.model.plan_shader_hash(&options).expect("hashes");
+    let plan = g.model.render_plan(&options).expect("plans");
+    let unchanged = |g: &TestGraph, step: &str| {
+        assert_eq!(
+            g.model.plan_shader_hash(&options).expect("hashes"),
+            hash,
+            "{step}"
+        );
+        assert!(
+            Rc::ptr_eq(&plan, &g.model.render_plan(&options).expect("plans")),
+            "{step}: the plan was made again"
+        );
+    };
+
+    let (_, take) = recording();
+    assert!(g.model.add_asset(take));
+    unchanged(&g, "adding a recording");
+    assert!(g.model.add_asset(video()));
+    unchanged(&g, "adding a video");
+    g.model.rename_asset("r1", "Take 2");
+    g.model.rename_asset("v1", "Other");
+    unchanged(&g, "renaming");
+    g.model.remove_asset("r1");
+    g.model.remove_asset("v1");
+    unchanged(&g, "removing");
+
+    // What a node reads still counts.
+    g.model.rename_asset("a1", "Renamed");
+    assert_ne!(g.model.plan_shader_hash(&options).expect("hashes"), hash);
 }

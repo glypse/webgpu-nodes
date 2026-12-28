@@ -5,6 +5,7 @@
 	import ImageBrokenIcon from "phosphor-svelte/lib/ImageBrokenIcon";
 	import MusicNoteIcon from "phosphor-svelte/lib/MusicNoteIcon";
 	import PlusIcon from "phosphor-svelte/lib/PlusIcon";
+	import RecordIcon from "phosphor-svelte/lib/RecordIcon";
 
 	import { getGraphManager } from "../graph-manager.svelte";
 	import { ASSET_DRAG_TYPE, MEDIA_ACCEPT, pickFiles } from "../utils";
@@ -67,7 +68,8 @@
 
 	function details(asset: Asset): string {
 		const size = `${String(asset.width)} × ${String(asset.height)}`;
-		if (asset.kind === "audio") return formatDuration(asset.duration);
+		if (asset.kind === "audio" || asset.kind === "recording")
+			return formatDuration(asset.duration);
 		return asset.kind === "video" ? `${size} · ${formatDuration(asset.duration)}` : size;
 	}
 
@@ -115,8 +117,10 @@
 					<ContextMenu.Root>
 						<ContextMenu.Trigger
 							class="hover:bg-accent/50 flex min-w-0 flex-col gap-1 rounded-md p-1"
-							title="{asset.name}: drag it into a graph to add a node reading it"
-							draggable="true"
+							title={asset.kind === "recording"
+								? asset.name
+								: `${asset.name}: drag it into a graph to add a node reading it`}
+							draggable={asset.kind !== "recording"}
 							ondragstart={(event: DragEvent) => {
 								event.dataTransfer?.setData(ASSET_DRAG_TYPE, asset.id);
 								if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
@@ -131,6 +135,8 @@
 									<img src={url} alt="" class="size-full object-contain" />
 								{:else if asset.kind === "audio"}
 									<MusicNoteIcon class="text-muted-foreground size-8" />
+								{:else if asset.kind === "recording"}
+									<RecordIcon class="text-muted-foreground size-8" />
 								{:else}
 									<video
 										src={url}
@@ -180,9 +186,11 @@
 									startRename(asset);
 								}}>Rename</ContextMenu.Item
 							>
-							<ContextMenu.Item onSelect={() => replace(asset)}
-								>Replace file…</ContextMenu.Item
-							>
+							{#if asset.kind !== "recording"}
+								<ContextMenu.Item onSelect={() => replace(asset)}
+									>Replace file…</ContextMenu.Item
+								>
+							{/if}
 							<ContextMenu.Separator />
 							<ContextMenu.Item
 								variant="destructive"

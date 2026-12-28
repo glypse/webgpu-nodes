@@ -4,13 +4,14 @@
 #[cfg(any(feature = "native", test))]
 use std::io::Cursor;
 
+use frame_ir::recording::{Recording, RecordingError};
 #[cfg(feature = "native")]
 use image::{ImageDecoder as _, ImageReader, metadata::Orientation};
 use thiserror::Error;
 
 use super::asset::{
-    Asset, AssetFile, AssetKind, AudioFile, VideoFile, asset_file, asset_kind_of, asset_name,
-    valid_side,
+    Asset, AssetFile, AssetKind, AudioFile, RECORDING_MIME, RecordingFile, VideoFile, asset_file,
+    asset_kind_of, asset_name, valid_side,
 };
 use super::audio::{AudioError, DecodedAudio, decode_wav};
 use super::bundle::asset_hash;
@@ -31,6 +32,8 @@ pub enum ImportError {
     UnreadableVideo(ProbeError),
     #[error("the audio can't be read: {0}.")]
     UnreadableAudio(AudioError),
+    #[error("the recording can't be read: {0}.")]
+    UnreadableRecording(RecordingError),
     #[error("the project has too many assets.")]
     TooManyAssets,
 }
@@ -96,6 +99,7 @@ pub fn describe_asset(
             let audio = decode_wav(file.bytes).map_err(ImportError::UnreadableAudio)?;
             Ok(describe_decoded_audio(id, file, &audio))
         }
+        AssetKind::Recording => describe_recording(id, file),
         AssetKind::Video => {
             let info = probe
                 .probe(file.bytes)
@@ -111,6 +115,25 @@ pub fn describe_asset(
             Ok(Asset::Video(video))
         }
     }
+}
+
+/// Describes a recording's file as an asset with `id`, reading it whole: a damaged one is refused.
+pub fn describe_recording(id: &str, file: ImportFile) -> Result<Asset, ImportError> {
+    let recording = Recording::from_bytes(file.bytes).map_err(ImportError::UnreadableRecording)?;
+    Ok(Asset::Recording(RecordingFile {
+        file: AssetFile {
+            id: id.to_owned(),
+            name: asset_name(file.name).to_owned(),
+            file: asset_file(AssetKind::Recording, id, file.name),
+            mime: RECORDING_MIME.to_owned(),
+            bytes: file.bytes.len() as u64,
+            hash: asset_hash(file.bytes),
+            width: 0,
+            height: 0,
+        },
+        duration: recording.duration(),
+        frames: recording.frames() as u32,
+    }))
 }
 
 /// Describes an audio file whose audio the page decoded (`audio`), as an asset
@@ -244,6 +267,48 @@ mod tests {
         assert_eq!(video.file.bytes, bytes.len() as u64);
         assert_eq!(video.file.hash, asset_hash(bytes));
         assert_eq!((video.duration, video.frame_rate), (2.5, 24.0));
+    }
+
+    #[test]
+    fn describes_a_recording_by_reading_it_and_refuses_a_damaged_one() {
+        let recording = Recording::new(
+            vec!["cursor.x".to_owned()],
+            vec![0.0, 0.5, 2.0],
+            vec![vec![0.1, 0.2, 0.3]],
+        )
+        .expect("a recording");
+        let bytes = recording.to_bytes();
+        let Ok(Asset::Recording(asset)) = describe_asset(
+            "r1",
+            file("Take 1.wgrec", RECORDING_MIME, &bytes),
+            &NoVideos,
+        ) else {
+            panic!("a recording");
+        };
+        assert_eq!(asset.file.name, "Take 1");
+        assert_eq!(asset.file.file, "assets/recordings/r1.wgrec");
+        assert_eq!((asset.file.width, asset.file.height), (0, 0));
+        assert_eq!((asset.duration, asset.frames), (2.0, 3));
+        assert_eq!(asset.file.hash, asset_hash(&bytes));
+        assert!(Asset::Recording(asset).is_valid());
+
+        let mut damaged = bytes.clone();
+        damaged[20] ^= 1;
+        let error = describe_asset("r", file("t", RECORDING_MIME, &damaged), &NoVideos)
+            .expect_err("refused");
+        assert!(
+            error
+                .to_string()
+                .starts_with("the recording can't be read: it is")
+        );
+        assert_eq!(
+            describe_asset(
+                "r",
+                file("t", "application/octet-stream", &bytes),
+                &NoVideos
+            ),
+            Err(ImportError::Unreadable)
+        );
     }
 
     #[test]

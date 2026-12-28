@@ -9790,6 +9790,17 @@
 					},
 					"$ref": "#/$defs/AudioFile",
 					"required": ["kind"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "recording"
+						}
+					},
+					"$ref": "#/$defs/RecordingFile",
+					"required": ["kind"]
 				}
 			]
 		},
@@ -9953,6 +9964,67 @@
 				"height",
 				"channels",
 				"duration"
+			]
+		},
+		"RecordingFile": {
+			"description": "A recording's own metadata: how long it plays, and how many frames it holds.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"description": "Shown to the user; the file's name without its extension when imported.",
+					"type": "string"
+				},
+				"file": {
+					"description": "The file's path in the project bundle (see `asset_file`).",
+					"type": "string"
+				},
+				"mime": {
+					"type": "string"
+				},
+				"bytes": {
+					"type": "integer",
+					"format": "uint64",
+					"minimum": 0
+				},
+				"hash": {
+					"description": "SHA-256 of the file, hex: importing the same file twice reuses the asset.",
+					"type": "string"
+				},
+				"width": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"height": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"duration": {
+					"description": "Seconds: the project time of its last frame.",
+					"type": "number",
+					"format": "double"
+				},
+				"frames": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				}
+			},
+			"required": [
+				"id",
+				"name",
+				"file",
+				"mime",
+				"bytes",
+				"hash",
+				"width",
+				"height",
+				"duration",
+				"frames"
 			]
 		},
 		"GroupSide": {
@@ -11191,6 +11263,17 @@
 					},
 					"$ref": "#/$defs/BatchOp.AudioFile",
 					"required": ["kind"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "recording"
+						}
+					},
+					"$ref": "#/$defs/BatchOp.RecordingFile",
+					"required": ["kind"]
 				}
 			]
 		},
@@ -12287,6 +12370,95 @@
 				"height",
 				"channels",
 				"duration"
+			]
+		},
+		"BatchOp.RecordingFile": {
+			"description": "A recording's own metadata: how long it plays, and how many frames it holds.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "object",
+							"properties": {
+								"ref": {
+									"type": "string"
+								}
+							},
+							"required": ["ref"],
+							"additionalProperties": false
+						}
+					]
+				},
+				"name": {
+					"description": "Shown to the user; the file's name without its extension when imported.",
+					"type": "string"
+				},
+				"file": {
+					"description": "The file's path in the project bundle (see `asset_file`).",
+					"type": "string"
+				},
+				"mime": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "object",
+							"properties": {
+								"ref": {
+									"type": "string"
+								}
+							},
+							"required": ["ref"],
+							"additionalProperties": false
+						}
+					]
+				},
+				"bytes": {
+					"type": "integer",
+					"format": "uint64",
+					"minimum": 0
+				},
+				"hash": {
+					"description": "SHA-256 of the file, hex: importing the same file twice reuses the asset.",
+					"type": "string"
+				},
+				"width": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"height": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"duration": {
+					"description": "Seconds: the project time of its last frame.",
+					"type": "number",
+					"format": "double"
+				},
+				"frames": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				}
+			},
+			"required": [
+				"id",
+				"name",
+				"file",
+				"mime",
+				"bytes",
+				"hash",
+				"width",
+				"height",
+				"duration",
+				"frames"
 			]
 		},
 		"BatchOp.VideoEnd": {

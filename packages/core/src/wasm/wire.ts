@@ -34,6 +34,7 @@ export type Asset = {
 	| { kind: "image" }
 	| { kind: "video"; duration: number; frameRate: number }
 	| { kind: "audio"; channels: number; duration: number }
+	| { kind: "recording"; duration: number; frames: number }
 );
 
 export type { ColorSpace, ProjectSettings, Viewport };

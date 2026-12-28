@@ -7,6 +7,7 @@ import {
 	defaultScene,
 	defaultScreen,
 	defaultSettings,
+	describeRecording,
 	err,
 	type GraphEdge,
 	GraphModel,
@@ -400,6 +401,19 @@ export class GraphManager extends GraphModel {
 			imported.push(asset);
 		}
 		return imported;
+	}
+
+	/**
+	 * Adds a recording (the file `Preview.stopRecording` gives) as an asset named `name`, or
+	 * "Recording 1", "Recording 2"... Undo takes it out again.
+	 */
+	addRecording(bytes: Uint8Array, name?: string): Asset {
+		const count = this.assets.filter((asset) => asset.kind === "recording").length;
+		const id = crypto.randomUUID();
+		const asset = describeRecording(id, name ?? `Recording ${String(count + 1)}`, bytes);
+		this.assetFiles.set(id, new Blob([bytes.slice()], { type: asset.mime }));
+		this.apply({ kind: "addAsset", args: { asset } });
+		return asset;
 	}
 
 	/** Give an asset another file of the same kind; returns whether it did. */
