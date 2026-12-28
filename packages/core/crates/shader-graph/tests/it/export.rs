@@ -6,6 +6,7 @@
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use base64::Engine as _;
 use oxc_allocator::Allocator;
@@ -21,6 +22,8 @@ use shader_graph::graph::{Connection, FRAG_OUTPUT, GraphModel, GraphProject, Poi
 use shader_graph::library;
 use shader_graph::props;
 use shader_graph::types::InputValue;
+
+use crate::common::on_every_core;
 
 /// The text of an export's file.
 fn text_of(contents: &ExportContents) -> &str {
@@ -121,11 +124,11 @@ fn parses(file: &str, source: &str, source_type: SourceType) {
 
 #[test]
 fn every_fixture_exports_or_is_refused_with_its_reasons() {
-    let mut exported = 0;
-    let mut with_assets = 0;
-    for (name, text) in projects() {
+    let exported = AtomicUsize::new(0);
+    let with_assets = AtomicUsize::new(0);
+    on_every_core(&projects(), |(name, text)| {
         let project =
-            GraphProject::from_json(&text).unwrap_or_else(|e| panic!("{name} doesn't load: {e:?}"));
+            GraphProject::from_json(text).unwrap_or_else(|e| panic!("{name} doesn't load: {e:?}"));
         let model = GraphModel::new(project);
         for renderers in [
             vec![Renderer::Webgpu],
@@ -139,8 +142,11 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
                     };
                     match model.export_project(&asked) {
                         Ok(export) => {
-                            exported += 1;
-                            with_assets += usize::from(!export.assets.is_empty());
+                            exported.fetch_add(1, Ordering::Relaxed);
+                            with_assets.fetch_add(
+                                usize::from(!export.assets.is_empty()),
+                                Ordering::Relaxed,
+                            );
                             let (element_file, source_type) = match language {
                                 Language::Typescript => ("test-shader.ts", SourceType::ts()),
                                 Language::Javascript => ("test-shader.js", SourceType::mjs()),
@@ -206,7 +212,7 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
                                 );
                                 assert!(element.contains(&entry), "{name}: {element}");
                             }
-                            check_project_file(&name, &model, &renderers, &export);
+                            check_project_file(name, &model, &renderers, &export);
                         }
                         Err(ExportError::Incompatible(found)) => {
                             assert!(!found.is_empty(), "{name}");
@@ -224,7 +230,8 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
                 }
             }
         }
-    }
+    });
+    let (exported, with_assets) = (exported.into_inner(), with_assets.into_inner());
     assert!(exported > 100, "only {exported} exports");
     assert!(with_assets > 0, "no export with assets was checked");
 }

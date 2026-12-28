@@ -4,8 +4,6 @@
 //! though the steps may be numbered otherwise.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::thread;
 
 use rustc_hash::FxHashMap;
 use serde_json::{Map, Value};
@@ -18,6 +16,8 @@ use shader_graph::frame::{loop_bodies, lower_frame};
 use shader_graph::graph::queries::Query;
 use shader_graph::graph::{Connection, GraphModel, GraphProject, IdSource, Point, ROOT_ID};
 use shader_graph::types::InputValue;
+
+use crate::common::on_every_core;
 
 fn fixture(path: &str) -> GraphModel {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1164,9 +1164,9 @@ fn wide_session_with(
 
 #[test]
 fn every_kind_of_edit_leaves_plans_and_analyses_as_fresh_ones() {
-    for seed in [1, 2, 3] {
+    on_every_core(&[1, 2, 3], |&seed| {
         wide_session_with("perf/demo.json", 80, seed, false, 0, true);
-    }
+    });
     fn session(path: &str) {
         wide_session_with(path, 14, 7, false, 0, true);
     }
@@ -1445,40 +1445,23 @@ fn the_large_scene_reusing_plans_match_fresh_ones() {
     session("perf/large.json");
 }
 
-/// Runs `session` on every feature project, on every core.
-fn on_feature_projects(session: fn(&str)) {
+/// Every feature project's path.
+fn feature_projects() -> Vec<String> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../fixtures/gpu");
-    let mut names: Vec<String> = std::fs::read_dir(&dir)
+    let mut paths: Vec<String> = std::fs::read_dir(&dir)
         .expect("the fixtures are there")
         .filter_map(|e| e.ok())
         .filter(|e| e.path().join("project.json").exists())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .map(|e| format!("gpu/{}/project.json", e.file_name().to_string_lossy()))
         .collect();
-    names.sort();
-    assert!(!names.is_empty());
-    // Each session builds its own model, so the fixtures run on every core.
-    let next = AtomicUsize::new(0);
-    let workers = thread::available_parallelism()
-        .map_or(1, usize::from)
-        .min(names.len());
-    let names = &names;
-    let next = &next;
-    thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers)
-            .map(|_| {
-                scope.spawn(move || {
-                    while let Some(name) = names.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        session(&format!("gpu/{name}/project.json"));
-                    }
-                })
-            })
-            .collect();
-        for handle in handles {
-            if let Err(panic) = handle.join() {
-                std::panic::resume_unwind(panic);
-            }
-        }
-    });
+    paths.sort();
+    assert!(!paths.is_empty());
+    paths
+}
+
+/// Runs `session` on every feature project, on every core: each session builds its own model.
+fn on_feature_projects(session: fn(&str)) {
+    on_every_core(&feature_projects(), |path| session(path));
 }
 
 #[test]
@@ -1559,11 +1542,16 @@ fn deleting_what_makes_calls_share_no_function_remakes_the_pass_that_calls_them(
 
 #[test]
 fn deleting_a_node_leaves_a_plan_reusing_the_earlier_one_as_a_fresh_one() {
-    for path in ["perf/demo.json", "perf/large.json"] {
-        deleting_each_node(path);
-        deleting_nodes_one_after_another(path);
+    type Session = (String, fn(&str));
+    let mut sessions: Vec<Session> = Vec::new();
+    for path in ["perf/large.json", "perf/demo.json"] {
+        sessions.push((path.to_owned(), deleting_each_node));
+        sessions.push((path.to_owned(), deleting_nodes_one_after_another));
     }
-    on_feature_projects(deleting_each_node);
+    for path in feature_projects() {
+        sessions.push((path, deleting_each_node));
+    }
+    on_every_core(&sessions, |(path, session)| session(path));
 }
 
 // ---- What a reused pass is checked against ----
@@ -2123,9 +2111,9 @@ fn remade_in_group_edits(path: &str, links: bool) -> (usize, usize, usize) {
 /// Random edits of every kind inside groups leave plans as fresh ones.
 #[test]
 fn random_edits_inside_groups_reusing_plans_match_fresh_ones() {
-    for seed in [11, 12, 13, 14, 15] {
+    on_every_core(&[11, 12, 13, 14, 15], |&seed| {
         wide_session_with("perf/demo.json", 60, seed, true, 0, true);
-    }
+    });
 }
 
 /// Edits inside groups make again the passes calling them, and almost none of them as they were.
