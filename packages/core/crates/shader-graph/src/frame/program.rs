@@ -794,6 +794,33 @@ impl<'g> FrameCompiler<'g> {
             .collect()
     }
 
+    /// Runs `f` on the uniforms' values and inputs its program reads, by name in the order made,
+    /// without copying them.
+    pub fn with_uniforms<R>(
+        &self,
+        f: impl FnOnce(
+            &IndexMap<String, UniformValue, rustc_hash::FxBuildHasher>,
+            &IndexMap<String, UniformInput, rustc_hash::FxBuildHasher>,
+        ) -> R,
+    ) -> R {
+        let state = self.state.borrow();
+        f(&state.uniforms, &state.uniform_inputs)
+    }
+
+    /// `with_uniforms` and `with_steps` in one borrow: `f` gets the steps, then the uniforms' values
+    /// and inputs.
+    pub fn with_steps_and_uniforms<R>(
+        &self,
+        f: impl FnOnce(
+            &[Rc<FrameStep>],
+            &IndexMap<String, UniformValue, rustc_hash::FxBuildHasher>,
+            &IndexMap<String, UniformInput, rustc_hash::FxBuildHasher>,
+        ) -> R,
+    ) -> R {
+        let state = self.state.borrow();
+        f(&state.steps, &state.uniforms, &state.uniform_inputs)
+    }
+
     /// The inputs the uniforms its program reads are, by uniform name, in the order made.
     pub fn uniform_inputs(&self) -> Vec<(String, UniformInput)> {
         self.state

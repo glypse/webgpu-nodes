@@ -920,6 +920,45 @@ fn find_plan(
     Some(plan)
 }
 
+/// Finds names in a list of `(name, value)` pairs. A name is looked for at the place after the
+/// one found last, which is where it is when both lists were made in the same order; a map of
+/// the list is built on the first miss, and then looked in.
+struct NameCursor<'a, T> {
+    items: &'a [(String, T)],
+    next: usize,
+    map: Option<rustc_hash::FxHashMap<&'a str, usize>>,
+}
+
+impl<'a, T> NameCursor<'a, T> {
+    fn new(items: &'a [(String, T)]) -> Self {
+        Self {
+            items,
+            next: 0,
+            map: None,
+        }
+    }
+
+    fn find(&mut self, name: &str) -> Option<&'a T> {
+        if let Some((found, value)) = self.items.get(self.next)
+            && found == name
+        {
+            self.next += 1;
+            return Some(value);
+        }
+        let items = self.items;
+        let map = self.map.get_or_insert_with(|| {
+            items
+                .iter()
+                .enumerate()
+                .map(|(at, (found, _))| (found.as_str(), at))
+                .collect()
+        });
+        let at = *map.get(name)?;
+        self.next = at + 1;
+        Some(&items[at].1)
+    }
+}
+
 struct CachedPlanEntry {
     /// The uniform scopes and settings the plan was made with.
     context: String,
@@ -965,9 +1004,9 @@ pub struct CachedPlan {
     /// The places of the uniform inputs in `plan.uniform_inputs`, by node.
     inputs_by_node: Vec<(String, Vec<usize>)>,
     /// The uniform inputs' values as the plan's JSON gives them.
-    generated: UniformReport,
+    generated: Rc<UniformReport>,
     /// The uniform inputs' values as last given out, by the JSON or `uniform_changes`.
-    reported: RefCell<UniformReport>,
+    reported: RefCell<Rc<UniformReport>>,
 }
 
 /// Uniform input values given out, and what they were read from.
@@ -997,12 +1036,8 @@ impl CachedPlan {
             });
             by_node[place].1.push(at);
         }
-        let given: rustc_hash::FxHashMap<&str, &UniformValue> = plan
-            .uniforms
-            .iter()
-            .map(|(name, value)| (name.as_str(), value))
-            .collect();
-        let generated = UniformReport {
+        let mut given = NameCursor::new(&plan.uniforms);
+        let generated = Rc::new(UniformReport {
             content: project.content_revision(),
             revisions: by_node
                 .iter()
@@ -1011,9 +1046,9 @@ impl CachedPlan {
             values: plan
                 .uniform_inputs
                 .iter()
-                .map(|(name, _)| given.get(name.as_str()).map(|value| (*value).clone()))
+                .map(|(name, _)| given.find(name).cloned())
                 .collect(),
-        };
+        });
         Self {
             reported: RefCell::new(generated.clone()),
             generated,
@@ -1074,28 +1109,14 @@ impl CachedPlan {
             .zip(&self.generated.revisions)
             .map(|((node, _), revision)| (node.as_str(), *revision))
             .collect();
-        let known: rustc_hash::FxHashMap<&str, &UniformValue> = self
-            .plan
-            .uniforms
-            .iter()
-            .map(|(name, value)| (name.as_str(), value))
-            .collect();
+        let mut known = NameCursor::new(&self.plan.uniforms);
         // An input can become another type through a node upstream, with its own node as it was.
-        let read: rustc_hash::FxHashMap<&str, _> = self
-            .plan
-            .uniform_inputs
-            .iter()
-            .map(|(name, input)| (name.as_str(), input))
-            .collect();
-        let inputs: rustc_hash::FxHashMap<&str, _> = plan
-            .uniform_inputs
-            .iter()
-            .map(|(name, input)| (name.as_str(), input))
-            .collect();
+        let mut read = NameCursor::new(&self.plan.uniform_inputs);
+        let mut inputs = NameCursor::new(&plan.uniform_inputs);
         let mut nodes: rustc_hash::FxHashMap<&str, (bool, Option<(&super::GraphNode, _)>)> =
             rustc_hash::FxHashMap::default();
         for (name, value) in &mut plan.uniforms {
-            let Some(input) = inputs.get(name.as_str()) else {
+            let Some(input) = inputs.find(name) else {
                 continue;
             };
             let node = input.node.as_str();
@@ -1104,8 +1125,8 @@ impl CachedPlan {
                 let same = now.is_some() && was.get(node) == Some(&now);
                 (same, (!same).then(|| uniform_node(project, node)).flatten())
             });
-            match known.get(name.as_str()) {
-                Some(&known) if *same && read.get(name.as_str()) == Some(input) => {
+            match known.find(name) {
+                Some(known) if *same && read.find(name) == Some(input) => {
                     if value != known {
                         *value = known.clone();
                     }
@@ -1123,11 +1144,12 @@ impl CachedPlan {
     /// The uniform inputs whose values changed since they were last given out,
     /// by the plan's JSON or by this, with their values now.
     pub fn uniform_changes(&self, project: &super::GraphProject) -> Vec<(String, UniformValue)> {
-        let mut reported = self.reported.borrow_mut();
+        let mut shared = self.reported.borrow_mut();
         let content = project.content_revision();
-        if reported.content == content {
+        if shared.content == content {
             return Vec::new();
         }
+        let reported = Rc::make_mut(&mut shared);
         reported.content = content;
         let mut changes = Vec::new();
         for (place, (node, inputs)) in self.inputs_by_node.iter().enumerate() {
@@ -1235,8 +1257,16 @@ impl GraphModel {
         }
         /// Whether two plans have the same uniform inputs, in any order.
         fn same_inputs(a: &RenderPlan, b: &RenderPlan) -> bool {
+            // Names are unique, so are the inputs' pairs: lists made in the same order agree there.
             if a.uniform_inputs.len() != b.uniform_inputs.len() {
                 return false;
+            }
+            if a.uniform_inputs
+                .iter()
+                .zip(&b.uniform_inputs)
+                .all(|((_, x), (_, y))| x.node == y.node && x.input == y.input)
+            {
+                return true;
             }
             let of_a: rustc_hash::FxHashSet<(&str, &str)> = a
                 .uniform_inputs

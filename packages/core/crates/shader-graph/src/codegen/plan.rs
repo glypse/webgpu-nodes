@@ -831,11 +831,11 @@ impl<'g> PlanBuilder<'_, 'g> {
         self.resources.insert(source.id(), resource);
     }
 
-    /// What the plan runs reads of the frame program: the names of the uniforms, and of the
-    /// textures and buffers whose sizes, its steps read, and the textures `declare_sized` made
-    /// that those name. A step nothing runs reads stays in the program, its numbers being part
-    /// of the passes' text, but the plan holds nothing for it.
-    fn live_names(&mut self, passes: &[PlanNode]) -> FxHashSet<String> {
+    /// What the plan runs reads of the frame program: the uniforms, by place in the program's
+    /// uniform maps, and the textures and buffers whose sizes its steps read, and the textures
+    /// `declare_sized` made that those name. A step nothing runs reads stays in the program, its
+    /// numbers being part of the passes' text, but the plan holds nothing for it.
+    fn live_names(&mut self, passes: &[PlanNode]) -> LiveUniforms {
         let mut roots = Vec::new();
         wire::steps_named_by_nodes(passes, &mut roots);
         for (id, resource) in &self.resources {
@@ -845,34 +845,60 @@ impl<'g> PlanBuilder<'_, 'g> {
         }
         let mut names: FxHashSet<String> = FxHashSet::default();
         let mut live: Vec<bool> = Vec::new();
+        let mut values: Vec<bool> = Vec::new();
+        let mut inputs: Vec<bool> = Vec::new();
         let mut kept: FxHashSet<String> = FxHashSet::default();
         loop {
-            let grew = self.frame.with_steps(|steps| {
-                live.resize(steps.len(), false);
-                let mut grew = false;
-                while let Some(at) = roots.pop() {
-                    if live.get(at).is_none_or(|&known| known) {
-                        continue;
-                    }
-                    live[at] = true;
-                    for input in step_inputs(&steps[at]) {
-                        match &input.from {
-                            InputFrom::Ref { reference } => roots.push(reference.step),
-                            InputFrom::Source {
-                                source:
-                                    FrameSource::Uniform(name)
-                                    | FrameSource::TextureSize(name)
-                                    | FrameSource::BufferLength(name),
-                            } if !names.contains(name) => {
-                                names.insert(name.clone());
-                                grew = true;
+            let grew =
+                self.frame
+                    .with_steps_and_uniforms(|steps, uniforms, uniform_inputs| {
+                        live.resize(steps.len(), false);
+                        values.resize(uniforms.len(), false);
+                        inputs.resize(uniform_inputs.len(), false);
+                        let mut grew = false;
+                        while let Some(at) = roots.pop() {
+                            if live.get(at).is_none_or(|&known| known) {
+                                continue;
                             }
-                            _ => {}
+                            live[at] = true;
+                            for input in step_inputs(&steps[at]) {
+                                match &input.from {
+                                    InputFrom::Ref { reference } => roots.push(reference.step),
+                                    InputFrom::Source {
+                                        source: FrameSource::Uniform(name),
+                                    } => {
+                                        let place = uniforms.get_index_of(name);
+                                        if let Some(place) = place
+                                            && std::mem::replace(&mut values[place], true)
+                                        {
+                                            continue;
+                                        }
+                                        // Mostly at the same place in both maps, which are filled together.
+                                        let place = place
+                                            .filter(|&at| {
+                                                uniform_inputs
+                                                    .get_index(at)
+                                                    .is_some_and(|(found, _)| found == name)
+                                            })
+                                            .or_else(|| uniform_inputs.get_index_of(name));
+                                        if let Some(place) = place {
+                                            inputs[place] = true;
+                                        }
+                                    }
+                                    InputFrom::Source {
+                                        source:
+                                            FrameSource::TextureSize(name)
+                                            | FrameSource::BufferLength(name),
+                                    } if !names.contains(name) => {
+                                        names.insert(name.clone());
+                                        grew = true;
+                                    }
+                                    _ => {}
+                                }
+                            }
                         }
-                    }
-                }
-                grew
-            });
+                        grew
+                    });
             // A texture a live step reads the size of is declared with what it is sized from.
             let mut declare: Vec<String> = names
                 .iter()
@@ -901,7 +927,7 @@ impl<'g> PlanBuilder<'_, 'g> {
         }
         self.resources
             .retain(|id, _| !self.declared.contains(id) || kept.contains(id));
-        names
+        LiveUniforms { values, inputs }
     }
 
     fn fail(&mut self, error: CodegenError) {
@@ -2290,6 +2316,12 @@ pub fn generate_render_plan(
     generate_render_plan_reusing(graph, options, None).map(|(plan, _)| plan)
 }
 
+/// The uniforms a plan's steps read: by place in the frame program's values and inputs.
+struct LiveUniforms {
+    values: Vec<bool>,
+    inputs: Vec<bool>,
+}
+
 /// `generate_render_plan`, reusing the frame values and the passes' shaders
 /// of an earlier plan (with what it gave to reuse) where nothing they're made
 /// from changed since, and giving what a later plan can reuse of this one.
@@ -2350,16 +2382,18 @@ pub fn generate_render_plan_reusing<'g>(
     builder.declare_sized(frame.sized_textures());
     let passes = build_tree(&builder.nodes, &builder.top);
     let live = builder.live_names(&passes);
-    for (name, value) in frame.uniforms() {
-        if live.contains(&name) {
-            builder.uniforms.insert(name, value);
+    frame.with_uniforms(|values, inputs| {
+        for (place, (name, value)) in values.iter().enumerate() {
+            if live.values[place] {
+                builder.uniforms.insert(name.clone(), value.clone());
+            }
         }
-    }
-    for (name, input) in frame.uniform_inputs() {
-        if live.contains(&name) {
-            builder.uniform_inputs.insert(name, input);
+        for (place, (name, input)) in inputs.iter().enumerate() {
+            if live.inputs[place] {
+                builder.uniform_inputs.insert(name.clone(), input.clone());
+            }
         }
-    }
+    });
     let program = frame.take_program();
     let mut frame_reuse = frame.take_reuse(&program);
     frame_reuse.deps = builder.deps.take();
