@@ -46,7 +46,7 @@ A group's own text comes before the document. A group output with no value is `o
 
 ## The language
 
-The full specification, with the reasons behind it, is §3 of `docs/plans/group-text.md` in the repository.
+The full specification, with the reasons behind it, is `docs/group-text.md` in the repository.
 
 A file holds groups. A group is called by its id in snake case, and a library group without its `std-` prefix.
 

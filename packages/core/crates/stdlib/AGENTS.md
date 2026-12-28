@@ -4,7 +4,7 @@ Builds the standard library's groups from their group text sources into `crates/
 
 ## Sources
 
-- `groups/<family>/<id>.wgn`: one group per file, named by its id, in group text (`crates/group-text`; the language's spec is `docs/plans/group-text.md`). A family is a folder.
+- `groups/<family>/<id>.wgn`: one group per file, named by its id, in group text (`crates/group-text`; the language's spec is `docs/group-text.md`). A family is a folder.
 - A group calls any library group, or one of the sources. `src/source.rs` builds the files in dependency order: a file builds once the groups it calls have.
 - Generated sources: a group whose numbers come from a Rust formula or table has its source written by `src/generate.rs`, from its description in `src/groups/`. Its first line is a header saying so; edit the description, never the file.
 
@@ -28,6 +28,13 @@ Write `groups/<family>/<id>.wgn`, then `cargo run -p stdlib`: it builds the sour
 ## Generated groups
 
 To add one, describe it in `src/groups/` (a `GroupSpec` in `all()`), then `cargo test -p stdlib --test it -- --ignored generated::regenerate` writes its source. Run `cargo test -p stdlib` after any change: it fails when a generated source is stale.
+
+## Library rules
+
+- A group written in the language must never compile to slower WGSL than the same group built another way. Where the Rust builder got speed from generating nodes, the model has a feature instead (`@unroll` zones, folding in codegen), so the editor, agents and the library share it. `tests/it/wgsl.rs` records every group's WGSL: a difference has to be explained, and one that could cost time is measured against `docs/plans/perf-baselines.md`.
+- A table of numbers derived by a formula (simplex orientation matrices, bicubic coefficients, a blur's reach) is computed in Rust in `f64` and written into the `.wgn` by a generated source. A number round-trips exactly: the printer writes the shortest text that parses back to the same `f64`, and codegen emits `f32(…)` of it, one rounding.
+- Blend modes (`std-blend`): the W3C Compositing and Blending Level 1 spec (https://www.w3.org/TR/compositing-1/) defines Normal, Multiply, Screen, Overlay, Darken, Lighten, Color Dodge, Color Burn, Hard Light, Soft Light, Difference, Exclusion and the four non-separable modes. Linear Dodge (Add), Linear Burn, Vivid Light, Linear Light, Pin Light, Hard Mix, Subtract, Divide, Darker Color and Lighter Color are written from Photoshop's published behaviour. `tests/it/blend.rs` holds the reference formulas and does not read the group's source or WGSL.
+- Pixel sort (`std-pixel-sort`): the shapes other than straight radix sort in a Repeat Passes zone. Writing the loops out was slightly faster to draw but generates over twice the passes and a half more process memory, because each loop copies its buffer at the end of an iteration; it was not done. Names that would collide between a variant and an input: `key_image` is the key texture input, `mask_out` the mask output.
 
 ## Gotchas
 

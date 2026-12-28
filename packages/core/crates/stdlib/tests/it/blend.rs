@@ -1,7 +1,7 @@
 //! `std-blend` on the CPU, against the formulas written out here. The
 //! reference follows the W3C Compositing and Blending Level 1 spec for the modes
-//! it defines and Photoshop's published formulas for the rest (the sources are
-//! in `docs/plans/artist-groups.md`); it doesn't read the group's source or WGSL.
+//! it defines and Photoshop's published formulas for the rest (the stdlib
+//! `AGENTS.md` lists which); it doesn't read the group's source or WGSL.
 
 use serde_json::{Value, json};
 use shader_graph::evaluate::{EvalOptions, evaluate_with};
