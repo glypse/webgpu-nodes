@@ -18,6 +18,7 @@ use super::{GraphDocument, GraphModel, GraphNode, GraphProject, NODE_GROUP, ROOT
 use crate::codegen::{CodegenError, CodegenGraph, ShaderOptions};
 use crate::compatibility::{NodePath, Requirement, Target, of_plan};
 use crate::frame::{FrameLink, FrameValueAnalysis};
+use crate::nodes::live::{DEVICE_INDEX, GAMEPAD, TOUCH};
 use crate::nodes::{CUSTOM_COMPUTE, resolve_descriptor};
 use crate::types::InputValue;
 use crate::zones::{
@@ -442,6 +443,7 @@ impl GraphModel {
         }
         self.edge_diagnostics(doc, path, found);
         self.unroll_diagnostics(doc, path, found);
+        self.device_index_diagnostics(doc, path, found);
         let zones = self.zone_analysis(doc);
         for edge in doc.edges() {
             if zones.invalid_edges.contains(&edge.id) {
@@ -572,6 +574,39 @@ impl GraphModel {
                 issue.socket = Some(ITERATIONS_HANDLE.to_owned());
                 found.push(issue);
             }
+        }
+    }
+
+    /// Links into the `index` of a Touch or Gamepad: it picks which live names the plan reads,
+    /// so it's compiled in as the node stores it and the link is ignored.
+    fn device_index_diagnostics(
+        &self,
+        doc: &GraphDocument,
+        path: &[String],
+        found: &mut Vec<DiagnosticWire>,
+    ) {
+        for edge in doc.edges() {
+            if edge.target_handle != DEVICE_INDEX {
+                continue;
+            }
+            let Some(node) = doc
+                .node(&edge.target)
+                .filter(|n| n.is(TOUCH) || n.is(GAMEPAD))
+            else {
+                continue;
+            };
+            let label = resolve_descriptor(node, &self.project).label.clone();
+            let mut link = problem(
+                Severity::Warning,
+                "device-index-link",
+                format!(
+                    "The Index of this {label} comes from a value that isn't known when compiling, so the link is ignored and the Index the node stores is read. Set the Index on the node."
+                ),
+                path,
+            );
+            link.edge_id = Some(edge.id.clone());
+            link.socket = Some(edge.target_handle.clone());
+            found.push(with_node(link, &node.id));
         }
     }
 

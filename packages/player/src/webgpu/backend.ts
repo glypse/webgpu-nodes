@@ -486,11 +486,17 @@ export class WebGpuBackend implements Backend {
 		return texture;
 	}
 
-	uploadVideoFrame(frame: VideoFrame, quarterTurns: number, target?: Texture): Texture {
+	uploadVideoFrame(
+		frame: VideoFrame,
+		quarterTurns: number,
+		target?: Texture,
+		mirror = false,
+	): Texture {
 		return this.decoder.uploadFrame(
 			frame,
 			quarterTurns,
 			target === undefined ? undefined : asGpuTexture(target),
+			mirror,
 		);
 	}
 

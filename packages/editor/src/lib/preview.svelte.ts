@@ -148,6 +148,10 @@ export class Preview {
 	liveNotice = $state<PreviewError | null>(null);
 	/** Why a device the plan reads (a gamepad nobody has pressed a button on) gives nothing. */
 	inputNotice = $state<PreviewError | null>(null);
+	/** Why a camera the plan reads gives no picture: refused, not found, in use, an insecure page. */
+	cameraNotice = $state<PreviewError | null>(null);
+	/** The cameras the plan shown reads, open while it is shown. */
+	private cameras: { program: CompiledPlan; release: () => void } | undefined;
 	private liveRedraw: ReturnType<typeof setInterval> | undefined;
 	private audioSources: AudioSource[] = [];
 
@@ -611,6 +615,8 @@ export class Preview {
 		this.player.destroy();
 		this.inputs?.devices.stop();
 		this.inputs = undefined;
+		this.cameras?.release();
+		this.cameras = undefined;
 		this.program?.destroy();
 		this.source?.player.free();
 		for (const target of this.targets.values()) target?.destroy();
@@ -766,6 +772,7 @@ export class Preview {
 		this.releaseFrames();
 		const program = this.program;
 		this.syncInputs(program);
+		this.syncCameras(program);
 		if (!program) return undefined;
 		this.inputs?.devices.advance(frame.frame, this.player.playing);
 		this.live.analysis?.snapshot();
@@ -800,6 +807,42 @@ export class Preview {
 				inFlight.finishedAt = performance.now();
 			}
 		});
+	}
+
+	/** Whether the plan reads a camera, which the export has to ask the page's visitors for. */
+	readsCamera(): boolean {
+		return (this.program?.cameras.length ?? 0) > 0;
+	}
+
+	/**
+	 * Has every frame drawn until the returned function is called show the camera's picture as it
+	 * is now, which is what a video export of a project with a Webcam shows.
+	 */
+	holdCameras(): () => void {
+		return this.renderer?.media.holdCameras() ?? (() => undefined);
+	}
+
+	/**
+	 * Opens the cameras `program` reads while it is the plan shown, and closes them (the camera's
+	 * light goes off) when no plan reads them. A paused preview keeps them open and shows the
+	 * picture it had, drawing a new one only when something else asks for a frame.
+	 */
+	private syncCameras(program: CompiledPlan | undefined) {
+		if (this.cameras?.program === program) return;
+		const previous = this.cameras;
+		this.cameras = undefined;
+		this.cameraNotice = null;
+		if (program && program.cameras.length > 0) {
+			this.cameras = {
+				program,
+				release: program.useCameras((notice) => {
+					this.cameraNotice = notice
+						? { title: notice.title, message: notice.message }
+						: null;
+				}),
+			};
+		}
+		previous?.release();
 	}
 
 	/** Whether the plan reads the pointer (the Cursor or a finger), which an export can choose touch handling for. */

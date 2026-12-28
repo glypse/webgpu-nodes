@@ -1,0 +1,47 @@
+{
+	"description": "A Webcam shows the picture the caller gives its camera, the same way an Image shows a file: a 4 by 4 picture whose columns are red, green, blue and white. The one with Mirror off gives red and green as they are; the default one is flipped horizontally, so its blue is that of the column opposite. Each pixel is the first's red and green and the second's blue. Without a picture (the native player given none) a camera is transparent.",
+	"camera": "picture",
+	"size": {
+		"width": 4,
+		"height": 4
+	},
+	"format": "rgba32float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 1,
+					"rgba": [1, 0, 1, 1]
+				},
+				{
+					"x": 1,
+					"y": 1,
+					"rgba": [0, 1, 1, 1]
+				},
+				{
+					"x": 2,
+					"y": 1,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 3,
+					"y": 1,
+					"rgba": [1, 1, 0, 1]
+				}
+			]
+		}
+	]
+}

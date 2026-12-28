@@ -83,6 +83,14 @@ export async function measureGpuFixture(
 		if (asset.kind !== "audio") gpu.addFile(asset.id, file);
 	}
 
+	// The picture every camera of the project shows.
+	if (expect.camera !== undefined) {
+		const asset = assets.find((a) => a.id === expect.camera);
+		const file = asset && files.get(asset.file);
+		if (!file) throw new Error(`fixture has no asset "${expect.camera}" for its camera`);
+		await gpu.setCameraPicture(file);
+	}
+
 	const track = await analysedAudio(project, files);
 	const model = new GraphModel(project);
 	const { plan, text } = model.renderPlanText({
@@ -179,6 +187,7 @@ export async function measureGpuFixture(
 			timing = `, ${shown(frame)} ms a frame, ${shown(encoding)} ms encoding${onGpu === undefined ? "" : `, ${shown(onGpu)} ms on the GPU`}`;
 		}
 	} finally {
+		if (expect.camera !== undefined) await gpu.setCameraPicture(undefined);
 		compiled.destroy();
 		state.destroy();
 		full.destroy();

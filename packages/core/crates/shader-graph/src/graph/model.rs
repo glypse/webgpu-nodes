@@ -2517,6 +2517,7 @@ fn widget_height(widget: &NodeWidget, data: &NodeData) -> f64 {
         NodeWidget::Items => 32.0 + 108.0 * render_texture_items(data).len().max(1) as f64,
         NodeWidget::Color(_) => 144.0,
         NodeWidget::Asset(_) => 271.0,
+        NodeWidget::Camera => 32.0,
     }
 }
 

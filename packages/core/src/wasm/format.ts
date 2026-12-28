@@ -177,6 +177,8 @@ export const GpuFixtureSchema = v.object({
 	/** Drawn in order with one compiled plan, keeping state from frame to frame. */
 	frames: v.optional(v.array(FrameInputsSchema), [{ time: 0, delta: 1 / 60, frame: 0 }]),
 	checks: v.array(CheckSchema),
+	/** The image asset every camera of the project shows: the stand-in for the page's cameras. */
+	camera: v.optional(v.string()),
 	/** Measured only: drawn and timed, never failing on time. */
 	timed: v.optional(v.boolean(), false),
 	backends: v.optional(BackendExemptionsSchema, {}),

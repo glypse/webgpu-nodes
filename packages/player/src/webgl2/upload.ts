@@ -61,6 +61,7 @@ precision highp int;
 
 uniform highp sampler2D source;
 uniform int quarterTurns;
+uniform int mirror;
 
 out vec4 color;
 
@@ -79,6 +80,7 @@ ivec2 sourceTexel(ivec2 d, ivec2 size) {
 void main() {
 	ivec2 d = ivec2(gl_FragCoord.xy);
 	ivec2 size = textureSize(source, 0);
+	if (mirror == 1) d.x = ((quarterTurns & 1) == 1 ? size.y : size.x) - 1 - d.x;
 	vec4 c = texelFetch(source, sourceTexel(d, size), 0);
 	color = vec4(linearFromSrgb(c.rgb), c.a);
 }
@@ -97,6 +99,7 @@ export class MediaUploader {
 	private readonly framebuffer: WebGLFramebuffer;
 	private readonly sourceUniform: WebGLUniformLocation | null;
 	private readonly turnsUniform: WebGLUniformLocation | null;
+	private readonly mirrorUniform: WebGLUniformLocation | null;
 	/**
 	 * The staging texture video frames are uploaded into, kept while its size
 	 * holds. It's mutable, so texImage2D can fill it for any frame format.
@@ -111,6 +114,7 @@ export class MediaUploader {
 		this.program = linkProgram(gl, VERTEX_SHADER, FRAGMENT_SHADER);
 		this.sourceUniform = gl.getUniformLocation(this.program, "source");
 		this.turnsUniform = gl.getUniformLocation(this.program, "quarterTurns");
+		this.mirrorUniform = gl.getUniformLocation(this.program, "mirror");
 		this.vertexArray = gl.createVertexArray();
 		this.framebuffer = gl.createFramebuffer();
 	}
@@ -136,11 +140,16 @@ export class MediaUploader {
 	}
 
 	/**
-	 * A linear texture of a video frame turned `quarterTurns` clockwise, reusing
-	 * `target` when it's the right size. Every frame format goes through
+	 * A linear texture of a video frame turned `quarterTurns` clockwise, then flipped horizontally
+	 * when `mirror` is set, reusing `target` when it's the right size. Every frame format goes through
 	 * texImage2D: its chroma conversion is the one WebGPU's picture has.
 	 */
-	videoFrame(frame: VideoFrame, quarterTurns: number, target?: Uploaded): Uploaded {
+	videoFrame(
+		frame: VideoFrame,
+		quarterTurns: number,
+		target?: Uploaded,
+		mirror = false,
+	): Uploaded {
 		const { gl } = this;
 		const width = frame.displayWidth;
 		const height = frame.displayHeight;
@@ -158,7 +167,7 @@ export class MediaUploader {
 			gl.UNSIGNED_BYTE,
 			frame,
 		);
-		return this.decode(staging, width, height, quarterTurns, target);
+		return this.decode(staging, width, height, quarterTurns, target, mirror);
 	}
 
 	/** Sets the unpack state an upload needs: pixels as they are, no flip, no premultiply, no colour conversion. */
@@ -180,6 +189,7 @@ export class MediaUploader {
 		height: number,
 		quarterTurns: number,
 		target?: Uploaded,
+		mirror = false,
 	): Uploaded {
 		const gl = this.gl;
 		const turned = turns(quarterTurns);
@@ -211,6 +221,7 @@ export class MediaUploader {
 		gl.bindTexture(gl.TEXTURE_2D, staging);
 		gl.uniform1i(this.sourceUniform, 0);
 		gl.uniform1i(this.turnsUniform, turned);
+		gl.uniform1i(this.mirrorUniform, mirror ? 1 : 0);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 		return output;

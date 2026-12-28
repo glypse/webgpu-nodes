@@ -23,8 +23,17 @@ pub struct Image {
 }
 
 /// Decodes an image file. EXIF orientation is not applied (the browser applies it).
+#[cfg(test)]
 pub fn decode_image(bytes: &[u8]) -> Result<Image, String> {
-    let decoded = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
+    decode_flipped(bytes, false)
+}
+
+/// Decodes an image file, flipped horizontally when `mirror` is set: the picture a camera gives.
+pub fn decode_flipped(bytes: &[u8], mirror: bool) -> Result<Image, String> {
+    let mut decoded = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
+    if mirror {
+        decoded = decoded.fliph();
+    }
     let (width, height) = (decoded.width(), decoded.height());
     let color = decoded.color();
     let deep = color.bytes_per_pixel() / color.channel_count() > 1;

@@ -1415,6 +1415,7 @@ impl<'g> TextureSources<'g> {
         };
         match node.node_type.as_str() {
             crate::nodes::IMAGE | crate::nodes::VIDEO => self.media(path, node),
+            crate::nodes::WEBCAM => self.camera(node),
             ARRAY_TO_TEXTURE => self.array(path, &instance, node),
             SIMULATION_INPUT => self.state(path, &instance, node_id, handle, StateRead::Previous),
             SIMULATION_OUTPUT => self.state(path, &instance, node_id, handle, StateRead::Current),
@@ -1945,6 +1946,17 @@ impl<'g> TextureSources<'g> {
             node: edge.source.clone(),
             handle: edge.source_handle.clone(),
             length,
+        })
+    }
+
+    /// A Webcam's picture: media the host answers by the camera's name, which no asset has.
+    fn camera(&self, node: &GraphNode) -> TextureResolution {
+        let source = crate::nodes::webcam_source(&node.data);
+        TextureResolution::Source(TextureSource::Media {
+            id: media_texture_id(&source, None, ""),
+            asset: source,
+            video: None,
+            time: None,
         })
     }
 

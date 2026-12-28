@@ -298,9 +298,14 @@ export type Backend = {
 	 */
 	uploadImage(bitmap: ImageBitmap, plain: boolean): Promise<Texture>;
 	/**
-	 * A linear texture of a video frame turned `quarterTurns` clockwise, reusing
-	 * `target` when it's the right size.
+	 * A linear texture of a video frame turned `quarterTurns` clockwise, then flipped horizontally
+	 * when `mirror` is set, reusing `target` when it's the right size.
 	 */
-	uploadVideoFrame(frame: VideoFrame, quarterTurns: number, target?: Texture): Texture;
+	uploadVideoFrame(
+		frame: VideoFrame,
+		quarterTurns: number,
+		target?: Texture,
+		mirror?: boolean,
+	): Texture;
 	destroy(): void;
 };

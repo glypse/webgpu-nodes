@@ -89,6 +89,30 @@ pub fn cursor_button(button: &str, state: &str) -> String {
     format!("cursor.{button}.{state}")
 }
 
+/// How a plan names the media of a Webcam node, in the place an asset's id goes: the project has
+/// no asset of this name, and the host answers it with the camera's picture. Not a live value:
+/// it is a texture, read like an image's.
+pub const CAMERA_PREFIX: &str = "camera:";
+
+/// The media name of a camera: `camera:mirror:<device>` or `camera:plain:<device>`. `device` is
+/// the browser's id for it, or empty for the default camera. Two nodes naming the same one share
+/// a stream, and the picture is flipped horizontally (`mirror`) when it is uploaded.
+pub fn camera_source(device: &str, mirror: bool) -> String {
+    let flip = if mirror { "mirror" } else { "plain" };
+    format!("{CAMERA_PREFIX}{flip}:{device}")
+}
+
+/// The device and whether it is mirrored, when `name` is a camera's media name.
+pub fn camera_of(name: &str) -> Option<(&str, bool)> {
+    let rest = name.strip_prefix(CAMERA_PREFIX)?;
+    let (flip, device) = rest.split_once(':')?;
+    match flip {
+        "mirror" => Some((device, true)),
+        "plain" => Some((device, false)),
+        _ => None,
+    }
+}
+
 /// The value a live value has until a host gives it one.
 pub fn default_of(name: &str) -> f64 {
     match name {
@@ -140,6 +164,17 @@ pub fn names() -> Vec<(String, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_camera_names_its_device_and_mirroring_and_nothing_else_is_one() {
+        for (device, mirror) in [("", true), ("a1:b2", false), ("0f/x", true)] {
+            let name = camera_source(device, mirror);
+            assert_eq!(camera_of(&name), Some((device, mirror)), "{name}");
+        }
+        assert_eq!(camera_of("camera:other:x"), None);
+        assert_eq!(camera_of("camera:mirror"), None);
+        assert_eq!(camera_of("photo"), None);
+    }
 
     #[test]
     fn the_cursor_and_the_fingers_rest_in_the_centre_and_everything_else_at_zero() {

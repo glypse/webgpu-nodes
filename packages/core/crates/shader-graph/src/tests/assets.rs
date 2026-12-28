@@ -144,3 +144,66 @@ fn an_image_node_generates_its_size_and_a_missing_asset_reads_nothing() {
     let plan = g.program().plan;
     assert!(!plan.resources.iter().any(|r| r.id() == "media:a1"));
 }
+
+/// The media a plan reads, as `(resource id, asset name)`, in the order the plan lists them.
+fn media_of(g: &TestGraph) -> Vec<(String, String)> {
+    g.program()
+        .plan
+        .resources
+        .iter()
+        .filter_map(|r| match r {
+            crate::codegen::ResourceDecl::Media { id, asset, .. } => {
+                Some((id.clone(), asset.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_webcam_reads_a_camera_named_by_its_device_and_mirroring_and_generates_its_size() {
+    let mut g = TestGraph::new();
+    let cam = g.add("webcam");
+    let out = g.output();
+    g.link((&cam, "size"), (&out, "color"));
+    assert!(g.wgsl().contains("textureDimensions"));
+    assert_eq!(
+        media_of(&g),
+        [(
+            "media:camera:mirror:".to_owned(),
+            "camera:mirror:".to_owned()
+        )],
+        "mirrored, on the default camera, until the node says otherwise"
+    );
+    g.model.set_setting(&cam, "mirror", "off");
+    g.model.set_setting(&cam, "device", "a1b2");
+    assert_eq!(
+        media_of(&g),
+        [(
+            "media:camera:plain:a1b2".to_owned(),
+            "camera:plain:a1b2".to_owned()
+        )]
+    );
+    assert_eq!(
+        frame_ir::live::camera_of("camera:plain:a1b2"),
+        Some(("a1b2", false))
+    );
+}
+
+#[test]
+fn webcams_of_one_camera_share_a_texture_and_another_device_has_its_own() {
+    let mut g = TestGraph::new();
+    let (a, b, c) = (g.add("webcam"), g.add("webcam"), g.add("webcam"));
+    let sum = g.add("add");
+    let out = g.output();
+    g.link((&a, "size"), (&sum, "operands"));
+    g.link((&b, "size"), (&sum, "operands"));
+    g.link((&c, "size"), (&sum, "operands"));
+    g.link((&sum, "result"), (&out, "color"));
+    g.model.set_setting(&c, "device", "other");
+    let mut media = media_of(&g);
+    media.sort();
+    assert_eq!(media.len(), 2, "{media:?}");
+    assert_eq!(media[0].1, "camera:mirror:");
+    assert_eq!(media[1].1, "camera:mirror:other");
+}

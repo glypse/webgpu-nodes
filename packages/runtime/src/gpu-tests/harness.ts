@@ -125,6 +125,7 @@ export type DrawOptions = {
  * Plans are generated for the backend: WebGL 2 needs each pass's GLSL.
  */
 export class TestGpu {
+	private cameraPicture: ImageBitmap | undefined;
 	private files = new Map<string, Blob>();
 	private errors: string[] = [];
 
@@ -150,6 +151,30 @@ export class TestGpu {
 
 	addFile(asset: string, file: Blob) {
 		this.files.set(asset, file);
+	}
+
+	/**
+	 * Has every camera show `picture`, or none with `undefined`, as the stand-in for the page's
+	 * cameras: the same picture for each device.
+	 */
+	async setCameraPicture(picture: Blob | undefined) {
+		this.cameraPicture?.close();
+		this.cameraPicture = undefined;
+		const { media } = this.renderer;
+		if (!picture) {
+			media.cameras = undefined;
+			return;
+		}
+		const bitmap = await createImageBitmap(picture, { premultiplyAlpha: "none" });
+		this.cameraPicture = bitmap;
+		media.cameras = {
+			picture: () => ({
+				version: 1,
+				width: bitmap.width,
+				height: bitmap.height,
+				source: bitmap,
+			}),
+		};
 	}
 
 	/** Throws what WebGPU refused since the last call, if anything. */

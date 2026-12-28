@@ -3803,11 +3803,12 @@ fn emit_document_body<'a, 'g: 'a>(
 }
 
 /// Node types reading or giving textures or buffers of their own: a simulation's keep its state.
-const TEXTURE_NODE_TYPES: [&str; 10] = [
+const TEXTURE_NODE_TYPES: [&str; 11] = [
     READ_BUFFER,
     BUFFER_LENGTH,
     crate::nodes::IMAGE,
     crate::nodes::VIDEO,
+    crate::nodes::WEBCAM,
     SAMPLE_TEXTURE,
     TEXTURE_SIZE,
     SIMULATION_INPUT,

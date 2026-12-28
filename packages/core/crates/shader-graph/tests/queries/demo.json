@@ -1602,6 +1602,38 @@
 					"deletable": false
 				},
 				{
+					"key": "node:webcam",
+					"label": "Webcam",
+					"aliases": ["Camera", "Video Capture", "Live Video"],
+					"heading": "Input",
+					"kind": "node",
+					"type": "webcam",
+					"choices": [
+						[
+							{
+								"label": "On",
+								"data": {
+									"settings": {
+										"mirror": "on"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Off",
+								"data": {
+									"settings": {
+										"mirror": "off"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:add",
 					"label": "Add",
 					"aliases": ["Plus", "Sum", "Vector Math"],
@@ -13096,6 +13128,38 @@
 					"kind": "node",
 					"type": "gamepad",
 					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:webcam",
+					"label": "Webcam",
+					"aliases": ["Camera", "Video Capture", "Live Video"],
+					"heading": "Input",
+					"kind": "node",
+					"type": "webcam",
+					"choices": [
+						[
+							{
+								"label": "On",
+								"data": {
+									"settings": {
+										"mirror": "on"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Off",
+								"data": {
+									"settings": {
+										"mirror": "off"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
 					"disabled": false,
 					"deletable": false
 				},

@@ -252,6 +252,8 @@ pub enum NodeWidget {
     Color(crate::graph::GroupWidget),
     /// A choice of the project's assets of a kind, which the node reads.
     Asset(crate::assets::AssetKind),
+    /// A choice of the camera a Webcam reads, among the ones the browser lists.
+    Camera,
 }
 
 /// Shader helper functions nodes may request through `WgslCtx::helper`.

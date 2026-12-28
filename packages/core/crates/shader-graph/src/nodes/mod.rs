@@ -94,6 +94,7 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     all.extend(standard::color_nodes());
     all.push(media::image_node());
     all.push(media::video_node());
+    all.push(media::webcam_node());
     all.extend(texture::texture_nodes());
     all.push(buffer::read_buffer_descriptor());
     all.push(buffer::buffer_length_descriptor());

@@ -26,16 +26,20 @@ fn decode_vertex(@builtin(vertex_index) index: u32) -> DecodeVarying {
 }
 `;
 
-/** Reads an sRGB-encoded copy, rotating a video frame upright by quarter turns. */
+/** Reads an sRGB-encoded copy, rotating a video frame upright by quarter turns and flipping the result horizontally when `mirror` is 1. */
 const DECODE_COPY_WGSL = `${DECODE_COMMON_WGSL}
 override quarter_turns: u32 = 0u;
+override mirror: u32 = 0u;
 
 @group(0) @binding(0) var source: texture_2d<f32>;
 
 @fragment
 fn decode_fragment(@builtin(position) position: vec4f) -> @location(0) vec4f {
-	let d = vec2u(position.xy);
+	var d = vec2u(position.xy);
 	let size = textureDimensions(source);
+	if mirror == 1u {
+		d.x = select(size.x, size.y, (quarter_turns & 1u) == 1u) - 1u - d.x;
+	}
 	var s = d;
 	switch quarter_turns {
 		case 1u: { s = vec2u(d.y, size.y - 1u - d.x); }
@@ -48,9 +52,10 @@ fn decode_fragment(@builtin(position) position: vec4f) -> @location(0) vec4f {
 }
 `;
 
-/** Reads a video frame itself, rotating it upright by quarter turns. */
+/** Reads a video frame itself, rotating it upright by quarter turns and flipping the result horizontally when `mirror` is 1. */
 const DECODE_FRAME_WGSL = `${DECODE_COMMON_WGSL}
 override quarter_turns: u32 = 0u;
+override mirror: u32 = 0u;
 
 @group(0) @binding(0) var source: texture_external;
 @group(0) @binding(1) var source_sampler: sampler;
@@ -58,6 +63,9 @@ override quarter_turns: u32 = 0u;
 @fragment
 fn decode_fragment(@location(0) target_uv: vec2f) -> @location(0) vec4f {
 	var uv = target_uv;
+	if mirror == 1u {
+		uv.x = 1.0 - uv.x;
+	}
 	switch quarter_turns {
 		case 1u: { uv = vec2f(uv.y, 1.0 - uv.x); }
 		case 2u: { uv = 1.0 - uv; }
@@ -69,7 +77,7 @@ fn decode_fragment(@location(0) target_uv: vec2f) -> @location(0) vec4f {
 }
 `;
 
-/** A way of decoding: its shader, the layout of what it reads, a pipeline per rotation. */
+/** A way of decoding: its shader, the layout of what it reads, a pipeline per rotation and mirroring. */
 type Decoder = {
 	module: GPUShaderModule;
 	layout: GPUBindGroupLayout;
@@ -112,16 +120,22 @@ export class MediaDecoder {
 	}
 
 	/**
-	 * A linear texture of `frame` turned `quarterTurns` clockwise, reusing `target` when it's the right size.
+	 * A linear texture of `frame` turned `quarterTurns` clockwise, then flipped horizontally when
+	 * `mirror` is set, reusing `target` when it's the right size.
 	 * An opaque frame is imported, which reads a hardware decoder's frame where it is. For a software
 	 * decoder's, a copy is about as fast.
 	 */
-	uploadFrame(frame: VideoFrame, quarterTurns: number, target?: GpuTexture): GpuTexture {
+	uploadFrame(
+		frame: VideoFrame,
+		quarterTurns: number,
+		target?: GpuTexture,
+		mirror = false,
+	): GpuTexture {
 		const { displayWidth: width, displayHeight: height } = frame;
 		if (frame.format === null || frame.format.includes("A"))
-			return this.upload(frame, width, height, quarterTurns, target, true);
+			return this.upload(frame, width, height, quarterTurns, target, true, mirror);
 		const output = this.output(width, height, quarterTurns, target);
-		this.decode(this.frameDecoder, quarterTurns, output, [
+		this.decode(this.frameDecoder, quarterTurns, mirror, output, [
 			{ binding: 0, resource: this.device.importExternalTexture({ source: frame }) },
 			{ binding: 1, resource: this.frameSampler },
 		]);
@@ -173,6 +187,7 @@ export class MediaDecoder {
 		quarterTurns: number,
 		target?: GpuTexture,
 		keepStaging = false,
+		mirror = false,
 	): GpuTexture {
 		const staging = keepStaging
 			? this.keptStaging(width, height)
@@ -183,7 +198,7 @@ export class MediaDecoder {
 			{ width, height },
 		);
 		const output = this.output(width, height, quarterTurns, target);
-		this.decode(this.copyDecoder, quarterTurns, output, [
+		this.decode(this.copyDecoder, quarterTurns, mirror, output, [
 			{ binding: 0, resource: staging.createView() },
 		]);
 		if (!keepStaging) staging.destroy();
@@ -245,6 +260,7 @@ export class MediaDecoder {
 	private decode(
 		decoder: Decoder,
 		quarterTurns: number,
+		mirror: boolean,
 		output: GpuTexture,
 		entries: GPUBindGroupEntry[],
 	) {
@@ -254,15 +270,20 @@ export class MediaDecoder {
 				{ view: output.native.createView(), loadOp: "clear", storeOp: "store" },
 			],
 		});
-		pass.setPipeline(this.decodePipeline(decoder, quarterTurns));
+		pass.setPipeline(this.decodePipeline(decoder, quarterTurns, mirror));
 		pass.setBindGroup(0, this.device.createBindGroup({ layout: decoder.layout, entries }));
 		pass.draw(3);
 		pass.end();
 		this.device.queue.submit([encoder.finish()]);
 	}
 
-	private decodePipeline(decoder: Decoder, quarterTurns: number): GPURenderPipeline {
-		let pipeline = decoder.pipelines.get(quarterTurns);
+	private decodePipeline(
+		decoder: Decoder,
+		quarterTurns: number,
+		mirror: boolean,
+	): GPURenderPipeline {
+		const key = quarterTurns + (mirror ? 4 : 0);
+		let pipeline = decoder.pipelines.get(key);
 		if (!pipeline) {
 			pipeline = this.device.createRenderPipeline({
 				layout: this.device.createPipelineLayout({ bindGroupLayouts: [decoder.layout] }),
@@ -270,10 +291,10 @@ export class MediaDecoder {
 				fragment: {
 					module: decoder.module,
 					targets: [{ format: MEDIA_FORMAT }],
-					constants: { quarter_turns: quarterTurns },
+					constants: { quarter_turns: quarterTurns, mirror: mirror ? 1 : 0 },
 				},
 			});
-			decoder.pipelines.set(quarterTurns, pipeline);
+			decoder.pipelines.set(key, pipeline);
 		}
 		return pipeline;
 	}

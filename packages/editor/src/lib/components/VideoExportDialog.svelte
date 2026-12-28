@@ -95,6 +95,12 @@
 					Encoders need even sizes, so the canvas ({size.width} × {size.height}) loses its
 					last row or column.
 				{/if}
+				{#if preview.exportDialogOpen && preview.readsCamera()}
+					<span data-note="camera">
+						A Webcam shows the picture the camera has when the export starts in every
+						frame: video from the camera isn't recorded yet.
+					</span>
+				{/if}
 			</Dialog.Description>
 		</Dialog.Header>
 

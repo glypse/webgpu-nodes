@@ -43,6 +43,7 @@
 	import TypePicker from "./TypePicker.svelte";
 	import InputEditor from "./controls/InputEditor.svelte";
 	import AssetWidget from "./widgets/AssetWidget.svelte";
+	import CameraWidget from "./widgets/CameraWidget.svelte";
 	import CasesWidget from "./widgets/CasesWidget.svelte";
 	import CodeWidget from "./widgets/CodeWidget.svelte";
 	import ColorWidget from "./widgets/ColorWidget.svelte";
@@ -508,6 +509,8 @@
 			<ItemsWidget {id} {data} disabled={isLocked} />
 		{:else if descriptor.widget?.kind === "asset"}
 			<AssetWidget {id} media={descriptor.widget.media} {data} disabled={isLocked} />
+		{:else if descriptor.widget?.kind === "camera"}
+			<CameraWidget {id} {data} disabled={isLocked} />
 		{/if}
 
 		<div class="node-shell__inputs">

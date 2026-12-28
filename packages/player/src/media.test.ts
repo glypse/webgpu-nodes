@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import type { Backend } from "./backend";
-import { MediaLibrary } from "./media";
+import type { CameraPicture } from "./live/camera";
+import { cameraOf, MediaLibrary } from "./media";
 
 /** A sample of the fake video: half a second of it, from `timestamp`. */
 type FakeSample = {
@@ -125,4 +126,106 @@ test("a video's held samples have ids of their own, given after decoding, seekin
 
 	media.destroy();
 	expect(media.samples("clip")).toEqual([]);
+});
+
+describe("a camera's picture", () => {
+	type Upload = { mirror: boolean | undefined; target: unknown };
+
+	function camera() {
+		const uploads: Upload[] = [];
+		const closed: number[] = [];
+		const made: unknown[] = [];
+		const backend = {
+			maxTextureDimension: 8,
+			emptyTexture: { empty: true },
+			uploadVideoFrame: (
+				_frame: unknown,
+				_turns: number,
+				target: unknown,
+				mirror?: boolean,
+			) => {
+				uploads.push({ mirror, target });
+				const texture = target ?? { destroy: () => undefined };
+				made.push(texture);
+				return texture;
+			},
+		} as unknown as Backend;
+		const original = globalThis.VideoFrame;
+		globalThis.VideoFrame = class {
+			constructor() {
+				closed.push(0);
+			}
+			close() {
+				closed.push(1);
+			}
+		} as unknown as typeof VideoFrame;
+		let picture: CameraPicture | undefined;
+		const media = new MediaLibrary(backend);
+		media.cameras = { picture: () => picture };
+		return {
+			media,
+			uploads,
+			closed,
+			give: (version: number) => {
+				picture = { version, width: 4, height: 2, source: {} as CanvasImageSource };
+			},
+			restore: () => {
+				globalThis.VideoFrame = original;
+			},
+			backend,
+		};
+	}
+
+	test("is told apart by its name: the device and whether it is mirrored", () => {
+		expect(cameraOf("camera:mirror:")).toEqual({ device: "", mirror: true });
+		expect(cameraOf("camera:plain:a1:b2")).toEqual({ device: "a1:b2", mirror: false });
+		expect(cameraOf("camera:other:x")).toBeUndefined();
+		expect(cameraOf("photo")).toBeUndefined();
+	});
+
+	test("is transparent and 1 by 1 until there is one, then sized as it is", () => {
+		const c = camera();
+		try {
+			const view = { key: "0", asset: "camera:mirror:", video: false, seconds: NaN };
+			expect(c.media.texture(view)).toBe(c.backend.emptyTexture);
+			expect(c.media.info("camera:mirror:")).toBeUndefined();
+			expect(c.media.version("camera:mirror:")).toBe(0);
+			c.give(5);
+			expect(c.media.info("camera:mirror:")).toEqual({ width: 4, height: 2, duration: 0 });
+			expect(c.media.version("camera:mirror:")).toBe(5);
+		} finally {
+			c.restore();
+		}
+	});
+
+	test("is uploaded when it is new, mirrored as its name says, into the texture it had", () => {
+		const c = camera();
+		try {
+			const mirrored = { key: "0", asset: "camera:mirror:", video: false, seconds: NaN };
+			const plain = { key: "1", asset: "camera:plain:", video: false, seconds: NaN };
+			c.give(1);
+			const first = c.media.texture(mirrored);
+			c.media.texture(mirrored);
+			expect(c.uploads.length).toBe(1);
+			c.media.texture(plain);
+			expect(c.uploads.map((u) => u.mirror)).toEqual([true, false]);
+			c.give(2);
+			expect(c.media.texture(mirrored)).toBe(first);
+			expect(c.uploads.length).toBe(3);
+			expect(c.uploads[2]?.target).toBe(first);
+			// Every frame made is closed.
+			expect(c.closed.filter((n) => n === 1).length).toBe(3);
+		} finally {
+			c.restore();
+		}
+	});
+
+	test("an exact frame doesn't wait for a camera", async () => {
+		const c = camera();
+		try {
+			await c.media.ready({ key: "0", asset: "camera:mirror:", video: false, seconds: NaN });
+		} finally {
+			c.restore();
+		}
+	});
 });

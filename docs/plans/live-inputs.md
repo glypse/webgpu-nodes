@@ -1,6 +1,6 @@
 # Live inputs: cursor, touch, gamepad, webcam and body tracking
 
-Status: designed 2026-12-22, being built since 2026-12-28: steps 1 and 2 are done. The decisions below were settled with the project's owner unless marked **proposed**. The library facts come from web research on that date: check them again before starting step 5.
+Status: designed 2026-12-22, being built since 2026-12-28: steps 1 to 3 are done. The decisions below were settled with the project's owner unless marked **proposed**. The library facts come from web research on that date: check them again before starting step 5.
 
 ## Goal
 

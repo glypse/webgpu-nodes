@@ -70,6 +70,8 @@
 	const javascriptAllowed = $derived(chosenFramework?.javascript ?? true);
 	/** Whether the project reads Touch or the Cursor, which is when a finger on the canvas matters. */
 	const readsPointer = $derived(preview.componentDialogOpen && preview.readsPointer());
+	/** Whether the project reads a Webcam: the component then asks its visitors for their camera. */
+	const readsCamera = $derived(preview.componentDialogOpen && preview.readsCamera());
 	const options = $derived<ExportOptions>({
 		tag,
 		renderers: chosen,
@@ -219,6 +221,21 @@
 						{touch === "scroll"
 							? "The page keeps scrolling from the component, and the browser ends a finger when the page starts to scroll."
 							: "The component gets every move of a finger, and the page doesn't scroll from it."}
+					</p>
+				</SettingField>
+			{/if}
+
+			{#if readsCamera}
+				<SettingField
+					label="Camera"
+					description="The project reads a Webcam. The component asks for the camera when it starts to play."
+				>
+					<p class="text-muted-foreground text-xs" data-note="camera">
+						Its page must be secure (HTTPS) and, inside an iframe, allow it with
+						<code>allow="camera"</code>. The camera stops when the component is paused,
+						scrolled out of view or removed. When it can't open, the component draws a
+						transparent picture, dispatches a <code>cameraerror</code> event and gives
+						the reason as its <code>cameraProblem</code>.
 					</p>
 				</SettingField>
 			{/if}

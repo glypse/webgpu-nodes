@@ -348,6 +348,14 @@ fn run_fixture(
         let bytes = image_bytes(asset)?;
         media.insert(id.to_owned(), bytes);
     }
+    // The picture every camera of the project gives, from the asset the expectation names.
+    if let Some(camera) = expect["camera"].as_str() {
+        let picture = media
+            .get(camera)
+            .cloned()
+            .ok_or_else(|| format!("camera: no asset {camera}"))?;
+        media.insert(frame_ir::live::CAMERA_PREFIX.to_owned(), picture);
+    }
     let name = dir.file_name().unwrap_or_default().to_string_lossy();
     let case = Case {
         name: &format!("fixture {name}{suffix}"),

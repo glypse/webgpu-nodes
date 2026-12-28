@@ -215,6 +215,7 @@ export type NodeWidget =
 	| NodeCodeWidget
 	| NodeCasesWidget
 	| NodeAssetWidget
+	| NodeCameraWidget
 	| NodeItemsWidget;
 
 /** A hue / saturation wheel and a value ramp, editing the values of a colour's inputs. */
@@ -243,6 +244,9 @@ type NodeCasesWidget = { kind: "cases" };
 
 /** The project asset of kind `media` the node reads (`NodeData.asset`), and how a video plays. */
 type NodeAssetWidget = { kind: "asset"; media: "image" | "video" | "audio" };
+
+/** The camera a Webcam reads (its `device` setting): the browser's list, with the default camera first. */
+type NodeCameraWidget = { kind: "camera" };
 
 /** The node's items (`NodeData.items`), each with a name and a format, added and removed. */
 type NodeItemsWidget = { kind: "items" };

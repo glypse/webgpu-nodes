@@ -263,6 +263,7 @@ impl Core {
                 "kind": "asset",
                 "media": serde_json::to_value(kind).map_err(js_error)?,
             }),
+            Some(NodeWidget::Camera) => json!({ "kind": "camera" }),
             Some(NodeWidget::Color(group)) => serde_json::to_value(group).map_err(js_error)?,
         };
         to_text(&json!({

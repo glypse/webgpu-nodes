@@ -420,6 +420,15 @@ impl Renderer {
                         .get(asset as usize)
                         .cloned()
                         .ok_or_else(|| Error::Plan(format!("unknown asset {asset}")))?;
+                    // A camera's picture comes from the caller; without one it is transparent.
+                    if frame_ir::live::camera_of(&name).is_some() {
+                        let picture = images
+                            .get(asset as usize)
+                            .and_then(Option::as_ref)
+                            .unwrap_or(&empty);
+                        store(borrowed, id, Some(picture.clone()));
+                        continue;
+                    }
                     if flags & MEDIA_VIDEO != 0 || videos.contains(&name) {
                         return Err(Error::VideoUnsupported(name));
                     }

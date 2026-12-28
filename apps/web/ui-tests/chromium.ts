@@ -219,7 +219,13 @@ export async function ensureChromiumLauncher(): Promise<string | null> {
 		);
 		return launcher;
 	}
-	const launcher = join(root, "launch-chrome");
+	// `WGN_CHROME_FLAGS` is for the one test file that needs more (a fake camera), which sets it in
+	// its own process: its launcher has a name of its own, so the others never run with the flags.
+	const extra = process.env.WGN_CHROME_FLAGS ?? "";
+	const launcher = join(
+		root,
+		extra ? `launch-chrome-${Bun.hash(extra).toString(36)}` : "launch-chrome",
+	);
 	const script = [
 		"#!/bin/sh",
 		dropArguments(
@@ -229,7 +235,7 @@ export async function ensureChromiumLauncher(): Promise<string | null> {
 		).trim(),
 		build.display === "xvfb" ? XVFB.trim() : "",
 		CLEAN_UP.trim(),
-		`exec '${chrome}' ${build.flags.join(" ")} "$@"`,
+		`exec '${chrome}' ${build.flags.join(" ")} ${extra} "$@"`,
 		"",
 	];
 	// Test files run side by side: one may be starting Chrome from the script, which can't be

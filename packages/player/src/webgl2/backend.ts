@@ -332,12 +332,18 @@ export class WebGl2Backend implements Backend {
 		});
 	}
 
-	uploadVideoFrame(frame: VideoFrame, quarterTurns: number, target?: Texture): Texture {
+	uploadVideoFrame(
+		frame: VideoFrame,
+		quarterTurns: number,
+		target?: Texture,
+		mirror = false,
+	): Texture {
 		const reuse = target === undefined ? undefined : glTextureOf(target);
 		const uploaded = this.mediaUploader().videoFrame(
 			frame,
 			quarterTurns,
 			reuse && { texture: reuse.native, width: reuse.width, height: reuse.height },
+			mirror,
 		);
 		if (reuse?.native === uploaded.texture) return reuse;
 		return this.wrapUpload(uploaded);

@@ -4,6 +4,7 @@ import type { Backend } from "./backend";
 import { CanvasTarget } from "./canvas";
 import type { FrameInputs } from "./core";
 import type { RendererKind } from "./exported";
+import type { CameraProblem } from "./live/camera";
 import { type LiveInputs, startLiveInputs } from "./live/provider";
 import { type BackendMakers, joinPageHost, type PageHost, type PageMember } from "./page-host";
 import { Player } from "./player";
@@ -53,6 +54,10 @@ type Session = {
 	colorSpace: ColorSpace;
 	/** The devices the plan's live values come from, while the element plays: none for a plan that reads none. */
 	inputs?: LiveInputs;
+	/** Gives the plan's cameras back, while they are open: the element plays and is on screen. */
+	releaseCameras?: (keepPicture?: boolean) => void;
+	/** Drops the picture left on show by cameras given back when the element paused. */
+	dropPicture?: () => void;
 };
 
 /** Element classes whose prop accessors are installed already. */
@@ -109,6 +114,7 @@ export abstract class ShaderElement extends HTMLElement {
 	#values = new Map<string, PropValue>();
 	#time = 0;
 	#playing = true;
+	#cameraProblem: CameraProblem | undefined;
 	#session: Session | undefined;
 	/** Bumped whenever a start or stop begins, so a start that finishes late frees what it made. */
 	#generation = 0;
@@ -198,6 +204,15 @@ export abstract class ShaderElement extends HTMLElement {
 		return this.#session?.kind;
 	}
 
+	/**
+	 * Why the camera a Webcam node reads gives no picture (`refused`, `none`, `busy`, `insecure`,
+	 * `policy` or `unsupported`), or `undefined` while it does. The picture is transparent until
+	 * then; `cameraerror` is dispatched each time a problem is found.
+	 */
+	get cameraProblem(): CameraProblem | undefined {
+		return this.#cameraProblem;
+	}
+
 	/** Whether frames advance with time. Starts playing. */
 	get playing(): boolean {
 		return this.#session ? this.#session.player.playing : this.#playing;
@@ -208,6 +223,7 @@ export abstract class ShaderElement extends HTMLElement {
 		if (playing) this.#session?.player.play();
 		else this.#session?.player.pause();
 		this.#syncInputs();
+		this.#syncCameras();
 	}
 
 	/** The project time shown, in seconds. */
@@ -430,6 +446,7 @@ export abstract class ShaderElement extends HTMLElement {
 		const visibility = new IntersectionObserver((entries) => {
 			const last = entries[entries.length - 1];
 			if (last) player.shown = last.isIntersecting;
+			this.#syncCameras();
 		});
 		this.#session = {
 			renderer,
@@ -448,6 +465,7 @@ export abstract class ShaderElement extends HTMLElement {
 		player.seek(this.#time);
 		if (this.#playing) player.play();
 		this.#syncInputs();
+		this.#syncCameras();
 		// The renderer may have been lost while the session was being made, after its loss was told.
 		if (!host.holds(renderer)) this.#start();
 	}
@@ -472,6 +490,36 @@ export abstract class ShaderElement extends HTMLElement {
 		session.plan.setLiveSource(session.inputs?.source);
 	}
 
+	/**
+	 * Opens the plan's cameras, which is when the browser asks permission, while the element plays
+	 * and is on screen, and gives them back (the camera's light goes off) when it is paused, scrolled
+	 * out of view or removed. Paused, it keeps showing the last picture. A problem is told by `cameraerror`, and stays as `cameraProblem`.
+	 */
+	#syncCameras() {
+		const session = this.#session;
+		if (!session) return;
+		const wanted = session.player.playing && session.player.shown;
+		if (!wanted) {
+			if (!session.releaseCameras) return;
+			session.releaseCameras(true);
+			session.dropPicture = session.releaseCameras;
+			session.releaseCameras = undefined;
+			return;
+		}
+		if (session.releaseCameras || session.plan.cameras.length === 0) return;
+		session.releaseCameras = session.plan.useCameras((notice) => {
+			if (this.#session !== session) return;
+			this.#cameraProblem = notice?.problem;
+			if (notice) {
+				this.dispatchEvent(
+					new CustomEvent("cameraerror", {
+						detail: { problem: notice.problem, message: notice.message },
+					}),
+				);
+			}
+		});
+	}
+
 	/** Swaps in a fresh canvas, for a renderer whose context type the current canvas doesn't have. */
 	#replaceCanvas() {
 		const canvas = document.createElement("canvas");
@@ -489,6 +537,9 @@ export abstract class ShaderElement extends HTMLElement {
 		this.toggleAttribute("failed", false);
 		if (!session) return;
 		session.inputs?.stop();
+		session.releaseCameras?.();
+		session.dropPicture?.();
+		this.#cameraProblem = undefined;
 		session.observer.disconnect();
 		session.visibility.disconnect();
 		session.player.destroy();

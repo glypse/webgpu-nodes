@@ -1,0 +1,266 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "plain",
+					"type": "webcam",
+					"data": {
+						"settings": {
+							"mirror": "off"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "mirrored",
+					"type": "webcam",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read_plain",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 1,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read_mirrored",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 1,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "keep_rga",
+					"type": "declare",
+					"data": {
+						"values": {
+							"x": 1,
+							"y": 1,
+							"z": 0,
+							"w": 1
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "keep_b",
+					"type": "declare",
+					"data": {
+						"values": {
+							"x": 0,
+							"y": 0,
+							"z": 1,
+							"w": 0
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "a",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "b",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sum",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "plain",
+					"target": "read_plain",
+					"sourceHandle": "texture",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "1",
+					"source": "mirrored",
+					"target": "read_mirrored",
+					"sourceHandle": "texture",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "2",
+					"source": "read_plain",
+					"target": "a",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "3",
+					"source": "keep_rga",
+					"target": "a",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "4",
+					"source": "read_mirrored",
+					"target": "b",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "5",
+					"source": "keep_b",
+					"target": "b",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "6",
+					"source": "a",
+					"target": "sum",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "7",
+					"source": "b",
+					"target": "sum",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "8",
+					"source": "sum",
+					"target": "out",
+					"sourceHandle": "result",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [
+		{
+			"kind": "image",
+			"id": "picture",
+			"name": "picture",
+			"file": "assets/images/picture.png",
+			"mime": "image/png",
+			"bytes": 78,
+			"hash": "abe8725b1f289ce5b7a1c8dcc3b27d2bda17e44e158dbe4132ba9348a339f423",
+			"width": 4,
+			"height": 4
+		}
+	]
+}

@@ -7,7 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use player_core::player::{MediaInfo, Player};
 
 use crate::error::Error;
-use crate::media::{decode_image, media_error};
+use crate::media::{decode_flipped, media_error};
 use crate::renderer::Renderer;
 use crate::shader::PassShader;
 use crate::texture::{Buffer, Texture};
@@ -231,10 +231,18 @@ impl Renderer {
             if input.videos.contains(name) {
                 continue;
             }
-            let Some(bytes) = input.media.get(name) else {
+            // A camera's picture is the image the caller gave for it, or for every camera under
+            // `CAMERA_PREFIX`, flipped as the node says; without one the camera is transparent.
+            let camera = frame_ir::live::camera_of(name);
+            let given = input
+                .media
+                .get(name)
+                .or_else(|| camera.and_then(|_| input.media.get(frame_ir::live::CAMERA_PREFIX)));
+            let Some(bytes) = given else {
                 continue;
             };
-            let image = decode_image(bytes).map_err(|e| media_error(name, e))?;
+            let mirror = camera.is_some_and(|(_, mirror)| mirror);
+            let image = decode_flipped(bytes, mirror).map_err(|e| media_error(name, e))?;
             player.set_media(
                 index as u32,
                 MediaInfo {

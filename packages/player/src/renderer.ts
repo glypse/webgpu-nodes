@@ -25,7 +25,8 @@ import type {
 import { Executor, type ProgramSlot, recordedFrame } from "./executor";
 import type { ExportedCompute, ExportedNode, ExportedShader } from "./exported";
 import { FORMATS } from "./generated/commands";
-import { MediaLibrary } from "./media";
+import type { CameraNotice } from "./live/camera";
+import { cameraOf, MediaLibrary } from "./media";
 
 /** The format programs draw into: linear, and wide enough for colours outside sRGB. */
 const LINEAR_FORMAT: TextureFormat = "rgba16float";
@@ -150,6 +151,30 @@ export class CompiledPlan {
 	 * with its `direct` option, when the core accepts the plan.
 	 */
 	private readonly directing: boolean;
+
+	/**
+	 * The cameras the plan's Webcam nodes read, each device once (the default camera is the empty
+	 * name): none for a plan that reads none.
+	 */
+	get cameras(): string[] {
+		const devices = new Set<string>();
+		for (const source of this.sources) {
+			const camera = cameraOf(source);
+			if (camera) devices.add(camera.device);
+		}
+		return [...devices];
+	}
+
+	/**
+	 * Opens the plan's cameras, which is when the browser asks permission, until the returned
+	 * function is called, which can leave the last picture shown (`MediaLibrary.useCameras`). A
+	 * plan that reads none opens nothing and loads no camera code.
+	 */
+	useCameras(
+		onNotice?: (notice: CameraNotice | undefined) => void,
+	): (keepPicture?: boolean) => void {
+		return this.renderer.media.useCameras(this.cameras, onNotice);
+	}
 
 	/** The number of the latest frame recorded that drew; its pixels are what the plan's targets hold. */
 	get recorded(): number {

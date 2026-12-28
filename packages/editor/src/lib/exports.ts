@@ -101,6 +101,8 @@ export async function encodeVideo(
 	// Simulations run from the start, so the frames before the first are drawn too.
 	await preview.upToDate();
 	const state = preview.forkProgram();
+	// A Webcam shows the picture it has now in every frame, until there are recordings.
+	const releaseCameras = preview.holdCameras();
 	try {
 		if (preview.simulates) {
 			const before = Array.from({ length: first }, (_, frame) => frameAt(frame));
@@ -127,6 +129,7 @@ export async function encodeVideo(
 		await output.cancel();
 		throw error;
 	} finally {
+		releaseCameras();
 		state.destroy();
 	}
 	if (!target.buffer) throw new Error("The video encoder produced no data.");

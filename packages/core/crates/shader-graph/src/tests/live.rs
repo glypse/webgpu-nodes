@@ -305,3 +305,30 @@ fn a_graph_lists_only_the_fingers_and_pads_its_nodes_pick() {
         ["gamepad.1.button.south", "touch.2.down"]
     );
 }
+
+#[test]
+fn a_link_into_the_index_of_a_touch_or_gamepad_is_warned_about_on_the_node() {
+    let model = model_for(
+        vec![
+            node("n", "declare"),
+            node("t", "touch"),
+            node("g", "gamepad"),
+        ],
+        &[("n", "value", "t", "index"), ("n", "value", "g", "index")],
+    );
+    let found = model.diagnostics(&[], None);
+    let mut warned: Vec<_> = found
+        .iter()
+        .filter(|d| d.code == "device-index-link")
+        .map(|d| (d.node_id.as_deref().unwrap_or(""), d.socket.as_deref()))
+        .collect();
+    warned.sort_unstable();
+    assert_eq!(warned, [("g", Some("index")), ("t", Some("index"))]);
+    assert!(
+        found
+            .iter()
+            .filter(|d| d.code == "device-index-link")
+            .all(|d| d.message.contains("isn't known when compiling")
+                && d.severity == crate::graph::query_results::Severity::Warning)
+    );
+}

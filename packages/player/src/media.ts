@@ -3,6 +3,7 @@ import type * as MB from "mediabunny";
 import type { Backend, Texture } from "./backend";
 import type { MediaInfo, MediaSample } from "./core";
 import { isPlainSrgb8 } from "./image-format";
+import type { CameraNotice, CameraPicture, CameraPictures, Cameras } from "./live/camera";
 import type * as Video from "./video";
 
 /**
@@ -17,6 +18,16 @@ function loadVideo(): Promise<typeof Video> {
 		throw error;
 	});
 	return video;
+}
+
+/**
+ * The device and mirroring of a source that is a camera (`frame-ir`'s `camera_source` writes the
+ * names), else `undefined`. The device is the browser's id, or empty for the default camera.
+ */
+export function cameraOf(source: string): { device: string; mirror: boolean } | undefined {
+	const match = /^camera:(mirror|plain):/.exec(source);
+	if (!match) return undefined;
+	return { device: source.slice(match[0].length), mirror: match[1] === "mirror" };
 }
 
 /** Videos nothing has drawn for this long are closed, freeing their decoder. */
@@ -42,6 +53,9 @@ export type MediaView = { key: string; asset: string; video: boolean; seconds: n
 
 type Image = { file: Blob; texture?: Texture; failed?: boolean };
 
+/** A view's texture of a camera, and the picture and mirroring it was made from. */
+type CameraView = { device: string; texture?: Texture; shown?: number; mirror?: boolean };
+
 type OpenVideo = { sink: MB.VideoSampleSink; packets: MB.EncodedPacketSink; duration: number };
 
 /**
@@ -64,8 +78,137 @@ export class MediaLibrary {
 	private versions = new Map<string, { file: Blob | undefined; version: number }>();
 	private changes = 0;
 	private sampleIds = 0;
+	/** What cameras show: the page's, once a plan leased one (`useCameras`), or what a test gave. */
+	cameras: CameraPictures | undefined;
+	private cameraHub: Cameras | Promise<Cameras> | undefined;
+	/** The last picture of cameras given back by who still shows it (a paused component). */
+	private keptPictures = new Map<string, CameraPicture>();
+	private cameraViews = new Map<string, CameraView>();
+	private held: Map<string, CameraPicture | undefined> | undefined;
+	/** The cameras leased and not given back, which `destroy` gives back. */
+	private cameraLeases = new Set<() => void>();
 
 	constructor(readonly backend: Backend) {}
+
+	/**
+	 * Opens the cameras `devices` name (the default camera is the empty name) until the returned
+	 * function is called, asking the browser's permission for the first. Plans reading the
+	 * same device share its stream. `onNotice` is told why one gives no picture. The camera code
+	 * is loaded here, so a page that reads no camera never fetches it; once it is, the lease is
+	 * taken at once, so a plan can take its cameras before the plan it replaces gives them back.
+	 *
+	 * Given back with `keepPicture`, a camera closes and what it showed last stays, until the
+	 * function is called again without it or the camera is opened again.
+	 */
+	useCameras(
+		devices: readonly string[],
+		onNotice?: (notice: CameraNotice | undefined) => void,
+	): (keepPicture?: boolean) => void {
+		if (devices.length === 0) return () => undefined;
+		let release: (() => void) | undefined;
+		let released = false;
+		const hub = this.loadCameras();
+		if (hub instanceof Promise) {
+			hub.then(
+				(loaded) => {
+					if (!released) release = loaded.lease(devices, onNotice);
+				},
+				(error: unknown) => {
+					onNotice?.({
+						problem: "unsupported",
+						title: "Camera unavailable",
+						message: describe(error),
+					});
+				},
+			);
+		} else release = hub.lease(devices, onNotice);
+		const give = (keepPicture = false) => {
+			if (keepPicture) {
+				for (const device of devices) {
+					const picture = this.cameras?.picture(device);
+					if (picture) this.keptPictures.set(device, picture);
+				}
+			}
+			released = true;
+			release?.();
+			this.cameraLeases.delete(give);
+			if (keepPicture) return;
+			for (const device of devices) {
+				if (!this.cameras?.picture(device)) this.dropCameraViews(device);
+			}
+		};
+		this.cameraLeases.add(give);
+		return give;
+	}
+
+	private loadCameras(): Cameras | Promise<Cameras> {
+		this.cameraHub ??= import("./live/camera").then((module) => {
+			const hub = new module.Cameras();
+			hub.onPicture = () => {
+				this.onChange();
+			};
+			this.cameras = hub;
+			this.cameraHub = hub;
+			return hub;
+		});
+		return this.cameraHub;
+	}
+
+	/**
+	 * Keeps each camera's picture as it is now until the returned function is called, so frames
+	 * rendered one after another (a video export) all show it, and not what the camera sees as
+	 * they are drawn.
+	 */
+	holdCameras(): () => void {
+		const held = new Map<string, CameraPicture | undefined>();
+		this.held = held;
+		return () => {
+			if (this.held === held) this.held = undefined;
+		};
+	}
+
+	private pictureOf(device: string): CameraPicture | undefined {
+		if (!this.held) return this.cameras?.picture(device) ?? this.keptPictures.get(device);
+		if (!this.held.has(device)) {
+			const picture = this.cameras?.picture(device) ?? this.keptPictures.get(device);
+			this.held.set(device, picture && { ...picture });
+		}
+		return this.held.get(device);
+	}
+
+	private dropCameraViews(device: string) {
+		this.keptPictures.delete(device);
+		for (const [key, view] of this.cameraViews) {
+			if (view.device !== device) continue;
+			view.texture?.destroy();
+			this.cameraViews.delete(key);
+		}
+	}
+
+	/** The texture of a camera's latest picture, uploaded when it's a new one. */
+	private cameraTexture(key: string, device: string, mirror: boolean): Texture {
+		const picture = this.pictureOf(device);
+		if (!picture) return this.backend.emptyTexture;
+		let view = this.cameraViews.get(key);
+		if (!view) {
+			view = { device };
+			this.cameraViews.set(key, view);
+		}
+		// A kept picture's camera is closed: what was uploaded of it is all there is.
+		const open = picture !== this.keptPictures.get(device);
+		if (open) this.keptPictures.delete(device);
+		if (open && (view.shown !== picture.version || view.mirror !== mirror)) {
+			const frame = new VideoFrame(picture.source, { timestamp: 0 });
+			try {
+				view.texture = this.backend.uploadVideoFrame(frame, 0, view.texture, mirror);
+			} finally {
+				frame.close();
+			}
+			view.shown = picture.version;
+			view.mirror = mirror;
+		}
+		return view.texture ?? this.backend.emptyTexture;
+	}
 
 	/** Throws when this device can't hold a texture of this size. */
 	checkSize(width: number, height: number) {
@@ -84,6 +227,11 @@ export class MediaLibrary {
 
 	/** The decoded size and duration of an asset's current file, once known. */
 	info(asset: string): MediaInfo | undefined {
+		const camera = cameraOf(asset);
+		if (camera) {
+			const picture = this.pictureOf(camera.device);
+			return picture && { width: picture.width, height: picture.height, duration: 0 };
+		}
 		const known = this.infos.get(asset);
 		return known && known.file === this.files(asset) ? known.info : undefined;
 	}
@@ -93,6 +241,8 @@ export class MediaLibrary {
 	 * its file, and as it's decoded.
 	 */
 	version(asset: string): number {
+		const camera = cameraOf(asset);
+		if (camera) return this.pictureOf(camera.device)?.version ?? 0;
 		const file = this.files(asset);
 		const known = this.versions.get(asset);
 		if (known && known.file === file) return known.version;
@@ -123,6 +273,8 @@ export class MediaLibrary {
 
 	/** The texture `view` shows, decoded so far. */
 	texture(view: MediaView): Texture {
+		const camera = cameraOf(view.asset);
+		if (camera) return this.cameraTexture(view.key, camera.device, camera.mirror);
 		const file = this.files(view.asset);
 		if (!file) return this.backend.emptyTexture;
 		if (view.video) {
@@ -133,6 +285,8 @@ export class MediaLibrary {
 
 	/** Resolves once what `view` shows at its time is decoded, for drawing it exactly. */
 	async ready(view: MediaView): Promise<void> {
+		// A camera shows the picture it has: an exact frame has no time to wait for.
+		if (cameraOf(view.asset)) return;
 		const file = this.files(view.asset);
 		if (!file) return;
 		if (view.video) {
@@ -143,6 +297,10 @@ export class MediaLibrary {
 	}
 
 	destroy() {
+		for (const give of [...this.cameraLeases]) give();
+		for (const view of this.cameraViews.values()) view.texture?.destroy();
+		this.cameraViews.clear();
+		this.keptPictures.clear();
 		for (const image of this.images.values()) image.texture?.destroy();
 		for (const video of this.videos.values()) video.close();
 		this.videos.clear();

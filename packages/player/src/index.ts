@@ -4,6 +4,7 @@ export * from "./core";
 export * from "./core-raw";
 export * from "./exported";
 export * from "./frame-meter";
+export * from "./live/camera";
 export * from "./live/provider";
 export * from "./media";
 export * from "./player";
