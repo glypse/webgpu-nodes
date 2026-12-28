@@ -410,7 +410,7 @@ pub struct Reusing<'g> {
 }
 
 /// What tells steps apart cheaply: equal steps have the same key.
-fn step_key(step: &FrameStep) -> u64 {
+pub(super) fn step_key(step: &FrameStep) -> u64 {
     fn input(input: &FrameInput, hasher: &mut FxHasher) {
         input.ty.hash(hasher);
         match &input.from {
@@ -470,12 +470,10 @@ fn step_key(step: &FrameStep) -> u64 {
 
 impl<'g> Reusing<'g> {
     /// The earlier plan's step that is `step`, if another plan can read it: a value computed
-    /// again to what it was keeps its step, so what read the step is still what it read.
-    pub(super) fn same_step(&self, step: &FrameStep, dynamic: bool) -> Option<usize> {
-        if step.loop_id.is_some() || matches!(step.kind, StepKind::Repeat(_)) {
-            return None;
-        }
-        let at = *self.previous.same.get(&step_key(step))? as usize;
+    /// again to what it was keeps its step, so what read the step is still what it read. `key` is
+    /// the step's `step_key`; the step is no loop's.
+    pub(super) fn same_step(&self, step: &FrameStep, key: u64, dynamic: bool) -> Option<usize> {
+        let at = *self.previous.same.get(&key)? as usize;
         (self.previous.reusable.get(at).copied().unwrap_or(false)
             && *self.program.steps[at] == *step
             && self.previous.dynamics.get(at).copied() == Some(dynamic))

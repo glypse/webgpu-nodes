@@ -42,7 +42,7 @@
 				"kind": "scale",
 				"scale": {
 					"frame": {
-						"step": 46,
+						"step": 45,
 						"output": "result",
 						"component": 0
 					}
@@ -63,7 +63,7 @@
 				"kind": "scale",
 				"scale": {
 					"frame": {
-						"step": 46,
+						"step": 45,
 						"output": "result",
 						"component": 0
 					}
@@ -84,7 +84,7 @@
 				"kind": "scale",
 				"scale": {
 					"frame": {
-						"step": 46,
+						"step": 45,
 						"output": "result",
 						"component": 0
 					}
@@ -182,7 +182,7 @@
 				"kind": "scale",
 				"scale": {
 					"frame": {
-						"step": 46,
+						"step": 45,
 						"output": "result",
 						"component": 0
 					}
@@ -203,7 +203,7 @@
 				"kind": "scale",
 				"scale": {
 					"frame": {
-						"step": 46,
+						"step": 45,
 						"output": "result",
 						"component": 0
 					}
@@ -224,7 +224,7 @@
 				"kind": "scale",
 				"scale": {
 					"frame": {
-						"step": 46,
+						"step": 45,
 						"output": "result",
 						"component": 0
 					}
@@ -303,7 +303,7 @@
 				"kind": "scale",
 				"scale": {
 					"frame": {
-						"step": 69,
+						"step": 54,
 						"output": "value",
 						"component": 0
 					}
@@ -322,7 +322,7 @@
 				"kind": "scale",
 				"scale": {
 					"frame": {
-						"step": 76,
+						"step": 57,
 						"output": "result",
 						"component": 0
 					}
@@ -444,14 +444,14 @@
 				"kind": "pixels",
 				"width": {
 					"frame": {
-						"step": 98,
+						"step": 79,
 						"output": "value",
 						"component": 0
 					}
 				},
 				"height": {
 					"frame": {
-						"step": 98,
+						"step": 79,
 						"output": "value",
 						"component": 1
 					}
@@ -526,7 +526,7 @@
 				"kind": "scale",
 				"scale": {
 					"frame": {
-						"step": 117,
+						"step": 98,
 						"output": "result",
 						"component": 0
 					}
@@ -547,7 +547,7 @@
 				"kind": "scale",
 				"scale": {
 					"frame": {
-						"step": 117,
+						"step": 98,
 						"output": "result",
 						"component": 0
 					}
@@ -568,7 +568,7 @@
 				"kind": "scale",
 				"scale": {
 					"frame": {
-						"step": 117,
+						"step": 98,
 						"output": "result",
 						"component": 0
 					}
@@ -730,7 +730,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 25,
+								"step": 24,
 								"output": "result"
 							}
 						}
@@ -1232,7 +1232,7 @@
 			"kind": "loop",
 			"iterations": {
 				"frame": {
-					"step": 41,
+					"step": 40,
 					"output": "result",
 					"component": 0
 				}
@@ -1247,7 +1247,7 @@
 						"kind": "scale",
 						"scale": {
 							"frame": {
-								"step": 46,
+								"step": 45,
 								"output": "result",
 								"component": 0
 							}
@@ -1349,7 +1349,7 @@
 					"kind": "loop",
 					"iterations": {
 						"frame": {
-							"step": 77,
+							"step": 58,
 							"output": "value",
 							"component": 0
 						}
@@ -1364,7 +1364,7 @@
 								"kind": "scale",
 								"scale": {
 									"frame": {
-										"step": 46,
+										"step": 45,
 										"output": "result",
 										"component": 0
 									}
@@ -1448,7 +1448,7 @@
 												"kind": "scale",
 												"scale": {
 													"frame": {
-														"step": 46,
+														"step": 45,
 														"output": "result",
 														"component": 0
 													}
@@ -1487,12 +1487,12 @@
 							"id": "pass:textures:render:f84a17cc-eb0a-471b-8853-0cbe4989cb11/1ea78da0-00bc-4535-9b58-799427b0dbee/d55380d6-d4b7-49de-a62a-13a86bd4e4eb:15beda40-3e6e-4e7a-9454-b3911bc8cf41",
 							"kind": "render",
 							"program": {
-								"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n\truntime_texture_0_levels: u32,\n\truntime_texture_2_levels: u32,\n};\nstruct RuntimeUniforms {\n\tu_f84a17cc_eb0a_471b_8853_0cbe4989cb11_3747545e_964f_4398_825e_8d628d52cfc1: i32,\n};\nstruct RuntimeFrameValues {\n\tf_f84a17cc_eb0a_471b_8853_0cbe4989cb11_b2af387a_5877_45ab_a678_3d7e1ec35b81_iteration: i32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\tposition: vec2f,\n};\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\n@group(0) @binding(4) var runtime_texture_1: texture_2d<f32>;\n@group(0) @binding(5) var runtime_texture_2: texture_2d<f32>;\n@group(0) @binding(6) var runtime_sampler_linear_clamp: sampler;\nvar<private> runtime_fragment: RuntimeFragment;\n\nstruct GroupOutputs_h_std_sample_cubic_5697db45df094d3a {\n  h_b2cb589d_53d7_4046_b66e_f53b518d062d: vec4f,\n}\n\nfn group_h_std_sample_cubic_5697db45df094d3a(h_5311c22a_5d76_4b19_b8d1_b1bd96aed918: vec2f, h_1161c670_76ee_4c9c_9038_cc076488d71f: i32) -> GroupOutputs_h_std_sample_cubic_5697db45df094d3a {\n  let v_4c6a40bc_083d_4b49_b625_60eb1f27ec19 = f32(1.0);\n  let v_06cdd384_e7da_4967_b5a4_9dc9c400d87e = f32(0.5);\n  let v_167e4690_dfdc_4ce0_961c_cb4f0fd72656 = f32(0.5);\n  let v_95ff1780_dddf_4e13_a899_537454465a72 = f32(0.5);\n  let v_d752b182_9ece_4364_97e0_12a75817be16 = f32(1.5);\n  let v_620bd43e_dff8_429f_8090_9445e366f52b = f32(0.5);\n  let v_395657f9_14a4_4cfb_9d73_43d8be033722 = f32(2.5);\n  let v_0609c986_4bab_467f_867c_727da7b88de7 = f32(1.5);\n  let v_38015625_1b19_42c6_bf65_f8b3cdb25c64_x = h_5311c22a_5d76_4b19_b8d1_b1bd96aed918.x;\n  let v_38015625_1b19_42c6_bf65_f8b3cdb25c64_y = h_5311c22a_5d76_4b19_b8d1_b1bd96aed918.y;\n  let v_c08119a6_f1eb_4291_9a13_5363e2925f99 = f32(h_1161c670_76ee_4c9c_9038_cc076488d71f);\n  let v_c12bfdca_fe2c_416e_b40b_44079abc1c00_size = vec2f(textureDimensions(runtime_texture_2, clamp(h_1161c670_76ee_4c9c_9038_cc076488d71f, 0, i32(runtime_frame.runtime_texture_2_levels) - 1)));\n  let v_3fd3fccf_331e_4d00_9d18_388c352961ad = f32(1.0) - v_38015625_1b19_42c6_bf65_f8b3cdb25c64_y;\n  let v_3abe9762_ee65_433f_8742_3f14e000a111_x = v_c12bfdca_fe2c_416e_b40b_44079abc1c00_size.x;\n  let v_3abe9762_ee65_433f_8742_3f14e000a111_y = v_c12bfdca_fe2c_416e_b40b_44079abc1c00_size.y;\n  let v_c87b2d0f_835d_427c_bd72_73bf6bc2d51e = vec2f(v_38015625_1b19_42c6_bf65_f8b3cdb25c64_x, v_3fd3fccf_331e_4d00_9d18_388c352961ad);\n  let v_e9cbf67f_9e1d_4d5f_b927_a5f5d94f6cce = vec2f(v_3abe9762_ee65_433f_8742_3f14e000a111_x, v_3abe9762_ee65_433f_8742_3f14e000a111_y);\n  let v_54294dd3_6a96_4e42_905e_cdd91b5184b6 = v_c87b2d0f_835d_427c_bd72_73bf6bc2d51e * v_e9cbf67f_9e1d_4d5f_b927_a5f5d94f6cce;\n  let v_177fd1dc_08f8_414d_8486_8d7513c7c136 = v_54294dd3_6a96_4e42_905e_cdd91b5184b6 - vec2f(f32(0.5));\n  let v_b83b0424_021c_4b21_bc6b_66503e3cc7ae = floor(v_177fd1dc_08f8_414d_8486_8d7513c7c136);\n  let v_790164a2_3f6d_4831_a53d_1de52ddd8e52 = v_177fd1dc_08f8_414d_8486_8d7513c7c136 - v_b83b0424_021c_4b21_bc6b_66503e3cc7ae;\n  let v_23481e70_91c1_4a77_8d10_8ef1d59c5fc5 = v_b83b0424_021c_4b21_bc6b_66503e3cc7ae - vec2f(f32(0.5));\n  let v_03e5f68d_8516_4aba_8776_8f54fbb6f5b9 = v_b83b0424_021c_4b21_bc6b_66503e3cc7ae + vec2f(v_395657f9_14a4_4cfb_9d73_43d8be033722);\n  let v_d78cb791_5e0d_44eb_af91_f1beed9d4f5c = safeDivVec2f(v_23481e70_91c1_4a77_8d10_8ef1d59c5fc5, v_e9cbf67f_9e1d_4d5f_b927_a5f5d94f6cce);\n  let v_1c1501cf_3b67_49be_a8f8_bbc6f23a21db = safeDivVec2f(v_03e5f68d_8516_4aba_8776_8f54fbb6f5b9, v_e9cbf67f_9e1d_4d5f_b927_a5f5d94f6cce);\n  let v_f6456df1_d952_4087_87d3_e6c96ba2d6b0 = vec2f(v_06cdd384_e7da_4967_b5a4_9dc9c400d87e) * v_790164a2_3f6d_4831_a53d_1de52ddd8e52;\n  let v_7c638904_a2e7_4cdd_91f1_9627ad3a9fc0 = vec2f(v_167e4690_dfdc_4ce0_961c_cb4f0fd72656) * v_790164a2_3f6d_4831_a53d_1de52ddd8e52;\n  let v_c574b020_d690_461e_8b61_734720d8c53b = vec2f(v_d752b182_9ece_4364_97e0_12a75817be16) * v_790164a2_3f6d_4831_a53d_1de52ddd8e52;\n  let v_71051269_38c1_498c_b088_00513643d7e5 = vec2f(v_0609c986_4bab_467f_867c_727da7b88de7) * v_790164a2_3f6d_4831_a53d_1de52ddd8e52;\n  let v_fba800c2_c559_48f3_bdca_6f5d813bf567_x = v_d78cb791_5e0d_44eb_af91_f1beed9d4f5c.x;\n  let v_fba800c2_c559_48f3_bdca_6f5d813bf567_y = v_d78cb791_5e0d_44eb_af91_f1beed9d4f5c.y;\n  let v_62903c81_0457_4f6f_a2c6_c58d1794055f_x = v_1c1501cf_3b67_49be_a8f8_bbc6f23a21db.x;\n  let v_62903c81_0457_4f6f_a2c6_c58d1794055f_y = v_1c1501cf_3b67_49be_a8f8_bbc6f23a21db.y;\n  let v_f98d10bf_e5b4_4c3e_885c_676f91ffbccc = v_f6456df1_d952_4087_87d3_e6c96ba2d6b0 - vec2f(f32(0.5));\n  let v_8bc3c857_7c9d_4e70_b3a7_6cbb2179a883 = vec2f(f32(1.0)) - v_7c638904_a2e7_4cdd_91f1_9627ad3a9fc0;\n  let v_24529022_fbf2_446b_9971_59328e33cff5 = v_c574b020_d690_461e_8b61_734720d8c53b - vec2f(f32(2.5));\n  let v_c8e301e4_0698_4049_b58d_e87f276d426b = vec2f(f32(2.0)) - v_71051269_38c1_498c_b088_00513643d7e5;\n  let v_388d711b_554c_4ae3_a0da_ccbd7f05244b = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_f98d10bf_e5b4_4c3e_885c_676f91ffbccc;\n  let v_528a9281_610d_483c_83cc_de9b4f234b67 = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_8bc3c857_7c9d_4e70_b3a7_6cbb2179a883;\n  let v_98728d11_c1af_4fa9_84f8_cfedf9e5eee0 = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_24529022_fbf2_446b_9971_59328e33cff5;\n  let v_6b9dfcbf_3bd3_4619_a87f_afc59b686294 = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_c8e301e4_0698_4049_b58d_e87f276d426b;\n  let v_380a16dc_9903_4def_94a5_682f34963a2a = f32(1.0) - v_fba800c2_c559_48f3_bdca_6f5d813bf567_y;\n  let v_e6997b54_f4ce_43e2_8c84_629f4a02bb37 = f32(1.0) - v_fba800c2_c559_48f3_bdca_6f5d813bf567_y;\n  let v_bdb6e93c_86fd_468b_a40b_81dc11eb457c = f32(1.0) - v_fba800c2_c559_48f3_bdca_6f5d813bf567_y;\n  let v_3d4c1364_c8ae_4a45_9bc3_0169e8571248 = f32(1.0) - v_62903c81_0457_4f6f_a2c6_c58d1794055f_y;\n  let v_3ab60430_ca92_4bf8_9abf_19ba433a0905 = f32(1.0) - v_62903c81_0457_4f6f_a2c6_c58d1794055f_y;\n  let v_166ea4e3_a8ae_4b0c_9b3c_d34ba07e0cba = f32(1.0) - v_62903c81_0457_4f6f_a2c6_c58d1794055f_y;\n  let v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_x = v_388d711b_554c_4ae3_a0da_ccbd7f05244b.x;\n  let v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_y = v_388d711b_554c_4ae3_a0da_ccbd7f05244b.y;\n  let v_2217847f_2241_4df1_8496_2b507a53c99c = v_528a9281_610d_483c_83cc_de9b4f234b67 - vec2f(f32(0.5));\n  let v_b07884c9_d5ba_4d41_a4e1_c735fda4644d = vec2f(v_4c6a40bc_083d_4b49_b625_60eb1f27ec19) + v_98728d11_c1af_4fa9_84f8_cfedf9e5eee0;\n  let v_77a5fa0e_2a95_43f0_acac_881335f663c9 = vec2f(v_95ff1780_dddf_4e13_a899_537454465a72) + v_6b9dfcbf_3bd3_4619_a87f_afc59b686294;\n  let v_68ef5838_ab95_4c26_8f55_4692d27b9a76 = vec2f(v_fba800c2_c559_48f3_bdca_6f5d813bf567_x, v_380a16dc_9903_4def_94a5_682f34963a2a);\n  let v_03e8d44f_f5bb_4d99_b3c2_191e42d820dd = vec2f(v_62903c81_0457_4f6f_a2c6_c58d1794055f_x, v_bdb6e93c_86fd_468b_a40b_81dc11eb457c);\n  let v_2990b24c_2dca_42da_b51b_e5f476c8354b = vec2f(v_fba800c2_c559_48f3_bdca_6f5d813bf567_x, v_3d4c1364_c8ae_4a45_9bc3_0169e8571248);\n  let v_bb32604e_be2c_4b84_a7b1_4e8a90d27b27 = vec2f(v_62903c81_0457_4f6f_a2c6_c58d1794055f_x, v_166ea4e3_a8ae_4b0c_9b3c_d34ba07e0cba);\n  let v_452b3a03_ff8a_4958_8337_3798d2ad1800 = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_2217847f_2241_4df1_8496_2b507a53c99c;\n  let v_93a09aac_4bda_49f2_b508_8e536bcd2803 = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_77a5fa0e_2a95_43f0_acac_881335f663c9;\n  let v_dcccfa65_1ba4_4986_bc14_54ef79e47034_color_coords = vec2f((v_68ef5838_ab95_4c26_8f55_4692d27b9a76).x, 1.0 - (v_68ef5838_ab95_4c26_8f55_4692d27b9a76).y);\n  let v_dcccfa65_1ba4_4986_bc14_54ef79e47034_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_dcccfa65_1ba4_4986_bc14_54ef79e47034_color_coords, v_c08119a6_f1eb_4291_9a13_5363e2925f99);\n  let v_eb647144_50bf_442d_8242_57d46449fb12_color_coords = vec2f((v_03e8d44f_f5bb_4d99_b3c2_191e42d820dd).x, 1.0 - (v_03e8d44f_f5bb_4d99_b3c2_191e42d820dd).y);\n  let v_eb647144_50bf_442d_8242_57d46449fb12_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_eb647144_50bf_442d_8242_57d46449fb12_color_coords, v_c08119a6_f1eb_4291_9a13_5363e2925f99);\n  let v_232f3d72_b613_4895_9713_0c507fb39733_color_coords = vec2f((v_2990b24c_2dca_42da_b51b_e5f476c8354b).x, 1.0 - (v_2990b24c_2dca_42da_b51b_e5f476c8354b).y);\n  let v_232f3d72_b613_4895_9713_0c507fb39733_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_232f3d72_b613_4895_9713_0c507fb39733_color_coords, v_c08119a6_f1eb_4291_9a13_5363e2925f99);\n  let v_3a64340e_558a_4ba1_9d7c_c1e1e8da2cb1_color_coords = vec2f((v_bb32604e_be2c_4b84_a7b1_4e8a90d27b27).x, 1.0 - (v_bb32604e_be2c_4b84_a7b1_4e8a90d27b27).y);\n  let v_3a64340e_558a_4ba1_9d7c_c1e1e8da2cb1_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_3a64340e_558a_4ba1_9d7c_c1e1e8da2cb1_color_coords, v_c08119a6_f1eb_4291_9a13_5363e2925f99);\n  let v_1aed3e52_07db_4c53_a758_c7e29f48a221_x = v_452b3a03_ff8a_4958_8337_3798d2ad1800.x;\n  let v_1aed3e52_07db_4c53_a758_c7e29f48a221_y = v_452b3a03_ff8a_4958_8337_3798d2ad1800.y;\n  let v_3046047d_b210_4304_a83a_99c57620affc = v_eb647144_50bf_442d_8242_57d46449fb12_color * vec4f(v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_x);\n  let v_38acafa8_a7f1_4927_b702_4d2a3e8bb823 = v_3a64340e_558a_4ba1_9d7c_c1e1e8da2cb1_color * vec4f(v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_x);\n  let v_788cf18d_985c_4393_8820_966a6a5c2c1d = v_b07884c9_d5ba_4d41_a4e1_c735fda4644d + v_93a09aac_4bda_49f2_b508_8e536bcd2803;\n  let v_112fa4ef_1503_4ddd_bf7f_676bd2d7b0fb = v_dcccfa65_1ba4_4986_bc14_54ef79e47034_color * vec4f(v_1aed3e52_07db_4c53_a758_c7e29f48a221_x);\n  let v_1524fc8e_0d73_4d2f_a672_cbf102347ce4 = v_232f3d72_b613_4895_9713_0c507fb39733_color * vec4f(v_1aed3e52_07db_4c53_a758_c7e29f48a221_x);\n  let v_c849e1b9_2fb2_4558_a116_b9efdb85981b_x = v_788cf18d_985c_4393_8820_966a6a5c2c1d.x;\n  let v_c849e1b9_2fb2_4558_a116_b9efdb85981b_y = v_788cf18d_985c_4393_8820_966a6a5c2c1d.y;\n  let v_5750cadd_b0e6_4bd9_ae15_610a930498a2 = safeDivVec2f(v_93a09aac_4bda_49f2_b508_8e536bcd2803, v_788cf18d_985c_4393_8820_966a6a5c2c1d);\n  let v_4181fb8a_f35d_4195_8e97_412277743b8a = v_b83b0424_021c_4b21_bc6b_66503e3cc7ae + vec2f(v_620bd43e_dff8_429f_8090_9445e366f52b) + v_5750cadd_b0e6_4bd9_ae15_610a930498a2;\n  let v_81180101_cef3_48ba_bf84_d49a3706cc55 = safeDivVec2f(v_4181fb8a_f35d_4195_8e97_412277743b8a, v_e9cbf67f_9e1d_4d5f_b927_a5f5d94f6cce);\n  let v_e623ae00_5e30_450a_b25d_03211c4bb9e3_x = v_81180101_cef3_48ba_bf84_d49a3706cc55.x;\n  let v_e623ae00_5e30_450a_b25d_03211c4bb9e3_y = v_81180101_cef3_48ba_bf84_d49a3706cc55.y;\n  let v_7a763b27_b83c_421a_b31d_0357571ddefe = vec2f(v_e623ae00_5e30_450a_b25d_03211c4bb9e3_x, v_e6997b54_f4ce_43e2_8c84_629f4a02bb37);\n  let v_c618cd4f_a4b1_48cd_8392_56f6706d808c = vec2f(v_e623ae00_5e30_450a_b25d_03211c4bb9e3_x, v_3ab60430_ca92_4bf8_9abf_19ba433a0905);\n  let v_1edd9190_660c_4eda_8eb0_4579521bb8f6 = f32(1.0) - v_e623ae00_5e30_450a_b25d_03211c4bb9e3_y;\n  let v_cfd889e8_f3f5_4824_b788_0a1557aa5fe7 = f32(1.0) - v_e623ae00_5e30_450a_b25d_03211c4bb9e3_y;\n  let v_8a33c160_019d_4bbe_850f_494521f7cdc2 = f32(1.0) - v_e623ae00_5e30_450a_b25d_03211c4bb9e3_y;\n  let v_91012f9b_4dab_476a_b68c_78056b05e949_color_coords = vec2f((v_7a763b27_b83c_421a_b31d_0357571ddefe).x, 1.0 - (v_7a763b27_b83c_421a_b31d_0357571ddefe).y);\n  let v_91012f9b_4dab_476a_b68c_78056b05e949_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_91012f9b_4dab_476a_b68c_78056b05e949_color_coords, v_c08119a6_f1eb_4291_9a13_5363e2925f99);\n  let v_5ea3f8a2_5ec6_455e_a0af_bedabef005b3_color_coords = vec2f((v_c618cd4f_a4b1_48cd_8392_56f6706d808c).x, 1.0 - (v_c618cd4f_a4b1_48cd_8392_56f6706d808c).y);\n  let v_5ea3f8a2_5ec6_455e_a0af_bedabef005b3_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_5ea3f8a2_5ec6_455e_a0af_bedabef005b3_color_coords, v_c08119a6_f1eb_4291_9a13_5363e2925f99);\n  let v_97ec0f1d_b46b_4c69_b56d_e6957529c74f = vec2f(v_fba800c2_c559_48f3_bdca_6f5d813bf567_x, v_1edd9190_660c_4eda_8eb0_4579521bb8f6);\n  let v_b30c817f_8d77_4538_a240_e546d4c4e4a7 = vec2f(v_e623ae00_5e30_450a_b25d_03211c4bb9e3_x, v_cfd889e8_f3f5_4824_b788_0a1557aa5fe7);\n  let v_d7db3f3a_26ff_4e07_afa0_db6eef9b559e = vec2f(v_62903c81_0457_4f6f_a2c6_c58d1794055f_x, v_8a33c160_019d_4bbe_850f_494521f7cdc2);\n  let v_e933ae3d_d48d_402c_96f9_3422d5a0677f = v_91012f9b_4dab_476a_b68c_78056b05e949_color * vec4f(v_c849e1b9_2fb2_4558_a116_b9efdb85981b_x);\n  let v_dd0f4c7e_3c6c_4e6e_a0d4_4366517b1c76 = v_5ea3f8a2_5ec6_455e_a0af_bedabef005b3_color * vec4f(v_c849e1b9_2fb2_4558_a116_b9efdb85981b_x);\n  let v_c50fa4fe_aaae_451e_ae85_18a0bdcbca7c_color_coords = vec2f((v_97ec0f1d_b46b_4c69_b56d_e6957529c74f).x, 1.0 - (v_97ec0f1d_b46b_4c69_b56d_e6957529c74f).y);\n  let v_c50fa4fe_aaae_451e_ae85_18a0bdcbca7c_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_c50fa4fe_aaae_451e_ae85_18a0bdcbca7c_color_coords, v_c08119a6_f1eb_4291_9a13_5363e2925f99);\n  let v_665438f5_5fb5_45d1_b127_f3a989ecf715_color_coords = vec2f((v_b30c817f_8d77_4538_a240_e546d4c4e4a7).x, 1.0 - (v_b30c817f_8d77_4538_a240_e546d4c4e4a7).y);\n  let v_665438f5_5fb5_45d1_b127_f3a989ecf715_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_665438f5_5fb5_45d1_b127_f3a989ecf715_color_coords, v_c08119a6_f1eb_4291_9a13_5363e2925f99);\n  let v_c6c36a35_4584_4bff_9507_08b6acad695a_color_coords = vec2f((v_d7db3f3a_26ff_4e07_afa0_db6eef9b559e).x, 1.0 - (v_d7db3f3a_26ff_4e07_afa0_db6eef9b559e).y);\n  let v_c6c36a35_4584_4bff_9507_08b6acad695a_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_c6c36a35_4584_4bff_9507_08b6acad695a_color_coords, v_c08119a6_f1eb_4291_9a13_5363e2925f99);\n  let v_f0fff95e_302e_4318_a4e1_824831915ce1 = v_112fa4ef_1503_4ddd_bf7f_676bd2d7b0fb + v_e933ae3d_d48d_402c_96f9_3422d5a0677f + v_3046047d_b210_4304_a83a_99c57620affc;\n  let v_0a8d528d_c75e_42ff_ace8_7f72ef66cf09 = v_1524fc8e_0d73_4d2f_a672_cbf102347ce4 + v_dd0f4c7e_3c6c_4e6e_a0d4_4366517b1c76 + v_38acafa8_a7f1_4927_b702_4d2a3e8bb823;\n  let v_f7c88aaa_85cc_4a5f_8761_526777d3514e = v_c50fa4fe_aaae_451e_ae85_18a0bdcbca7c_color * vec4f(v_1aed3e52_07db_4c53_a758_c7e29f48a221_x);\n  let v_7418e5cd_9f17_41e7_8e0a_2687d1c20128 = v_665438f5_5fb5_45d1_b127_f3a989ecf715_color * vec4f(v_c849e1b9_2fb2_4558_a116_b9efdb85981b_x);\n  let v_d3d542d2_f6e5_4fff_bad1_1d6d607265f7 = v_c6c36a35_4584_4bff_9507_08b6acad695a_color * vec4f(v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_x);\n  let v_6c0cb95b_ce05_43cb_bdb5_ef5eb52dd0fe = v_f0fff95e_302e_4318_a4e1_824831915ce1 * vec4f(v_1aed3e52_07db_4c53_a758_c7e29f48a221_y);\n  let v_f6300049_b743_424e_8157_4b814042e99f = v_0a8d528d_c75e_42ff_ace8_7f72ef66cf09 * vec4f(v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_y);\n  let v_44ee0c7b_494e_4ade_81e2_b32783b8f7b6 = v_f7c88aaa_85cc_4a5f_8761_526777d3514e + v_7418e5cd_9f17_41e7_8e0a_2687d1c20128 + v_d3d542d2_f6e5_4fff_bad1_1d6d607265f7;\n  let v_7e611aec_6234_4523_84e3_c586ad1cfd9f = v_44ee0c7b_494e_4ade_81e2_b32783b8f7b6 * vec4f(v_c849e1b9_2fb2_4558_a116_b9efdb85981b_y);\n  let v_6a86cdcd_f689_470d_9f8a_c239968a38e7 = v_6c0cb95b_ce05_43cb_bdb5_ef5eb52dd0fe + v_7e611aec_6234_4523_84e3_c586ad1cfd9f + v_f6300049_b743_424e_8157_4b814042e99f;\n  return GroupOutputs_h_std_sample_cubic_5697db45df094d3a(v_6a86cdcd_f689_470d_9f8a_c239968a38e7);\n}\n\nstruct GroupOutputs_h_std_lucas_kanade_step_eb11a33bfe7ffe92 {\n  viewer0: vec4f,\n}\n\nfn group_h_std_lucas_kanade_step_eb11a33bfe7ffe92(h_c85f05b8_2912_45b0_b8e4_29523ec0a450: i32) -> GroupOutputs_h_std_lucas_kanade_step_eb11a33bfe7ffe92 {\n  let v_fa508edb_9ca8_4815_a055_0f836ec65a81 = f32(4.0);\n  let v_9b8b8e11_647f_4882_a394_d2a33c556953 = f32(4.0);\n  let v_cde680ff_9363_4562_bf5f_863761371529 = f32(4.0);\n  let v_f75dffb3_48c6_446e_a918_53536ecef5c8 = f32(4.0);\n  let v_add7e507_d9cb_4be6_a920_7f5a749aadac = f32(4.0);\n  let v_709dccc1_2651_4d05_a6c8_e4875a8a7dcf = f32(4.0);\n  let v_ee2f30a6_0045_4730_8460_2dd1a5f04c68 = f32(4.0);\n  let v_6021d471_d74c_4994_9a5b_ad5626cb2a8e = f32(4.0);\n  let v_33c10dfb_20c4_4baf_8f8a_89f8a99c9054 = f32(4.0);\n  let v_93e36736_6953_4c61_a7ed_68a1af33c31e = f32(4.0);\n  let v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad: vec2f = runtime_fragment.uv;\n  let v_584e609c_14db_460f_8842_af31faf17c47 = f32(1.0);\n  let v_7f9e8582_193f_40d9_9618_7e69157cdad6 = f32(-1.0);\n  let v_e7dc7bac_eaf0_4f65_9355_4eec5681ec02 = f32(1.0);\n  let v_18a56cd5_d687_4d5d_870b_3917cd9fb9fe = f32(-1.0);\n  let v_0d11bdad_0e36_41e6_8653_997527d3f6fd = f32(1.0);\n  let v_a7559331_80f1_426c_83c6_056116846369 = f32(-1.0);\n  let v_2c24391f_0818_4b65_93f9_e15ca989991b = f32(1.0);\n  let v_c44a34e3_2997_4c21_bbe3_104bc3d96f79 = f32(-1.0);\n  let v_47a14a0f_575b_4a5e_af90_d4d2edba7537: vec2f = runtime_frame.resolution;\n  let v_5838d74f_27ca_482b_81a2_b0471e965b14: vec2f = runtime_fragment.uv;\n  let v_3d60c8b7_a117_4b7e_9cc4_fa9f1fc50a52 = vec2f(f32(-0.5), f32(0.5));\n  let v_62fe2c2b_51c9_4b0d_8ee7_91e17116a546 = vec2f(f32(0.5), f32(0.5));\n  let v_84bb2b18_96a0_4773_ac52_c555089df92e = vec2f(f32(-0.5), f32(-0.5));\n  let v_2a7da595_3b8f_4213_ac96_2d9314ddea17 = vec2f(f32(0.5), f32(-0.5));\n  let v_2b8a96c0_07b3_4342_9b07_afa47f0eb1e3: vec2f = runtime_frame.resolution;\n  let v_634abd61_b92a_4844_9c4a_5e0ed736e94e = f32(h_c85f05b8_2912_45b0_b8e4_29523ec0a450);\n  let v_bb3c7605_5639_4655_a809_b01ef0e8245f = safeDivVec2f(vec2f(f32(1.0)), v_47a14a0f_575b_4a5e_af90_d4d2edba7537);\n  let v_d88883cb_db3f_4793_9c6d_5d980f45d06f = safeDivVec2f(vec2f(f32(1.0)), v_2b8a96c0_07b3_4342_9b07_afa47f0eb1e3);\n  let v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_x = v_bb3c7605_5639_4655_a809_b01ef0e8245f.x;\n  let v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_y = v_bb3c7605_5639_4655_a809_b01ef0e8245f.y;\n  let v_e47aa4ec_b8ac_4c46_b708_6ec3f4cd0484_color_coords = vec2f((v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad).x, 1.0 - (v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad).y);\n  let v_e47aa4ec_b8ac_4c46_b708_6ec3f4cd0484_color = textureSampleLevel(runtime_texture_0, runtime_sampler_linear_clamp, v_e47aa4ec_b8ac_4c46_b708_6ec3f4cd0484_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_51d74e4e_dedc_48e6_bb04_864c9597c628 = v_d88883cb_db3f_4793_9c6d_5d980f45d06f * v_3d60c8b7_a117_4b7e_9cc4_fa9f1fc50a52;\n  let v_72b274d1_6e87_41d4_b5e9_52aee1bae38e = v_d88883cb_db3f_4793_9c6d_5d980f45d06f * v_62fe2c2b_51c9_4b0d_8ee7_91e17116a546;\n  let v_e833c3dc_0bb4_4314_8999_4b5f94515fcb = v_d88883cb_db3f_4793_9c6d_5d980f45d06f * v_84bb2b18_96a0_4773_ac52_c555089df92e;\n  let v_c02ee0d7_de52_460d_a839_c03cbb55b8ca = v_d88883cb_db3f_4793_9c6d_5d980f45d06f * v_2a7da595_3b8f_4213_ac96_2d9314ddea17;\n  let v_244397ab_1a68_4d28_883f_1a38d2c2dd48_x = v_e47aa4ec_b8ac_4c46_b708_6ec3f4cd0484_color.x;\n  let v_97875a11_94e9_44d2_ac8a_7e261fa27639 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_x * v_584e609c_14db_460f_8842_af31faf17c47;\n  let v_db47fe9d_d7e6_4491_b204_14f64ee9e6b9 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_x * v_7f9e8582_193f_40d9_9618_7e69157cdad6;\n  let v_5cc70698_3abe_4c6e_bbdd_f08df7a8c199 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_x * v_0d11bdad_0e36_41e6_8653_997527d3f6fd;\n  let v_31886001_fd0b_42c9_bc64_45ebea7a162a = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_x * v_a7559331_80f1_426c_83c6_056116846369;\n  let v_1682cdba_4ae7_47f0_852b_db316a014720 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_y * v_e7dc7bac_eaf0_4f65_9355_4eec5681ec02;\n  let v_84d45ae9_bbc4_4a0a_901f_34d7f7218075 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_y * v_18a56cd5_d687_4d5d_870b_3917cd9fb9fe;\n  let v_f6d2d61d_d74e_4517_8d64_27e543dffe63 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_y * v_2c24391f_0818_4b65_93f9_e15ca989991b;\n  let v_e2a638d0_09b1_4b93_8973_462874472125 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_y * v_c44a34e3_2997_4c21_bbe3_104bc3d96f79;\n  let v_33c2acec_4059_4139_99b8_48b85f839383 = v_5838d74f_27ca_482b_81a2_b0471e965b14 + v_51d74e4e_dedc_48e6_bb04_864c9597c628;\n  let v_bed0ae3f_c6f6_4508_b214_de467c8d2917 = v_5838d74f_27ca_482b_81a2_b0471e965b14 + v_72b274d1_6e87_41d4_b5e9_52aee1bae38e;\n  let v_64a9b5e6_55ba_4105_8ae9_43b3a0d7a34b = v_5838d74f_27ca_482b_81a2_b0471e965b14 + v_e833c3dc_0bb4_4314_8999_4b5f94515fcb;\n  let v_130e7138_aaec_44f5_8e0a_c3386fab49fb = v_5838d74f_27ca_482b_81a2_b0471e965b14 + v_c02ee0d7_de52_460d_a839_c03cbb55b8ca;\n  let v_42a62ce6_ff7b_454e_bae8_3c29bda61cde = v_244397ab_1a68_4d28_883f_1a38d2c2dd48_x * v_fa508edb_9ca8_4815_a055_0f836ec65a81;\n  let v_8325d1b6_7228_4013_ae97_d2d4197b068e = vec2f(v_97875a11_94e9_44d2_ac8a_7e261fa27639, f32(0.0));\n  let v_bb222d27_741f_4969_93f8_07398f206dc7 = vec2f(v_db47fe9d_d7e6_4491_b204_14f64ee9e6b9, f32(0.0));\n  let v_5be4b306_07dc_4c6a_9576_ad1efe7db23c = vec2f(v_5cc70698_3abe_4c6e_bbdd_f08df7a8c199, f32(0.0));\n  let v_b4537513_7c78_4b9f_9a7c_07706c20aaf4 = vec2f(v_31886001_fd0b_42c9_bc64_45ebea7a162a, f32(0.0));\n  let v_85e684b1_d685_4e40_ad80_818ea9391ea1 = vec2f(f32(0.0), v_1682cdba_4ae7_47f0_852b_db316a014720);\n  let v_059e0482_d44a_4e27_80dd_99664ed56289 = vec2f(f32(0.0), v_84d45ae9_bbc4_4a0a_901f_34d7f7218075);\n  let v_408cb186_0f79_409d_b728_42c819010ab0 = vec2f(f32(0.0), v_f6d2d61d_d74e_4517_8d64_27e543dffe63);\n  let v_23370b42_a7e7_4e01_ab94_983c6958746a = vec2f(f32(0.0), v_e2a638d0_09b1_4b93_8973_462874472125);\n  let v_e768d5c3_6899_44ae_b7ae_3d4e5093c0ec_color_coords = vec2f((v_33c2acec_4059_4139_99b8_48b85f839383).x, 1.0 - (v_33c2acec_4059_4139_99b8_48b85f839383).y);\n  let v_e768d5c3_6899_44ae_b7ae_3d4e5093c0ec_color = textureSampleLevel(runtime_texture_1, runtime_sampler_linear_clamp, v_e768d5c3_6899_44ae_b7ae_3d4e5093c0ec_color_coords, f32(0.0));\n  let v_a418c4f9_a7ad_42da_9ebc_dedb4dceee6a_color_coords = vec2f((v_bed0ae3f_c6f6_4508_b214_de467c8d2917).x, 1.0 - (v_bed0ae3f_c6f6_4508_b214_de467c8d2917).y);\n  let v_a418c4f9_a7ad_42da_9ebc_dedb4dceee6a_color = textureSampleLevel(runtime_texture_1, runtime_sampler_linear_clamp, v_a418c4f9_a7ad_42da_9ebc_dedb4dceee6a_color_coords, f32(0.0));\n  let v_b1655432_778f_4080_9358_0480763e1934_color_coords = vec2f((v_64a9b5e6_55ba_4105_8ae9_43b3a0d7a34b).x, 1.0 - (v_64a9b5e6_55ba_4105_8ae9_43b3a0d7a34b).y);\n  let v_b1655432_778f_4080_9358_0480763e1934_color = textureSampleLevel(runtime_texture_1, runtime_sampler_linear_clamp, v_b1655432_778f_4080_9358_0480763e1934_color_coords, f32(0.0));\n  let v_535ed68c_c90e_4e42_a347_2e8f32a45c77_color_coords = vec2f((v_130e7138_aaec_44f5_8e0a_c3386fab49fb).x, 1.0 - (v_130e7138_aaec_44f5_8e0a_c3386fab49fb).y);\n  let v_535ed68c_c90e_4e42_a347_2e8f32a45c77_color = textureSampleLevel(runtime_texture_1, runtime_sampler_linear_clamp, v_535ed68c_c90e_4e42_a347_2e8f32a45c77_color_coords, f32(0.0));\n  let v_0bfde4e6_0c50_4f75_9c88_1734f870418a = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_8325d1b6_7228_4013_ae97_d2d4197b068e;\n  let v_4f450392_7e37_4e18_a747_1ad8f03eb9f3 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_bb222d27_741f_4969_93f8_07398f206dc7;\n  let v_a8157968_8c42_4bb2_870a_af54be275bde = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_5be4b306_07dc_4c6a_9576_ad1efe7db23c;\n  let v_6a67a606_8764_4467_9bc7_65df6c264107 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_b4537513_7c78_4b9f_9a7c_07706c20aaf4;\n  let v_970ab853_8c84_48aa_ab76_61e192bad147 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_85e684b1_d685_4e40_ad80_818ea9391ea1;\n  let v_cb5327d4_b70d_465f_af88_1a358c638a48 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_059e0482_d44a_4e27_80dd_99664ed56289;\n  let v_acef5675_2fb9_48fb_96cc_603688f2e482 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_408cb186_0f79_409d_b728_42c819010ab0;\n  let v_00952c03_ad36_46b7_813b_135e577a1eae = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_23370b42_a7e7_4e01_ab94_983c6958746a;\n  let v_92e3405b_37c8_4b9b_b6c8_c5412cd32511_x = v_e768d5c3_6899_44ae_b7ae_3d4e5093c0ec_color.x;\n  let v_92e3405b_37c8_4b9b_b6c8_c5412cd32511_y = v_e768d5c3_6899_44ae_b7ae_3d4e5093c0ec_color.y;\n  let v_0e023003_a801_4920_bca1_10f29f8a00e7_x = v_a418c4f9_a7ad_42da_9ebc_dedb4dceee6a_color.x;\n  let v_0e023003_a801_4920_bca1_10f29f8a00e7_y = v_a418c4f9_a7ad_42da_9ebc_dedb4dceee6a_color.y;\n  let v_89ed8b43_8a10_4c3c_8019_0d2e75af84d2_x = v_b1655432_778f_4080_9358_0480763e1934_color.x;\n  let v_89ed8b43_8a10_4c3c_8019_0d2e75af84d2_y = v_b1655432_778f_4080_9358_0480763e1934_color.y;\n  let v_4558faf2_8051_46a1_a73a_cb8324b30b4e_x = v_535ed68c_c90e_4e42_a347_2e8f32a45c77_color.x;\n  let v_4558faf2_8051_46a1_a73a_cb8324b30b4e_y = v_535ed68c_c90e_4e42_a347_2e8f32a45c77_color.y;\n  let v_715132d7_2351_4aaa_939a_fbf8228a080e_color_coords = vec2f((v_0bfde4e6_0c50_4f75_9c88_1734f870418a).x, 1.0 - (v_0bfde4e6_0c50_4f75_9c88_1734f870418a).y);\n  let v_715132d7_2351_4aaa_939a_fbf8228a080e_color = textureSampleLevel(runtime_texture_0, runtime_sampler_linear_clamp, v_715132d7_2351_4aaa_939a_fbf8228a080e_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_aaa42674_3857_478a_a266_5d2e7bf121b3_color_coords = vec2f((v_4f450392_7e37_4e18_a747_1ad8f03eb9f3).x, 1.0 - (v_4f450392_7e37_4e18_a747_1ad8f03eb9f3).y);\n  let v_aaa42674_3857_478a_a266_5d2e7bf121b3_color = textureSampleLevel(runtime_texture_0, runtime_sampler_linear_clamp, v_aaa42674_3857_478a_a266_5d2e7bf121b3_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_db076116_a515_4687_adb4_33537b1daa9c_color_coords = vec2f((v_970ab853_8c84_48aa_ab76_61e192bad147).x, 1.0 - (v_970ab853_8c84_48aa_ab76_61e192bad147).y);\n  let v_db076116_a515_4687_adb4_33537b1daa9c_color = textureSampleLevel(runtime_texture_0, runtime_sampler_linear_clamp, v_db076116_a515_4687_adb4_33537b1daa9c_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_10c21112_cfab_4efe_8e3a_625472ec9400_color_coords = vec2f((v_cb5327d4_b70d_465f_af88_1a358c638a48).x, 1.0 - (v_cb5327d4_b70d_465f_af88_1a358c638a48).y);\n  let v_10c21112_cfab_4efe_8e3a_625472ec9400_color = textureSampleLevel(runtime_texture_0, runtime_sampler_linear_clamp, v_10c21112_cfab_4efe_8e3a_625472ec9400_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_95ef3ec9_489b_4e49_a55a_da4fc626ee67 = vec2f(v_92e3405b_37c8_4b9b_b6c8_c5412cd32511_x, v_92e3405b_37c8_4b9b_b6c8_c5412cd32511_y);\n  let v_9f731091_39e4_4727_be7f_07e09c08dcf9 = vec2f(v_0e023003_a801_4920_bca1_10f29f8a00e7_x, v_0e023003_a801_4920_bca1_10f29f8a00e7_y);\n  let v_1507c484_3b24_4dde_8318_2b97c8f07d9f = vec2f(v_89ed8b43_8a10_4c3c_8019_0d2e75af84d2_x, v_89ed8b43_8a10_4c3c_8019_0d2e75af84d2_y);\n  let v_04da7a0f_94b8_4612_a54d_4e1554d0c826 = vec2f(v_4558faf2_8051_46a1_a73a_cb8324b30b4e_x, v_4558faf2_8051_46a1_a73a_cb8324b30b4e_y);\n  let v_c72518c6_ac78_494c_8105_e34fb95a298a_x = v_715132d7_2351_4aaa_939a_fbf8228a080e_color.x;\n  let v_2dbf8776_0e7f_43ab_99f6_fb916e1ec40b_x = v_aaa42674_3857_478a_a266_5d2e7bf121b3_color.x;\n  let v_8fae8516_19e7_4afd_a6b9_234ceff0760e_x = v_db076116_a515_4687_adb4_33537b1daa9c_color.x;\n  let v_d67dc4e3_dfd5_47e3_8549_009481c89667_x = v_10c21112_cfab_4efe_8e3a_625472ec9400_color.x;\n  let v_5ed9d0a0_2e4c_4538_b392_5d6da60bf035 = v_95ef3ec9_489b_4e49_a55a_da4fc626ee67 + v_9f731091_39e4_4727_be7f_07e09c08dcf9;\n  let v_b1fc3c52_09cf_444c_9b87_58d479378262 = v_1507c484_3b24_4dde_8318_2b97c8f07d9f + v_04da7a0f_94b8_4612_a54d_4e1554d0c826;\n  let v_79ea19a0_05e7_43ec_9907_1ff56d42196e = v_c72518c6_ac78_494c_8105_e34fb95a298a_x * v_add7e507_d9cb_4be6_a920_7f5a749aadac;\n  let v_ae84cd53_c53b_4c14_83be_e9a9b4797c00 = v_2dbf8776_0e7f_43ab_99f6_fb916e1ec40b_x * v_709dccc1_2651_4d05_a6c8_e4875a8a7dcf;\n  let v_8e7d7c95_8819_4d79_87cf_e7262b72ef29 = v_8fae8516_19e7_4afd_a6b9_234ceff0760e_x * v_33c10dfb_20c4_4baf_8f8a_89f8a99c9054;\n  let v_a2bdc6f8_9d72_4cc7_a684_426197c31e64 = v_d67dc4e3_dfd5_47e3_8549_009481c89667_x * v_93e36736_6953_4c61_a7ed_68a1af33c31e;\n  let v_885e56d9_6820_4f91_a517_bd6ff5023d1b = v_5ed9d0a0_2e4c_4538_b392_5d6da60bf035 + v_b1fc3c52_09cf_444c_9b87_58d479378262;\n  let v_426629bb_07bf_4ec4_ba6c_9db281383b93 = v_79ea19a0_05e7_43ec_9907_1ff56d42196e - v_ae84cd53_c53b_4c14_83be_e9a9b4797c00;\n  let v_6eb27bb0_50a3_4bfd_a39d_859ca03a4934 = v_8e7d7c95_8819_4d79_87cf_e7262b72ef29 - v_a2bdc6f8_9d72_4cc7_a684_426197c31e64;\n  let v_0649f154_7154_47eb_8772_ba3b6fcb14b5 = safeDivVec2f(v_885e56d9_6820_4f91_a517_bd6ff5023d1b, vec2f(f32(4.0)));\n  let v_503ce694_2a7d_466b_a9e1_5d46241dc619 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_978f6fec_c9d1_4a18_b0f8_d1eb84313ef4 = v_a8157968_8c42_4bb2_870a_af54be275bde - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_caa6a693_8f96_4dc1_aa25_8954c36d5fa6 = v_6a67a606_8764_4467_9bc7_65df6c264107 - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_0549a8df_41b2_4cf4_b9e5_6f8b6fa5626f = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_7d6b818a_0675_4c22_863b_95b99d24f79c = v_acef5675_2fb9_48fb_96cc_603688f2e482 - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_aade8105_a72f_4032_a76c_fe8fd504b692 = v_00952c03_ad36_46b7_813b_135e577a1eae - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_7a267777_7c49_4616_b8e3_a720df7c9611 = group_h_std_sample_cubic_5697db45df094d3a(v_503ce694_2a7d_466b_a9e1_5d46241dc619, h_c85f05b8_2912_45b0_b8e4_29523ec0a450);\n  let v_27cf6279_c2d2_4b38_a0aa_eec036ae99c7_color_coords = vec2f((v_978f6fec_c9d1_4a18_b0f8_d1eb84313ef4).x, 1.0 - (v_978f6fec_c9d1_4a18_b0f8_d1eb84313ef4).y);\n  let v_27cf6279_c2d2_4b38_a0aa_eec036ae99c7_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_27cf6279_c2d2_4b38_a0aa_eec036ae99c7_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_624966a7_884a_4620_9b7d_66914411317c_color_coords = vec2f((v_caa6a693_8f96_4dc1_aa25_8954c36d5fa6).x, 1.0 - (v_caa6a693_8f96_4dc1_aa25_8954c36d5fa6).y);\n  let v_624966a7_884a_4620_9b7d_66914411317c_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_624966a7_884a_4620_9b7d_66914411317c_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_01ec7584_865f_448a_b008_59831863faa2_x = v_0549a8df_41b2_4cf4_b9e5_6f8b6fa5626f.x;\n  let v_01ec7584_865f_448a_b008_59831863faa2_y = v_0549a8df_41b2_4cf4_b9e5_6f8b6fa5626f.y;\n  let v_b8c221e1_25af_45cf_97b4_d665b7e48979_color_coords = vec2f((v_7d6b818a_0675_4c22_863b_95b99d24f79c).x, 1.0 - (v_7d6b818a_0675_4c22_863b_95b99d24f79c).y);\n  let v_b8c221e1_25af_45cf_97b4_d665b7e48979_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_b8c221e1_25af_45cf_97b4_d665b7e48979_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_bd5f28d6_6449_45eb_ae02_c3f75512eef2_color_coords = vec2f((v_aade8105_a72f_4032_a76c_fe8fd504b692).x, 1.0 - (v_aade8105_a72f_4032_a76c_fe8fd504b692).y);\n  let v_bd5f28d6_6449_45eb_ae02_c3f75512eef2_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_bd5f28d6_6449_45eb_ae02_c3f75512eef2_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_2faa7cc4_f8fd_49c4_a88b_5bf11578be6f_x = v_7a267777_7c49_4616_b8e3_a720df7c9611.h_b2cb589d_53d7_4046_b66e_f53b518d062d.x;\n  let v_f7967bc3_4efa_41a9_9565_e96c16471c2a_x = v_27cf6279_c2d2_4b38_a0aa_eec036ae99c7_color.x;\n  let v_fd9ec6df_3925_4b69_94d7_9070d6473b22_x = v_624966a7_884a_4620_9b7d_66914411317c_color.x;\n  let v_186e2a08_91cd_4038_b0f9_b876fe429ece_x = v_b8c221e1_25af_45cf_97b4_d665b7e48979_color.x;\n  let v_0a16ccb3_e5c3_4392_89a7_bfe26fc5cc1a_x = v_bd5f28d6_6449_45eb_ae02_c3f75512eef2_color.x;\n  let v_af69d05f_ec27_4989_8089_56bf902a771c = v_2faa7cc4_f8fd_49c4_a88b_5bf11578be6f_x * v_9b8b8e11_647f_4882_a394_d2a33c556953;\n  let v_5f2fe502_3255_43b6_94ee_35693e732e87 = v_f7967bc3_4efa_41a9_9565_e96c16471c2a_x * v_cde680ff_9363_4562_bf5f_863761371529;\n  let v_91972ea2_840a_47e9_acbd_1fcf39402c8b = v_fd9ec6df_3925_4b69_94d7_9070d6473b22_x * v_f75dffb3_48c6_446e_a918_53536ecef5c8;\n  let v_6a7ae7d3_9063_4ffc_920f_b627a81277fe = step(f32(0.0), v_01ec7584_865f_448a_b008_59831863faa2_x);\n  let v_fa64e171_9730_4b4f_bbdd_ea6767a5528d = step(v_01ec7584_865f_448a_b008_59831863faa2_x, f32(1.0));\n  let v_244743c4_c0a1_4915_bf08_2ea248e90fcd = step(f32(0.0), v_01ec7584_865f_448a_b008_59831863faa2_y);\n  let v_ab2a0846_cb81_48fe_acce_5b449bba3208 = step(v_01ec7584_865f_448a_b008_59831863faa2_y, f32(1.0));\n  let v_4a84dfb1_68d3_4ffc_9030_b70e11184ec8 = v_186e2a08_91cd_4038_b0f9_b876fe429ece_x * v_ee2f30a6_0045_4730_8460_2dd1a5f04c68;\n  let v_ae9413c0_a06f_465d_b127_352be2665e6c = v_0a16ccb3_e5c3_4392_89a7_bfe26fc5cc1a_x * v_6021d471_d74c_4994_9a5b_ad5626cb2a8e;\n  let v_4354a326_9cdb_46b2_9b77_3a4b31e0a00e = v_42a62ce6_ff7b_454e_bae8_3c29bda61cde - v_af69d05f_ec27_4989_8089_56bf902a771c;\n  let v_a04030b2_f67e_4261_a81e_43365c4293be = v_5f2fe502_3255_43b6_94ee_35693e732e87 - v_91972ea2_840a_47e9_acbd_1fcf39402c8b;\n  let v_48b2e908_46d2_4cae_ae1a_184dd8f400d1 = v_6a7ae7d3_9063_4ffc_920f_b627a81277fe * v_fa64e171_9730_4b4f_bbdd_ea6767a5528d;\n  let v_69a3485b_3fa0_4019_bd3c_23288d04ae93 = v_244743c4_c0a1_4915_bf08_2ea248e90fcd * v_ab2a0846_cb81_48fe_acce_5b449bba3208;\n  let v_3c56cf39_a8a9_4a2f_85c6_3040c869701b = v_4a84dfb1_68d3_4ffc_9030_b70e11184ec8 - v_ae9413c0_a06f_465d_b127_352be2665e6c;\n  let v_e80c4dc1_b000_4c58_bb3d_71bb6fbcbb77 = v_a04030b2_f67e_4261_a81e_43365c4293be + v_426629bb_07bf_4ec4_ba6c_9db281383b93;\n  let v_83284c35_9e82_4d86_92f4_42018b41e872 = v_48b2e908_46d2_4cae_ae1a_184dd8f400d1 * v_69a3485b_3fa0_4019_bd3c_23288d04ae93;\n  let v_55d458e6_bf0e_4f4d_844b_eeabe09b9566 = v_3c56cf39_a8a9_4a2f_85c6_3040c869701b + v_6eb27bb0_50a3_4bfd_a39d_859ca03a4934;\n  let v_43688f50_1258_4d3d_a716_9405c3f3d2e0 = safeDivF32(v_e80c4dc1_b000_4c58_bb3d_71bb6fbcbb77, f32(4.0));\n  let v_df629093_3cf0_44ec_967c_e25cd6bb631c = safeDivF32(v_55d458e6_bf0e_4f4d_844b_eeabe09b9566, f32(4.0));\n  let v_05f3c509_1416_499f_995d_011aa350eeac = v_43688f50_1258_4d3d_a716_9405c3f3d2e0 * v_83284c35_9e82_4d86_92f4_42018b41e872;\n  let v_2df95179_14c8_437c_831b_db24353ff805 = v_4354a326_9cdb_46b2_9b77_3a4b31e0a00e * v_83284c35_9e82_4d86_92f4_42018b41e872;\n  let v_76944f86_bcaa_4298_b69e_fe2123c03ab2 = v_df629093_3cf0_44ec_967c_e25cd6bb631c * v_83284c35_9e82_4d86_92f4_42018b41e872;\n  let v_83d20cb6_b944_4ae5_93a2_6a154153fcb4 = vec4f(v_05f3c509_1416_499f_995d_011aa350eeac, v_76944f86_bcaa_4298_b69e_fe2123c03ab2, v_2df95179_14c8_437c_831b_db24353ff805, f32(1.0));\n  return GroupOutputs_h_std_lucas_kanade_step_eb11a33bfe7ffe92(v_83d20cb6_b944_4ae5_93a2_6a154153fcb4);\n}\n\nstruct GroupOutputs_h_std_optical_flow_367379d1d27298c6 {\n  h_274d510e_7af7_49c0_bbb9_89ce5a9c1dcb: f32,\n  viewer0: vec4f,\n}\n\nfn group_h_std_optical_flow_367379d1d27298c6(h_3747545e_964f_4398_825e_8d628d52cfc1: i32) -> GroupOutputs_h_std_optical_flow_367379d1d27298c6 {\n  let v_79a3253c_5c26_494e_894a_1a734161093b = i32(1);\n  let v_22394da9_20a5_44f2_b292_269d5d13404a_levels = i32(runtime_frame.runtime_texture_0_levels);\n  let v_cae35b55_3fe9_48db_84f6_c1d34cbf9d9c = min(h_3747545e_964f_4398_825e_8d628d52cfc1, v_22394da9_20a5_44f2_b292_269d5d13404a_levels);\n  let v_ec17978f_9b59_47f9_82f1_a1a0f89437c5 = max(v_cae35b55_3fe9_48db_84f6_c1d34cbf9d9c, v_79a3253c_5c26_494e_894a_1a734161093b);\n  let v_71a203f9_efeb_46d0_a39e_e169970018e8 = v_ec17978f_9b59_47f9_82f1_a1a0f89437c5 - i32(1);\n  let z_b2af387a_5877_45ab_a678_3d7e1ec35b81_it = runtime_frame_values.f_f84a17cc_eb0a_471b_8853_0cbe4989cb11_b2af387a_5877_45ab_a678_3d7e1ec35b81_iteration;\n  let v_6e79294f_a7a2_479a_a4c8_c4681925f8a6 = v_71a203f9_efeb_46d0_a39e_e169970018e8 - z_b2af387a_5877_45ab_a678_3d7e1ec35b81_it;\n  let v_1ea78da0_00bc_4535_9b58_799427b0dbee = group_h_std_lucas_kanade_step_eb11a33bfe7ffe92(v_6e79294f_a7a2_479a_a4c8_c4681925f8a6);\n  return GroupOutputs_h_std_optical_flow_367379d1d27298c6(f32(), v_1ea78da0_00bc_4535_9b58_799427b0dbee.viewer0);\n}\n\n// ---------- Common libraries ----------\n\nfn safeDivF32(a: f32, b: f32) -> f32 {\n  return select(a / b, f32(), b == f32());\n}\n\nfn safeDivVec2f(a: vec2f, b: vec2f) -> vec2f {\n  return select(a / b, vec2f(), b == vec2f());\n}\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_f84a17cc_eb0a_471b_8853_0cbe4989cb11 = group_h_std_optical_flow_367379d1d27298c6(runtime_uniforms.u_f84a17cc_eb0a_471b_8853_0cbe4989cb11_3747545e_964f_4398_825e_8d628d52cfc1);\n  return RuntimeTargets(v_f84a17cc_eb0a_471b_8853_0cbe4989cb11.viewer0);\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+								"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n\truntime_texture_0_levels: u32,\n};\nstruct RuntimeUniforms {\n\tu_f84a17cc_eb0a_471b_8853_0cbe4989cb11_3747545e_964f_4398_825e_8d628d52cfc1: i32,\n};\nstruct RuntimeFrameValues {\n\tf_f84a17cc_eb0a_471b_8853_0cbe4989cb11_b2af387a_5877_45ab_a678_3d7e1ec35b81_iteration: i32,\n\tf_f84a17cc_eb0a_471b_8853_0cbe4989cb11__1ea78da0_00bc_4535_9b58_799427b0dbee__7a267777_7c49_4616_b8e3_a720df7c9611__34e33da0_cef9_4fcf_be84_459ca3bd95bd_out: f32,\n\tf_f84a17cc_eb0a_471b_8853_0cbe4989cb11__1ea78da0_00bc_4535_9b58_799427b0dbee__7a267777_7c49_4616_b8e3_a720df7c9611__d0266fde_6adc_490b_8eec_6ae195c63fa7_out: i32,\n\tf_f84a17cc_eb0a_471b_8853_0cbe4989cb11__1ea78da0_00bc_4535_9b58_799427b0dbee__7a267777_7c49_4616_b8e3_a720df7c9611__068e4435_69cb_426f_8541_c4b110eb5f84_out: vec2f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\tposition: vec2f,\n};\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\n@group(0) @binding(4) var runtime_texture_1: texture_2d<f32>;\n@group(0) @binding(5) var runtime_texture_2: texture_2d<f32>;\n@group(0) @binding(6) var runtime_sampler_linear_clamp: sampler;\nvar<private> runtime_fragment: RuntimeFragment;\n\nstruct GroupOutputs_h_std_sample_cubic_5697db45df094d3a {\n  h_b2cb589d_53d7_4046_b66e_f53b518d062d: vec4f,\n}\n\nfn group_h_std_sample_cubic_5697db45df094d3a(h_5311c22a_5d76_4b19_b8d1_b1bd96aed918: vec2f) -> GroupOutputs_h_std_sample_cubic_5697db45df094d3a {\n  let v_34e33da0_cef9_4fcf_be84_459ca3bd95bd = runtime_frame_values.f_f84a17cc_eb0a_471b_8853_0cbe4989cb11__1ea78da0_00bc_4535_9b58_799427b0dbee__7a267777_7c49_4616_b8e3_a720df7c9611__34e33da0_cef9_4fcf_be84_459ca3bd95bd_out;\n  let v_4c6a40bc_083d_4b49_b625_60eb1f27ec19 = f32(1.0);\n  let v_06cdd384_e7da_4967_b5a4_9dc9c400d87e = f32(0.5);\n  let v_167e4690_dfdc_4ce0_961c_cb4f0fd72656 = f32(0.5);\n  let v_95ff1780_dddf_4e13_a899_537454465a72 = f32(0.5);\n  let v_068e4435_69cb_426f_8541_c4b110eb5f84 = runtime_frame_values.f_f84a17cc_eb0a_471b_8853_0cbe4989cb11__1ea78da0_00bc_4535_9b58_799427b0dbee__7a267777_7c49_4616_b8e3_a720df7c9611__068e4435_69cb_426f_8541_c4b110eb5f84_out;\n  let v_d752b182_9ece_4364_97e0_12a75817be16 = f32(1.5);\n  let v_620bd43e_dff8_429f_8090_9445e366f52b = f32(0.5);\n  let v_395657f9_14a4_4cfb_9d73_43d8be033722 = f32(2.5);\n  let v_0609c986_4bab_467f_867c_727da7b88de7 = f32(1.5);\n  let v_38015625_1b19_42c6_bf65_f8b3cdb25c64_x = h_5311c22a_5d76_4b19_b8d1_b1bd96aed918.x;\n  let v_38015625_1b19_42c6_bf65_f8b3cdb25c64_y = h_5311c22a_5d76_4b19_b8d1_b1bd96aed918.y;\n  let v_3fd3fccf_331e_4d00_9d18_388c352961ad = f32(1.0) - v_38015625_1b19_42c6_bf65_f8b3cdb25c64_y;\n  let v_c87b2d0f_835d_427c_bd72_73bf6bc2d51e = vec2f(v_38015625_1b19_42c6_bf65_f8b3cdb25c64_x, v_3fd3fccf_331e_4d00_9d18_388c352961ad);\n  let v_54294dd3_6a96_4e42_905e_cdd91b5184b6 = v_c87b2d0f_835d_427c_bd72_73bf6bc2d51e * v_068e4435_69cb_426f_8541_c4b110eb5f84;\n  let v_177fd1dc_08f8_414d_8486_8d7513c7c136 = v_54294dd3_6a96_4e42_905e_cdd91b5184b6 - vec2f(f32(0.5));\n  let v_b83b0424_021c_4b21_bc6b_66503e3cc7ae = floor(v_177fd1dc_08f8_414d_8486_8d7513c7c136);\n  let v_790164a2_3f6d_4831_a53d_1de52ddd8e52 = v_177fd1dc_08f8_414d_8486_8d7513c7c136 - v_b83b0424_021c_4b21_bc6b_66503e3cc7ae;\n  let v_23481e70_91c1_4a77_8d10_8ef1d59c5fc5 = v_b83b0424_021c_4b21_bc6b_66503e3cc7ae - vec2f(f32(0.5));\n  let v_03e5f68d_8516_4aba_8776_8f54fbb6f5b9 = v_b83b0424_021c_4b21_bc6b_66503e3cc7ae + vec2f(v_395657f9_14a4_4cfb_9d73_43d8be033722);\n  let v_d78cb791_5e0d_44eb_af91_f1beed9d4f5c = safeDivVec2f(v_23481e70_91c1_4a77_8d10_8ef1d59c5fc5, v_068e4435_69cb_426f_8541_c4b110eb5f84);\n  let v_1c1501cf_3b67_49be_a8f8_bbc6f23a21db = safeDivVec2f(v_03e5f68d_8516_4aba_8776_8f54fbb6f5b9, v_068e4435_69cb_426f_8541_c4b110eb5f84);\n  let v_f6456df1_d952_4087_87d3_e6c96ba2d6b0 = vec2f(v_06cdd384_e7da_4967_b5a4_9dc9c400d87e) * v_790164a2_3f6d_4831_a53d_1de52ddd8e52;\n  let v_7c638904_a2e7_4cdd_91f1_9627ad3a9fc0 = vec2f(v_167e4690_dfdc_4ce0_961c_cb4f0fd72656) * v_790164a2_3f6d_4831_a53d_1de52ddd8e52;\n  let v_c574b020_d690_461e_8b61_734720d8c53b = vec2f(v_d752b182_9ece_4364_97e0_12a75817be16) * v_790164a2_3f6d_4831_a53d_1de52ddd8e52;\n  let v_71051269_38c1_498c_b088_00513643d7e5 = vec2f(v_0609c986_4bab_467f_867c_727da7b88de7) * v_790164a2_3f6d_4831_a53d_1de52ddd8e52;\n  let v_fba800c2_c559_48f3_bdca_6f5d813bf567_x = v_d78cb791_5e0d_44eb_af91_f1beed9d4f5c.x;\n  let v_fba800c2_c559_48f3_bdca_6f5d813bf567_y = v_d78cb791_5e0d_44eb_af91_f1beed9d4f5c.y;\n  let v_62903c81_0457_4f6f_a2c6_c58d1794055f_x = v_1c1501cf_3b67_49be_a8f8_bbc6f23a21db.x;\n  let v_62903c81_0457_4f6f_a2c6_c58d1794055f_y = v_1c1501cf_3b67_49be_a8f8_bbc6f23a21db.y;\n  let v_f98d10bf_e5b4_4c3e_885c_676f91ffbccc = v_f6456df1_d952_4087_87d3_e6c96ba2d6b0 - vec2f(f32(0.5));\n  let v_8bc3c857_7c9d_4e70_b3a7_6cbb2179a883 = vec2f(f32(1.0)) - v_7c638904_a2e7_4cdd_91f1_9627ad3a9fc0;\n  let v_24529022_fbf2_446b_9971_59328e33cff5 = v_c574b020_d690_461e_8b61_734720d8c53b - vec2f(f32(2.5));\n  let v_c8e301e4_0698_4049_b58d_e87f276d426b = vec2f(f32(2.0)) - v_71051269_38c1_498c_b088_00513643d7e5;\n  let v_388d711b_554c_4ae3_a0da_ccbd7f05244b = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_f98d10bf_e5b4_4c3e_885c_676f91ffbccc;\n  let v_528a9281_610d_483c_83cc_de9b4f234b67 = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_8bc3c857_7c9d_4e70_b3a7_6cbb2179a883;\n  let v_98728d11_c1af_4fa9_84f8_cfedf9e5eee0 = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_24529022_fbf2_446b_9971_59328e33cff5;\n  let v_6b9dfcbf_3bd3_4619_a87f_afc59b686294 = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_c8e301e4_0698_4049_b58d_e87f276d426b;\n  let v_380a16dc_9903_4def_94a5_682f34963a2a = f32(1.0) - v_fba800c2_c559_48f3_bdca_6f5d813bf567_y;\n  let v_e6997b54_f4ce_43e2_8c84_629f4a02bb37 = f32(1.0) - v_fba800c2_c559_48f3_bdca_6f5d813bf567_y;\n  let v_bdb6e93c_86fd_468b_a40b_81dc11eb457c = f32(1.0) - v_fba800c2_c559_48f3_bdca_6f5d813bf567_y;\n  let v_3d4c1364_c8ae_4a45_9bc3_0169e8571248 = f32(1.0) - v_62903c81_0457_4f6f_a2c6_c58d1794055f_y;\n  let v_3ab60430_ca92_4bf8_9abf_19ba433a0905 = f32(1.0) - v_62903c81_0457_4f6f_a2c6_c58d1794055f_y;\n  let v_166ea4e3_a8ae_4b0c_9b3c_d34ba07e0cba = f32(1.0) - v_62903c81_0457_4f6f_a2c6_c58d1794055f_y;\n  let v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_x = v_388d711b_554c_4ae3_a0da_ccbd7f05244b.x;\n  let v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_y = v_388d711b_554c_4ae3_a0da_ccbd7f05244b.y;\n  let v_2217847f_2241_4df1_8496_2b507a53c99c = v_528a9281_610d_483c_83cc_de9b4f234b67 - vec2f(f32(0.5));\n  let v_b07884c9_d5ba_4d41_a4e1_c735fda4644d = vec2f(v_4c6a40bc_083d_4b49_b625_60eb1f27ec19) + v_98728d11_c1af_4fa9_84f8_cfedf9e5eee0;\n  let v_77a5fa0e_2a95_43f0_acac_881335f663c9 = vec2f(v_95ff1780_dddf_4e13_a899_537454465a72) + v_6b9dfcbf_3bd3_4619_a87f_afc59b686294;\n  let v_68ef5838_ab95_4c26_8f55_4692d27b9a76 = vec2f(v_fba800c2_c559_48f3_bdca_6f5d813bf567_x, v_380a16dc_9903_4def_94a5_682f34963a2a);\n  let v_03e8d44f_f5bb_4d99_b3c2_191e42d820dd = vec2f(v_62903c81_0457_4f6f_a2c6_c58d1794055f_x, v_bdb6e93c_86fd_468b_a40b_81dc11eb457c);\n  let v_2990b24c_2dca_42da_b51b_e5f476c8354b = vec2f(v_fba800c2_c559_48f3_bdca_6f5d813bf567_x, v_3d4c1364_c8ae_4a45_9bc3_0169e8571248);\n  let v_bb32604e_be2c_4b84_a7b1_4e8a90d27b27 = vec2f(v_62903c81_0457_4f6f_a2c6_c58d1794055f_x, v_166ea4e3_a8ae_4b0c_9b3c_d34ba07e0cba);\n  let v_452b3a03_ff8a_4958_8337_3798d2ad1800 = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_2217847f_2241_4df1_8496_2b507a53c99c;\n  let v_93a09aac_4bda_49f2_b508_8e536bcd2803 = v_790164a2_3f6d_4831_a53d_1de52ddd8e52 * v_77a5fa0e_2a95_43f0_acac_881335f663c9;\n  let v_dcccfa65_1ba4_4986_bc14_54ef79e47034_color_coords = vec2f((v_68ef5838_ab95_4c26_8f55_4692d27b9a76).x, 1.0 - (v_68ef5838_ab95_4c26_8f55_4692d27b9a76).y);\n  let v_dcccfa65_1ba4_4986_bc14_54ef79e47034_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_dcccfa65_1ba4_4986_bc14_54ef79e47034_color_coords, v_34e33da0_cef9_4fcf_be84_459ca3bd95bd);\n  let v_eb647144_50bf_442d_8242_57d46449fb12_color_coords = vec2f((v_03e8d44f_f5bb_4d99_b3c2_191e42d820dd).x, 1.0 - (v_03e8d44f_f5bb_4d99_b3c2_191e42d820dd).y);\n  let v_eb647144_50bf_442d_8242_57d46449fb12_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_eb647144_50bf_442d_8242_57d46449fb12_color_coords, v_34e33da0_cef9_4fcf_be84_459ca3bd95bd);\n  let v_232f3d72_b613_4895_9713_0c507fb39733_color_coords = vec2f((v_2990b24c_2dca_42da_b51b_e5f476c8354b).x, 1.0 - (v_2990b24c_2dca_42da_b51b_e5f476c8354b).y);\n  let v_232f3d72_b613_4895_9713_0c507fb39733_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_232f3d72_b613_4895_9713_0c507fb39733_color_coords, v_34e33da0_cef9_4fcf_be84_459ca3bd95bd);\n  let v_3a64340e_558a_4ba1_9d7c_c1e1e8da2cb1_color_coords = vec2f((v_bb32604e_be2c_4b84_a7b1_4e8a90d27b27).x, 1.0 - (v_bb32604e_be2c_4b84_a7b1_4e8a90d27b27).y);\n  let v_3a64340e_558a_4ba1_9d7c_c1e1e8da2cb1_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_3a64340e_558a_4ba1_9d7c_c1e1e8da2cb1_color_coords, v_34e33da0_cef9_4fcf_be84_459ca3bd95bd);\n  let v_1aed3e52_07db_4c53_a758_c7e29f48a221_x = v_452b3a03_ff8a_4958_8337_3798d2ad1800.x;\n  let v_1aed3e52_07db_4c53_a758_c7e29f48a221_y = v_452b3a03_ff8a_4958_8337_3798d2ad1800.y;\n  let v_3046047d_b210_4304_a83a_99c57620affc = v_eb647144_50bf_442d_8242_57d46449fb12_color * vec4f(v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_x);\n  let v_38acafa8_a7f1_4927_b702_4d2a3e8bb823 = v_3a64340e_558a_4ba1_9d7c_c1e1e8da2cb1_color * vec4f(v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_x);\n  let v_788cf18d_985c_4393_8820_966a6a5c2c1d = v_b07884c9_d5ba_4d41_a4e1_c735fda4644d + v_93a09aac_4bda_49f2_b508_8e536bcd2803;\n  let v_112fa4ef_1503_4ddd_bf7f_676bd2d7b0fb = v_dcccfa65_1ba4_4986_bc14_54ef79e47034_color * vec4f(v_1aed3e52_07db_4c53_a758_c7e29f48a221_x);\n  let v_1524fc8e_0d73_4d2f_a672_cbf102347ce4 = v_232f3d72_b613_4895_9713_0c507fb39733_color * vec4f(v_1aed3e52_07db_4c53_a758_c7e29f48a221_x);\n  let v_c849e1b9_2fb2_4558_a116_b9efdb85981b_x = v_788cf18d_985c_4393_8820_966a6a5c2c1d.x;\n  let v_c849e1b9_2fb2_4558_a116_b9efdb85981b_y = v_788cf18d_985c_4393_8820_966a6a5c2c1d.y;\n  let v_5750cadd_b0e6_4bd9_ae15_610a930498a2 = safeDivVec2f(v_93a09aac_4bda_49f2_b508_8e536bcd2803, v_788cf18d_985c_4393_8820_966a6a5c2c1d);\n  let v_4181fb8a_f35d_4195_8e97_412277743b8a = v_b83b0424_021c_4b21_bc6b_66503e3cc7ae + vec2f(v_620bd43e_dff8_429f_8090_9445e366f52b) + v_5750cadd_b0e6_4bd9_ae15_610a930498a2;\n  let v_81180101_cef3_48ba_bf84_d49a3706cc55 = safeDivVec2f(v_4181fb8a_f35d_4195_8e97_412277743b8a, v_068e4435_69cb_426f_8541_c4b110eb5f84);\n  let v_e623ae00_5e30_450a_b25d_03211c4bb9e3_x = v_81180101_cef3_48ba_bf84_d49a3706cc55.x;\n  let v_e623ae00_5e30_450a_b25d_03211c4bb9e3_y = v_81180101_cef3_48ba_bf84_d49a3706cc55.y;\n  let v_7a763b27_b83c_421a_b31d_0357571ddefe = vec2f(v_e623ae00_5e30_450a_b25d_03211c4bb9e3_x, v_e6997b54_f4ce_43e2_8c84_629f4a02bb37);\n  let v_c618cd4f_a4b1_48cd_8392_56f6706d808c = vec2f(v_e623ae00_5e30_450a_b25d_03211c4bb9e3_x, v_3ab60430_ca92_4bf8_9abf_19ba433a0905);\n  let v_1edd9190_660c_4eda_8eb0_4579521bb8f6 = f32(1.0) - v_e623ae00_5e30_450a_b25d_03211c4bb9e3_y;\n  let v_cfd889e8_f3f5_4824_b788_0a1557aa5fe7 = f32(1.0) - v_e623ae00_5e30_450a_b25d_03211c4bb9e3_y;\n  let v_8a33c160_019d_4bbe_850f_494521f7cdc2 = f32(1.0) - v_e623ae00_5e30_450a_b25d_03211c4bb9e3_y;\n  let v_91012f9b_4dab_476a_b68c_78056b05e949_color_coords = vec2f((v_7a763b27_b83c_421a_b31d_0357571ddefe).x, 1.0 - (v_7a763b27_b83c_421a_b31d_0357571ddefe).y);\n  let v_91012f9b_4dab_476a_b68c_78056b05e949_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_91012f9b_4dab_476a_b68c_78056b05e949_color_coords, v_34e33da0_cef9_4fcf_be84_459ca3bd95bd);\n  let v_5ea3f8a2_5ec6_455e_a0af_bedabef005b3_color_coords = vec2f((v_c618cd4f_a4b1_48cd_8392_56f6706d808c).x, 1.0 - (v_c618cd4f_a4b1_48cd_8392_56f6706d808c).y);\n  let v_5ea3f8a2_5ec6_455e_a0af_bedabef005b3_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_5ea3f8a2_5ec6_455e_a0af_bedabef005b3_color_coords, v_34e33da0_cef9_4fcf_be84_459ca3bd95bd);\n  let v_97ec0f1d_b46b_4c69_b56d_e6957529c74f = vec2f(v_fba800c2_c559_48f3_bdca_6f5d813bf567_x, v_1edd9190_660c_4eda_8eb0_4579521bb8f6);\n  let v_b30c817f_8d77_4538_a240_e546d4c4e4a7 = vec2f(v_e623ae00_5e30_450a_b25d_03211c4bb9e3_x, v_cfd889e8_f3f5_4824_b788_0a1557aa5fe7);\n  let v_d7db3f3a_26ff_4e07_afa0_db6eef9b559e = vec2f(v_62903c81_0457_4f6f_a2c6_c58d1794055f_x, v_8a33c160_019d_4bbe_850f_494521f7cdc2);\n  let v_e933ae3d_d48d_402c_96f9_3422d5a0677f = v_91012f9b_4dab_476a_b68c_78056b05e949_color * vec4f(v_c849e1b9_2fb2_4558_a116_b9efdb85981b_x);\n  let v_dd0f4c7e_3c6c_4e6e_a0d4_4366517b1c76 = v_5ea3f8a2_5ec6_455e_a0af_bedabef005b3_color * vec4f(v_c849e1b9_2fb2_4558_a116_b9efdb85981b_x);\n  let v_c50fa4fe_aaae_451e_ae85_18a0bdcbca7c_color_coords = vec2f((v_97ec0f1d_b46b_4c69_b56d_e6957529c74f).x, 1.0 - (v_97ec0f1d_b46b_4c69_b56d_e6957529c74f).y);\n  let v_c50fa4fe_aaae_451e_ae85_18a0bdcbca7c_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_c50fa4fe_aaae_451e_ae85_18a0bdcbca7c_color_coords, v_34e33da0_cef9_4fcf_be84_459ca3bd95bd);\n  let v_665438f5_5fb5_45d1_b127_f3a989ecf715_color_coords = vec2f((v_b30c817f_8d77_4538_a240_e546d4c4e4a7).x, 1.0 - (v_b30c817f_8d77_4538_a240_e546d4c4e4a7).y);\n  let v_665438f5_5fb5_45d1_b127_f3a989ecf715_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_665438f5_5fb5_45d1_b127_f3a989ecf715_color_coords, v_34e33da0_cef9_4fcf_be84_459ca3bd95bd);\n  let v_c6c36a35_4584_4bff_9507_08b6acad695a_color_coords = vec2f((v_d7db3f3a_26ff_4e07_afa0_db6eef9b559e).x, 1.0 - (v_d7db3f3a_26ff_4e07_afa0_db6eef9b559e).y);\n  let v_c6c36a35_4584_4bff_9507_08b6acad695a_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_c6c36a35_4584_4bff_9507_08b6acad695a_color_coords, v_34e33da0_cef9_4fcf_be84_459ca3bd95bd);\n  let v_f0fff95e_302e_4318_a4e1_824831915ce1 = v_112fa4ef_1503_4ddd_bf7f_676bd2d7b0fb + v_e933ae3d_d48d_402c_96f9_3422d5a0677f + v_3046047d_b210_4304_a83a_99c57620affc;\n  let v_0a8d528d_c75e_42ff_ace8_7f72ef66cf09 = v_1524fc8e_0d73_4d2f_a672_cbf102347ce4 + v_dd0f4c7e_3c6c_4e6e_a0d4_4366517b1c76 + v_38acafa8_a7f1_4927_b702_4d2a3e8bb823;\n  let v_f7c88aaa_85cc_4a5f_8761_526777d3514e = v_c50fa4fe_aaae_451e_ae85_18a0bdcbca7c_color * vec4f(v_1aed3e52_07db_4c53_a758_c7e29f48a221_x);\n  let v_7418e5cd_9f17_41e7_8e0a_2687d1c20128 = v_665438f5_5fb5_45d1_b127_f3a989ecf715_color * vec4f(v_c849e1b9_2fb2_4558_a116_b9efdb85981b_x);\n  let v_d3d542d2_f6e5_4fff_bad1_1d6d607265f7 = v_c6c36a35_4584_4bff_9507_08b6acad695a_color * vec4f(v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_x);\n  let v_6c0cb95b_ce05_43cb_bdb5_ef5eb52dd0fe = v_f0fff95e_302e_4318_a4e1_824831915ce1 * vec4f(v_1aed3e52_07db_4c53_a758_c7e29f48a221_y);\n  let v_f6300049_b743_424e_8157_4b814042e99f = v_0a8d528d_c75e_42ff_ace8_7f72ef66cf09 * vec4f(v_6a54c4fe_57f0_4ee2_a38b_9523d15629a9_y);\n  let v_44ee0c7b_494e_4ade_81e2_b32783b8f7b6 = v_f7c88aaa_85cc_4a5f_8761_526777d3514e + v_7418e5cd_9f17_41e7_8e0a_2687d1c20128 + v_d3d542d2_f6e5_4fff_bad1_1d6d607265f7;\n  let v_7e611aec_6234_4523_84e3_c586ad1cfd9f = v_44ee0c7b_494e_4ade_81e2_b32783b8f7b6 * vec4f(v_c849e1b9_2fb2_4558_a116_b9efdb85981b_y);\n  let v_6a86cdcd_f689_470d_9f8a_c239968a38e7 = v_6c0cb95b_ce05_43cb_bdb5_ef5eb52dd0fe + v_7e611aec_6234_4523_84e3_c586ad1cfd9f + v_f6300049_b743_424e_8157_4b814042e99f;\n  return GroupOutputs_h_std_sample_cubic_5697db45df094d3a(v_6a86cdcd_f689_470d_9f8a_c239968a38e7);\n}\n\nstruct GroupOutputs_h_std_lucas_kanade_step_eb11a33bfe7ffe92 {\n  viewer0: vec4f,\n}\n\nfn group_h_std_lucas_kanade_step_eb11a33bfe7ffe92(h_c85f05b8_2912_45b0_b8e4_29523ec0a450: i32) -> GroupOutputs_h_std_lucas_kanade_step_eb11a33bfe7ffe92 {\n  let v_fa508edb_9ca8_4815_a055_0f836ec65a81 = f32(4.0);\n  let v_9b8b8e11_647f_4882_a394_d2a33c556953 = f32(4.0);\n  let v_cde680ff_9363_4562_bf5f_863761371529 = f32(4.0);\n  let v_f75dffb3_48c6_446e_a918_53536ecef5c8 = f32(4.0);\n  let v_add7e507_d9cb_4be6_a920_7f5a749aadac = f32(4.0);\n  let v_709dccc1_2651_4d05_a6c8_e4875a8a7dcf = f32(4.0);\n  let v_ee2f30a6_0045_4730_8460_2dd1a5f04c68 = f32(4.0);\n  let v_6021d471_d74c_4994_9a5b_ad5626cb2a8e = f32(4.0);\n  let v_33c10dfb_20c4_4baf_8f8a_89f8a99c9054 = f32(4.0);\n  let v_93e36736_6953_4c61_a7ed_68a1af33c31e = f32(4.0);\n  let v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad: vec2f = runtime_fragment.uv;\n  let v_584e609c_14db_460f_8842_af31faf17c47 = f32(1.0);\n  let v_7f9e8582_193f_40d9_9618_7e69157cdad6 = f32(-1.0);\n  let v_e7dc7bac_eaf0_4f65_9355_4eec5681ec02 = f32(1.0);\n  let v_18a56cd5_d687_4d5d_870b_3917cd9fb9fe = f32(-1.0);\n  let v_0d11bdad_0e36_41e6_8653_997527d3f6fd = f32(1.0);\n  let v_a7559331_80f1_426c_83c6_056116846369 = f32(-1.0);\n  let v_2c24391f_0818_4b65_93f9_e15ca989991b = f32(1.0);\n  let v_c44a34e3_2997_4c21_bbe3_104bc3d96f79 = f32(-1.0);\n  let v_47a14a0f_575b_4a5e_af90_d4d2edba7537: vec2f = runtime_frame.resolution;\n  let v_5838d74f_27ca_482b_81a2_b0471e965b14: vec2f = runtime_fragment.uv;\n  let v_3d60c8b7_a117_4b7e_9cc4_fa9f1fc50a52 = vec2f(f32(-0.5), f32(0.5));\n  let v_62fe2c2b_51c9_4b0d_8ee7_91e17116a546 = vec2f(f32(0.5), f32(0.5));\n  let v_84bb2b18_96a0_4773_ac52_c555089df92e = vec2f(f32(-0.5), f32(-0.5));\n  let v_2a7da595_3b8f_4213_ac96_2d9314ddea17 = vec2f(f32(0.5), f32(-0.5));\n  let v_2b8a96c0_07b3_4342_9b07_afa47f0eb1e3: vec2f = runtime_frame.resolution;\n  let v_634abd61_b92a_4844_9c4a_5e0ed736e94e = f32(h_c85f05b8_2912_45b0_b8e4_29523ec0a450);\n  let v_bb3c7605_5639_4655_a809_b01ef0e8245f = safeDivVec2f(vec2f(f32(1.0)), v_47a14a0f_575b_4a5e_af90_d4d2edba7537);\n  let v_d88883cb_db3f_4793_9c6d_5d980f45d06f = safeDivVec2f(vec2f(f32(1.0)), v_2b8a96c0_07b3_4342_9b07_afa47f0eb1e3);\n  let v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_x = v_bb3c7605_5639_4655_a809_b01ef0e8245f.x;\n  let v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_y = v_bb3c7605_5639_4655_a809_b01ef0e8245f.y;\n  let v_e47aa4ec_b8ac_4c46_b708_6ec3f4cd0484_color_coords = vec2f((v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad).x, 1.0 - (v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad).y);\n  let v_e47aa4ec_b8ac_4c46_b708_6ec3f4cd0484_color = textureSampleLevel(runtime_texture_0, runtime_sampler_linear_clamp, v_e47aa4ec_b8ac_4c46_b708_6ec3f4cd0484_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_51d74e4e_dedc_48e6_bb04_864c9597c628 = v_d88883cb_db3f_4793_9c6d_5d980f45d06f * v_3d60c8b7_a117_4b7e_9cc4_fa9f1fc50a52;\n  let v_72b274d1_6e87_41d4_b5e9_52aee1bae38e = v_d88883cb_db3f_4793_9c6d_5d980f45d06f * v_62fe2c2b_51c9_4b0d_8ee7_91e17116a546;\n  let v_e833c3dc_0bb4_4314_8999_4b5f94515fcb = v_d88883cb_db3f_4793_9c6d_5d980f45d06f * v_84bb2b18_96a0_4773_ac52_c555089df92e;\n  let v_c02ee0d7_de52_460d_a839_c03cbb55b8ca = v_d88883cb_db3f_4793_9c6d_5d980f45d06f * v_2a7da595_3b8f_4213_ac96_2d9314ddea17;\n  let v_244397ab_1a68_4d28_883f_1a38d2c2dd48_x = v_e47aa4ec_b8ac_4c46_b708_6ec3f4cd0484_color.x;\n  let v_97875a11_94e9_44d2_ac8a_7e261fa27639 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_x * v_584e609c_14db_460f_8842_af31faf17c47;\n  let v_db47fe9d_d7e6_4491_b204_14f64ee9e6b9 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_x * v_7f9e8582_193f_40d9_9618_7e69157cdad6;\n  let v_5cc70698_3abe_4c6e_bbdd_f08df7a8c199 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_x * v_0d11bdad_0e36_41e6_8653_997527d3f6fd;\n  let v_31886001_fd0b_42c9_bc64_45ebea7a162a = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_x * v_a7559331_80f1_426c_83c6_056116846369;\n  let v_1682cdba_4ae7_47f0_852b_db316a014720 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_y * v_e7dc7bac_eaf0_4f65_9355_4eec5681ec02;\n  let v_84d45ae9_bbc4_4a0a_901f_34d7f7218075 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_y * v_18a56cd5_d687_4d5d_870b_3917cd9fb9fe;\n  let v_f6d2d61d_d74e_4517_8d64_27e543dffe63 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_y * v_2c24391f_0818_4b65_93f9_e15ca989991b;\n  let v_e2a638d0_09b1_4b93_8973_462874472125 = v_37be3445_9d31_4462_8fa0_8cdbbc48de9f_y * v_c44a34e3_2997_4c21_bbe3_104bc3d96f79;\n  let v_33c2acec_4059_4139_99b8_48b85f839383 = v_5838d74f_27ca_482b_81a2_b0471e965b14 + v_51d74e4e_dedc_48e6_bb04_864c9597c628;\n  let v_bed0ae3f_c6f6_4508_b214_de467c8d2917 = v_5838d74f_27ca_482b_81a2_b0471e965b14 + v_72b274d1_6e87_41d4_b5e9_52aee1bae38e;\n  let v_64a9b5e6_55ba_4105_8ae9_43b3a0d7a34b = v_5838d74f_27ca_482b_81a2_b0471e965b14 + v_e833c3dc_0bb4_4314_8999_4b5f94515fcb;\n  let v_130e7138_aaec_44f5_8e0a_c3386fab49fb = v_5838d74f_27ca_482b_81a2_b0471e965b14 + v_c02ee0d7_de52_460d_a839_c03cbb55b8ca;\n  let v_42a62ce6_ff7b_454e_bae8_3c29bda61cde = v_244397ab_1a68_4d28_883f_1a38d2c2dd48_x * v_fa508edb_9ca8_4815_a055_0f836ec65a81;\n  let v_8325d1b6_7228_4013_ae97_d2d4197b068e = vec2f(v_97875a11_94e9_44d2_ac8a_7e261fa27639, f32(0.0));\n  let v_bb222d27_741f_4969_93f8_07398f206dc7 = vec2f(v_db47fe9d_d7e6_4491_b204_14f64ee9e6b9, f32(0.0));\n  let v_5be4b306_07dc_4c6a_9576_ad1efe7db23c = vec2f(v_5cc70698_3abe_4c6e_bbdd_f08df7a8c199, f32(0.0));\n  let v_b4537513_7c78_4b9f_9a7c_07706c20aaf4 = vec2f(v_31886001_fd0b_42c9_bc64_45ebea7a162a, f32(0.0));\n  let v_85e684b1_d685_4e40_ad80_818ea9391ea1 = vec2f(f32(0.0), v_1682cdba_4ae7_47f0_852b_db316a014720);\n  let v_059e0482_d44a_4e27_80dd_99664ed56289 = vec2f(f32(0.0), v_84d45ae9_bbc4_4a0a_901f_34d7f7218075);\n  let v_408cb186_0f79_409d_b728_42c819010ab0 = vec2f(f32(0.0), v_f6d2d61d_d74e_4517_8d64_27e543dffe63);\n  let v_23370b42_a7e7_4e01_ab94_983c6958746a = vec2f(f32(0.0), v_e2a638d0_09b1_4b93_8973_462874472125);\n  let v_e768d5c3_6899_44ae_b7ae_3d4e5093c0ec_color_coords = vec2f((v_33c2acec_4059_4139_99b8_48b85f839383).x, 1.0 - (v_33c2acec_4059_4139_99b8_48b85f839383).y);\n  let v_e768d5c3_6899_44ae_b7ae_3d4e5093c0ec_color = textureSampleLevel(runtime_texture_1, runtime_sampler_linear_clamp, v_e768d5c3_6899_44ae_b7ae_3d4e5093c0ec_color_coords, f32(0.0));\n  let v_a418c4f9_a7ad_42da_9ebc_dedb4dceee6a_color_coords = vec2f((v_bed0ae3f_c6f6_4508_b214_de467c8d2917).x, 1.0 - (v_bed0ae3f_c6f6_4508_b214_de467c8d2917).y);\n  let v_a418c4f9_a7ad_42da_9ebc_dedb4dceee6a_color = textureSampleLevel(runtime_texture_1, runtime_sampler_linear_clamp, v_a418c4f9_a7ad_42da_9ebc_dedb4dceee6a_color_coords, f32(0.0));\n  let v_b1655432_778f_4080_9358_0480763e1934_color_coords = vec2f((v_64a9b5e6_55ba_4105_8ae9_43b3a0d7a34b).x, 1.0 - (v_64a9b5e6_55ba_4105_8ae9_43b3a0d7a34b).y);\n  let v_b1655432_778f_4080_9358_0480763e1934_color = textureSampleLevel(runtime_texture_1, runtime_sampler_linear_clamp, v_b1655432_778f_4080_9358_0480763e1934_color_coords, f32(0.0));\n  let v_535ed68c_c90e_4e42_a347_2e8f32a45c77_color_coords = vec2f((v_130e7138_aaec_44f5_8e0a_c3386fab49fb).x, 1.0 - (v_130e7138_aaec_44f5_8e0a_c3386fab49fb).y);\n  let v_535ed68c_c90e_4e42_a347_2e8f32a45c77_color = textureSampleLevel(runtime_texture_1, runtime_sampler_linear_clamp, v_535ed68c_c90e_4e42_a347_2e8f32a45c77_color_coords, f32(0.0));\n  let v_0bfde4e6_0c50_4f75_9c88_1734f870418a = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_8325d1b6_7228_4013_ae97_d2d4197b068e;\n  let v_4f450392_7e37_4e18_a747_1ad8f03eb9f3 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_bb222d27_741f_4969_93f8_07398f206dc7;\n  let v_a8157968_8c42_4bb2_870a_af54be275bde = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_5be4b306_07dc_4c6a_9576_ad1efe7db23c;\n  let v_6a67a606_8764_4467_9bc7_65df6c264107 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_b4537513_7c78_4b9f_9a7c_07706c20aaf4;\n  let v_970ab853_8c84_48aa_ab76_61e192bad147 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_85e684b1_d685_4e40_ad80_818ea9391ea1;\n  let v_cb5327d4_b70d_465f_af88_1a358c638a48 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_059e0482_d44a_4e27_80dd_99664ed56289;\n  let v_acef5675_2fb9_48fb_96cc_603688f2e482 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_408cb186_0f79_409d_b728_42c819010ab0;\n  let v_00952c03_ad36_46b7_813b_135e577a1eae = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad + v_23370b42_a7e7_4e01_ab94_983c6958746a;\n  let v_92e3405b_37c8_4b9b_b6c8_c5412cd32511_x = v_e768d5c3_6899_44ae_b7ae_3d4e5093c0ec_color.x;\n  let v_92e3405b_37c8_4b9b_b6c8_c5412cd32511_y = v_e768d5c3_6899_44ae_b7ae_3d4e5093c0ec_color.y;\n  let v_0e023003_a801_4920_bca1_10f29f8a00e7_x = v_a418c4f9_a7ad_42da_9ebc_dedb4dceee6a_color.x;\n  let v_0e023003_a801_4920_bca1_10f29f8a00e7_y = v_a418c4f9_a7ad_42da_9ebc_dedb4dceee6a_color.y;\n  let v_89ed8b43_8a10_4c3c_8019_0d2e75af84d2_x = v_b1655432_778f_4080_9358_0480763e1934_color.x;\n  let v_89ed8b43_8a10_4c3c_8019_0d2e75af84d2_y = v_b1655432_778f_4080_9358_0480763e1934_color.y;\n  let v_4558faf2_8051_46a1_a73a_cb8324b30b4e_x = v_535ed68c_c90e_4e42_a347_2e8f32a45c77_color.x;\n  let v_4558faf2_8051_46a1_a73a_cb8324b30b4e_y = v_535ed68c_c90e_4e42_a347_2e8f32a45c77_color.y;\n  let v_715132d7_2351_4aaa_939a_fbf8228a080e_color_coords = vec2f((v_0bfde4e6_0c50_4f75_9c88_1734f870418a).x, 1.0 - (v_0bfde4e6_0c50_4f75_9c88_1734f870418a).y);\n  let v_715132d7_2351_4aaa_939a_fbf8228a080e_color = textureSampleLevel(runtime_texture_0, runtime_sampler_linear_clamp, v_715132d7_2351_4aaa_939a_fbf8228a080e_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_aaa42674_3857_478a_a266_5d2e7bf121b3_color_coords = vec2f((v_4f450392_7e37_4e18_a747_1ad8f03eb9f3).x, 1.0 - (v_4f450392_7e37_4e18_a747_1ad8f03eb9f3).y);\n  let v_aaa42674_3857_478a_a266_5d2e7bf121b3_color = textureSampleLevel(runtime_texture_0, runtime_sampler_linear_clamp, v_aaa42674_3857_478a_a266_5d2e7bf121b3_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_db076116_a515_4687_adb4_33537b1daa9c_color_coords = vec2f((v_970ab853_8c84_48aa_ab76_61e192bad147).x, 1.0 - (v_970ab853_8c84_48aa_ab76_61e192bad147).y);\n  let v_db076116_a515_4687_adb4_33537b1daa9c_color = textureSampleLevel(runtime_texture_0, runtime_sampler_linear_clamp, v_db076116_a515_4687_adb4_33537b1daa9c_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_10c21112_cfab_4efe_8e3a_625472ec9400_color_coords = vec2f((v_cb5327d4_b70d_465f_af88_1a358c638a48).x, 1.0 - (v_cb5327d4_b70d_465f_af88_1a358c638a48).y);\n  let v_10c21112_cfab_4efe_8e3a_625472ec9400_color = textureSampleLevel(runtime_texture_0, runtime_sampler_linear_clamp, v_10c21112_cfab_4efe_8e3a_625472ec9400_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_95ef3ec9_489b_4e49_a55a_da4fc626ee67 = vec2f(v_92e3405b_37c8_4b9b_b6c8_c5412cd32511_x, v_92e3405b_37c8_4b9b_b6c8_c5412cd32511_y);\n  let v_9f731091_39e4_4727_be7f_07e09c08dcf9 = vec2f(v_0e023003_a801_4920_bca1_10f29f8a00e7_x, v_0e023003_a801_4920_bca1_10f29f8a00e7_y);\n  let v_1507c484_3b24_4dde_8318_2b97c8f07d9f = vec2f(v_89ed8b43_8a10_4c3c_8019_0d2e75af84d2_x, v_89ed8b43_8a10_4c3c_8019_0d2e75af84d2_y);\n  let v_04da7a0f_94b8_4612_a54d_4e1554d0c826 = vec2f(v_4558faf2_8051_46a1_a73a_cb8324b30b4e_x, v_4558faf2_8051_46a1_a73a_cb8324b30b4e_y);\n  let v_c72518c6_ac78_494c_8105_e34fb95a298a_x = v_715132d7_2351_4aaa_939a_fbf8228a080e_color.x;\n  let v_2dbf8776_0e7f_43ab_99f6_fb916e1ec40b_x = v_aaa42674_3857_478a_a266_5d2e7bf121b3_color.x;\n  let v_8fae8516_19e7_4afd_a6b9_234ceff0760e_x = v_db076116_a515_4687_adb4_33537b1daa9c_color.x;\n  let v_d67dc4e3_dfd5_47e3_8549_009481c89667_x = v_10c21112_cfab_4efe_8e3a_625472ec9400_color.x;\n  let v_5ed9d0a0_2e4c_4538_b392_5d6da60bf035 = v_95ef3ec9_489b_4e49_a55a_da4fc626ee67 + v_9f731091_39e4_4727_be7f_07e09c08dcf9;\n  let v_b1fc3c52_09cf_444c_9b87_58d479378262 = v_1507c484_3b24_4dde_8318_2b97c8f07d9f + v_04da7a0f_94b8_4612_a54d_4e1554d0c826;\n  let v_79ea19a0_05e7_43ec_9907_1ff56d42196e = v_c72518c6_ac78_494c_8105_e34fb95a298a_x * v_add7e507_d9cb_4be6_a920_7f5a749aadac;\n  let v_ae84cd53_c53b_4c14_83be_e9a9b4797c00 = v_2dbf8776_0e7f_43ab_99f6_fb916e1ec40b_x * v_709dccc1_2651_4d05_a6c8_e4875a8a7dcf;\n  let v_8e7d7c95_8819_4d79_87cf_e7262b72ef29 = v_8fae8516_19e7_4afd_a6b9_234ceff0760e_x * v_33c10dfb_20c4_4baf_8f8a_89f8a99c9054;\n  let v_a2bdc6f8_9d72_4cc7_a684_426197c31e64 = v_d67dc4e3_dfd5_47e3_8549_009481c89667_x * v_93e36736_6953_4c61_a7ed_68a1af33c31e;\n  let v_885e56d9_6820_4f91_a517_bd6ff5023d1b = v_5ed9d0a0_2e4c_4538_b392_5d6da60bf035 + v_b1fc3c52_09cf_444c_9b87_58d479378262;\n  let v_426629bb_07bf_4ec4_ba6c_9db281383b93 = v_79ea19a0_05e7_43ec_9907_1ff56d42196e - v_ae84cd53_c53b_4c14_83be_e9a9b4797c00;\n  let v_6eb27bb0_50a3_4bfd_a39d_859ca03a4934 = v_8e7d7c95_8819_4d79_87cf_e7262b72ef29 - v_a2bdc6f8_9d72_4cc7_a684_426197c31e64;\n  let v_0649f154_7154_47eb_8772_ba3b6fcb14b5 = safeDivVec2f(v_885e56d9_6820_4f91_a517_bd6ff5023d1b, vec2f(f32(4.0)));\n  let v_503ce694_2a7d_466b_a9e1_5d46241dc619 = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_978f6fec_c9d1_4a18_b0f8_d1eb84313ef4 = v_a8157968_8c42_4bb2_870a_af54be275bde - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_caa6a693_8f96_4dc1_aa25_8954c36d5fa6 = v_6a67a606_8764_4467_9bc7_65df6c264107 - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_0549a8df_41b2_4cf4_b9e5_6f8b6fa5626f = v_5aa33eb3_04cd_4a4c_93d2_ea95083450ad - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_7d6b818a_0675_4c22_863b_95b99d24f79c = v_acef5675_2fb9_48fb_96cc_603688f2e482 - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_aade8105_a72f_4032_a76c_fe8fd504b692 = v_00952c03_ad36_46b7_813b_135e577a1eae - v_0649f154_7154_47eb_8772_ba3b6fcb14b5;\n  let v_7a267777_7c49_4616_b8e3_a720df7c9611 = group_h_std_sample_cubic_5697db45df094d3a(v_503ce694_2a7d_466b_a9e1_5d46241dc619);\n  let v_27cf6279_c2d2_4b38_a0aa_eec036ae99c7_color_coords = vec2f((v_978f6fec_c9d1_4a18_b0f8_d1eb84313ef4).x, 1.0 - (v_978f6fec_c9d1_4a18_b0f8_d1eb84313ef4).y);\n  let v_27cf6279_c2d2_4b38_a0aa_eec036ae99c7_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_27cf6279_c2d2_4b38_a0aa_eec036ae99c7_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_624966a7_884a_4620_9b7d_66914411317c_color_coords = vec2f((v_caa6a693_8f96_4dc1_aa25_8954c36d5fa6).x, 1.0 - (v_caa6a693_8f96_4dc1_aa25_8954c36d5fa6).y);\n  let v_624966a7_884a_4620_9b7d_66914411317c_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_624966a7_884a_4620_9b7d_66914411317c_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_01ec7584_865f_448a_b008_59831863faa2_x = v_0549a8df_41b2_4cf4_b9e5_6f8b6fa5626f.x;\n  let v_01ec7584_865f_448a_b008_59831863faa2_y = v_0549a8df_41b2_4cf4_b9e5_6f8b6fa5626f.y;\n  let v_b8c221e1_25af_45cf_97b4_d665b7e48979_color_coords = vec2f((v_7d6b818a_0675_4c22_863b_95b99d24f79c).x, 1.0 - (v_7d6b818a_0675_4c22_863b_95b99d24f79c).y);\n  let v_b8c221e1_25af_45cf_97b4_d665b7e48979_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_b8c221e1_25af_45cf_97b4_d665b7e48979_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_bd5f28d6_6449_45eb_ae02_c3f75512eef2_color_coords = vec2f((v_aade8105_a72f_4032_a76c_fe8fd504b692).x, 1.0 - (v_aade8105_a72f_4032_a76c_fe8fd504b692).y);\n  let v_bd5f28d6_6449_45eb_ae02_c3f75512eef2_color = textureSampleLevel(runtime_texture_2, runtime_sampler_linear_clamp, v_bd5f28d6_6449_45eb_ae02_c3f75512eef2_color_coords, v_634abd61_b92a_4844_9c4a_5e0ed736e94e);\n  let v_2faa7cc4_f8fd_49c4_a88b_5bf11578be6f_x = v_7a267777_7c49_4616_b8e3_a720df7c9611.h_b2cb589d_53d7_4046_b66e_f53b518d062d.x;\n  let v_f7967bc3_4efa_41a9_9565_e96c16471c2a_x = v_27cf6279_c2d2_4b38_a0aa_eec036ae99c7_color.x;\n  let v_fd9ec6df_3925_4b69_94d7_9070d6473b22_x = v_624966a7_884a_4620_9b7d_66914411317c_color.x;\n  let v_186e2a08_91cd_4038_b0f9_b876fe429ece_x = v_b8c221e1_25af_45cf_97b4_d665b7e48979_color.x;\n  let v_0a16ccb3_e5c3_4392_89a7_bfe26fc5cc1a_x = v_bd5f28d6_6449_45eb_ae02_c3f75512eef2_color.x;\n  let v_af69d05f_ec27_4989_8089_56bf902a771c = v_2faa7cc4_f8fd_49c4_a88b_5bf11578be6f_x * v_9b8b8e11_647f_4882_a394_d2a33c556953;\n  let v_5f2fe502_3255_43b6_94ee_35693e732e87 = v_f7967bc3_4efa_41a9_9565_e96c16471c2a_x * v_cde680ff_9363_4562_bf5f_863761371529;\n  let v_91972ea2_840a_47e9_acbd_1fcf39402c8b = v_fd9ec6df_3925_4b69_94d7_9070d6473b22_x * v_f75dffb3_48c6_446e_a918_53536ecef5c8;\n  let v_6a7ae7d3_9063_4ffc_920f_b627a81277fe = step(f32(0.0), v_01ec7584_865f_448a_b008_59831863faa2_x);\n  let v_fa64e171_9730_4b4f_bbdd_ea6767a5528d = step(v_01ec7584_865f_448a_b008_59831863faa2_x, f32(1.0));\n  let v_244743c4_c0a1_4915_bf08_2ea248e90fcd = step(f32(0.0), v_01ec7584_865f_448a_b008_59831863faa2_y);\n  let v_ab2a0846_cb81_48fe_acce_5b449bba3208 = step(v_01ec7584_865f_448a_b008_59831863faa2_y, f32(1.0));\n  let v_4a84dfb1_68d3_4ffc_9030_b70e11184ec8 = v_186e2a08_91cd_4038_b0f9_b876fe429ece_x * v_ee2f30a6_0045_4730_8460_2dd1a5f04c68;\n  let v_ae9413c0_a06f_465d_b127_352be2665e6c = v_0a16ccb3_e5c3_4392_89a7_bfe26fc5cc1a_x * v_6021d471_d74c_4994_9a5b_ad5626cb2a8e;\n  let v_4354a326_9cdb_46b2_9b77_3a4b31e0a00e = v_42a62ce6_ff7b_454e_bae8_3c29bda61cde - v_af69d05f_ec27_4989_8089_56bf902a771c;\n  let v_a04030b2_f67e_4261_a81e_43365c4293be = v_5f2fe502_3255_43b6_94ee_35693e732e87 - v_91972ea2_840a_47e9_acbd_1fcf39402c8b;\n  let v_48b2e908_46d2_4cae_ae1a_184dd8f400d1 = v_6a7ae7d3_9063_4ffc_920f_b627a81277fe * v_fa64e171_9730_4b4f_bbdd_ea6767a5528d;\n  let v_69a3485b_3fa0_4019_bd3c_23288d04ae93 = v_244743c4_c0a1_4915_bf08_2ea248e90fcd * v_ab2a0846_cb81_48fe_acce_5b449bba3208;\n  let v_3c56cf39_a8a9_4a2f_85c6_3040c869701b = v_4a84dfb1_68d3_4ffc_9030_b70e11184ec8 - v_ae9413c0_a06f_465d_b127_352be2665e6c;\n  let v_e80c4dc1_b000_4c58_bb3d_71bb6fbcbb77 = v_a04030b2_f67e_4261_a81e_43365c4293be + v_426629bb_07bf_4ec4_ba6c_9db281383b93;\n  let v_83284c35_9e82_4d86_92f4_42018b41e872 = v_48b2e908_46d2_4cae_ae1a_184dd8f400d1 * v_69a3485b_3fa0_4019_bd3c_23288d04ae93;\n  let v_55d458e6_bf0e_4f4d_844b_eeabe09b9566 = v_3c56cf39_a8a9_4a2f_85c6_3040c869701b + v_6eb27bb0_50a3_4bfd_a39d_859ca03a4934;\n  let v_43688f50_1258_4d3d_a716_9405c3f3d2e0 = safeDivF32(v_e80c4dc1_b000_4c58_bb3d_71bb6fbcbb77, f32(4.0));\n  let v_df629093_3cf0_44ec_967c_e25cd6bb631c = safeDivF32(v_55d458e6_bf0e_4f4d_844b_eeabe09b9566, f32(4.0));\n  let v_05f3c509_1416_499f_995d_011aa350eeac = v_43688f50_1258_4d3d_a716_9405c3f3d2e0 * v_83284c35_9e82_4d86_92f4_42018b41e872;\n  let v_2df95179_14c8_437c_831b_db24353ff805 = v_4354a326_9cdb_46b2_9b77_3a4b31e0a00e * v_83284c35_9e82_4d86_92f4_42018b41e872;\n  let v_76944f86_bcaa_4298_b69e_fe2123c03ab2 = v_df629093_3cf0_44ec_967c_e25cd6bb631c * v_83284c35_9e82_4d86_92f4_42018b41e872;\n  let v_83d20cb6_b944_4ae5_93a2_6a154153fcb4 = vec4f(v_05f3c509_1416_499f_995d_011aa350eeac, v_76944f86_bcaa_4298_b69e_fe2123c03ab2, v_2df95179_14c8_437c_831b_db24353ff805, f32(1.0));\n  return GroupOutputs_h_std_lucas_kanade_step_eb11a33bfe7ffe92(v_83d20cb6_b944_4ae5_93a2_6a154153fcb4);\n}\n\nstruct GroupOutputs_h_std_optical_flow_367379d1d27298c6 {\n  h_274d510e_7af7_49c0_bbb9_89ce5a9c1dcb: f32,\n  viewer0: vec4f,\n}\n\nfn group_h_std_optical_flow_367379d1d27298c6(h_3747545e_964f_4398_825e_8d628d52cfc1: i32) -> GroupOutputs_h_std_optical_flow_367379d1d27298c6 {\n  let v_79a3253c_5c26_494e_894a_1a734161093b = i32(1);\n  let v_22394da9_20a5_44f2_b292_269d5d13404a_levels = i32(runtime_frame.runtime_texture_0_levels);\n  let v_cae35b55_3fe9_48db_84f6_c1d34cbf9d9c = min(h_3747545e_964f_4398_825e_8d628d52cfc1, v_22394da9_20a5_44f2_b292_269d5d13404a_levels);\n  let v_ec17978f_9b59_47f9_82f1_a1a0f89437c5 = max(v_cae35b55_3fe9_48db_84f6_c1d34cbf9d9c, v_79a3253c_5c26_494e_894a_1a734161093b);\n  let v_71a203f9_efeb_46d0_a39e_e169970018e8 = v_ec17978f_9b59_47f9_82f1_a1a0f89437c5 - i32(1);\n  let z_b2af387a_5877_45ab_a678_3d7e1ec35b81_it = runtime_frame_values.f_f84a17cc_eb0a_471b_8853_0cbe4989cb11_b2af387a_5877_45ab_a678_3d7e1ec35b81_iteration;\n  let v_6e79294f_a7a2_479a_a4c8_c4681925f8a6 = v_71a203f9_efeb_46d0_a39e_e169970018e8 - z_b2af387a_5877_45ab_a678_3d7e1ec35b81_it;\n  let v_1ea78da0_00bc_4535_9b58_799427b0dbee = group_h_std_lucas_kanade_step_eb11a33bfe7ffe92(v_6e79294f_a7a2_479a_a4c8_c4681925f8a6);\n  return GroupOutputs_h_std_optical_flow_367379d1d27298c6(f32(), v_1ea78da0_00bc_4535_9b58_799427b0dbee.viewer0);\n}\n\n// ---------- Common libraries ----------\n\nfn safeDivF32(a: f32, b: f32) -> f32 {\n  return select(a / b, f32(), b == f32());\n}\n\nfn safeDivVec2f(a: vec2f, b: vec2f) -> vec2f {\n  return select(a / b, vec2f(), b == vec2f());\n}\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_f84a17cc_eb0a_471b_8853_0cbe4989cb11 = group_h_std_optical_flow_367379d1d27298c6(runtime_uniforms.u_f84a17cc_eb0a_471b_8853_0cbe4989cb11_3747545e_964f_4398_825e_8d628d52cfc1);\n  return RuntimeTargets(v_f84a17cc_eb0a_471b_8853_0cbe4989cb11.viewer0);\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
 								"vertexEntry": "runtime_vertex",
 								"fragmentEntry": "runtime_fragment_main",
 								"frame": {
 									"binding": 0,
-									"size": 48,
+									"size": 32,
 									"fields": {
 										"time": {
 											"offset": 0,
@@ -1528,11 +1528,6 @@
 											"offset": 28,
 											"scalar": "u32",
 											"components": 1
-										},
-										"runtime_texture_2_levels": {
-											"offset": 32,
-											"scalar": "u32",
-											"components": 1
 										}
 									}
 								},
@@ -1549,14 +1544,41 @@
 								},
 								"frameValues": {
 									"binding": 2,
-									"size": 16,
+									"size": 32,
 									"fields": {
 										"f_f84a17cc_eb0a_471b_8853_0cbe4989cb11_b2af387a_5877_45ab_a678_3d7e1ec35b81_iteration": {
 											"offset": 0,
 											"scalar": "i32",
 											"components": 1,
 											"ref": {
-												"step": 78,
+												"step": 59,
+												"output": "value"
+											}
+										},
+										"f_f84a17cc_eb0a_471b_8853_0cbe4989cb11__1ea78da0_00bc_4535_9b58_799427b0dbee__7a267777_7c49_4616_b8e3_a720df7c9611__34e33da0_cef9_4fcf_be84_459ca3bd95bd_out": {
+											"offset": 4,
+											"scalar": "f32",
+											"components": 1,
+											"ref": {
+												"step": 43,
+												"output": "result"
+											}
+										},
+										"f_f84a17cc_eb0a_471b_8853_0cbe4989cb11__1ea78da0_00bc_4535_9b58_799427b0dbee__7a267777_7c49_4616_b8e3_a720df7c9611__d0266fde_6adc_490b_8eec_6ae195c63fa7_out": {
+											"offset": 8,
+											"scalar": "i32",
+											"components": 1,
+											"ref": {
+												"step": 42,
+												"output": "result"
+											}
+										},
+										"f_f84a17cc_eb0a_471b_8853_0cbe4989cb11__1ea78da0_00bc_4535_9b58_799427b0dbee__7a267777_7c49_4616_b8e3_a720df7c9611__068e4435_69cb_426f_8541_c4b110eb5f84_out": {
+											"offset": 16,
+											"scalar": "f32",
+											"components": 2,
+											"ref": {
+												"step": 64,
 												"output": "value"
 											}
 										}
@@ -1630,7 +1652,7 @@
 												"kind": "scale",
 												"scale": {
 													"frame": {
-														"step": 46,
+														"step": 45,
 														"output": "result",
 														"component": 0
 													}
@@ -1698,8 +1720,7 @@
 												}
 											}
 										},
-										"sampleType": "float",
-										"levels": "runtime_texture_2_levels"
+										"sampleType": "float"
 									}
 								],
 								"samplers": [
@@ -1830,7 +1851,7 @@
 														"kind": "scale",
 														"scale": {
 															"frame": {
-																"step": 46,
+																"step": 45,
 																"output": "result",
 																"component": 0
 															}
@@ -1940,7 +1961,7 @@
 												"kind": "scale",
 												"scale": {
 													"frame": {
-														"step": 46,
+														"step": 45,
 														"output": "result",
 														"component": 0
 													}
@@ -2007,7 +2028,7 @@
 														"kind": "scale",
 														"scale": {
 															"frame": {
-																"step": 46,
+																"step": 45,
 																"output": "result",
 																"component": 0
 															}
@@ -2078,7 +2099,7 @@
 														"kind": "scale",
 														"scale": {
 															"frame": {
-																"step": 46,
+																"step": 45,
 																"output": "result",
 																"component": 0
 															}
@@ -2187,7 +2208,7 @@
 											"scalar": "i32",
 											"components": 1,
 											"ref": {
-												"step": 78,
+												"step": 59,
 												"output": "value"
 											}
 										}
@@ -2294,7 +2315,7 @@
 														"kind": "scale",
 														"scale": {
 															"frame": {
-																"step": 46,
+																"step": 45,
 																"output": "result",
 																"component": 0
 															}
@@ -2408,7 +2429,7 @@
 										"kind": "scale",
 										"scale": {
 											"frame": {
-												"step": 46,
+												"step": 45,
 												"output": "result",
 												"component": 0
 											}
@@ -2614,7 +2635,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 81,
+								"step": 47,
 								"output": "result"
 							}
 						},
@@ -2623,7 +2644,7 @@
 							"scalar": "f32",
 							"components": 2,
 							"ref": {
-								"step": 83,
+								"step": 52,
 								"output": "value"
 							}
 						}
@@ -2716,7 +2737,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 28,
+								"step": 27,
 								"output": "result"
 							}
 						},
@@ -2725,7 +2746,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 33,
+								"step": 32,
 								"output": "result"
 							}
 						},
@@ -2734,7 +2755,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 34,
+								"step": 33,
 								"output": "value"
 							}
 						},
@@ -2743,7 +2764,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 36,
+								"step": 35,
 								"output": "result"
 							}
 						},
@@ -2752,7 +2773,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 37,
+								"step": 36,
 								"output": "value"
 							}
 						},
@@ -2761,7 +2782,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 52,
+								"step": 49,
 								"output": "result"
 							}
 						},
@@ -2770,7 +2791,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 54,
+								"step": 50,
 								"output": "result"
 							}
 						},
@@ -2779,7 +2800,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 57,
+								"step": 49,
 								"output": "result"
 							}
 						},
@@ -2788,7 +2809,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 59,
+								"step": 50,
 								"output": "result"
 							}
 						},
@@ -2797,7 +2818,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 62,
+								"step": 49,
 								"output": "result"
 							}
 						},
@@ -2806,7 +2827,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 64,
+								"step": 50,
 								"output": "result"
 							}
 						},
@@ -2815,7 +2836,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 65,
+								"step": 51,
 								"output": "value"
 							}
 						},
@@ -2824,7 +2845,7 @@
 							"scalar": "f32",
 							"components": 2,
 							"ref": {
-								"step": 67,
+								"step": 52,
 								"output": "value"
 							}
 						},
@@ -2833,7 +2854,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 68,
+								"step": 53,
 								"output": "result"
 							}
 						},
@@ -2842,7 +2863,7 @@
 							"scalar": "f32",
 							"components": 2,
 							"ref": {
-								"step": 73,
+								"step": 52,
 								"output": "value"
 							}
 						},
@@ -2851,7 +2872,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 74,
+								"step": 55,
 								"output": "result"
 							}
 						}
@@ -2870,7 +2891,7 @@
 								"kind": "scale",
 								"scale": {
 									"frame": {
-										"step": 46,
+										"step": 45,
 										"output": "result",
 										"component": 0
 									}
@@ -2981,7 +3002,7 @@
 								"kind": "scale",
 								"scale": {
 									"frame": {
-										"step": 69,
+										"step": 54,
 										"output": "value",
 										"component": 0
 									}
@@ -3054,7 +3075,7 @@
 								"kind": "scale",
 								"scale": {
 									"frame": {
-										"step": 76,
+										"step": 57,
 										"output": "result",
 										"component": 0
 									}
@@ -3293,7 +3314,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 86,
+								"step": 67,
 								"output": "result"
 							}
 						},
@@ -3302,7 +3323,7 @@
 							"scalar": "f32",
 							"components": 1,
 							"ref": {
-								"step": 87,
+								"step": 68,
 								"output": "value"
 							}
 						}
@@ -3358,7 +3379,7 @@
 								"kind": "scale",
 								"scale": {
 									"frame": {
-										"step": 46,
+										"step": 45,
 										"output": "result",
 										"component": 0
 									}
@@ -3658,7 +3679,7 @@
 			"kind": "loop",
 			"iterations": {
 				"frame": {
-					"step": 97,
+					"step": 78,
 					"output": "result",
 					"component": 0
 				}
@@ -3893,7 +3914,7 @@
 									"scalar": "i32",
 									"components": 1,
 									"ref": {
-										"step": 118,
+										"step": 99,
 										"output": "value"
 									}
 								}
@@ -3947,7 +3968,7 @@
 			"kind": "loop",
 			"iterations": {
 				"frame": {
-					"step": 114,
+					"step": 95,
 					"output": "result",
 					"component": 0
 				}
@@ -3962,7 +3983,7 @@
 						"kind": "scale",
 						"scale": {
 							"frame": {
-								"step": 117,
+								"step": 98,
 								"output": "result",
 								"component": 0
 							}
@@ -4163,7 +4184,7 @@
 										"kind": "scale",
 										"scale": {
 											"frame": {
-												"step": 117,
+												"step": 98,
 												"output": "result",
 												"component": 0
 											}
@@ -4271,7 +4292,7 @@
 							"scalar": "i32",
 							"components": 1,
 							"ref": {
-								"step": 97,
+								"step": 78,
 								"output": "result"
 							}
 						},
@@ -4280,7 +4301,7 @@
 							"scalar": "f32",
 							"components": 2,
 							"ref": {
-								"step": 103,
+								"step": 83,
 								"output": "result"
 							}
 						},
@@ -4289,7 +4310,7 @@
 							"scalar": "f32",
 							"components": 2,
 							"ref": {
-								"step": 106,
+								"step": 86,
 								"output": "value"
 							}
 						}
@@ -4310,14 +4331,14 @@
 								"kind": "pixels",
 								"width": {
 									"frame": {
-										"step": 98,
+										"step": 79,
 										"output": "value",
 										"component": 0
 									}
 								},
 								"height": {
 									"frame": {
-										"step": 98,
+										"step": 79,
 										"output": "value",
 										"component": 1
 									}
@@ -4411,7 +4432,7 @@
 								"kind": "scale",
 								"scale": {
 									"frame": {
-										"step": 117,
+										"step": 98,
 										"output": "result",
 										"component": 0
 									}
@@ -6473,47 +6494,6 @@
 			},
 			{
 				"kind": "node",
-				"type": "separate-vector",
-				"data": {},
-				"inputTypes": {
-					"v": "vec2f"
-				},
-				"outputTypes": {
-					"x": "f32",
-					"y": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "v",
-						"label": "v",
-						"types": [
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"vec2u",
-							"vec3u",
-							"vec4u",
-							"vec2b",
-							"vec3b",
-							"vec4b"
-						]
-					}
-				],
-				"inputs": {
-					"v": {
-						"type": "vec2f",
-						"source": "pass-size"
-					}
-				},
-				"operands": {},
-				"present": ["v"]
-			},
-			{
-				"kind": "node",
 				"type": "div",
 				"data": {
 					"values": {
@@ -6578,7 +6558,7 @@
 					"b": {
 						"type": "f32",
 						"ref": {
-							"step": 24,
+							"step": 7,
 							"output": "y"
 						}
 					}
@@ -6665,7 +6645,7 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 26,
+								"step": 25,
 								"output": "value"
 							}
 						}
@@ -6736,7 +6716,7 @@
 					"b": {
 						"type": "f32",
 						"ref": {
-							"step": 27,
+							"step": 26,
 							"output": "result"
 						}
 					}
@@ -6850,14 +6830,14 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 29,
+								"step": 28,
 								"output": "result"
 							}
 						},
 						{
 							"type": "f32",
 							"ref": {
-								"step": 30,
+								"step": 29,
 								"output": "value"
 							}
 						}
@@ -6940,14 +6920,14 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 31,
+								"step": 30,
 								"output": "result"
 							}
 						},
 						{
 							"type": "f32",
 							"ref": {
-								"step": 32,
+								"step": 31,
 								"output": "value"
 							}
 						}
@@ -7067,14 +7047,14 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 35,
+								"step": 34,
 								"output": "value"
 							}
 						},
 						{
 							"type": "f32",
 							"ref": {
-								"step": 27,
+								"step": 26,
 								"output": "result"
 							}
 						}
@@ -7176,14 +7156,14 @@
 						{
 							"type": "i32",
 							"ref": {
-								"step": 38,
+								"step": 37,
 								"output": "value"
 							}
 						},
 						{
 							"type": "i32",
 							"ref": {
-								"step": 39,
+								"step": 38,
 								"output": "levels"
 							}
 						}
@@ -7229,7 +7209,7 @@
 						{
 							"type": "i32",
 							"ref": {
-								"step": 40,
+								"step": 39,
 								"output": "result"
 							}
 						},
@@ -7300,7 +7280,7 @@
 					"a": {
 						"type": "i32",
 						"ref": {
-							"step": 41,
+							"step": 40,
 							"output": "result"
 						}
 					},
@@ -7371,7 +7351,7 @@
 					"a": {
 						"type": "i32",
 						"ref": {
-							"step": 42,
+							"step": 41,
 							"output": "result"
 						}
 					},
@@ -7426,7 +7406,7 @@
 					"e": {
 						"type": "i32",
 						"ref": {
-							"step": 43,
+							"step": 42,
 							"output": "result"
 						}
 					}
@@ -7469,7 +7449,7 @@
 					"e": {
 						"type": "f32",
 						"ref": {
-							"step": 44,
+							"step": 43,
 							"output": "result"
 						}
 					}
@@ -7514,54 +7494,13 @@
 					"e2": {
 						"type": "f32",
 						"ref": {
-							"step": 45,
+							"step": 44,
 							"output": "result"
 						}
 					}
 				},
 				"operands": {},
 				"present": ["e2"]
-			},
-			{
-				"kind": "node",
-				"type": "separate-vector",
-				"data": {},
-				"inputTypes": {
-					"v": "vec2f"
-				},
-				"outputTypes": {
-					"x": "f32",
-					"y": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "v",
-						"label": "v",
-						"types": [
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"vec2u",
-							"vec3u",
-							"vec4u",
-							"vec2b",
-							"vec3b",
-							"vec4b"
-						]
-					}
-				],
-				"inputs": {
-					"v": {
-						"type": "vec2f",
-						"source": "pass-size"
-					}
-				},
-				"operands": {},
-				"present": ["v"]
 			},
 			{
 				"kind": "node",
@@ -7633,47 +7572,6 @@
 			},
 			{
 				"kind": "node",
-				"type": "separate-vector",
-				"data": {},
-				"inputTypes": {
-					"v": "vec2f"
-				},
-				"outputTypes": {
-					"x": "f32",
-					"y": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "v",
-						"label": "v",
-						"types": [
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"vec2u",
-							"vec3u",
-							"vec4u",
-							"vec2b",
-							"vec3b",
-							"vec4b"
-						]
-					}
-				],
-				"inputs": {
-					"v": {
-						"type": "vec2f",
-						"source": "pass-size"
-					}
-				},
-				"operands": {},
-				"present": ["v"]
-			},
-			{
-				"kind": "node",
 				"type": "div",
 				"data": {
 					"values": {
@@ -7735,7 +7633,7 @@
 					"b": {
 						"type": "f32",
 						"ref": {
-							"step": 49,
+							"step": 7,
 							"output": "y"
 						}
 					}
@@ -7802,7 +7700,7 @@
 					"a": {
 						"type": "f32",
 						"ref": {
-							"step": 50,
+							"step": 47,
 							"output": "result"
 						}
 					},
@@ -7871,93 +7769,22 @@
 				],
 				"inputs": {
 					"a": {
+						"type": "f32",
+						"ref": {
+							"step": 46,
+							"output": "result"
+						}
+					},
+					"b": {
 						"type": "f32",
 						"ref": {
 							"step": 48,
 							"output": "result"
 						}
-					},
-					"b": {
-						"type": "f32",
-						"ref": {
-							"step": 51,
-							"output": "result"
-						}
 					}
 				},
 				"operands": {},
 				"present": ["a", "b"]
-			},
-			{
-				"kind": "node",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 2.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"ref": {
-							"step": 50,
-							"output": "result"
-						}
-					},
-					"b": {
-						"type": "f32",
-						"literal": [2.0]
-					}
-				},
-				"operands": {},
-				"present": ["a"]
 			},
 			{
 				"kind": "node",
@@ -7994,691 +7821,17 @@
 				"inputs": {},
 				"operands": {
 					"operands": [
+						{
+							"type": "f32",
+							"ref": {
+								"step": 46,
+								"output": "result"
+							}
+						},
 						{
 							"type": "f32",
 							"ref": {
 								"step": 48,
-								"output": "result"
-							}
-						},
-						{
-							"type": "f32",
-							"ref": {
-								"step": 53,
-								"output": "result"
-							}
-						}
-					]
-				},
-				"present": ["operands", "operands"]
-			},
-			{
-				"kind": "node",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 2.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"source": "uniform:u_2b354b7f_f7fe_4ff2_9bce_07a632236be5_9116f40a_74d1_49ab_8063_a02c0dc53f5f"
-					},
-					"b": {
-						"type": "f32",
-						"literal": [2.0]
-					}
-				},
-				"operands": {},
-				"present": ["a"]
-			},
-			{
-				"kind": "node",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 2.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"ref": {
-							"step": 50,
-							"output": "result"
-						}
-					},
-					"b": {
-						"type": "f32",
-						"literal": [2.0]
-					}
-				},
-				"operands": {},
-				"present": ["a"]
-			},
-			{
-				"kind": "node",
-				"type": "sub",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 0.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"ref": {
-							"step": 55,
-							"output": "result"
-						}
-					},
-					"b": {
-						"type": "f32",
-						"ref": {
-							"step": 56,
-							"output": "result"
-						}
-					}
-				},
-				"operands": {},
-				"present": ["a", "b"]
-			},
-			{
-				"kind": "node",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 2.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"ref": {
-							"step": 50,
-							"output": "result"
-						}
-					},
-					"b": {
-						"type": "f32",
-						"literal": [2.0]
-					}
-				},
-				"operands": {},
-				"present": ["a"]
-			},
-			{
-				"kind": "node",
-				"type": "add",
-				"data": {},
-				"inputTypes": {
-					"operands": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "operands",
-						"label": "operands",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						],
-						"variadic": true
-					}
-				],
-				"inputs": {},
-				"operands": {
-					"operands": [
-						{
-							"type": "f32",
-							"ref": {
-								"step": 55,
-								"output": "result"
-							}
-						},
-						{
-							"type": "f32",
-							"ref": {
-								"step": 58,
-								"output": "result"
-							}
-						}
-					]
-				},
-				"present": ["operands", "operands"]
-			},
-			{
-				"kind": "node",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 2.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"source": "uniform:u_2b354b7f_f7fe_4ff2_9bce_07a632236be5_9116f40a_74d1_49ab_8063_a02c0dc53f5f"
-					},
-					"b": {
-						"type": "f32",
-						"literal": [2.0]
-					}
-				},
-				"operands": {},
-				"present": ["a"]
-			},
-			{
-				"kind": "node",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 2.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"ref": {
-							"step": 50,
-							"output": "result"
-						}
-					},
-					"b": {
-						"type": "f32",
-						"literal": [2.0]
-					}
-				},
-				"operands": {},
-				"present": ["a"]
-			},
-			{
-				"kind": "node",
-				"type": "sub",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 0.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"ref": {
-							"step": 60,
-							"output": "result"
-						}
-					},
-					"b": {
-						"type": "f32",
-						"ref": {
-							"step": 61,
-							"output": "result"
-						}
-					}
-				},
-				"operands": {},
-				"present": ["a", "b"]
-			},
-			{
-				"kind": "node",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 2.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"ref": {
-							"step": 50,
-							"output": "result"
-						}
-					},
-					"b": {
-						"type": "f32",
-						"literal": [2.0]
-					}
-				},
-				"operands": {},
-				"present": ["a"]
-			},
-			{
-				"kind": "node",
-				"type": "add",
-				"data": {},
-				"inputTypes": {
-					"operands": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "operands",
-						"label": "operands",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						],
-						"variadic": true
-					}
-				],
-				"inputs": {},
-				"operands": {
-					"operands": [
-						{
-							"type": "f32",
-							"ref": {
-								"step": 60,
-								"output": "result"
-							}
-						},
-						{
-							"type": "f32",
-							"ref": {
-								"step": 63,
 								"output": "result"
 							}
 						}
@@ -8692,80 +7845,6 @@
 					"type": "f32",
 					"source": "uniform:u_2b354b7f_f7fe_4ff2_9bce_07a632236be5_6d2bd3db_150c_4006_b7b9_bbc21a3d554b"
 				}
-			},
-			{
-				"kind": "node",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 0.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"ref": {
-							"step": 47,
-							"output": "x"
-						}
-					},
-					"b": {
-						"type": "f32",
-						"ref": {
-							"step": 49,
-							"output": "y"
-						}
-					}
-				},
-				"operands": {},
-				"present": ["a", "b"]
 			},
 			{
 				"kind": "node",
@@ -8805,7 +7884,7 @@
 					"x": {
 						"type": "f32",
 						"ref": {
-							"step": 66,
+							"step": 24,
 							"output": "result"
 						}
 					},
@@ -8873,212 +7952,6 @@
 			},
 			{
 				"kind": "node",
-				"type": "separate-vector",
-				"data": {},
-				"inputTypes": {
-					"v": "vec2f"
-				},
-				"outputTypes": {
-					"x": "f32",
-					"y": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "v",
-						"label": "v",
-						"types": [
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"vec2u",
-							"vec3u",
-							"vec4u",
-							"vec2b",
-							"vec3b",
-							"vec4b"
-						]
-					}
-				],
-				"inputs": {
-					"v": {
-						"type": "vec2f",
-						"source": "pass-size"
-					}
-				},
-				"operands": {},
-				"present": ["v"]
-			},
-			{
-				"kind": "node",
-				"type": "separate-vector",
-				"data": {},
-				"inputTypes": {
-					"v": "vec2f"
-				},
-				"outputTypes": {
-					"x": "f32",
-					"y": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "v",
-						"label": "v",
-						"types": [
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"vec2u",
-							"vec3u",
-							"vec4u",
-							"vec2b",
-							"vec3b",
-							"vec4b"
-						]
-					}
-				],
-				"inputs": {
-					"v": {
-						"type": "vec2f",
-						"source": "pass-size"
-					}
-				},
-				"operands": {},
-				"present": ["v"]
-			},
-			{
-				"kind": "node",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 0.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"ref": {
-							"step": 70,
-							"output": "x"
-						}
-					},
-					"b": {
-						"type": "f32",
-						"ref": {
-							"step": 71,
-							"output": "y"
-						}
-					}
-				},
-				"operands": {},
-				"present": ["a", "b"]
-			},
-			{
-				"kind": "node",
-				"type": "declare",
-				"data": {
-					"values": {
-						"w": 0.0,
-						"x": 0.0,
-						"y": 1.0,
-						"z": 0.0
-					},
-					"types": {
-						"declare": "vec2f"
-					}
-				},
-				"inputTypes": {
-					"x": "f32",
-					"y": "f32"
-				},
-				"outputTypes": {
-					"value": "vec2f"
-				},
-				"outputType": "vec2f",
-				"resolvedInputs": [
-					{
-						"id": "x",
-						"label": "x",
-						"types": ["f32"]
-					},
-					{
-						"id": "y",
-						"label": "y",
-						"types": ["f32"]
-					}
-				],
-				"inputs": {
-					"x": {
-						"type": "f32",
-						"ref": {
-							"step": 72,
-							"output": "result"
-						}
-					},
-					"y": {
-						"type": "f32",
-						"literal": [1.0]
-					}
-				},
-				"operands": {},
-				"present": ["x"]
-			},
-			{
-				"kind": "node",
 				"type": "max",
 				"data": {},
 				"inputTypes": {
@@ -9115,7 +7988,7 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 36,
+								"step": 35,
 								"output": "result"
 							}
 						},
@@ -9209,7 +8082,7 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 75,
+								"step": 56,
 								"output": "value"
 							}
 						}
@@ -9230,6 +8103,20 @@
 				"input": {
 					"type": "i32",
 					"source": "iteration:f84a17cc-eb0a-471b-8853-0cbe4989cb11/b2af387a-5877-45ab-a678-3d7e1ec35b81"
+				}
+			},
+			{
+				"kind": "texel",
+				"size": {
+					"type": "vec3f",
+					"source": "texture-size:render:f84a17cc-eb0a-471b-8853-0cbe4989cb11/06756686-b82f-415b-9449-a53fe153eb6a:d3c43c84-8cb0-4be0-ad24-a9a590f6a53d"
+				},
+				"level": {
+					"type": "i32",
+					"ref": {
+						"step": 42,
+						"output": "result"
+					}
 				}
 			},
 			{
@@ -9267,7 +8154,10 @@
 				"inputs": {
 					"v": {
 						"type": "vec2f",
-						"source": "pass-size"
+						"ref": {
+							"step": 60,
+							"output": "size"
+						}
 					}
 				},
 				"operands": {},
@@ -9275,30 +8165,37 @@
 			},
 			{
 				"kind": "node",
-				"type": "separate-vector",
-				"data": {},
+				"type": "to-float",
+				"data": {
+					"values": {
+						"e": 0.0
+					}
+				},
 				"inputTypes": {
-					"v": "vec2f"
+					"e": "f32"
 				},
 				"outputTypes": {
-					"x": "f32",
-					"y": "f32"
+					"result": "f32"
 				},
 				"outputType": "f32",
 				"resolvedInputs": [
 					{
-						"id": "v",
-						"label": "v",
+						"id": "e",
+						"label": "e",
 						"types": [
+							"f32",
 							"vec2f",
 							"vec3f",
 							"vec4f",
+							"i32",
 							"vec2i",
 							"vec3i",
 							"vec4i",
+							"u32",
 							"vec2u",
 							"vec3u",
 							"vec4u",
+							"bool",
 							"vec2b",
 							"vec3b",
 							"vec4b"
@@ -9306,158 +8203,67 @@
 					}
 				],
 				"inputs": {
-					"v": {
-						"type": "vec2f",
-						"source": "pass-size"
-					}
-				},
-				"operands": {},
-				"present": ["v"]
-			},
-			{
-				"kind": "node",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 1.0,
-						"b": 0.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"literal": [1.0]
-					},
-					"b": {
+					"e": {
 						"type": "f32",
 						"ref": {
-							"step": 80,
-							"output": "y"
-						}
-					}
-				},
-				"operands": {},
-				"present": ["b"]
-			},
-			{
-				"kind": "node",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 0.0,
-						"b": 0.0
-					}
-				},
-				"inputTypes": {
-					"a": "f32",
-					"b": "f32"
-				},
-				"outputTypes": {
-					"result": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "a",
-						"label": "a",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					},
-					{
-						"id": "b",
-						"label": "b",
-						"types": [
-							"f32",
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"i32",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"u32",
-							"vec2u",
-							"vec3u",
-							"vec4u"
-						]
-					}
-				],
-				"inputs": {
-					"a": {
-						"type": "f32",
-						"ref": {
-							"step": 79,
+							"step": 61,
 							"output": "x"
 						}
-					},
-					"b": {
+					}
+				},
+				"operands": {},
+				"present": ["e"]
+			},
+			{
+				"kind": "node",
+				"type": "to-float",
+				"data": {
+					"values": {
+						"e": 0.0
+					}
+				},
+				"inputTypes": {
+					"e": "f32"
+				},
+				"outputTypes": {
+					"result": "f32"
+				},
+				"outputType": "f32",
+				"resolvedInputs": [
+					{
+						"id": "e",
+						"label": "e",
+						"types": [
+							"f32",
+							"vec2f",
+							"vec3f",
+							"vec4f",
+							"i32",
+							"vec2i",
+							"vec3i",
+							"vec4i",
+							"u32",
+							"vec2u",
+							"vec3u",
+							"vec4u",
+							"bool",
+							"vec2b",
+							"vec3b",
+							"vec4b"
+						]
+					}
+				],
+				"inputs": {
+					"e": {
 						"type": "f32",
 						"ref": {
-							"step": 80,
+							"step": 61,
 							"output": "y"
 						}
 					}
 				},
 				"operands": {},
-				"present": ["a", "b"]
+				"present": ["e"]
 			},
 			{
 				"kind": "node",
@@ -9466,7 +8272,7 @@
 					"values": {
 						"w": 0.0,
 						"x": 0.0,
-						"y": 1.0,
+						"y": 0.0,
 						"z": 0.0
 					},
 					"types": {
@@ -9497,17 +8303,20 @@
 					"x": {
 						"type": "f32",
 						"ref": {
-							"step": 82,
+							"step": 62,
 							"output": "result"
 						}
 					},
 					"y": {
 						"type": "f32",
-						"literal": [1.0]
+						"ref": {
+							"step": 63,
+							"output": "result"
+						}
 					}
 				},
 				"operands": {},
-				"present": ["x"]
+				"present": ["x", "y"]
 			},
 			{
 				"kind": "node",
@@ -9603,7 +8412,7 @@
 					"e": {
 						"type": "f32",
 						"ref": {
-							"step": 84,
+							"step": 65,
 							"output": "result"
 						}
 					}
@@ -9644,7 +8453,7 @@
 					"e1": {
 						"type": "f32",
 						"ref": {
-							"step": 85,
+							"step": 66,
 							"output": "result"
 						}
 					},
@@ -9772,7 +8581,7 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 88,
+								"step": 69,
 								"output": "value"
 							}
 						}
@@ -9806,7 +8615,7 @@
 					"e": {
 						"type": "f32",
 						"ref": {
-							"step": 89,
+							"step": 70,
 							"output": "result"
 						}
 					}
@@ -9889,14 +8698,14 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 90,
+								"step": 71,
 								"output": "result"
 							}
 						},
 						{
 							"type": "f32",
 							"ref": {
-								"step": 91,
+								"step": 72,
 								"output": "value"
 							}
 						}
@@ -9979,14 +8788,14 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 92,
+								"step": 73,
 								"output": "result"
 							}
 						},
 						{
 							"type": "f32",
 							"ref": {
-								"step": 93,
+								"step": 74,
 								"output": "value"
 							}
 						}
@@ -10069,14 +8878,14 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 94,
+								"step": 75,
 								"output": "result"
 							}
 						},
 						{
 							"type": "f32",
 							"ref": {
-								"step": 95,
+								"step": 76,
 								"output": "value"
 							}
 						}
@@ -10130,7 +8939,7 @@
 					"e": {
 						"type": "f32",
 						"ref": {
-							"step": 96,
+							"step": 77,
 							"output": "result"
 						}
 					}
@@ -10232,51 +9041,7 @@
 					"v": {
 						"type": "vec2f",
 						"ref": {
-							"step": 99,
-							"output": "size"
-						}
-					}
-				},
-				"operands": {},
-				"present": ["v"]
-			},
-			{
-				"kind": "node",
-				"type": "separate-vector",
-				"data": {},
-				"inputTypes": {
-					"v": "vec2f"
-				},
-				"outputTypes": {
-					"x": "f32",
-					"y": "f32"
-				},
-				"outputType": "f32",
-				"resolvedInputs": [
-					{
-						"id": "v",
-						"label": "v",
-						"types": [
-							"vec2f",
-							"vec3f",
-							"vec4f",
-							"vec2i",
-							"vec3i",
-							"vec4i",
-							"vec2u",
-							"vec3u",
-							"vec4u",
-							"vec2b",
-							"vec3b",
-							"vec4b"
-						]
-					}
-				],
-				"inputs": {
-					"v": {
-						"type": "vec2f",
-						"ref": {
-							"step": 99,
+							"step": 80,
 							"output": "size"
 						}
 					}
@@ -10322,14 +9087,14 @@
 					"x": {
 						"type": "f32",
 						"ref": {
-							"step": 101,
+							"step": 81,
 							"output": "x"
 						}
 					},
 					"y": {
 						"type": "f32",
 						"ref": {
-							"step": 100,
+							"step": 81,
 							"output": "y"
 						}
 					}
@@ -10375,7 +9140,7 @@
 						{
 							"type": "vec2f",
 							"ref": {
-								"step": 102,
+								"step": 82,
 								"output": "value"
 							}
 						},
@@ -10446,14 +9211,14 @@
 					"a": {
 						"type": "f32",
 						"ref": {
-							"step": 100,
+							"step": 81,
 							"output": "y"
 						}
 					},
 					"b": {
 						"type": "f32",
 						"ref": {
-							"step": 101,
+							"step": 81,
 							"output": "x"
 						}
 					}
@@ -10503,7 +9268,7 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 104,
+								"step": 84,
 								"output": "result"
 							}
 						}
@@ -10553,13 +9318,61 @@
 					"y": {
 						"type": "f32",
 						"ref": {
-							"step": 105,
+							"step": 85,
 							"output": "result"
 						}
 					}
 				},
 				"operands": {},
 				"present": ["x", "y"]
+			},
+			{
+				"kind": "node",
+				"type": "to-float",
+				"data": {
+					"values": {
+						"e": 0.0
+					}
+				},
+				"inputTypes": {
+					"e": "i32"
+				},
+				"outputTypes": {
+					"result": "f32"
+				},
+				"outputType": "f32",
+				"resolvedInputs": [
+					{
+						"id": "e",
+						"label": "e",
+						"types": [
+							"f32",
+							"vec2f",
+							"vec3f",
+							"vec4f",
+							"i32",
+							"vec2i",
+							"vec3i",
+							"vec4i",
+							"u32",
+							"vec2u",
+							"vec3u",
+							"vec4u",
+							"bool",
+							"vec2b",
+							"vec3b",
+							"vec4b"
+						]
+					}
+				],
+				"inputs": {
+					"e": {
+						"type": "i32",
+						"source": "iteration:82815818-710f-44eb-bc66-6e82580b31cc/495de47c-64f7-4326-ab30-830e5ff62ec7"
+					}
+				},
+				"operands": {},
+				"present": ["e"]
 			},
 			{
 				"kind": "node",
@@ -10640,7 +9453,7 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 107,
+								"step": 88,
 								"output": "value"
 							}
 						}
@@ -10674,7 +9487,7 @@
 					"e": {
 						"type": "f32",
 						"ref": {
-							"step": 108,
+							"step": 89,
 							"output": "result"
 						}
 					}
@@ -10757,14 +9570,14 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 109,
+								"step": 90,
 								"output": "result"
 							}
 						},
 						{
 							"type": "f32",
 							"ref": {
-								"step": 110,
+								"step": 91,
 								"output": "value"
 							}
 						}
@@ -10847,14 +9660,14 @@
 						{
 							"type": "f32",
 							"ref": {
-								"step": 111,
+								"step": 92,
 								"output": "result"
 							}
 						},
 						{
 							"type": "f32",
 							"ref": {
-								"step": 112,
+								"step": 93,
 								"output": "value"
 							}
 						}
@@ -10908,7 +9721,7 @@
 					"e": {
 						"type": "f32",
 						"ref": {
-							"step": 113,
+							"step": 94,
 							"output": "result"
 						}
 					}
@@ -11006,7 +9819,7 @@
 					"e": {
 						"type": "f32",
 						"ref": {
-							"step": 115,
+							"step": 96,
 							"output": "result"
 						}
 					}
@@ -11051,7 +9864,7 @@
 					"e2": {
 						"type": "f32",
 						"ref": {
-							"step": 116,
+							"step": 97,
 							"output": "result"
 						}
 					}

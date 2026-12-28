@@ -12,16 +12,18 @@ requestMedia texture=1 asset=0 flags=0 time=NaN
 createTexture texture=4 width=1 height=1 format=0 levels=1 copySource=0 storage=0
 createTexture texture=5 width=1 height=1 format=0 levels=1 copySource=0 storage=0
 draw program=0 width=1 height=1 frame=64 values=0 targetCount=1 textureCount=2 targets=[3] textures=[0 1]
-draw program=1 width=1 height=1 frame=112 values=0 targetCount=1 textureCount=2 targets=[5] textures=[1 3]
-draw program=2 width=1 height=1 frame=144 values=0 targetCount=1 textureCount=2 targets=[4] textures=[1 5]
-draw program=3 width=6 height=4 frame=176 values=0 targetCount=1 textureCount=1 targets=[2] textures=[4]
+draw program=1 width=1 height=1 frame=112 values=144 targetCount=1 textureCount=2 targets=[5] textures=[1 3]
+draw program=2 width=1 height=1 frame=176 values=208 targetCount=1 textureCount=2 targets=[4] textures=[1 5]
+draw program=3 width=6 height=4 frame=240 values=0 targetCount=1 textureCount=1 targets=[2] textures=[4]
   uniforms: u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9]
-  uniforms: u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[1.5]
-  uniforms: u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[1.5]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   frame block: resolution=[1 1] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
   frame block: runtime_texture_0_levels=[1]
+  frame values: f_sort__0b6828ed_ad1a_4ce7_b53e_cd6017e0101c__6ade9a2b_07bb_481d_ad2f_76701d54371e_result=[3] f_sort__0b6828ed_ad1a_4ce7_b53e_cd6017e0101c__59623302_fc55_4038_8788_0e8bb319aa11_out=[-0.86466473] f_sort__0b6828ed_ad1a_4ce7_b53e_cd6017e0101c__c7b92d5e_3f4b_47fc_82ad_04b13597b843_out=[-0.9816843] f_sort__0b6828ed_ad1a_4ce7_b53e_cd6017e0101c__386f6ea8_1713_44be_91c5_d4e7bdd12906_out=[0.0000037266532] f_sort__0b6828ed_ad1a_4ce7_b53e_cd6017e0101c__6c174dd4_9f5f_4605_af89_0f2e8f95ea86_out=[1]
   frame block: runtime_texture_0_levels=[1]
+  frame values: f_sort__e641e7de_33db_41fe_bfd2_c32651f2502e__6ade9a2b_07bb_481d_ad2f_76701d54371e_result=[3] f_sort__e641e7de_33db_41fe_bfd2_c32651f2502e__59623302_fc55_4038_8788_0e8bb319aa11_out=[-0.86466473] f_sort__e641e7de_33db_41fe_bfd2_c32651f2502e__c7b92d5e_3f4b_47fc_82ad_04b13597b843_out=[-0.9816843] f_sort__e641e7de_33db_41fe_bfd2_c32651f2502e__386f6ea8_1713_44be_91c5_d4e7bdd12906_out=[0.0000037266532] f_sort__e641e7de_33db_41fe_bfd2_c32651f2502e__6c174dd4_9f5f_4605_af89_0f2e8f95ea86_out=[1]
   frame block: resolution=[6 4] runtime_texture_0_levels=[1]
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1

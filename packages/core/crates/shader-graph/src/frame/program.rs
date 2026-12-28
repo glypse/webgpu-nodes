@@ -697,6 +697,8 @@ struct State {
     /// The steps that read a value of the runtime outside every loop, by what they read: a
     /// value read again is the step that read it.
     runtime_reads: FxHashMap<(FrameSource, WgslType, Option<WgslType>), usize>,
+    /// The steps made here that are in no loop, by `step_key`: one equal to a step is that step.
+    made: FxHashMap<u64, usize>,
     memo: OutputTable<Option<CompiledFrameValue>>,
     zones: FxHashMap<String, usize>,
     iterations: FxHashMap<String, FrameRef>,
@@ -916,7 +918,11 @@ impl<'g> FrameCompiler<'g> {
     /// The program of everything compiled, taken out: compiling more then starts a new one.
     pub fn take_program(&self) -> FrameProgram {
         FrameProgram {
-            steps: std::mem::take(&mut self.state.borrow_mut().steps),
+            steps: {
+                let mut state = self.state.borrow_mut();
+                state.made.clear();
+                std::mem::take(&mut state.steps)
+            },
         }
     }
 
@@ -1338,26 +1344,37 @@ impl<'g> FrameCompiler<'g> {
         }
     }
 
+    /// The step's number: that of an equal one the earlier plan or this one has, or a new one's.
+    /// A step two nodes give is run once, and has one number for a later plan to find. A loop's
+    /// steps stay apart, as its body runs them.
     fn push(&self, step: FrameStep, dynamic: bool, output: &str) -> FrameRef {
-        if let Some(reusing) = &self.reusing
-            && let Some(at) = reusing.same_step(&step, dynamic)
-        {
-            // What the step reads was registered as its values were found, as for a new one.
-            let reference = FrameRef {
-                step: at,
-                output: output_name(output),
-                component: None,
-            };
-            return reference;
-        }
-        let mut state = self.state.borrow_mut();
-        state.steps.push(Rc::new(step));
-        state.dynamics.push(dynamic);
-        FrameRef {
-            step: state.steps.len() - 1,
+        let at = |step| FrameRef {
+            step,
             output: output_name(output),
             component: None,
+        };
+        let key = (step.loop_id.is_none() && !matches!(step.kind, StepKind::Repeat(_)))
+            .then(|| super::reuse::step_key(&step));
+        if let (Some(reusing), Some(key)) = (&self.reusing, key)
+            && let Some(kept) = reusing.same_step(&step, key, dynamic)
+        {
+            // What the step reads was registered as its values were found, as for a new one.
+            return at(kept);
         }
+        let mut state = self.state.borrow_mut();
+        let new = state.steps.len();
+        if let Some(key) = key {
+            if let Some(&known) = state.made.get(&key)
+                && *state.steps[known] == step
+                && state.dynamics[known] == dynamic
+            {
+                return at(known);
+            }
+            state.made.insert(key, new);
+        }
+        state.steps.push(Rc::new(step));
+        state.dynamics.push(dynamic);
+        at(new)
     }
 
     fn dynamic_of(&self, step: usize) -> bool {

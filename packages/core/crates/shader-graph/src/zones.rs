@@ -1052,6 +1052,25 @@ impl ZoneAnalysis {
     pub fn zone_of(&self, node: &str) -> Option<&Zone> {
         self.zones.get(self.zone_of_boundary.get(node)?)
     }
+
+    /// Whether the zone a node is in (`zone`, `None` at the top level), or one around it, makes its
+    /// values unfit to be frame values of the node's shader. A Repeat zone is a loop inside the
+    /// shader, and a Simulation or Compute zone computes its nodes for each pixel or invocation: all
+    /// refuse. A Passes zone's rounds are passes of their own, and each one's frame block holds its
+    /// iteration, so a node there may give frame values like one at the top level.
+    pub fn refuses_frame_values(&self, zone: Option<&str>) -> bool {
+        let mut current = zone;
+        while let Some(id) = current {
+            let Some(found) = self.zones.get(id) else {
+                return true;
+            };
+            if found.kind != ZoneKind::Passes {
+                return true;
+            }
+            current = found.parent.as_deref();
+        }
+        false
+    }
 }
 
 /// Whether a link `source -> target` would close a cycle, accounting for the

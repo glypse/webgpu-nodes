@@ -5,12 +5,13 @@ use serde_json::json;
 
 use super::builders::{Link, declare, instance, model_for, node, root_project, with_values};
 use crate::codegen::{CodegenGraph, FRAME_VALUES_VAR, ShaderOptions, UniformScalar};
+use crate::frame::frame_value_field;
 use crate::frame::{
     FrameCompiler, FrameCompilerOptions, FrameEnv, FrameInput, FrameLink, FrameProgram, FrameRef,
     FrameSource, FrameStep, FrameValueAnalysis, InputFrom, StepKind, frame_dependencies,
 };
 use crate::graph::{GraphDocument, GraphModel, Point, ROOT_ID};
-use crate::passes::{FrameArg, Size, TextureSources, iteration_source};
+use crate::passes::{FrameArg, Size, TextureSources, iteration_source, loop_id};
 use crate::testing::{CompiledValues, evaluate_frame, validate_wgsl};
 use crate::types::{
     EnumVariant, FLOAT_TYPES, Handle, HandleType, InputOwner, InputValue, TypeVariable, WgslType,
@@ -1245,4 +1246,131 @@ fn evaluate_frame_gives_each_wanted_value_flattened_as_f32() {
         evaluate_frame(&program, FrameEnv::default(), &[output_of(0), component]),
         vec![2.0, 3.0, 3.0]
     );
+}
+
+/// Two nodes that compute the same thing are one step, which a plan reusing this one finds.
+#[test]
+fn equal_steps_are_one() {
+    let sine = |id: &str| node(id, "sin");
+    let model = model_for(
+        vec![
+            node("time", "time"),
+            sine("a"),
+            sine("b"),
+            node("sum", "add"),
+        ],
+        &[
+            ("time", "seconds", "a", "e"),
+            ("time", "seconds", "b", "e"),
+            ("a", "result", "sum", "operands"),
+            ("b", "result", "sum", "operands"),
+            ("sum", "result", "out", "color"),
+        ],
+    );
+    let plan = plan_of(&model, &[ROOT_ID]);
+    let sines = plan
+        .frame
+        .steps
+        .iter()
+        .filter(|s| matches!(&s.kind, StepKind::Node(n) if n.node_type == "sin"))
+        .count();
+    assert_eq!(sines, 1);
+}
+
+// ── Frame values in zones ───────────────────────────────────────────────────
+
+/// Ids of a zone's members: a settings value (a declared constant, two links in), the iteration
+/// (two links in) and the next item (the item, the settings and the iteration added).
+struct ZoneMembers {
+    zone: String,
+    round: String,
+    next: String,
+}
+
+/// A zone of `kind` with its item starting from time, each round adding the settings and the
+/// iteration to it. Uniforms are read from the root, so the settings are a frame value.
+fn zone_over(kind: ZoneKind) -> (GraphModel, ZoneMembers) {
+    let mut model = model_for(vec![node("time", "time")], &[]);
+    let zone = model.create_zone(kind, AT).expect("creates");
+    let output = model.zone_nodes(&zone).expect("paired").output.id.clone();
+    let item = model.zone_items_of(&zone)[0].id.clone();
+    let declared = model.add_node("declare", AT).expect("adds");
+    model.set_input_value(&declared, "x", Some(3.0.into()));
+    let settings = model.add_node("mul", AT).expect("adds");
+    let round = model.add_node("mul", AT).expect("adds");
+    let next = model.add_node("add", AT).expect("adds");
+    let mut link = |s: &str, sh: &str, t: &str, th: &str| {
+        assert!(
+            model.connect(crate::graph::Connection::new(s, sh, t, th)),
+            "{s}.{sh} -> {t}.{th}"
+        );
+    };
+    link("time", "frame", &zone, "iterations");
+    link("time", "seconds", &zone, &item);
+    link(&declared, "value", &settings, "operands");
+    link(&declared, "value", &settings, "operands");
+    link(&zone, "iteration", &round, "operands");
+    link(&zone, "iteration", &round, "operands");
+    link(&zone, &item, &next, "operands");
+    link(&settings, "result", &next, "operands");
+    link(&round, "result", &next, "operands");
+    link(&next, "result", &output, &item);
+    link(&output, &item, "out", "color");
+    let members = ZoneMembers { zone, round, next };
+    (model, members)
+}
+
+/// The frame value fields of every pass of a plan.
+fn frame_fields(plan: &crate::codegen::RenderPlan) -> BTreeSet<String> {
+    plan.flat_passes()
+        .iter()
+        .flat_map(|pass| pass.program.frame_values().fields.keys().cloned())
+        .collect()
+}
+
+#[test]
+fn in_a_passes_zone_a_value_of_the_iteration_is_read_from_the_frame_block() {
+    let (model, m) = zone_over(ZoneKind::Passes);
+    let fields = frame_fields(&plan_of(&model, &[ROOT_ID]));
+    assert!(fields.contains(&frame_value_field(&m.round, "result")));
+}
+
+#[test]
+fn in_a_repeat_zone_a_value_of_the_iteration_stays_in_the_shader() {
+    let (model, m) = zone_over(ZoneKind::Repeat);
+    let fields = frame_fields(&plan_of(&model, &[ROOT_ID]));
+    assert!(!fields.contains(&frame_value_field(&m.round, "result")));
+}
+
+#[test]
+fn a_state_read_in_a_passes_zone_is_not_a_frame_value_of_its_first_round() {
+    let (model, m) = zone_over(ZoneKind::Passes);
+    let fields = frame_fields(&plan_of(&model, &[ROOT_ID]));
+    assert!(!fields.contains(&frame_value_field(&m.next, "result")));
+}
+
+#[test]
+fn a_passes_zone_iteration_read_from_the_frame_block_is_evaluated_for_each_round() {
+    let (model, m) = zone_over(ZoneKind::Passes);
+    let plan = plan_of(&model, &[ROOT_ID]);
+    let field = frame_value_field(&m.round, "result");
+    let pass = plan
+        .flat_passes()
+        .into_iter()
+        .find(|p| p.program.frame_values().fields.contains_key(&field))
+        .expect("a pass reads the round's value");
+    let reference = &pass.program.frame_value_refs()[&field];
+    for round in [0.0, 1.0, 5.0] {
+        let zone_loop = loop_id(&[], &m.zone);
+        let iteration = move |id: &str| (id == zone_loop).then_some(round);
+        let values = CompiledValues::new(
+            &plan.frame,
+            FrameEnv {
+                iteration: Some(&iteration),
+                uniforms: &plan.uniforms,
+                ..env()
+            },
+        );
+        assert_eq!(values.value(reference), vec![round], "round {round}");
+    }
 }

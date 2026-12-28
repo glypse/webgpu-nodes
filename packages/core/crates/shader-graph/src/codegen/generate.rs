@@ -3008,10 +3008,10 @@ struct Hoisted {
 }
 
 /// The frame values pixel computations read, to be read from the frame block:
-/// the outputs of nodes outside zones that are frame values depending on
-/// something the runtime knows (not only literals) and that something computed
-/// per pixel reads. A node whose values are all read only by other frame
-/// values stays inside the frame program. A group's body is shared by its
+/// the outputs of nodes outside Repeat, Simulation and Compute zones that are
+/// frame values depending on something the runtime knows (not only literals) and
+/// that something computed per pixel reads. A node whose values are all read
+/// only by other frame values stays inside the frame program. A group's body is shared by its
 /// instances, so only one whose instance `hoists_in` says hoists (`scope.hoists`)
 /// hoists its values, their fields named after the path to them.
 fn hoist_frame_values<'g>(
@@ -3039,9 +3039,8 @@ fn hoist_frame_values<'g>(
         let Some(handles) = read.get(node.id.as_str()) else {
             continue;
         };
-        if seeds.contains(node.id.as_str())
-            || zones.node_zone.get(&node.id).is_some_and(Option::is_some)
-        {
+        let zone = zones.node_zone.get(&node.id).and_then(Option::as_deref);
+        if seeds.contains(node.id.as_str()) || zones.refuses_frame_values(zone) {
             continue;
         }
         // A Block to Frame has no CPU function: its value is read from the block analysis.
@@ -4037,12 +4036,12 @@ fn enclosed_by_zone<'g>(state: &ShaderState<'_, 'g>, instance: &Instance<'g>) ->
     let mut parent = instance.parent;
     while let Some((id, node)) = parent {
         let outer = state.sources.get(id);
-        if outer
+        let zone = outer
             .zones
             .node_zone
             .get(&outer.doc.nodes()[node as usize].id)
-            .is_some_and(Option::is_some)
-        {
+            .and_then(Option::as_deref);
+        if outer.zones.refuses_frame_values(zone) {
             return true;
         }
         parent = outer.parent;
@@ -4071,9 +4070,10 @@ fn holds_frame_source(state: &mut ShaderState, definition_ref: &str) -> bool {
 /// Whether the group instance at `path` (of `definition_ref`), or one it nests,
 /// has a frame value a per-pixel computation reads. Decided before its body is
 /// emitted, as it decides which function the instance shares: one that hoists
-/// names its fields after the path, so it is the instance's alone. Instances in
-/// zones hoist nothing, the value there varying with the zone. Conservative: it
-/// may say yes for a value nothing ends up reading from the block.
+/// names its fields after the path, so it is the instance's alone. Instances in a
+/// Repeat, Simulation or Compute zone hoist nothing
+/// (`ZoneAnalysis::refuses_frame_values`): their values vary with the loop or the
+/// pixel. Conservative: it may say yes for a value nothing ends up reading from the block.
 ///
 /// Instances given the same kinds of inputs, dynamic or not, share the answer. What it was
 /// decided from is recorded for each of them: the inputs that vary and what they are given.
@@ -4205,12 +4205,12 @@ fn hoists_own<'g>(
         outgoing.entry(e.source.as_str()).or_default().push(e);
     }
     definition.nodes().iter().any(|node| {
-        if instance
+        let zone = instance
             .zones
             .node_zone
             .get(&node.id)
-            .is_some_and(Option::is_some)
-        {
+            .and_then(Option::as_deref);
+        if instance.zones.refuses_frame_values(zone) {
             return false;
         }
         if let Some(nested) = node.definition_ref() {
