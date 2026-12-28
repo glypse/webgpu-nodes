@@ -103,7 +103,7 @@ impl Core {
             IdSource::Random
         };
         Ok(Core {
-            model: GraphModel::with_ids(project, ids),
+            model: GraphModel::with_ids_replacing_reached(project, ids, &[]),
             text_reads: std::cell::RefCell::new(None),
             rebuilds: group_text::edit::Rebuilds::default(),
         })

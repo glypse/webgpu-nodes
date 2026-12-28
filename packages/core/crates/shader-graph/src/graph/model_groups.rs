@@ -129,13 +129,17 @@ impl GraphModel {
 
     /// Add another instance of an existing definition to the active document.
     pub fn add_group_instance(&mut self, definition_ref: &str, position: Point) -> Option<String> {
+        let reachable = self.project.definitions.contains_key(definition_ref)
+            || self.project.library_entry_unheld(definition_ref).is_some();
         if self.is_locked()
             || definition_ref == ROOT_ID
-            || !self.project.definitions.contains_key(definition_ref)
+            || !reachable
             || self.would_create_group_cycle(definition_ref)
         {
             return None;
         }
+        // A library group the project reads unheld is held now, as the instance needs it.
+        self.project.hold_library_entry(definition_ref);
         let locked = is_library_ref(definition_ref)
             || self
                 .project

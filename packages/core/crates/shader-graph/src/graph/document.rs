@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::ids::IdSource;
 use super::revisions::ChangeTracker;
 use super::settings::ProjectSettings;
+use crate::library::{self, LibraryEntry, SharedFacts};
 use crate::types::{GroupHandleDef, InputValue, NodeData, TypeVariable};
 
 /// Key of the root document inside `definitions`.
@@ -317,23 +318,6 @@ impl DefinitionMap {
         crate::library::shared_facts(key, doc)
     }
 
-    /// Whether `key` and every group it calls, at any depth, are the standard library's own
-    /// documents: what follows from them then holds in every project.
-    pub(crate) fn calls_only_the_library(&self, key: &str) -> bool {
-        let mut seen: FxHashSet<&str> = FxHashSet::default();
-        let mut pending = vec![key];
-        while let Some(key) = pending.pop() {
-            if !seen.insert(key) {
-                continue;
-            }
-            match self.get(key) {
-                Some(doc) if self.facts_of(key).is_some() => pending.extend(doc.group_refs()),
-                _ => return false,
-            }
-        }
-        true
-    }
-
     pub(crate) fn facts_at(&self, at: usize) -> Option<&'static crate::library::SharedFacts> {
         let (key, doc) = self.0.get_index(at)?;
         crate::library::shared_facts(key, doc)
@@ -410,14 +394,18 @@ impl DefinitionMap {
         Arc::make_mut(&mut self.0[at])
     }
 
-    /// Makes the next sync read every document whole, except those that are still the
-    /// same shared document as in `previous`: their records already hold their content.
+    /// Makes the next sync read every document that takes another's place whole. One that is
+    /// still the same shared document as in `previous` has a record of its content, and one
+    /// `previous` lacks has no record, so it's read whole anyway: marking either would copy it.
     pub(crate) fn mark_whole_unless_shared_with(&mut self, previous: &DefinitionMap) {
         for (key, doc) in self.0.iter_mut() {
-            if previous.0.get(key).is_some_and(|old| Arc::ptr_eq(old, doc)) {
-                continue;
+            if previous
+                .0
+                .get(key)
+                .is_some_and(|old| !Arc::ptr_eq(old, doc))
+            {
+                Arc::make_mut(doc).mark_whole();
             }
-            Arc::make_mut(doc).mark_whole();
         }
     }
 
@@ -1279,6 +1267,11 @@ pub struct GraphProject {
     /// The serialised identity of each node and link, while its record holds.
     #[serde(skip)]
     pub(crate) identities: crate::codegen::IdentityMemo,
+    /// Whether the project holds only the library documents its own documents reach, so a
+    /// library group it doesn't hold is read from the library (`library_entry_unheld`).
+    /// Set by `library::register_reached_replacing` and kept off where groups are left out.
+    #[serde(skip)]
+    pub(crate) reaches_library: bool,
 }
 
 /// The values a group's enum and compiled inputs take, by handle id, that its frame inputs depend on.
@@ -1376,6 +1369,7 @@ impl GraphProject {
     pub fn from_definitions(definitions: DefinitionMap) -> Self {
         let mut project = Self {
             definitions,
+            reaches_library: false,
             settings: ProjectSettings::default(),
             layout: None,
             assets: Vec::new(),
@@ -1548,7 +1542,76 @@ impl GraphProject {
     }
 
     pub fn document(&self, key: &str) -> Option<&GraphDocument> {
-        self.definitions.get(key)
+        self.definitions.get(key).or_else(|| {
+            self.library_entry_unheld(key)
+                .map(|entry| &*entry.definition)
+        })
+    }
+
+    /// The library entry for `key` when the project reads it from the library rather than
+    /// holding it: a current or stored library ref the project doesn't hold, in a project that
+    /// `reaches_library`. Its document is the library's own, which nothing here changes.
+    pub(crate) fn library_entry_unheld(&self, key: &str) -> Option<&'static LibraryEntry> {
+        if !self.reaches_library || self.definitions.contains_key(key) {
+            return None;
+        }
+        library::entry_for_ref(key)
+    }
+
+    /// What holds of `key`'s document: the library's facts when the project holds that document
+    /// as the library's own, or reads it from the library unheld.
+    pub(crate) fn facts_of_key(&self, key: &str) -> Option<&'static SharedFacts> {
+        if let Some(facts) = self.definitions.facts_of(key) {
+            return Some(facts);
+        }
+        let entry = self.library_entry_unheld(key)?;
+        library::shared_facts(&entry.reference, &entry.definition)
+    }
+
+    /// Whether `key` and every group it calls, at any depth, are the standard library's own
+    /// documents, held or read from the library: what follows from them then holds in every project.
+    pub(crate) fn calls_only_the_library(&self, key: &str) -> bool {
+        let mut seen: FxHashSet<&str> = FxHashSet::default();
+        let mut pending = vec![key];
+        while let Some(key) = pending.pop() {
+            if !seen.insert(key) {
+                continue;
+            }
+            match self.document(key) {
+                Some(doc) if self.facts_of_key(key).is_some() => pending.extend(doc.group_refs()),
+                _ => return false,
+            }
+        }
+        true
+    }
+
+    /// Each document the project's rules read, with what's known of it: the documents it holds,
+    /// and, in a project that `reaches_library`, the library's documents it doesn't hold, so the
+    /// answers are the whole library's. Those documents are shared and never change.
+    pub(crate) fn documents_with_library(
+        &self,
+    ) -> impl Iterator<Item = (&String, &GraphDocument, Option<&'static SharedFacts>)> {
+        let unheld = library::entries()
+            .iter()
+            .filter(|_| self.reaches_library)
+            .filter(|entry| !self.definitions.contains_key(&entry.reference))
+            .map(|entry| {
+                (
+                    &entry.reference,
+                    &*entry.definition,
+                    library::shared_facts(&entry.reference, &entry.definition),
+                )
+            });
+        self.definitions.iter_with_facts().chain(unheld)
+    }
+
+    /// Holds the library's document for `key` when the project reads it unheld, so an edit
+    /// that places an instance of it sees it as held.
+    pub(crate) fn hold_library_entry(&mut self, key: &str) {
+        if let Some(entry) = self.library_entry_unheld(key) {
+            self.definitions
+                .insert_shared(key.to_owned(), Arc::clone(&entry.definition));
+        }
     }
 
     /// The key of the document holding a node, anywhere in the project.
@@ -1556,16 +1619,13 @@ impl GraphProject {
         if let Some(key) = self.index.get(node_id) {
             return Some(key);
         }
-        crate::library::reference_of_node(node_id).filter(|key| {
-            self.definitions
-                .get(key)
-                .is_some_and(|doc| doc.has_node(node_id))
-        })
+        crate::library::reference_of_node(node_id)
+            .filter(|key| self.document(key).is_some_and(|doc| doc.has_node(node_id)))
     }
 
     /// The document holding a node, anywhere in the project.
     pub fn document_of(&self, node_id: &str) -> Option<&GraphDocument> {
-        self.definitions.get(self.definition_ref_of(node_id)?)
+        self.document(self.definition_ref_of(node_id)?)
     }
 
     /// Look up a node by id across every document.

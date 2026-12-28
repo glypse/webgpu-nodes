@@ -304,7 +304,11 @@ fn step_history(loaded: &mut Loaded, undo: bool) -> Result<String, String> {
 /// holds. Its ids are random, like a loaded file's.
 pub fn snapshot_model(text: &str) -> Result<GraphModel, String> {
     let project = GraphProject::from_json(text).map_err(|e| e.to_string())?;
-    Ok(GraphModel::with_ids(project, IdSource::Random))
+    Ok(GraphModel::with_ids_replacing_reached(
+        project,
+        IdSource::Random,
+        &[],
+    ))
 }
 
 /// Reads a project file: a `.wgnodes` bundle (zip) or a project's JSON. Assets
@@ -321,7 +325,7 @@ pub fn load_file(path: &Path) -> Result<Loaded, String> {
             .map_err(|e| format!("{} isn't a project bundle: {e}", path.display()))?;
         let project = GraphProject::from_json(&bundle.json).map_err(|e| project_error(path, &e))?;
         return Ok(Loaded {
-            model: GraphModel::with_ids(project, IdSource::Random),
+            model: GraphModel::with_ids_replacing_reached(project, IdSource::Random, &[]),
             path: Some(path.to_path_buf()),
             format: Format::Bundle,
             files: bundle.files,
@@ -342,7 +346,7 @@ pub fn load_file(path: &Path) -> Result<Loaded, String> {
         }
     }
     Ok(Loaded {
-        model: GraphModel::with_ids(project, IdSource::Random),
+        model: GraphModel::with_ids_replacing_reached(project, IdSource::Random, &[]),
         path: Some(path.to_path_buf()),
         format: Format::Json,
         files,

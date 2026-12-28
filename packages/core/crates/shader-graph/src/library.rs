@@ -477,7 +477,8 @@ pub fn register_replacing(project: &mut GraphProject, replaced: &[&str]) {
 
 /// `register_replacing`, holding only the library entries the project's documents reach
 /// through their group refs. What the project's documents can read is the same, and
-/// it costs what they reach rather than the whole library.
+/// it costs what they reach rather than the whole library. A project of no replaced groups
+/// also reads the library entries it doesn't hold from the library (`reaches_library`).
 pub fn register_reached_replacing(project: &mut GraphProject, replaced: &[&str]) {
     if let Some(library) = loaded() {
         register_in(project, library, replaced, false);
@@ -485,6 +486,7 @@ pub fn register_reached_replacing(project: &mut GraphProject, replaced: &[&str])
 }
 
 fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str], whole: bool) {
+    project.reaches_library = !whole && replaced.is_empty();
     let mut left_out: FxHashSet<&str> = library
         .entries
         .iter()
@@ -527,9 +529,12 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str],
             return;
         }
         for (reference, entry) in missing {
-            project
-                .definitions
-                .insert_shared(reference, Arc::clone(&entry.definition));
+            // Two nodes can miss one group, and adding it again would copy it.
+            if !project.definitions.contains_key(&reference) {
+                project
+                    .definitions
+                    .insert_shared(reference, Arc::clone(&entry.definition));
+            }
         }
     }
 }

@@ -273,10 +273,10 @@ impl GraphModel {
         Self::build(project, ids, replaced, true)
     }
 
-    /// `with_ids_replacing`, holding only the library documents the project's own documents
-    /// reach through group refs (see `library::register_reached_replacing`). The model's
-    /// edits keep that set, so it is for checks that read the project and make no more than
-    /// the edits they need.
+    /// `with_ids_replacing` with nothing replaced, holding only the library documents the
+    /// project's own documents reach through group refs (see
+    /// `library::register_reached_replacing`), so a project costs what it reaches rather than
+    /// the whole library. The model's edits keep that set.
     pub fn with_ids_replacing_reached(
         project: GraphProject,
         ids: IdSource,

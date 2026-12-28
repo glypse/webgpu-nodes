@@ -725,7 +725,7 @@ impl GraphProject {
         let mut issues: Vec<GraphIssue> = reserved.collect();
         issues.extend(node_id_issues(&project));
         normalise_project(&mut project);
-        crate::library::register(&mut project);
+        crate::library::register_reached_replacing(&mut project, &[]);
         project.reindex();
         issues.extend(project_issues(&project));
         if issues.is_empty() {

@@ -416,11 +416,12 @@ export class GraphModel {
 
 	/**
 	 * The project's document under `key`, or undefined. A standard library document is copied in
-	 * on its first read, so the documents nobody reads cost nothing to start a model with.
+	 * on its first read, so the documents nobody reads cost nothing to start a model with. The
+	 * project holds only the library documents it uses; any other is the library's own.
 	 */
 	definition(key: string): HydratedGraphDocument | undefined {
 		const doc = this.state.project.definitions.get(key);
-		if (doc || !this.dormant.has(key)) return doc;
+		if (doc || !(this.dormant.has(key) || isLibraryDocument(key))) return doc;
 		const copy = this.createDocument(sharedLibraryDocument(key));
 		this.dormant.delete(key);
 		this.state.project.definitions.set(key, copy);
@@ -1721,6 +1722,13 @@ function hydrateInto(
 
 /** The library's own documents by reference, each hydrated on first use and shared by every model. */
 const sharedLibrary = new Map<string, HydratedGraphDocument>();
+
+let libraryReferences: ReadonlySet<string> | undefined;
+
+function isLibraryDocument(reference: string): boolean {
+	libraryReferences ??= new Set(standardLibrary.map((entry) => entry.ref));
+	return libraryReferences.has(reference);
+}
 
 function sharedLibraryDocument(reference: string): HydratedGraphDocument {
 	let shared = sharedLibrary.get(reference);

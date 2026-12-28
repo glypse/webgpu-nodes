@@ -871,7 +871,7 @@ fn zone_options_of(project: &GraphProject) -> ZoneOptions {
     let mut varying = FxHashSet::default();
     let mut computing = FxHashSet::default();
     let mut in_call = false;
-    for (key, doc, facts) in project.definitions.iter_with_facts() {
+    for (key, doc, facts) in project.documents_with_library() {
         let holds = facts.map_or_else(|| ZoneHoldings::of(doc), |f| f.holds);
         in_call |= holds.in_call;
         for (set, held) in [
@@ -913,8 +913,7 @@ fn held_outside_compute(
     zoned: &FxHashSet<String>,
 ) -> [FxHashSet<String>; 3] {
     let outside: FxHashMap<&str, Vec<&GraphNode>> = project
-        .definitions
-        .iter_with_facts()
+        .documents_with_library()
         .map(|(key, doc, facts)| {
             let nodes_at = |places: &[usize]| -> Vec<&GraphNode> {
                 places
@@ -1001,7 +1000,7 @@ fn holding_through_groups(
 ) -> FxHashSet<String> {
     while !holding.is_empty() {
         let before = holding.len();
-        for (key, doc) in &project.definitions {
+        for (key, doc, _) in project.documents_with_library() {
             if !holding.contains(key) && doc.group_refs().any(|r| holding.contains(r)) {
                 holding.insert(key.clone());
             }

@@ -573,13 +573,13 @@ impl Env<'_> {
                     .input_type(handle)
             };
             let reference = node.definition_ref()?;
-            match self.project.definitions.facts_of(reference) {
+            match self.project.facts_of_key(reference) {
                 Some(facts) => {
                     let key = complete_bindings(&def.type_variables, &bindings)
                         .into_values()
                         .collect();
                     facts.inferred_output(key, handle, work_out, || {
-                        self.project.definitions.calls_only_the_library(reference)
+                        self.project.calls_only_the_library(reference)
                     })
                 }
                 None => work_out(),

@@ -184,7 +184,8 @@ fn projects_round_trip_through_json() {
     g.set(&sin, "e", 0.25);
     let json = g.model.project().to_json();
     let loaded = crate::graph::GraphProject::from_json(&json).expect("loads");
-    assert_eq!(&loaded, g.model.project());
+    // The model holds the whole library, and a loaded project what it reaches of it.
+    assert_eq!(GraphModel::new(loaded).project(), g.model.project());
 }
 
 #[test]

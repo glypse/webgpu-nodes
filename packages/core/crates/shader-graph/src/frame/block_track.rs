@@ -352,7 +352,7 @@ struct LiveHold {
 /// Whether an Audio In of any definition is set to the microphone: a project without one
 /// has no live tier to lower.
 pub fn uses_microphone(project: &GraphProject) -> bool {
-    project.definitions.values().any(|definition| {
+    project.documents_with_library().any(|(_, definition, _)| {
         definition.nodes().iter().any(|node| {
             node.is(AUDIO_IN)
                 && node.data.settings.get("source").map(String::as_str) == Some("microphone")

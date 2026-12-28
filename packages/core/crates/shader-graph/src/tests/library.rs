@@ -2,9 +2,11 @@ use std::sync::Arc;
 
 use rustc_hash::FxHashSet;
 
-use crate::catalog::{EntryKind, add_menu_entries};
+use crate::catalog::{EntryKind, Pending, add_menu_entries, connectable_entries};
 use crate::codegen::Program;
-use crate::graph::{Connection, GraphIssue, GraphModel, GraphProject, LoadError, Point, ROOT_ID};
+use crate::graph::{
+    Connection, GraphIssue, GraphModel, GraphProject, IdSource, LoadError, Point, ROOT_ID,
+};
 use crate::library::{self, entries, is_library_ref};
 use crate::testing::TestGraph;
 use crate::types::{HandleType, WgslType};
@@ -453,4 +455,120 @@ fn projects_share_the_library_documents_until_one_changes_its_copy() {
         entry.definition.label.as_deref(),
         Some(entry.label.as_str())
     );
+}
+
+/// A project calling `reference` once, from the JSON a model saves.
+fn project_calling(reference: &str) -> String {
+    let mut model = GraphModel::with_ids(GraphProject::default(), IdSource::sequential());
+    model
+        .add_group_instance(reference, Point::default())
+        .expect("the group is placed");
+    model.project().to_json()
+}
+
+#[test]
+fn a_project_loaded_from_json_holds_what_it_reaches_and_answers_as_the_whole_library() {
+    let near = entries()
+        .iter()
+        .find(|e| e.id == "std-color")
+        .expect("the library has std-color");
+    let far = entries()
+        .iter()
+        .find(|e| e.id == "std-pixel-sort")
+        .expect("the library has std-pixel-sort");
+    let json = project_calling(&near.reference);
+
+    let loaded = GraphProject::from_json(&json).expect("loads");
+    assert!(loaded.definitions.contains_key(&near.reference));
+    assert!(!loaded.definitions.contains_key(&far.reference));
+    assert!(loaded.definitions.len() < entries().len() / 2);
+    assert!(loaded.document(&far.reference) == Some(&*far.definition));
+    // What it holds of the library is the library's own, never a copy.
+    for key in loaded.definitions.keys().filter(|k| is_library_ref(k)) {
+        assert!(loaded.definitions.is_librarys(key), "{key} is a copy");
+    }
+
+    let instance = loaded
+        .root()
+        .nodes()
+        .iter()
+        .find(|n| n.group.is_some())
+        .expect("the root holds the instance")
+        .id
+        .clone();
+    let reached = GraphModel::with_ids_replacing_reached(loaded, IdSource::sequential(), &[]);
+    let whole = GraphModel::with_ids_replacing(
+        GraphProject::from_json(&json).expect("loads"),
+        IdSource::sequential(),
+        &[],
+    );
+    assert!(whole.project().definitions.contains_key(&far.reference));
+
+    let reached_menu = add_menu_entries(&reached);
+    let menu = add_menu_entries(&whole);
+    assert_eq!(
+        reached_menu.iter().map(|e| &e.key).collect::<Vec<_>>(),
+        menu.iter().map(|e| &e.key).collect::<Vec<_>>(),
+    );
+    assert!(reached_menu == menu, "the add menu entries differ");
+    for (handle, from_output) in entry_handles(near) {
+        let pending = Pending {
+            node: instance.clone(),
+            handle,
+            from_output,
+        };
+        assert_eq!(
+            connectable_entries(&reached, &reached_menu, &pending)
+                .iter()
+                .map(|e| &e.key)
+                .collect::<Vec<_>>(),
+            connectable_entries(&whole, &menu, &pending)
+                .iter()
+                .map(|e| &e.key)
+                .collect::<Vec<_>>(),
+            "the connectable entries differ for {pending:?}",
+        );
+    }
+}
+
+/// The handles of a library group as `(id, from_output)`: its outputs, then its inputs.
+fn entry_handles(entry: &library::LibraryEntry) -> Vec<(String, bool)> {
+    let outputs = entry
+        .definition
+        .outputs
+        .iter()
+        .map(|h| (h.id.clone(), true));
+    let inputs = entry
+        .definition
+        .inputs
+        .iter()
+        .map(|h| (h.id.clone(), false));
+    outputs.chain(inputs).collect()
+}
+
+#[test]
+fn placing_a_library_group_the_project_does_not_hold_holds_it_and_undo_and_redo_keep_it() {
+    let near = entries()
+        .iter()
+        .find(|e| e.id == "std-color")
+        .expect("the library has std-color");
+    let far = entries()
+        .iter()
+        .find(|e| e.id == "std-pixel-sort")
+        .expect("the library has std-pixel-sort");
+    let loaded = GraphProject::from_json(&project_calling(&near.reference)).expect("loads");
+    let mut model = GraphModel::with_ids_replacing_reached(loaded, IdSource::Random, &[]);
+    assert!(!model.project().definitions.contains_key(&far.reference));
+
+    let placed = model
+        .add_group_instance(&far.reference, Point::default())
+        .expect("the unheld group is placed");
+    assert!(model.project().definitions.contains_key(&far.reference));
+    assert!(model.root().node(&placed).is_some());
+
+    assert!(model.undo());
+    assert!(model.root().node(&placed).is_none());
+    assert!(model.redo());
+    assert!(model.root().node(&placed).is_some());
+    assert!(model.project().definitions.contains_key(&far.reference));
 }
