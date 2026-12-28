@@ -73,7 +73,7 @@ By share of an edit, biggest first. The shares are of a new link, at the commit 
 
 In WebAssembly, large: `frame()` (lowering) 0.8, `player()` 1.05 (`to_player_plan` 0.4 and `Player::load` about 1.5 natively), the JSON parse 0.7 (230 KB on large, 412 KB on demo, for every link), the wire text 0.5.
 
-- **A plan delta on the wire.** Send and parse only the passes that changed, the TypeScript side keeping parsed passes by key. Saves most of the parse and part of the writing, about 1 ms on large. Needs runtime changes (`packages/core/src/wasm/render-plan.ts`, `plan.ts`, and the runtime's compile cache). Medium risk: a pass the front end holds must be the pass the core means.
+- **Done: a plan delta on the wire.** The core writes a pass the front end holds as `{"kept":serial}` (`codegen/wire.rs`, `render_plan_wire_text_shared`), and `renderPlanOf` (`model.ts`) puts back the object it holds. If either side fails in between, both forget. Measured on a quiet machine, three alternating runs, `renderPlan` of a new link: demo 13.56 to 13.40 ms, large 10.5 both. Parsing was a smaller part than the 0.7 ms above suggested.
 - **Reuse the player's plan nodes a link leaves alone** (`to_player_plan_lowered`, `Player::load`). Needs a plan node the loader can share. About 1 ms on large.
 - **A generated decoder** for the player's plan format instead of serde, and its schedule step. Mostly a size and start-up gain; for edits, part of `Player::load`.
 - **`frame_reuse`** inside lowering is about 1 ms on large. It read 0.71 before the last change and 1.0 after, and the cause was not found.

@@ -95,6 +95,8 @@ pub struct Core {
     model: GraphModel,
     text_reads: std::cell::RefCell<Option<group_text_analysis::TextReads>>,
     rebuilds: group_text::edit::Rebuilds,
+    /// The serials of the passes in the last plan `render_plan_parts` gave out, which the front end holds.
+    shared_passes: std::cell::RefCell<std::collections::HashSet<u64>>,
 }
 
 #[wasm_bindgen]
@@ -113,6 +115,7 @@ impl Core {
             model: GraphModel::with_ids_replacing_reached(project, ids, &[]),
             text_reads: std::cell::RefCell::new(None),
             rebuilds: group_text::edit::Rebuilds::default(),
+            shared_passes: std::cell::RefCell::new(std::collections::HashSet::new()),
         })
     }
 
@@ -400,20 +403,40 @@ impl RenderPlanParts {
 #[wasm_bindgen]
 impl Core {
     /// The render plan for `options_json`: the `renderPlan` query's answer, and its frame program.
+    /// `whole` writes every pass in full, as the text the plan's fixtures key on. Otherwise a pass
+    /// the front end got in the last plan given out this way is written as `{"kept":serial}`, and the
+    /// rest carry their `serial`: the front end keeps the passes it has (see `forgetPasses`).
     #[wasm_bindgen(js_name = renderPlanParts)]
-    pub fn render_plan_parts(&self, options_json: &str) -> Result<RenderPlanParts, JsError> {
+    pub fn render_plan_parts(
+        &self,
+        options_json: &str,
+        whole: bool,
+    ) -> Result<RenderPlanParts, JsError> {
         let options: PlanOptions = parse(options_json, "the plan options")?;
-        let (plan, json) = self
+        let options = ShaderOptions {
+            glsl: options.glsl,
+            uniform_scopes: options.uniform_scopes,
+            interface_only: options.interface_only,
+            no_folding: options.no_folding,
+            no_hoisting: options.no_hoisting,
+        };
+        if whole {
+            let (plan, json) = self.model.render_plan_text(&options).map_err(js_error)?;
+            return Ok(RenderPlanParts { json, plan });
+        }
+        let (plan, json, serials) = self
             .model
-            .render_plan_text(&ShaderOptions {
-                glsl: options.glsl,
-                uniform_scopes: options.uniform_scopes,
-                interface_only: options.interface_only,
-                no_folding: options.no_folding,
-                no_hoisting: options.no_hoisting,
-            })
+            .render_plan_shared_text(&options, &self.shared_passes.borrow())
             .map_err(js_error)?;
+        *self.shared_passes.borrow_mut() = serials.into_iter().collect();
         Ok(RenderPlanParts { json, plan })
+    }
+
+    /// Forgets the passes the front end holds, so the next plan is written whole: for a front end
+    /// that failed to take the last plan given out.
+    #[wasm_bindgen(js_name = forgetPasses)]
+    pub fn forget_passes(&self) {
+        self.shared_passes.borrow_mut().clear();
     }
 
     /// Drops the plan the core let go of last: called when the caller is idle, after its answers.

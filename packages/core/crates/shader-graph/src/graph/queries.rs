@@ -39,7 +39,7 @@ use crate::codegen::{
     CodegenGraph, IgnoredValues, RenderPlan, ShaderOptions, UniformId, UniformValue,
     editable_scopes, generate_render_plan_reusing, has_curve_step, plan_uniform_pairs,
     plan_uniforms_text, reachable_shader_hash, reachable_shader_hash_of, render_plan_wire_json,
-    render_plan_wire_text, uniform_input_value, uniform_node,
+    render_plan_wire_text, render_plan_wire_text_shared, uniform_input_value, uniform_node,
 };
 use crate::evaluate::{Clock, EvalOptions, evaluate_with};
 use crate::frame::FrameValueAnalysis;
@@ -1362,6 +1362,21 @@ impl GraphModel {
             .map_err(|e| QueryError::Serialise(e.to_string()))?;
         let text = cached.json.get_or_init(|| text).clone();
         Ok((cached, text))
+    }
+
+    /// `render_plan_text` for a front end holding the passes of the plan it was given last, by
+    /// serial: the text leaves those out, and the serials of every pass of this plan come back
+    /// with it (see `render_plan_wire_text_shared`).
+    pub fn render_plan_shared_text(
+        &self,
+        options: &ShaderOptions,
+        kept: &std::collections::HashSet<u64>,
+    ) -> Result<(Rc<CachedPlan>, String, Vec<u64>), QueryError> {
+        let cached = self.render_plan(options)?;
+        *cached.reported.borrow_mut() = cached.generated.clone();
+        let (text, serials) = render_plan_wire_text_shared(&cached.plan, kept)
+            .map_err(|e| QueryError::Serialise(e.to_string()))?;
+        Ok((cached, text, serials))
     }
 
     /// The targets the project can't run on, and why: derived from the plan the

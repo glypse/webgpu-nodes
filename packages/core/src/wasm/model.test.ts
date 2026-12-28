@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-import { GraphModel } from "./model";
+import { GraphModel, type ShaderOptions } from "./model";
+import type { PlanNode } from "./plan";
+import { freeFrameProgram } from "./runtime";
 import { defaultScene } from "./static";
+import type { GraphProject } from "./wire";
+
+const DEMO = JSON.parse(
+	readFileSync(join(import.meta.dir, "../../../../fixtures/perf/demo.json"), "utf8"),
+) as GraphProject;
 
 const AT = { x: 0, y: 0 };
 
@@ -177,5 +186,106 @@ describe("standard-library documents", () => {
 		expect(model.replaceProject(saved).ok).toBe(true);
 
 		expect(model.root.nodesById.get(id)?.measured).toEqual(measured);
+	});
+});
+
+describe("the plan's passes, shared with the last plan", () => {
+	/** The two targets, whose passes differ: neither's plan keeps the other's render passes. */
+	function targets(model: GraphModel): [ShaderOptions, ShaderOptions] {
+		const uniformScopes = model.editableScopes();
+		return [{ uniformScopes }, { uniformScopes, glsl: true }];
+	}
+
+	/** Freezes every object reachable from `value`, so that a write to a shared pass throws. */
+	function deepFreeze(value: unknown): void {
+		if (typeof value !== "object" || value === null || Object.isFrozen(value)) return;
+		Object.freeze(value);
+		for (const child of Object.values(value)) deepFreeze(child);
+	}
+
+	/** The plan `renderPlan` gives out equals the parse of the whole text the core writes for it. */
+	function expectWholePlan(model: GraphModel, options: ShaderOptions): PlanNode[] {
+		const plan = model.renderPlan(options);
+		deepFreeze(plan.passes);
+		const { text } = model.renderPlanText(options);
+		const whole = JSON.parse(text.plan) as Pick<
+			typeof plan,
+			"resources" | "passes" | "uniforms"
+		>;
+		expect(plan.passes).toEqual(whole.passes);
+		expect(plan.resources).toEqual(whole.resources);
+		expect(plan.uniforms).toEqual(whole.uniforms);
+		freeFrameProgram(plan.frame);
+		plan.player.free();
+		return plan.passes;
+	}
+
+	function demoModel(): GraphModel {
+		return new GraphModel(structuredClone(DEMO));
+	}
+
+	/** Runs 30 edits of the demo, calling `check` after each. */
+	function editDemo(check: (model: GraphModel) => void) {
+		const model = demoModel();
+		const declare = model.root.nodes.find((n) => n.type === "declare")?.id;
+		if (!declare) throw new Error("the demo has no declare node");
+		const [edge] = model.root.edges;
+		if (!edge) throw new Error("the demo has no link");
+		for (let step = 0; step < 30; step++) {
+			switch (step % 5) {
+				case 0:
+					add(model, "sin");
+					break;
+				case 1:
+					model.apply({
+						kind: "setInputValue",
+						args: { nodeId: declare, input: "x", value: step % 2 ? 0.75 : 0.25 },
+					});
+					break;
+				case 2:
+					model.apply({ kind: "deleteNodes", args: { nodeIds: [edge.target] } });
+					break;
+				case 3:
+					model.apply({ kind: "undo" });
+					break;
+				default:
+					model.apply({ kind: "undo" });
+					break;
+			}
+			check(model);
+		}
+		model.dispose();
+	}
+
+	test("over edits, a plan equals the whole text and keeps the passes an edit leaves alone", () => {
+		let last = new Set<PlanNode>();
+		let kept = 0;
+		let made = 0;
+		editDemo((model) => {
+			const passes = expectWholePlan(model, targets(model)[0]);
+			for (const pass of passes) {
+				if (last.has(pass)) kept++;
+				else made++;
+			}
+			last = new Set(passes);
+		});
+		expect(kept).toBeGreaterThan(made);
+	});
+
+	test("over edits, plans of the two targets in turn equal the whole text", () => {
+		editDemo((model) => {
+			for (const options of targets(model)) expectWholePlan(model, options);
+		});
+	});
+
+	test("a plan the front end couldn't take is an error once, and the next one is whole", () => {
+		const model = demoModel();
+		const [wgsl] = targets(model);
+		expectWholePlan(model, wgsl);
+		// As if the front end had lost the passes the core counts on.
+		(model as unknown as { heldPasses: Map<number, unknown> }).heldPasses = new Map();
+		expect(() => model.renderPlan(wgsl)).toThrow("which no plan given out holds");
+		expectWholePlan(model, wgsl);
+		model.dispose();
 	});
 });

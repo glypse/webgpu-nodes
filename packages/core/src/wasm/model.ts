@@ -27,7 +27,7 @@ import type { InputValue, NodeData } from "../types/node-data";
 import type { SocketType } from "../types/values";
 import { core } from "./init";
 import { layOutGraphs, type PrintJob, printTexts } from "./modules";
-import type { SocketRef, UniformValue } from "./plan";
+import type { CopyDecl, LoopDecl, PassDecl, PlanNode, SocketRef, UniformValue } from "./plan";
 import type { RenderPlan } from "./render-plan";
 import { defaultScreen, defaultSettings, standardLibrary } from "./static";
 import type {
@@ -329,6 +329,8 @@ export class GraphModel {
 	private readonly handle: CoreHandle;
 	private disposed = false;
 	private releasePending = false;
+	/** The passes of the last plan `renderPlan` gave out, by the serial the core names them with. */
+	private heldPasses = new Map<number, PassDecl>();
 
 	/**
 	 * Bumped by a patch that changed anything but nodes' positions, input
@@ -1439,19 +1441,35 @@ export class GraphModel {
 		return { plan, text: { plan: text.plan, frame: text.frame ?? "" } };
 	}
 
-	/** The frame program's JSON is 7 MB on a large project: written only when `withFrameJson`. */
+	/**
+	 * The plan's passes are written whole when `withText` is set, else the ones `heldPasses` holds
+	 * come back as they are: the core names them by serial. The frame program's JSON is 7 MB on a
+	 * large project: written only when `withText`.
+	 */
 	private renderPlanOf(
 		options: ShaderOptions,
-		withFrameJson: boolean,
+		withText: boolean,
 	): { plan: RenderPlan; text: { plan: string; frame?: string } } {
-		const parts = this.handle.renderPlanParts(JSON.stringify(options));
+		const parts = this.handle.renderPlanParts(JSON.stringify(options), withText);
 		try {
 			const json = parts.takeJson();
-			const plan = JSON.parse(json) as Omit<RenderPlan, "frame" | "player">;
-			return {
-				plan: { ...plan, frame: parts.frame(), player: parts.player() },
-				text: { plan: json, frame: withFrameJson ? parts.frameJson() : undefined },
+			const wire = JSON.parse(json) as Omit<RenderPlan, "frame" | "player" | "passes"> & {
+				passes: WirePlanNode[];
 			};
+			const held = new Map<number, PassDecl>();
+			const passes = resolvePasses(wire.passes, withText ? new Map() : this.heldPasses, held);
+			const plan = { ...wire, passes, frame: parts.frame(), player: parts.player() };
+			const text = { plan: json, frame: withText ? parts.frameJson() : undefined };
+			// Taken once the caller has its plan. A failure after the core gave it out forgets the
+			// passes on both sides.
+			if (!withText) this.heldPasses = held;
+			return { plan, text };
+		} catch (error) {
+			if (!withText) {
+				this.heldPasses = new Map();
+				this.handle.forgetPasses();
+			}
+			throw error;
 		} finally {
 			parts.free();
 			this.releaseWhenIdle();
@@ -1950,4 +1968,50 @@ function mergeById<T extends { id: string }>(
 		}
 	}
 	return merged;
+}
+
+/** A plan's node as the core's plan JSON has it: a pass with its `serial` when new, `kept` when the front end holds it. */
+type WirePlanNode =
+	| { kept: number }
+	| (PassDecl & { serial?: number })
+	| (Omit<LoopDecl, "start" | "body" | "next"> & {
+			start: WirePlanNode[];
+			body: WirePlanNode[];
+			next: WirePlanNode[];
+	  })
+	| CopyDecl;
+
+/**
+ * The plan's nodes with each pass resolved: a `kept` pass is the object `held` has for it, a new
+ * one loses its `serial` and is recorded in `held`. Throws when `held` lacks a pass the core kept.
+ */
+function resolvePasses(
+	nodes: WirePlanNode[],
+	held: ReadonlyMap<number, PassDecl>,
+	seen: Map<number, PassDecl>,
+): PlanNode[] {
+	return nodes.map((node): PlanNode => {
+		if ("kept" in node) {
+			const pass = held.get(node.kept);
+			if (!pass)
+				throw new Error(
+					`the core kept pass ${String(node.kept)}, which no plan given out holds`,
+				);
+			seen.set(node.kept, pass);
+			return pass;
+		}
+		if (node.kind === "loop") {
+			return {
+				...node,
+				start: resolvePasses(node.start, held, seen),
+				body: resolvePasses(node.body, held, seen),
+				next: resolvePasses(node.next, held, seen),
+			};
+		}
+		if (node.kind === "copy") return node;
+		if (node.serial === undefined) return node;
+		const { serial, ...pass } = node;
+		seen.set(serial, pass);
+		return pass;
+	});
 }

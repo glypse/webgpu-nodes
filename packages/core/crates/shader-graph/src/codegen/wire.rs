@@ -1,12 +1,17 @@
 //! A render plan as the runtime reads it: the field names and shapes the
 //! runtime package consumes. Frame programs serialise themselves (`FrameProgram`).
 
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{Map, Value, json};
 
 use super::glsl::GlslProgram;
 use super::literals::{UniformInput, UniformValue};
-use super::plan::{CopyDecl, LoopDecl, LoopItem, PassDecl, PlanNode, RenderPlan, ResourceDecl};
+use super::plan::{
+    CopyDecl, LoopDecl, LoopItem, PassDecl, PlanNode, RenderPlan, ResourceDecl, WrittenPass,
+};
 use super::program::{
     BufferAccess, ComputeDomain, ComputeProgram, DomainSource, PassProgram, ProgramBuffer,
     ProgramSampler, ProgramStorage, ProgramTexture, ShaderProgram, UniformBlock, UniformField,
@@ -38,28 +43,62 @@ pub fn render_plan_wire_json(plan: &RenderPlan) -> Value {
     })
 }
 
+/// The serial the next pass's text takes when it is first written. Serials are unique in the process.
+static NEXT_SERIAL: AtomicU64 = AtomicU64::new(1);
+
 /// `render_plan_wire_json` as text, each pass's written once and shared by
 /// the plans reusing it.
 pub fn render_plan_wire_text(plan: &RenderPlan) -> serde_json::Result<String> {
+    Ok(plan_wire_text(plan, None)?.0)
+}
+
+/// `render_plan_wire_text` for a front end that holds the passes of an earlier plan by serial:
+/// a pass whose serial is in `kept` is written as `{"kept":<serial>}`, any other with its
+/// `"serial":<serial>` as its first field. Also returns the serial of every pass the plan
+/// names, which the front end holds once it has this text.
+pub fn render_plan_wire_text_shared(
+    plan: &RenderPlan,
+    kept: &HashSet<u64>,
+) -> serde_json::Result<(String, Vec<u64>)> {
+    plan_wire_text(plan, Some(kept))
+}
+
+fn plan_wire_text(
+    plan: &RenderPlan,
+    kept: Option<&HashSet<u64>>,
+) -> serde_json::Result<(String, Vec<u64>)> {
     let mut out = String::from("{\"resources\":");
     out.push_str(&serde_json::to_string(
         &plan.resources.iter().map(resource_json).collect::<Vec<_>>(),
     )?);
     out.push_str(",\"passes\":");
-    write_nodes(&mut out, &plan.passes)?;
+    let mut passes = Passes {
+        kept,
+        serials: Vec::new(),
+    };
+    write_nodes(&mut out, &plan.passes, &mut passes)?;
     out.push_str(",\"uniforms\":");
     out.push_str(&serde_json::to_string(&UniformsWire(plan))?);
     out.push('}');
-    Ok(out)
+    Ok((out, passes.serials))
 }
 
-/// A pass's JSON, written once.
-fn pass_text(pass: &PassDecl) -> serde_json::Result<&str> {
+/// How the passes of a plan's text are written: whole, or shared with a front end that holds some.
+struct Passes<'a> {
+    /// The serials the front end holds; `None` writes every pass whole, with no serial.
+    kept: Option<&'a HashSet<u64>>,
+    /// Every pass's serial, collected when `kept` is set.
+    serials: Vec<u64>,
+}
+
+/// A pass's wire text, written once, with its serial.
+fn pass_written(pass: &PassDecl) -> serde_json::Result<&WrittenPass> {
     Ok(match pass.wire.0.get() {
-        Some(text) => text,
+        Some(written) => written,
         None => {
             let text = serde_json::to_string(&PassWire(pass))?;
-            pass.wire.0.get_or_init(|| text)
+            let serial = NEXT_SERIAL.fetch_add(1, Ordering::Relaxed);
+            pass.wire.0.get_or_init(|| WrittenPass { serial, text })
         }
     })
 }
@@ -377,7 +416,11 @@ pub(super) fn steps_named_by_resource(resource: &ResourceDecl, out: &mut Vec<usi
     out.extend(found);
 }
 
-fn write_nodes(out: &mut String, nodes: &[PlanNode]) -> serde_json::Result<()> {
+fn write_nodes(
+    out: &mut String,
+    nodes: &[PlanNode],
+    passes: &mut Passes<'_>,
+) -> serde_json::Result<()> {
     out.push('[');
     for (i, node) in nodes.iter().enumerate() {
         if i > 0 {
@@ -385,7 +428,27 @@ fn write_nodes(out: &mut String, nodes: &[PlanNode]) -> serde_json::Result<()> {
         }
         match node {
             PlanNode::Pass(pass) => {
-                out.push_str(pass_text(pass)?);
+                let written = pass_written(pass)?;
+                match passes.kept {
+                    None => out.push_str(&written.text),
+                    Some(kept) => {
+                        passes.serials.push(written.serial);
+                        if kept.contains(&written.serial) {
+                            out.push_str("{\"kept\":");
+                            out.push_str(&written.serial.to_string());
+                            out.push('}');
+                        } else {
+                            out.push_str("{\"serial\":");
+                            out.push_str(&written.serial.to_string());
+                            // The text's own object, without its opening brace.
+                            let body = &written.text[1..];
+                            if body.len() > 1 {
+                                out.push(',');
+                            }
+                            out.push_str(body);
+                        }
+                    }
+                }
             }
             PlanNode::Loop(decl) => {
                 let mut head = serde_json::to_string(&loop_head_json(decl))?;
@@ -399,7 +462,7 @@ fn write_nodes(out: &mut String, nodes: &[PlanNode]) -> serde_json::Result<()> {
                     out.push_str(",\"");
                     out.push_str(key);
                     out.push_str("\":");
-                    write_nodes(out, list)?;
+                    write_nodes(out, list, passes)?;
                 }
                 out.push('}');
             }

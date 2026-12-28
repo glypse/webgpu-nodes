@@ -187,7 +187,17 @@ pub struct PassDecl {
 
 /// Text written once and shared, and the steps of the frame program it names. Derived, so it never makes two passes differ.
 #[derive(Clone, Debug, Default)]
-pub struct WireText(pub Rc<OnceCell<String>>, pub Rc<OnceCell<Box<[usize]>>>);
+pub struct WireText(
+    pub Rc<OnceCell<WrittenPass>>,
+    pub Rc<OnceCell<Box<[usize]>>>,
+);
+
+/// A pass's wire JSON as written, and the serial that names it to a front end holding it.
+#[derive(Debug)]
+pub struct WrittenPass {
+    pub serial: u64,
+    pub text: String,
+}
 
 impl PartialEq for WireText {
     fn eq(&self, _: &Self) -> bool {
