@@ -843,7 +843,12 @@ impl GraphModel {
 /// reads from the model. The earlier ones are there for undo and redo, and
 /// edits that go back to a graph seen a moment ago.
 #[derive(Default)]
-pub struct PlanCache(RefCell<Vec<CachedPlanEntry>>);
+pub struct PlanCache(
+    RefCell<Vec<CachedPlanEntry>>,
+    /// The plan let go of last, dropped by `GraphModel::release_retired_plan` when the caller is
+    /// idle, not by the plan that let it go: freeing a graph is work the next answer should not wait on.
+    RefCell<Option<CachedPlanEntry>>,
+);
 
 impl PlanCache {
     /// The latest plan made.
@@ -1280,8 +1285,23 @@ impl GraphModel {
                 plan: plan.clone(),
             },
         );
-        cached.truncate(PLANS_KEPT);
+        // At most one plan is let go per call, and it is held until the caller is idle. A second
+        // one let go before then is dropped now: the cache never holds more than one of them.
+        let kept = PLANS_KEPT.min(cached.len());
+        let let_go = cached.split_off(kept);
+        drop(cached);
+        for entry in let_go {
+            let held = self.plans.1.replace(Some(entry));
+            drop(held);
+        }
         Ok(plan)
+    }
+
+    /// Drops the plan the cache let go of last, which the plans kept do not hold. A front end calls
+    /// it when it is idle, after the answers it waited for.
+    pub fn release_retired_plan(&self) {
+        let held = self.plans.1.take();
+        drop(held);
     }
 
     /// The render plan for `options`, and the `renderPlan` query's answer, which is kept with it.

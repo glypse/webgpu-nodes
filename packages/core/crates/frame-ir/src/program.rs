@@ -156,7 +156,7 @@ impl In {
 
 /// A value of one of a step's outputs: its register, and which component of
 /// the program's values it reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Ref {
     pub step: u32,

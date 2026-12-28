@@ -469,6 +469,8 @@ impl Player {
         let program: Rc<Program> = program.into();
         let mut passes: Vec<Option<PassInfo>> = vec![None; plan.passes as usize];
         let mut loop_names = vec![String::new(); plan.loops as usize];
+        let mut schedules: std::collections::HashMap<Vec<Ref>, Rc<Schedule>> =
+            std::collections::HashMap::new();
         visit(&plan.nodes, &mut |node| match node {
             Visit::Pass(pass) => {
                 let Some(slot) = passes.get_mut(pass.index as usize) else {
@@ -512,7 +514,16 @@ impl Player {
                         component: r.component,
                     })
                     .collect();
-                let schedule = Rc::new(program.schedule(&refs));
+                // The schedule is a function of the program and the refs alone: passes reading the
+                // same values share it.
+                let schedule = match schedules.get(&refs) {
+                    Some(known) => Rc::clone(known),
+                    None => {
+                        let made = Rc::new(program.schedule(&refs));
+                        schedules.insert(refs.clone(), Rc::clone(&made));
+                        made
+                    }
+                };
                 let levels = pass
                     .bindings
                     .iter()

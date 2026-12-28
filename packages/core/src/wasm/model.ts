@@ -327,6 +327,8 @@ export class GraphModel {
 	readonly history: ModelHistory;
 	private readonly counts: HistoryCounts;
 	private readonly handle: CoreHandle;
+	private disposed = false;
+	private releasePending = false;
 
 	/**
 	 * Bumped by a patch that changed anything but nodes' positions, input
@@ -751,7 +753,16 @@ export class GraphModel {
 	 * models can exhaust the WebAssembly memory before then.
 	 */
 	dispose() {
+		this.disposed = true;
 		this.handle.free();
+	}
+
+	/**
+	 * Drops the plan the core let go of last. Called when the caller is idle: `renderPlan`
+	 * schedules it once the answer is given.
+	 */
+	releaseRetiredPlan(): void {
+		this.handle.releaseRetiredPlan();
 	}
 
 	getProjectJson(): string {
@@ -1438,7 +1449,18 @@ export class GraphModel {
 			};
 		} finally {
 			parts.free();
+			this.releaseWhenIdle();
 		}
+	}
+
+	/** Releases the core's retired plan once the caller has had its answer, in a later task. */
+	private releaseWhenIdle() {
+		if (this.releasePending) return;
+		this.releasePending = true;
+		setTimeout(() => {
+			this.releasePending = false;
+			if (!this.disposed) this.releaseRetiredPlan();
+		}, 0);
 	}
 
 	planUniforms(options: ShaderOptions = {}): Record<string, UniformValue> {

@@ -457,6 +457,8 @@ fn codegen_after_an_edit_timings() {
             }
             model.undo();
             model.render_plan(&options).expect("the plan generates");
+            // The editor is idle between edits: the plan the cache let go of is dropped then.
+            model.release_retired_plan();
         }
         report(
             &format!("{name}: plan after a new link (model.render_plan)"),

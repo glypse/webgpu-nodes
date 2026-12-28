@@ -252,11 +252,19 @@ pub(super) fn holds_frame_source(project: &GraphProject, key: &str) -> bool {
 /// answer being a function of the project's definitions, which don't change during a plan.
 #[derive(Default)]
 pub struct AskedMemo<'g> {
-    instances: RefCell<FxHashMap<usize, Rc<AskedInstance<'g>>>>,
-    /// The last path asked about, which the next question mostly is of too.
-    last: RefCell<Option<(usize, Rc<AskedInstance<'g>>)>>,
+    /// By the path's `Rc` address, the fast path: a pass's own path is asked of again and again.
+    /// The `Rc` is held with the answer, so the address stays the path's.
+    by_address: RefCell<FxHashMap<usize, PathAnswer<'g>>>,
+    /// By the path's content: passes made from different plans hold equal paths in different `Rc`s.
+    by_content: RefCell<FxHashMap<Rc<[String]>, Rc<AskedInstance<'g>>>>,
+    /// The last path asked about, which the next question mostly is of too. Its `Rc` is held, so
+    /// `Rc::ptr_eq` is a sure answer.
+    last: RefCell<Option<PathAnswer<'g>>>,
     sourced: RefCell<FxHashMap<Rc<str>, bool>>,
 }
+
+/// A path asked about, held with the answer for it.
+type PathAnswer<'g> = (Rc<[String]>, Rc<AskedInstance<'g>>);
 
 /// An instance a kept pass asked about.
 pub(super) struct AskedInstance<'g> {
@@ -275,15 +283,24 @@ impl<'g> AskedMemo<'g> {
         frame: &FrameCompiler<'g>,
         path: &Rc<[String]>,
     ) -> Rc<AskedInstance<'g>> {
-        let at = Rc::as_ptr(path).cast::<String>() as usize;
         if let Some((last, known)) = &*self.last.borrow()
-            && *last == at
+            && Rc::ptr_eq(last, path)
         {
             return known.clone();
         }
-        if let Some(known) = self.instances.borrow().get(&at) {
-            *self.last.borrow_mut() = Some((at, known.clone()));
-            return known.clone();
+        let address = Rc::as_ptr(path).cast::<String>() as usize;
+        if let Some((_, known)) = self.by_address.borrow().get(&address) {
+            let known = known.clone();
+            *self.last.borrow_mut() = Some((path.clone(), known.clone()));
+            return known;
+        }
+        let known = self.by_content.borrow().get(&path[..]).cloned();
+        if let Some(known) = known {
+            self.by_address
+                .borrow_mut()
+                .insert(address, (path.clone(), known.clone()));
+            *self.last.borrow_mut() = Some((path.clone(), known.clone()));
+            return known;
         }
         let instance = sources.instance(path);
         let identical = instance
@@ -294,8 +311,13 @@ impl<'g> AskedMemo<'g> {
             instance,
             identical,
         });
-        self.instances.borrow_mut().insert(at, found.clone());
-        *self.last.borrow_mut() = Some((at, found.clone()));
+        self.by_content
+            .borrow_mut()
+            .insert(path.clone(), found.clone());
+        self.by_address
+            .borrow_mut()
+            .insert(address, (path.clone(), found.clone()));
+        *self.last.borrow_mut() = Some((path.clone(), found.clone()));
         found
     }
 

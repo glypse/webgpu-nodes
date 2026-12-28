@@ -456,6 +456,9 @@ fn check(model: &GraphModel, what: &str) -> bool {
             &c[from..(at + 3000).min(c.len())]
         );
     }
+    // The editor is idle after each answer: the plan the cache let go of is dropped then, and the
+    // next checks reuse what is kept.
+    model.release_retired_plan();
     true
 }
 

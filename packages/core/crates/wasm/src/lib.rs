@@ -416,6 +416,12 @@ impl Core {
             .map_err(js_error)?;
         Ok(RenderPlanParts { json, plan })
     }
+
+    /// Drops the plan the core let go of last: called when the caller is idle, after its answers.
+    #[wasm_bindgen(js_name = releaseRetiredPlan)]
+    pub fn release_retired_plan(&self) {
+        self.model.release_retired_plan();
+    }
 }
 
 #[wasm_bindgen]

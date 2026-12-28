@@ -109,6 +109,8 @@ class Editor {
 			return;
 		}
 		const plan = this.lap("renderPlan", () => model.renderPlan({ uniformScopes }));
+		// The editor is idle between edits: the plan the core let go of is dropped then, not timed.
+		model.releaseRetiredPlan();
 		const previous = this.shown;
 		if (previous)
 			this.lap("freeFrameProgram", () => {
