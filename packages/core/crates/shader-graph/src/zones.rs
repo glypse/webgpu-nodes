@@ -701,6 +701,44 @@ pub fn cached_zone_analysis_of(
     cached_zone_analysis_stamped(resolver, project, doc, options, stamp)
 }
 
+/// The analysis of the project's root as `analyze_zones` gives it, without the workgroup
+/// checks. A root holding no workgroup memory is left as it is by `analyze_zones_checked`, so
+/// then the analysis is the one the plan's instances want, and is kept for them, or found
+/// where they kept it already. `None` for a root that does hold some, or has changes.
+pub fn root_analysis_unchecked(
+    project: &GraphProject,
+    options: &ZoneOptions,
+) -> Option<std::rc::Rc<ZoneAnalysis>> {
+    let root = project.root();
+    if root.has_changes()
+        || root
+            .nodes()
+            .iter()
+            .any(|n| crate::compute::holds_workgroup_memory(n, options))
+    {
+        return None;
+    }
+    let (born, revision) = project.doc_stamp(crate::graph::ROOT_ID)?;
+    let stamp = (born, revision, options_digest(project, options));
+    let key = std::ptr::from_ref(root) as usize;
+    if !is_root(project, root) {
+        return None;
+    }
+    if let Some(found) = project.handles.zones.borrow().get(&key)
+        && found.2 == Some(stamp)
+    {
+        return Some(found.1.clone());
+    }
+    let fingerprint = zone_fingerprint(root, options, true);
+    let analysis = std::rc::Rc::new(analyze_zones(root.nodes(), root.edges(), options, true));
+    project
+        .handles
+        .zones
+        .borrow_mut()
+        .insert(key, (fingerprint, analysis.clone(), Some(stamp)));
+    Some(analysis)
+}
+
 fn cached_zone_analysis_stamped(
     resolver: &TypeResolver,
     project: &GraphProject,
@@ -2480,5 +2518,38 @@ mod tests {
             .insert_shared(crate::graph::ROOT_ID.to_owned(), doc.clone());
         let as_root = cached_zone_analysis(&resolver, &project, &doc, &options);
         assert_eq!(as_root.invalid_edges.len(), 1);
+    }
+
+    #[test]
+    fn the_roots_analysis_the_hash_makes_is_the_one_the_plan_finds() {
+        let mut project = GraphProject::default();
+        let root = project.root().clone();
+        let mut nodes = root.nodes().to_vec();
+        nodes.push(node("inv", INVOCATION));
+        nodes.push(node("sink", "read-buffer"));
+        let doc = Arc::new(GraphDocument::from_parts(
+            nodes,
+            vec![edge("inv", "local_index", "sink", "buffer")],
+        ));
+        project.definitions.shift_remove(crate::graph::ROOT_ID);
+        project
+            .definitions
+            .insert_shared(crate::graph::ROOT_ID.to_owned(), doc);
+        let model = crate::graph::GraphModel::new(project);
+        let project = model.project();
+        let options = ZoneOptions::default();
+        let made =
+            root_analysis_unchecked(project, &options).expect("a root with no workgroup memory");
+        assert_eq!(made.invalid_edges.len(), 1);
+        let found = cached_zone_analysis_of(
+            &TypeResolver::new(),
+            project,
+            project.root(),
+            crate::graph::ROOT_ID,
+            &options,
+        );
+        assert!(std::rc::Rc::ptr_eq(&made, &found));
+        let again = root_analysis_unchecked(project, &options).expect("kept");
+        assert!(std::rc::Rc::ptr_eq(&made, &again));
     }
 }

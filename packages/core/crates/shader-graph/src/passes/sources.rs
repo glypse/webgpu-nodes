@@ -423,6 +423,9 @@ struct Shape {
     by_target: Vec<Vec<u32>>,
     /// The node index of each edge's source, `u32::MAX` for a missing one.
     edge_sources: Vec<u32>,
+    /// The node indices of the source and target of each link of the document, by its place in
+    /// it, `u32::MAX` for an end that is no node, and for a link codegen doesn't follow.
+    ends: Vec<(u32, u32)>,
     /// By node index, resolved on first use.
     types: RefCell<Vec<Option<Rc<ResolvedNodeTypes>>>>,
 }
@@ -510,6 +513,17 @@ impl<'g> Instance<'g> {
             .iter()
             .map(|&i| &self.doc.edges()[i as usize])
             .collect()
+    }
+
+    /// The node indices of the source and target of a link this instance follows, `None` for
+    /// an end that is no node of the document, or for a link it doesn't follow.
+    pub fn ends_of(&self, edge: &GraphEdge) -> (Option<usize>, Option<usize>) {
+        let at = self
+            .doc
+            .edge_index_of(edge)
+            .and_then(|at| self.shape().ends.get(at));
+        let node = |i: u32| (i != u32::MAX).then_some(i as usize);
+        at.map_or((None, None), |&(s, t)| (node(s), node(t)))
     }
 
     /// The links into a node, in document order.
@@ -975,14 +989,20 @@ impl<'g> TextureSources<'g> {
             Some(resolved)
         });
         let mut kept: Vec<usize> = Vec::new();
+        let mut ends = vec![(u32::MAX, u32::MAX); doc.edges().len()];
         let mut by_target: Vec<Vec<u32>> = vec![Vec::new(); doc.nodes().len()];
         for (i, e) in doc.edges().iter().enumerate() {
             if zones.invalid_edges.contains(&e.id) || unavailable.contains(&e.id) {
                 continue;
             }
-            if let Some(target) = doc.node_index(&e.target) {
+            let target = doc.node_index(&e.target);
+            if let Some(target) = target {
                 by_target[target].push(kept.len() as u32);
             }
+            ends[i] = (
+                doc.node_index(&e.source).map_or(u32::MAX, |s| s as u32),
+                target.map_or(u32::MAX, |t| t as u32),
+            );
             kept.push(i);
         }
         let edge_sources = kept
@@ -997,6 +1017,7 @@ impl<'g> TextureSources<'g> {
             edges: kept.iter().map(|&i| i as u32).collect(),
             by_target,
             edge_sources,
+            ends,
             types,
         });
         self.shapes.borrow_mut().insert(key, shape.clone());

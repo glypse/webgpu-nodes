@@ -27,7 +27,7 @@ use crate::graph::{
 use crate::nodes::resolve_descriptor;
 use crate::passes::TextureSource;
 use crate::types::{NodeData, NodeDescriptor};
-use crate::zones::{analyze_zones, is_zone_node_type, zone_options};
+use crate::zones::{analyze_zones, is_zone_node_type, root_analysis_unchecked, zone_options};
 
 /// The definitions whose values a user can edit: every unlocked one, the root
 /// included. Making them all uniform scopes keeps the shader independent of
@@ -183,7 +183,9 @@ impl Reach {
             zones.write_str("\u{1e}");
         }
         if root.nodes().iter().any(|n| is_zone_node_type(&n.node_type)) {
-            let analysis = analyze_zones(root.nodes(), root.edges(), &options, true);
+            let analysis = root_analysis_unchecked(project, &options).unwrap_or_else(|| {
+                std::rc::Rc::new(analyze_zones(root.nodes(), root.edges(), &options, true))
+            });
             for &at in &nodes {
                 let id = root.nodes()[at].id.as_str();
                 let zone = analysis.node_zone.get(id).and_then(|z| z.as_deref());

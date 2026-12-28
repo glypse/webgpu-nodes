@@ -775,6 +775,16 @@ impl GraphDocument {
         (offset % size == 0 && at < self.nodes.len()).then_some(at)
     }
 
+    /// The position in `edges()` of a link borrowed from it, found from its address so
+    /// nothing is hashed; `None` for a link of another document.
+    pub fn edge_index_of(&self, edge: &GraphEdge) -> Option<usize> {
+        let size = std::mem::size_of::<GraphEdge>();
+        let base = self.edges.as_ptr() as usize;
+        let offset = (std::ptr::from_ref(edge) as usize).checked_sub(base)?;
+        let at = offset / size;
+        (offset % size == 0 && at < self.edges.len()).then_some(at)
+    }
+
     pub fn has_node(&self, id: &str) -> bool {
         self.index.nodes.contains_key(id)
     }

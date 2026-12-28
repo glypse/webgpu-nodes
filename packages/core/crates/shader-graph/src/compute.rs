@@ -41,6 +41,14 @@ fn uniform_input(handle: &GroupHandleDef) -> bool {
     handle.compiled == Some(true) || handle.variants.is_some()
 }
 
+/// Whether a node shares or reads workgroup memory, which `check_workgroups` has to look into.
+pub fn holds_workgroup_memory(n: &GraphNode, options: &ZoneOptions) -> bool {
+    n.is(WORKGROUP_SHARE)
+        || n.is(WORKGROUP_READ)
+        || n.definition_ref()
+            .is_some_and(|r| options.sharing.contains(r) || options.reading.contains(r))
+}
+
 /// Adds the workgroup checks to a document's zone analysis: a repeat zone whose count
 /// varies and encloses a Workgroup Share has that count link made invalid, and the
 /// Workgroup Reads that may load uniformly are recorded in `uniform_reads`.
@@ -56,13 +64,7 @@ pub fn check_workgroups(
     options: &ZoneOptions,
     analysis: ZoneAnalysis,
 ) -> ZoneAnalysis {
-    let holds_memory = |n: &GraphNode| {
-        n.is(WORKGROUP_SHARE)
-            || n.is(WORKGROUP_READ)
-            || n.definition_ref()
-                .is_some_and(|r| options.sharing.contains(r) || options.reading.contains(r))
-    };
-    if !nodes.iter().any(holds_memory) {
+    if !nodes.iter().any(|n| holds_workgroup_memory(n, options)) {
         return analysis;
     }
     let check = Check::new(resolver, project, doc, nodes, edges, options, &analysis);

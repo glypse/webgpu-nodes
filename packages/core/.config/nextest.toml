@@ -14,7 +14,7 @@ threads-required = "num-cpus"
 priority = -100
 
 [[profile.default.overrides]]
-filter = "test(feature_projects_reusing_plans_match_fresh_ones) | test(node_table_fixtures)"
+filter = "test(feature_projects_reusing_plans_match_fresh_ones) | test(deleting_nodes_of_feature_projects_leaves_plans_as_fresh_ones) | test(node_table_fixtures)"
 threads-required = 8
 priority = 100
 

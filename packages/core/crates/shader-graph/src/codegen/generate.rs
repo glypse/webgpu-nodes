@@ -290,8 +290,8 @@ struct Needed<'a> {
 /// input for the outputs read, as `live_inputs` says.
 /// `read` holds zone items and group outputs read without a link, by node id
 /// (a Repeat Output's for its zone's items).
-fn needed_edges<'a>(
-    doc: &'a GraphDocument,
+fn needed_edges<'a, 'g: 'a>(
+    instance: &Instance<'g>,
     edges: &[&'a GraphEdge],
     seed_type: &str,
     seeds: &FxHashSet<&str>,
@@ -300,6 +300,7 @@ fn needed_edges<'a>(
     live_inputs: &mut LiveInputs<'_>,
 ) -> Needed<'a> {
     // Nodes by index: the document's, then ids links name that it doesn't have.
+    let doc: &'a GraphDocument = instance.doc;
     let nodes = doc.nodes();
     let mut extra: Vec<&'a str> = Vec::new();
     let mut index_of = |id: &'a str| -> usize {
@@ -313,7 +314,10 @@ fn needed_edges<'a>(
     };
     let ends: Vec<(usize, usize)> = edges
         .iter()
-        .map(|e| (index_of(&e.source), index_of(&e.target)))
+        .map(|e| match instance.ends_of(e) {
+            (Some(source), Some(target)) => (source, target),
+            _ => (index_of(&e.source), index_of(&e.target)),
+        })
         .collect();
     let count = nodes.len() + extra.len();
     let id_of = |i: usize| -> &'a str {
@@ -363,12 +367,13 @@ fn needed_edges<'a>(
         let (paired_at, paired_into) = runs(count, paired.iter().copied());
         // What is read of each node so far: a group node's grows as its readers
         // are found, and it's gone through again for the inputs that adds.
-        let mut read_of: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); count];
+        let mut read_of: FxHashMap<usize, BTreeSet<&str>> = FxHashMap::default();
         for (node, handles) in read {
             if let Some(i) = doc.node_index(node) {
-                read_of[i].clone_from(handles);
+                read_of.insert(i, handles.clone());
             }
         }
+        let nothing_read: BTreeSet<&str> = BTreeSet::new();
         let mut followed = vec![false; edges.len()];
         let mut pruned = false;
         let mut reachable = vec![false; count];
@@ -387,7 +392,7 @@ fn needed_edges<'a>(
             let used = nodes
                 .get(current)
                 .filter(|n| n.is(NODE_GROUP) && !into.is_empty())
-                .and_then(|n| live_inputs(n, &read_of[current]));
+                .and_then(|n| live_inputs(n, read_of.get(&current).unwrap_or(&nothing_read)));
             linked.clear();
             for &k in into {
                 let used = used
@@ -408,7 +413,8 @@ fn needed_edges<'a>(
             for &(source, handle) in &linked {
                 // Only a group node's reads are asked for again, so only its are kept.
                 let more = handle.is_some_and(|h| {
-                    nodes.get(source).is_some_and(|n| n.is(NODE_GROUP)) && read_of[source].insert(h)
+                    nodes.get(source).is_some_and(|n| n.is(NODE_GROUP))
+                        && read_of.entry(source).or_default().insert(h)
                 });
                 if !reachable[source] {
                     reachable[source] = true;
@@ -3303,12 +3309,15 @@ fn scope_needs<'a, 'g: 'a>(
             .collect(),
         _ => FxHashSet::default(),
     };
+    // The zone each boundary node is of, by node index.
+    let boundary_zone: FxHashMap<usize, &Zone> = zones
+        .zone_of_boundary
+        .iter()
+        .filter_map(|(node, zone)| Some((doc.node_index(node)?, zones.zones.get(zone)?)))
+        .collect();
     // Whether a link into a state zone's boundary node is computed here.
-    let into_simulation = |e: &GraphEdge| -> bool {
-        let zone = zones
-            .zone_of_boundary
-            .get(&e.target)
-            .and_then(|z| zones.zones.get(z));
+    let into_simulation = |e: &GraphEdge, target: Option<usize>| -> bool {
+        let zone = target.and_then(|t| boundary_zone.get(&t).copied());
         let mode = zone.and_then(|z| simulations.get(&z.id));
         let (Some(zone), Some(mode)) = (zone, mode) else {
             return true;
@@ -3335,8 +3344,8 @@ fn scope_needs<'a, 'g: 'a>(
             && (e.target_handle == SKIP_HANDLE || probe_items.contains(e.target_handle.as_str()))
     };
     // A Render Texture's values are computed by the pass drawing them, and only its items'.
-    let into_render_texture = |e: &GraphEdge| {
-        if !doc.node(&e.target).is_some_and(|n| n.is(RENDER_TEXTURE)) {
+    let into_render_texture = |e: &GraphEdge, target: Option<&GraphNode>| {
+        if !target.is_some_and(|n| n.is(RENDER_TEXTURE)) {
             return false;
         }
         !matches!(probe, Some(Probe { path, kind: ProbeKind::Textures { node, items } })
@@ -3361,11 +3370,15 @@ fn scope_needs<'a, 'g: 'a>(
         .iter()
         .copied()
         .filter(|e| {
-            !into_render_texture(e)
-                && into_simulation(e)
+            let target = instance.ends_of(e).1;
+            let node = match target {
+                Some(t) => doc.nodes().get(t),
+                None => doc.node(&e.target),
+            };
+            !into_render_texture(e, node)
+                && into_simulation(e, target.or_else(|| doc.node_index(&e.target)))
                 && seed_handles.is_none_or(|handles| {
-                    !doc.node(&e.target).is_some_and(|n| n.is(seed_type))
-                        || handles.contains(&e.target_handle)
+                    !node.is_some_and(|n| n.is(seed_type)) || handles.contains(&e.target_handle)
                 })
         })
         .collect();
@@ -3401,7 +3414,7 @@ fn scope_needs<'a, 'g: 'a>(
     let mut live_inputs =
         |node: &GraphNode, read: &BTreeSet<&str>| links.live_inputs(state, node, read);
     let mut needed = needed_edges(
-        doc,
+        instance,
         &used,
         seed_type,
         &seeds,
@@ -3444,7 +3457,7 @@ fn scope_needs<'a, 'g: 'a>(
         let mut live_inputs =
             |node: &GraphNode, read: &BTreeSet<&str>| links.live_inputs(state, node, read);
         needed = needed_edges(
-            doc,
+            instance,
             &kept,
             seed_type,
             &seeds,
