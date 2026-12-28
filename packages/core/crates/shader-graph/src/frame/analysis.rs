@@ -369,6 +369,12 @@ impl<'g> FrameValueAnalysis<'g> {
         Self::reusing(graph, sources, reusing)
     }
 
+    /// Whether a value was found to depend on itself: what came of it can depend on the order
+    /// the values were asked in.
+    pub fn hit_cycle(&self) -> bool {
+        self.cyclic.get()
+    }
+
     /// What `edge`, of the document of `instance`, does with frame values, if anything.
     pub fn link_in(&self, instance: &Rc<Instance<'g>>, edge: &GraphEdge) -> Option<FrameLink> {
         self.link_of(instance, edge)

@@ -2982,3 +2982,119 @@ fn a_size_numbered_otherwise_leaves_the_passes_made_from_the_same_graph_kept() {
         "passes made after each link: {made:?}"
     );
 }
+
+/// Asks `linkAnalysis` of the root as a front end that holds `since` does.
+fn ask_links(model: &GraphModel, since: Option<u64>) -> Value {
+    let query: Query = serde_json::from_value(
+        serde_json::json!({ "kind": "linkAnalysis", "args": { "path": [], "since": since } }),
+    )
+    .expect("a query");
+    serde_json::from_str(&model.query_text(&query).expect("answers")).expect("JSON")
+}
+
+/// Whether a loop's values are the frame's depends on its body: both ends answer again after an
+/// edit that reaches one of them through links.
+#[test]
+fn a_loops_ends_answer_again_together() {
+    let mut s = Scene::new();
+    let (_, _, split, add) = counted_zone(&mut s);
+    let (sin, time) = (s.add("sin"), s.add("time"));
+    s.link((&split, "y"), (&sin, "e"));
+    s.link((&sin, "result"), (&add, "operands"));
+    let from_uv = s
+        .model
+        .root()
+        .edges()
+        .iter()
+        .find(|e| e.source == split && e.target == add);
+    let from_uv = from_uv.expect("the link from the pixel").id.clone();
+    assert!(s.model.delete_nodes(&[], &[from_uv]));
+    s.check("a value per pixel in the loop");
+    s.link((&time, "time"), (&sin, "e"));
+    s.check("a frame value in the loop");
+    s.link((&split, "y"), (&sin, "e"));
+    s.check("a value per pixel again");
+}
+
+/// An edit's answers are found for what the edit reaches, not the whole document, and are the
+/// answers a fresh walk gives (the debug build checks every answer kept against one).
+#[test]
+fn link_analysis_answers_for_what_an_edit_reaches() {
+    let mut model = fixture("perf/demo.json");
+    let held = ask_links(&model, None);
+    let (all_links, all_nodes) = model.link_analysis_work();
+    assert_eq!(all_links, model.root().edges().len());
+    assert_eq!(all_nodes, model.root().nodes().len());
+    let mut since = held["version"].as_u64();
+
+    let apply = |model: &mut GraphModel, command: Value| -> Value {
+        model
+            .apply(&serde_json::from_value(command).expect("a command"))
+            .expect("applies")
+            .result
+    };
+    let mut step = |model: &GraphModel, what: &str| -> (usize, usize) {
+        let answer = ask_links(model, since);
+        since = answer["version"].as_u64();
+        assert!(since.is_some(), "{what}");
+        model.link_analysis_work()
+    };
+
+    // A node with no links changes nothing else.
+    let added = apply(
+        &mut model,
+        serde_json::json!({ "kind": "addNode", "args": { "nodeType": "sin", "position": { "x": 0, "y": 0 } } }),
+    );
+    assert_eq!(step(&model, "a node added"), (0, 1));
+    assert!(model.undo());
+    step(&model, "the node added, undone");
+    assert!(model.redo());
+    step(&model, "the node added, redone");
+    let node = added.as_str().expect("an id").to_owned();
+
+    // A link answers what is downstream of it: for some of the links a document can be given,
+    // a few of its links and nodes.
+    let mut least = (all_links, all_nodes);
+    for link in links(&model, ROOT_ID, 12) {
+        model
+            .apply(&shader_graph::graph::Command::Connect { connection: link })
+            .expect("applies");
+        let work = step(&model, "a link made");
+        if work.0 + work.1 < least.0 + least.1 {
+            least = work;
+        }
+        assert!(model.undo());
+        step(&model, "the link made, undone");
+    }
+    assert!(
+        least.0 < all_links && least.1 < all_nodes,
+        "{least:?} answered for a link of {all_links} links and {all_nodes} nodes"
+    );
+
+    // A node with its links removed, and its links.
+    let doomed = model
+        .root()
+        .edges()
+        .first()
+        .map(|e| e.target.clone())
+        .expect("a link");
+    apply(
+        &mut model,
+        serde_json::json!({ "kind": "deleteNodes", "args": { "nodeIds": [doomed] } }),
+    );
+    step(&model, "a node with links deleted");
+    apply(
+        &mut model,
+        serde_json::json!({ "kind": "deleteNodes", "args": { "nodeIds": [node] } }),
+    );
+    step(&model, "the node added, deleted");
+
+    // A value, and a path opened and closed, leave the answers as fresh ones.
+    let declare = declare(&model, ROOT_ID).expect("a declare");
+    apply(
+        &mut model,
+        serde_json::json!({ "kind": "setInputValue", "args": { "nodeId": declare, "input": "x", "value": 0.5 } }),
+    );
+    step(&model, "a value set");
+    same_link_analysis(&model, "after the edits");
+}

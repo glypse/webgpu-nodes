@@ -526,6 +526,16 @@ impl<'g> Instance<'g> {
         at.map_or((None, None), |&(s, t)| (node(s), node(t)))
     }
 
+    /// The node indices of the source and target of the link at `place` of the document, by
+    /// `ends_of`'s rules.
+    pub fn ends_at(&self, place: usize) -> (Option<usize>, Option<usize>) {
+        let node = |i: u32| (i != u32::MAX).then_some(i as usize);
+        self.shape()
+            .ends
+            .get(place)
+            .map_or((None, None), |&(s, t)| (node(s), node(t)))
+    }
+
     /// The links into a node, in document order.
     pub fn edges_into(&self, node: &str) -> impl Iterator<Item = &'g GraphEdge> + '_ {
         self.edges_into_at(self.doc.node_index(node).unwrap_or(usize::MAX))
@@ -989,6 +999,7 @@ impl<'g> TextureSources<'g> {
             Some(resolved)
         });
         let mut kept: Vec<usize> = Vec::new();
+        let mut edge_sources: Vec<u32> = Vec::new();
         let mut ends = vec![(u32::MAX, u32::MAX); doc.edges().len()];
         let mut by_target: Vec<Vec<u32>> = vec![Vec::new(); doc.nodes().len()];
         for (i, e) in doc.edges().iter().enumerate() {
@@ -999,19 +1010,11 @@ impl<'g> TextureSources<'g> {
             if let Some(target) = target {
                 by_target[target].push(kept.len() as u32);
             }
-            ends[i] = (
-                doc.node_index(&e.source).map_or(u32::MAX, |s| s as u32),
-                target.map_or(u32::MAX, |t| t as u32),
-            );
+            let source = doc.node_index(&e.source).map_or(u32::MAX, |s| s as u32);
+            ends[i] = (source, target.map_or(u32::MAX, |t| t as u32));
+            edge_sources.push(source);
             kept.push(i);
         }
-        let edge_sources = kept
-            .iter()
-            .map(|&i| {
-                doc.node_index(&doc.edges()[i].source)
-                    .map_or(u32::MAX, |s| s as u32)
-            })
-            .collect();
         let shape = Rc::new(Shape {
             bindings: bindings.clone(),
             edges: kept.iter().map(|&i| i as u32).collect(),

@@ -49,9 +49,31 @@ pub(crate) struct ChangeTracker {
     /// Moves on with every change that can change what the pass, frame value and hidden input
     /// analyses answer: the structure's, and a stored value one of them reads.
     pub(crate) analysis: u64,
+    /// What each move of `analysis` touched in the root, the last few of them.
+    analysis_log: Vec<(u64, Option<Touched>)>,
 }
 
+/// The nodes and links of the root an edit touched, by id: what it added, changed, removed or
+/// moved the ends of, and the nodes whose stored value it changed.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Touched {
+    pub(crate) nodes: Vec<String>,
+    pub(crate) edges: Vec<String>,
+}
+
+/// The moves of the analysis revision remembered, most recent last.
+const ANALYSIS_LOG: usize = 32;
+
 impl ChangeTracker {
+    /// Records what the move of the analysis revision just made touched in the root, `None` when
+    /// it reached further.
+    fn log_analysis(&mut self, touched: Option<Touched>) {
+        self.analysis_log.push((self.analysis, touched));
+        if self.analysis_log.len() > ANALYSIS_LOG {
+            self.analysis_log.remove(0);
+        }
+    }
+
     /// Forgets which nodes and links were removed: `changes_since` then
     /// reports removals only from here on.
     pub(crate) fn forget_removals(&mut self) {
@@ -133,6 +155,8 @@ impl GraphProject {
             ..
         } = self;
         let mut structure = tracker.pending.clear;
+        // What the root's changes touched, unless one reaches further than the root's nodes and links.
+        let mut touched = (!tracker.pending.clear).then(Touched::default);
         let mut content = false;
         // The nodes and inputs whose stored value changed, by the key of their document.
         let mut edited: Vec<(String, BTreeSet<(String, String)>)> = Vec::new();
@@ -161,6 +185,7 @@ impl GraphProject {
             tracker.pending.clear = true;
             structure = true;
             definition_change = true;
+            touched = None;
         }
 
         let mut meta_keys: Vec<String> = Vec::new();
@@ -193,6 +218,24 @@ impl GraphProject {
             presence |= changes.presence;
             if !changes.inputs.is_empty() {
                 edited.push((key.clone(), changes.inputs.clone()));
+            }
+            if is_new || changes.all || changes.meta || key != ROOT_ID {
+                touched = None;
+            } else if let Some(touched) = &mut touched {
+                touched.nodes.extend(
+                    changes
+                        .nodes
+                        .iter()
+                        .chain(&changes.removed_nodes)
+                        .chain(&changes.retype)
+                        .cloned(),
+                );
+                touched
+                    .nodes
+                    .extend(changes.inputs.iter().map(|(node, _)| node.clone()));
+                touched
+                    .edges
+                    .extend(changes.edges.iter().chain(&changes.removed_edges).cloned());
             }
             definition_change |= key != ROOT_ID;
             let Some(record) = tracker.docs.get_mut(key) else {
@@ -250,6 +293,7 @@ impl GraphProject {
             tracker.structure += 1;
             tracker.content += 1;
             tracker.analysis += 1;
+            tracker.log_analysis(touched.take());
         } else if content {
             tracker.content += 1;
         }
@@ -269,6 +313,7 @@ impl GraphProject {
                     .any(|(key, inputs)| self.analyses_read(key, inputs)))
         {
             self.tracker.analysis += 1;
+            self.tracker.log_analysis(touched.take());
         }
     }
 
@@ -341,6 +386,29 @@ impl GraphProject {
             .docs
             .get(definition)
             .map(|record| (record.born, record.revision))
+    }
+
+    /// What the moves of the analysis revision after `since` touched in the root: nothing else
+    /// changed what the pass, frame value and hidden input analyses answer for it. `None` when
+    /// one reached further than the root's nodes and links (a definition, the settings, the
+    /// assets), or is no longer remembered.
+    pub(crate) fn analysis_touched_since(&self, since: u64) -> Option<Touched> {
+        let log = &self.tracker.analysis_log;
+        let first = log.iter().position(|(rev, _)| *rev > since)?;
+        if log[first].0 != since + 1 || log.last()?.0 != self.tracker.analysis {
+            return None;
+        }
+        let mut all = Touched::default();
+        for (_, touched) in &log[first..] {
+            let touched = touched.as_ref()?;
+            all.nodes.extend(touched.nodes.iter().cloned());
+            all.edges.extend(touched.edges.iter().cloned());
+        }
+        all.nodes.sort_unstable();
+        all.nodes.dedup();
+        all.edges.sort_unstable();
+        all.edges.dedup();
+        Some(all)
     }
 
     /// The revision a node of a document last changed at.
