@@ -54,7 +54,11 @@
 		"build": {
 			"executor": "nx:run-commands",
 			"dependsOn": ["^build", "player:build-inline", "core:build-live-audio-wasm"],
-			"outputs": ["{projectRoot}/.svelte-kit", "{projectRoot}/build"],
+			"outputs": [
+				"{projectRoot}/.svelte-kit",
+				"!{projectRoot}/.svelte-kit/output/server/_app/**",
+				"{projectRoot}/build"
+			],
 			"options": {
 				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/copy-player.ts && bun run scripts/build-mode-init.ts && bun --bun vite build",
 				"cwd": "{projectRoot}"

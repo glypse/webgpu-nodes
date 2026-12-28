@@ -39,13 +39,31 @@ function isolationHeaders(): Plugin {
 	};
 }
 
+/**
+ * Names the files a worker loads as the page's are named, so both ask for the same one: SvelteKit
+ * gives workers a folder of their own, and the browser downloaded the WebAssembly core twice.
+ */
+function sharedWorkerAssets(): Plugin {
+	return {
+		name: "shared-worker-assets",
+		enforce: "post",
+		config: () => ({
+			worker: {
+				rolldownOptions: {
+					output: { assetFileNames: "_app/immutable/assets/[name].[hash][extname]" },
+				},
+			},
+		}),
+	};
+}
+
 export default defineConfig(({ command }) => {
 	// Workspace packages resolve to their sources in dev, and to dist in builds. A
 	// `conditions` list replaces Vite's defaults rather than adding to them.
 	const source = (defaults: readonly string[]) =>
 		command === "serve" ? { conditions: ["webgpu-nodes-source", ...defaults] } : {};
 	return {
-		plugins: [isolationHeaders(), tailwindcss(), sveltekit(config)],
+		plugins: [isolationHeaders(), tailwindcss(), sveltekit(config), sharedWorkerAssets()],
 		resolve: source(defaultClientConditions),
 		ssr: {
 			// A workspace package: built from source like $editor and $theme, so its
