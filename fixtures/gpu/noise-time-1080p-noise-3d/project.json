@@ -129,7 +129,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-fractal-noise@d2ff044125d34d00",
+						"definitionRef": "std-fractal-noise@cb774bcbac380d90",
 						"locked": true
 					}
 				},

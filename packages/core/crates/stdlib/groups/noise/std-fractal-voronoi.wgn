@@ -21,7 +21,9 @@ group std-fractal-voronoi {
     @wireless("Max Distance") let max_distance2 = max_distance
   }
   frame "Octaves" "Voronoi Texture again at each octave, its scale growing by\nLacunarity and its weight shrinking by Roughness, summed." {
-    let octave_count = fractal_octave(detail = detail, roughness = roughness, lacunarity = lacunarity)
+    let growth = max(lacunarity, 0)
+    let decay = max(roughness, 0)
+    let octave_count = fractal_octave(detail = detail, roughness = decay)
     repeat octave_count.octaves as i {
       @label("Distance") state distance_sum: f32 = 0
       @label("Color") state color_sum: vec3f = 0
@@ -36,29 +38,32 @@ group std-fractal-voronoi {
       @label("Edge Distance") state edge_distance: f32 = 8
       @label("F2 Edge Distance") state f2_edge_distance: f32 = 8
       @label("Edge Max") state edge_max: f32 = reach
-      let this_octave = fractal_octave(i, detail, roughness, lacunarity)
-      let sample_voronoi = voronoi_texture(vector, scale * this_octave.scale, randomness, smoothness, metric, exponent, seed)
+      @label("Scale") state octave_scale: f32 = 1
+      @label("Power") state octave_power: f32 = 1
+      let this_octave = fractal_octave(i, detail, decay)
+      let amplitude = octave_power * this_octave.fraction
+      let sample_voronoi = voronoi_texture(vector, scale * octave_scale, randomness, smoothness, metric, exponent, seed)
       frame "F1" {
-        let next_distance = distance_sum + sample_voronoi.distance * this_octave.amplitude
-        let next_color = color_sum + sample_voronoi.color * this_octave.amplitude
-        let next_position = mix(position, sample_voronoi.position, this_octave.amplitude)
+        let next_distance = distance_sum + sample_voronoi.distance * amplitude
+        let next_color = color_sum + sample_voronoi.color * amplitude
+        let next_position = mix(position, sample_voronoi.position, amplitude)
       }
       frame "F2" {
-        let next_f2_distance = f2_distance + sample_voronoi.f2_distance * this_octave.amplitude
-        let next_f2_color = f2_color + sample_voronoi.f2_color * this_octave.amplitude
-        let next_f2_position = mix(f2_position, sample_voronoi.f2_position, this_octave.amplitude)
+        let next_f2_distance = f2_distance + sample_voronoi.f2_distance * amplitude
+        let next_f2_color = f2_color + sample_voronoi.f2_color * amplitude
+        let next_f2_position = mix(f2_position, sample_voronoi.f2_position, amplitude)
       }
       frame "Smooth F1" {
-        let next_smooth_distance = smooth_distance + sample_voronoi.smooth_distance * this_octave.amplitude
-        let next_smooth_color = smooth_color + sample_voronoi.smooth_color * this_octave.amplitude
-        let next_smooth_position = mix(smooth_position, sample_voronoi.smooth_position, this_octave.amplitude)
+        let next_smooth_distance = smooth_distance + sample_voronoi.smooth_distance * amplitude
+        let next_smooth_color = smooth_color + sample_voronoi.smooth_color * amplitude
+        let next_smooth_position = mix(smooth_position, sample_voronoi.smooth_position, amplitude)
       }
       frame "Edges" "The closest edge of any octave, faded in by its weight." {
-        let next_edge = mix(edge_distance, min(edge_distance, sample_voronoi.edge / this_octave.scale), this_octave.amplitude)
-        let next_f2_edge = mix(f2_edge_distance, min(f2_edge_distance, sample_voronoi.f2_edge / this_octave.scale), this_octave.amplitude)
-        let next_edge_max = mix(edge_max, reach / this_octave.scale, this_octave.amplitude)
+        let next_edge = mix(edge_distance, min(edge_distance, sample_voronoi.edge / octave_scale), amplitude)
+        let next_f2_edge = mix(f2_edge_distance, min(f2_edge_distance, sample_voronoi.f2_edge / octave_scale), amplitude)
+        let next_edge_max = mix(edge_max, reach / octave_scale, amplitude)
       }
-      let next_amplitude = total_amplitude + this_octave.amplitude
+      let next_amplitude = total_amplitude + amplitude
       distance_sum = next_distance
       color_sum = next_color
       position = next_position
@@ -72,6 +77,8 @@ group std-fractal-voronoi {
       edge_distance = next_edge
       f2_edge_distance = next_f2_edge
       edge_max = next_edge_max
+      octave_scale = octave_scale * growth
+      octave_power = octave_power * decay
     }
   }
   @wireless("Total Amplitude") let total = total_amplitude

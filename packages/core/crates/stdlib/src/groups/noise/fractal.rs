@@ -64,7 +64,7 @@ fn octave_body(g: &GroupBuilder<'_>) {
     let octave = g.op("to-float", iteration).first();
     g.frame(
         Frame::new("Octave").note(
-            "Its scale and weight (Amplitude); the octave past Detail's\nwhole part counts for its fraction, which Power leaves out.",
+            "Its scale and weight (Amplitude); the octave past Detail's\nwhole part counts for its Fraction, which Power leaves out.",
         ),
         || {
             let weight = clamp_range(g, g.op("add", (g.op("sub", (detail, octave)), 1.0)), 0.0, 1.0);
@@ -80,6 +80,11 @@ fn octave_body(g: &GroupBuilder<'_>) {
                 Output::new(WgslType::F32).label("Amplitude"),
             );
             g.output("power", power, Output::new(WgslType::F32).label("Power"));
+            g.output(
+                "fraction",
+                weight,
+                Output::new(WgslType::F32).label("Fraction"),
+            );
         },
     );
     g.frame(
@@ -113,7 +118,7 @@ pub fn all() -> Vec<GroupSpec> {
             "Fractal Octave",
             "texture",
             &["iteration", "detail", "roughness", "lacunarity"],
-            &["scale", "amplitude", "power", "octaves"],
+            &["scale", "amplitude", "power", "fraction", "octaves"],
             octave_body,
         )
         .aliases(&["fBm Octave", "Octave", "Fractal Brownian Motion"])

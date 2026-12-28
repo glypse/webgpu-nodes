@@ -9,12 +9,13 @@ group std-fractal-octave {
   let max_value = max(roughness, 0)
   let max_value2 = max(lacunarity, 0)
   let to_float_value = f32(iteration)
-  frame "Octave" "Its scale and weight (Amplitude); the octave past Detail's\nwhole part counts for its fraction, which Power leaves out." {
-    let clamp_value2 = clamp((clamp_value - to_float_value) + 1, 0, 1)
+  frame "Octave" "Its scale and weight (Amplitude); the octave past Detail's\nwhole part counts for its Fraction, which Power leaves out." {
+    let fraction = clamp((clamp_value - to_float_value) + 1, 0, 1)
     let power = pow(max_value, to_float_value)
     out scale: f32 "Scale" = pow(max_value2, to_float_value)
-    out amplitude: f32 "Amplitude" = power * clamp_value2
+    out amplitude: f32 "Amplitude" = power * fraction
     out power: f32 "Power" = power
+    out fraction: f32 "Fraction" = fraction
   }
   frame "Octaves" "Detail's, stopping early once the weights of all the octaves left\n(at most Roughness^n / (1 - Roughness)) add up to under 1/4096." {
     let add_value = i32(ceil(clamp_value)) + 1

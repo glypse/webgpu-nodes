@@ -40,6 +40,33 @@
 			},
 			"output": "Power",
 			"expect": [1]
+		},
+		{
+			"note": "Fraction of octave 2 at Detail 3.5",
+			"inputs": {
+				"Octave": [[2]],
+				"Detail": [[3.5]]
+			},
+			"output": "Fraction",
+			"expect": [1]
+		},
+		{
+			"note": "Fraction of octave 4 at Detail 3.5",
+			"inputs": {
+				"Octave": [[4]],
+				"Detail": [[3.5]]
+			},
+			"output": "Fraction",
+			"expect": [0.5]
+		},
+		{
+			"note": "Fraction of octave 5 at Detail 3.5",
+			"inputs": {
+				"Octave": [[5]],
+				"Detail": [[3.5]]
+			},
+			"output": "Fraction",
+			"expect": [0]
 		}
 	],
 	"sweeps": [
@@ -154,6 +181,35 @@
 				}
 			},
 			"output": "Octaves",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "Fraction",
+			"values": {},
+			"inputs": {
+				"Octave": {
+					"kind": "constant",
+					"value": [4]
+				},
+				"Detail": {
+					"kind": "constant",
+					"value": [3.5]
+				},
+				"Roughness": {
+					"kind": "uv",
+					"from": -2,
+					"to": 2
+				},
+				"Lacunarity": {
+					"kind": "uv",
+					"from": -2,
+					"to": 2
+				}
+			},
+			"output": "Fraction",
 			"tolerance": {
 				"abs": 0.001,
 				"rel": 0.002
