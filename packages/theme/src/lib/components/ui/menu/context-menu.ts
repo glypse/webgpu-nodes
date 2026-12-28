@@ -1,6 +1,6 @@
 import { ContextMenu } from "bits-ui";
 
-export const Root = ContextMenu.Root;
+export { default as Root } from "./context-menu-root.svelte";
 export const Trigger = ContextMenu.Trigger;
 export const Sub = ContextMenu.Sub;
 export const Group = ContextMenu.Group;

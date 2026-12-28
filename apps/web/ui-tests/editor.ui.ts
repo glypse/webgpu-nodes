@@ -1821,6 +1821,71 @@ describe("compute zones", () => {
 		await expectNoErrors();
 	});
 
+	test("a type menu opens by keyboard the first time, gives the focus back on Escape and opens again", async () => {
+		await startTest();
+		const before = await addNode("Custom Compute", CUSTOM_COMPUTE);
+		await view.press("Escape");
+		await waitFor(view, `!document.querySelector(${JSON.stringify(ADD_SEARCH)})`, "no menu");
+		await openSockets();
+
+		const type = `${POPOVER} button[title='Item type']`;
+		const mode = `${POPOVER} button[title='How writes to an element combine']`;
+		const typeFocused = `document.activeElement === document.querySelector(${JSON.stringify(type)})`;
+		const menuOpen = `!!document.querySelector('[role="menu"]')`;
+		const menuClosed = `!document.querySelector('[role="menu"]')`;
+
+		// The first opening: Enter on the focused button.
+		await view.evaluate(`document.querySelector(${JSON.stringify(type)}).focus()`);
+		await view.press("Enter");
+		await waitFor(view, menuOpen, "the type menu opened by Enter");
+		await view.press("Escape");
+		await waitFor(view, menuClosed, "the type menu closed");
+		await waitFor(view, typeFocused, "the focus back on the type button");
+
+		// A second opening, by the arrow keys this time, then by the pointer.
+		await view.press("ArrowDown");
+		await waitFor(view, menuOpen, "the type menu opened again by ArrowDown");
+		await waitFor(
+			view,
+			`document.activeElement?.closest('[role="menu"]') !== null`,
+			"the focus in the menu",
+		);
+		// The first opening of a submenu by keyboard: Buffer is the last entry.
+		await view.press("End");
+		await waitFor(
+			view,
+			`document.activeElement?.textContent.trim().startsWith("Buffer")`,
+			"the Buffer entry focused",
+		);
+		await view.press("ArrowRight");
+		await waitFor(
+			view,
+			`document.querySelectorAll('[role="menu"]').length === 2 && [...document.querySelectorAll('[role="menu"]')].at(-1).contains(document.activeElement)`,
+			"the focus on the submenu's first entry",
+		);
+		await view.press("ArrowLeft");
+		await waitFor(
+			view,
+			`document.querySelectorAll('[role="menu"]').length === 1`,
+			"the submenu closed",
+		);
+		await view.press("Escape");
+		await waitFor(view, menuClosed, "the type menu closed again");
+		await pickType(type, "Buffer", "u32", `document.querySelector(${JSON.stringify(mode)})`);
+
+		await view.press("Escape");
+		await waitFor(view, `!document.querySelector("${POPOVER}")`, "the popover closed");
+		// The node's addition and the type change are the undo steps.
+		await undo();
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(CUSTOM_COMPUTE)}).length === ${String(before)}`,
+			"the custom compute node undone",
+		);
+		await expectNoErrors();
+	});
+
 	test("a Simulation zone's buffer item is added, retyped and removed in its settings", async () => {
 		await startTest();
 		const output = ".svelte-flow__node-simulation-output";

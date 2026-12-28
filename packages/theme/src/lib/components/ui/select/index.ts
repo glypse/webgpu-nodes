@@ -1,6 +1,6 @@
 import { Select } from "bits-ui";
 
-export const Root = Select.Root;
+export { default as Root } from "./select-root.svelte";
 export const Group = Select.Group;
 export { default as Label } from "../menu/menu-label.svelte";
 export { default as Content } from "./select-content.svelte";

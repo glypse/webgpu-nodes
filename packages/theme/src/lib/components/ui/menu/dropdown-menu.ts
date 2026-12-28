@@ -1,8 +1,8 @@
 import { DropdownMenu } from "bits-ui";
 
-export const Root: typeof DropdownMenu.Root = DropdownMenu.Root;
+export { default as Root } from "./dropdown-menu-root.svelte";
 export const Trigger = DropdownMenu.Trigger;
-export const Sub = DropdownMenu.Sub;
+export { default as Sub } from "./dropdown-menu-sub.svelte";
 export const Group = DropdownMenu.Group;
 export { default as Content } from "./dropdown-menu-content.svelte";
 export { default as CheckboxItem } from "./menu-checkbox-item.svelte";
