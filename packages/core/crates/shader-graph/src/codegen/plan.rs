@@ -26,12 +26,12 @@ use super::target::{
     ComputeBuffer, ComputeItem, ComputeZoneTarget, LoopStage, LoopTarget, RenderTextureTarget,
     ShaderTarget, SimulationStage, SimulationTarget,
 };
-use super::uniform_names::UniformId;
+use super::uniform_names::{UniformId, UniformTable};
 use super::wire;
 use crate::assets::VideoPlayback;
 use crate::compatibility::NodePath;
 use crate::frame::{
-    FrameCompiler, FrameCompilerOptions, FrameProgram, FrameRef, FrameReuse, FrameSource,
+    Dep, FrameCompiler, FrameCompilerOptions, FrameProgram, FrameRef, FrameReuse, FrameSource,
     InputFrom, step_inputs,
 };
 use crate::graph::GraphNode;
@@ -621,8 +621,8 @@ struct PlanBuilder<'a, 'g> {
     resources: FxIndexMap<String, ResourceDecl>,
     /// The resources `declare_sized` made, which nothing but a frame step may read.
     declared: FxHashSet<String>,
-    uniforms: FxIndexMap<UniformId, UniformValue>,
-    uniform_inputs: FxIndexMap<UniformId, UniformInput>,
+    uniforms: UniformTable<UniformValue>,
+    uniform_inputs: UniformTable<UniformInput>,
     /// The loops each pass key's pass is inside of; a key is visited once.
     visited: FxHashMap<String, Inside>,
     /// The loops each texture made by a pass is inside of, by resource id.
@@ -874,13 +874,12 @@ impl<'g> PlanBuilder<'_, 'g> {
                                 continue;
                             }
                             live[at] = true;
-                            for input in step_inputs(&steps[at]) {
-                                match &input.from {
-                                    InputFrom::Ref { reference } => roots.push(reference.step),
-                                    InputFrom::Source {
-                                        source: FrameSource::Uniform(name),
-                                    } => {
-                                        let place = uniforms.get_index_of(name);
+                            let step = &steps[at];
+                            for dep in step.reads() {
+                                match *dep {
+                                    Dep::Step(from) => roots.push(from as usize),
+                                    Dep::Uniform(name) => {
+                                        let place = uniforms.get_index_of(&name);
                                         if let Some(place) = place
                                             && std::mem::replace(&mut values[place], true)
                                         {
@@ -891,22 +890,27 @@ impl<'g> PlanBuilder<'_, 'g> {
                                             .filter(|&at| {
                                                 uniform_inputs
                                                     .get_index(at)
-                                                    .is_some_and(|(found, _)| found == name)
+                                                    .is_some_and(|(found, _)| *found == name)
                                             })
-                                            .or_else(|| uniform_inputs.get_index_of(name));
+                                            .or_else(|| uniform_inputs.get_index_of(&name));
                                         if let Some(place) = place {
                                             inputs[place] = true;
                                         }
                                     }
-                                    InputFrom::Source {
+                                }
+                            }
+                            if step.reads_named() {
+                                for input in step_inputs(step) {
+                                    if let InputFrom::Source {
                                         source:
                                             FrameSource::TextureSize(name)
                                             | FrameSource::BufferLength(name),
-                                    } if !names.contains(name) => {
+                                    } = &input.from
+                                        && !names.contains(name)
+                                    {
                                         names.insert(name.clone());
                                         grew = true;
                                     }
-                                    _ => {}
                                 }
                             }
                         }
@@ -2372,8 +2376,8 @@ pub fn generate_render_plan_reusing<'g>(
         top: Vec::new(),
         resources: FxIndexMap::default(),
         declared: FxHashSet::default(),
-        uniforms: FxIndexMap::default(),
-        uniform_inputs: FxIndexMap::default(),
+        uniforms: UniformTable::with_numbers(frame.names().len()),
+        uniform_inputs: UniformTable::with_numbers(frame.names().len()),
         visited: FxHashMap::default(),
         inside_of_resource: FxHashMap::default(),
         loops: FxHashMap::default(),
@@ -2420,8 +2424,8 @@ pub fn generate_render_plan_reusing<'g>(
         RenderPlan {
             resources: builder.resources.into_values().collect(),
             passes,
-            uniforms: builder.uniforms.into_iter().collect(),
-            uniform_inputs: builder.uniform_inputs.into_iter().collect(),
+            uniforms: builder.uniforms.into_entries(),
+            uniform_inputs: builder.uniform_inputs.into_entries(),
             frame: program,
         },
         reuse,

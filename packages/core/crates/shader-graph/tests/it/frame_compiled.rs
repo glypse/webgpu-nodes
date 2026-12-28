@@ -76,7 +76,7 @@ fn refs_of(program: &FrameProgram) -> Vec<FrameRef> {
         if decl.loop_id.is_some() {
             continue;
         }
-        let handles: Vec<String> = match &decl.kind {
+        let handles: Vec<String> = match decl.kind() {
             StepKind::Node(node) => node.output_types.keys().cloned().collect(),
             StepKind::Repeat(repeat) => repeat.items.iter().map(|i| i.id.clone()).collect(),
             StepKind::Read { .. } => vec!["value".to_owned()],

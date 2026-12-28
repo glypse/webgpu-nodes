@@ -33,7 +33,7 @@ pub use target::{
     SimulationTarget,
 };
 pub use texture_read::*;
-pub use uniform_names::{UniformId, UniformNames};
+pub use uniform_names::{UniformId, UniformNames, UniformTable};
 pub use wire::*;
 
 use crate::graph::GraphProject;

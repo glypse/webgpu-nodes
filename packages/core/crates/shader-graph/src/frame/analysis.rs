@@ -736,7 +736,9 @@ impl<'g> FrameValueAnalysis<'g> {
         }
         visit_upstream(
             node,
-            |&index: &usize| instance.feeds_at(index).filter_map(|(_, s)| s).collect(),
+            |&index: &usize, into: &mut Vec<usize>| {
+                into.extend(instance.feeds_at(index).filter_map(|(_, s)| s))
+            },
             |&index: &usize| all_known(index),
             |&index: &usize| {
                 for (e, source) in instance.feeds_at(index) {

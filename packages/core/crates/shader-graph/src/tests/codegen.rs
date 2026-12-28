@@ -167,7 +167,7 @@ fn repeat_zone_generates_a_loop() {
         plan.frame
             .steps
             .iter()
-            .any(|s| matches!(s.kind, crate::frame::StepKind::Repeat(_))),
+            .any(|s| matches!(s.kind(), crate::frame::StepKind::Repeat(_))),
         "{:?}",
         plan.frame
     );

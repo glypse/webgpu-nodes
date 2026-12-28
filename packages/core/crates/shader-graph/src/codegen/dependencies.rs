@@ -50,7 +50,7 @@ impl DepsCache {
 
 /// The inputs of a step that read something a frame value can depend on.
 fn step_inputs(step: &FrameStep) -> impl Iterator<Item = &FrameInput> {
-    let (a, b, c): (Vec<&FrameInput>, _, _) = match &step.kind {
+    let (a, b, c): (Vec<&FrameInput>, _, _) = match step.kind() {
         StepKind::Node(node) => (
             Vec::new(),
             Some(node.inputs.values().chain(node.operands.values().flatten())),

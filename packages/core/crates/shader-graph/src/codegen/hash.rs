@@ -913,7 +913,7 @@ pub(crate) fn has_curve_step(plan: &RenderPlan) -> bool {
     plan.frame
         .steps
         .iter()
-        .any(|step| matches!(&step.kind, StepKind::Node(node) if node.node_type == CURVE))
+        .any(|step| matches!(step.kind(), StepKind::Node(node) if node.node_type == CURVE))
 }
 
 /// The names of the uniforms the plan's frame steps of a Curve read.
@@ -921,7 +921,7 @@ fn curve_names_held_by_frame(plan: &RenderPlan) -> FxHashSet<super::UniformId> {
     use crate::frame::{FrameSource, InputFrom, StepKind};
     let mut held = FxHashSet::default();
     for step in &plan.frame.steps {
-        let StepKind::Node(node) = &step.kind else {
+        let StepKind::Node(node) = step.kind() else {
             continue;
         };
         if node.node_type != CURVE {

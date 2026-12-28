@@ -217,7 +217,7 @@ impl<'p> Builder<'p> {
                 Some(&repeat) => {
                     let index = self.repeat_index(repeat);
                     let has_item = matches!(
-                        &self.program.steps[index].kind,
+                        self.program.steps[index].kind(),
                         StepKind::Repeat(r) if r.items.iter().any(|i| &i.id == item)
                     );
                     if has_item {
@@ -494,7 +494,7 @@ pub fn lower_frame_after(
     let mut repeat_of = FxHashMap::default();
     let mut loop_names = Vec::new();
     for step in &program.steps {
-        if let StepKind::Repeat(repeat) = &step.kind {
+        if let StepKind::Repeat(repeat) = step.kind() {
             let next = repeat_of.len() as u32;
             if repeat_of.insert(repeat.id.as_str(), next).is_some() {
                 return Err(FrameProgramError::DuplicateLoop(repeat.id.clone()));
@@ -517,7 +517,7 @@ pub fn lower_frame_after(
     let mut parents = vec![0; repeat_of.len()];
     let mut repeat = 0;
     for (index, step) in program.steps.iter().enumerate() {
-        if matches!(step.kind, StepKind::Repeat(_)) {
+        if matches!(step.kind(), StepKind::Repeat(_)) {
             parents[repeat] = scopes[index];
             repeat += 1;
         }
@@ -549,7 +549,7 @@ pub fn lower_frame_after(
             .iter()
             .zip(&earlier.program.steps)
             .take_while(|(a, b)| {
-                Rc::ptr_eq(a, b) && a.loop_id.is_none() && !matches!(a.kind, StepKind::Repeat(_))
+                Rc::ptr_eq(a, b) && a.loop_id.is_none() && !matches!(a.kind(), StepKind::Repeat(_))
             })
             .count();
         shared
@@ -578,7 +578,7 @@ pub fn lower_frame_after(
             .steps
             .iter()
             .enumerate()
-            .filter(|(_, s)| matches!(s.kind, StepKind::Repeat(_)))
+            .filter(|(_, s)| matches!(s.kind(), StepKind::Repeat(_)))
             .map(|(i, _)| i)
             .collect(),
     };
@@ -611,7 +611,7 @@ pub fn lower_frame_after(
     }
     for (index, step) in program.steps.iter().enumerate().skip(kept.min(steps.len())) {
         let scope = builder.scopes[index];
-        let kind = match &step.kind {
+        let kind = match step.kind() {
             StepKind::Node(node) => builder.node(node, index, scope)?,
             StepKind::Read { input, ty } => FrameKind::Read {
                 input: builder.input(input, index, scope)?,

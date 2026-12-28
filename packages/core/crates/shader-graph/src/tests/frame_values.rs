@@ -847,10 +847,7 @@ fn a_video_refuses_a_time_computed_per_pixel() {
 }
 
 fn read_step(input: FrameInput, ty: Option<WgslType>) -> FrameStep {
-    FrameStep {
-        loop_id: None,
-        kind: StepKind::Read { input, ty },
-    }
+    FrameStep::new(None, StepKind::Read { input, ty })
 }
 
 fn output_of(step: usize) -> FrameRef {
@@ -1152,23 +1149,23 @@ fn a_match_in_a_frame_value_gives_the_case_its_frame_selector_picks_not_the_firs
 #[test]
 fn a_frame_program_serialises_to_the_shape_the_runtime_reads() {
     let program = FrameProgram::new(vec![
-        FrameStep {
-            loop_id: Some("L".to_owned()),
-            kind: StepKind::Read {
+        FrameStep::new(
+            Some("L".to_owned()),
+            StepKind::Read {
                 input: FrameInput::source(FrameSource::Iteration("L".to_owned()), WgslType::I32),
                 ty: Some(WgslType::F32),
             },
-        },
-        FrameStep {
-            loop_id: None,
-            kind: StepKind::Texel {
+        ),
+        FrameStep::new(
+            None,
+            StepKind::Texel {
                 size: FrameInput::source(FrameSource::TextureSize("t".to_owned()), WgslType::Vec3f),
                 level: Some(FrameInput::literal(vec![0.0], WgslType::I32)),
             },
-        },
-        FrameStep {
-            loop_id: None,
-            kind: StepKind::Read {
+        ),
+        FrameStep::new(
+            None,
+            StepKind::Read {
                 input: FrameInput {
                     ty: WgslType::F32,
                     from: InputFrom::Ref {
@@ -1181,7 +1178,7 @@ fn a_frame_program_serialises_to_the_shape_the_runtime_reads() {
                 },
                 ty: None,
             },
-        },
+        ),
     ]);
     assert_eq!(
         serde_json::to_value(&program).expect("serialises"),
@@ -1191,6 +1188,60 @@ fn a_frame_program_serialises_to_the_shape_the_runtime_reads() {
             {"kind": "read", "input": {"type": "f32", "ref": {"step": 1, "output": "size", "component": 0}}},
         ]})
     );
+}
+
+#[test]
+fn a_steps_reads_are_listed_when_it_is_made_and_when_it_is_read_back() {
+    use crate::frame::Dep;
+    let program = FrameProgram::new(Vec::new());
+    let uniform = program.names.intern("u");
+    let reference = |step| FrameInput {
+        ty: WgslType::F32,
+        from: InputFrom::Ref {
+            reference: FrameRef {
+                step,
+                output: "value".into(),
+                component: None,
+            },
+        },
+    };
+    let mut program = program;
+    program.steps = vec![
+        Rc::new(read_step(
+            FrameInput::source(FrameSource::Uniform(uniform), WgslType::F32),
+            None,
+        )),
+        Rc::new(read_step(reference(0), None)),
+        Rc::new(FrameStep::new(
+            None,
+            StepKind::Texel {
+                size: FrameInput::source(FrameSource::TextureSize("t".to_owned()), WgslType::Vec3f),
+                level: Some(reference(1)),
+            },
+        )),
+    ];
+    let expected = [
+        (vec![Dep::Uniform(uniform)], false),
+        (vec![Dep::Step(0)], false),
+        (vec![Dep::Step(1)], true),
+    ];
+    let check = |program: &FrameProgram| {
+        for (step, (reads, named)) in program.steps.iter().zip(&expected) {
+            assert_eq!(step.reads(), reads.as_slice());
+            assert_eq!(step.reads_named(), *named);
+            assert!(step.reads_are_current());
+        }
+    };
+    check(&program);
+    let json = serde_json::to_string(&program).expect("serialises");
+    let mut back: FrameProgram = serde_json::from_str(&json).expect("reads back");
+    back.restore_evaluators().expect("no node steps");
+    assert_eq!(back.steps.len(), 3);
+    let uniform = back.names.find("u").expect("the name is read back");
+    assert_eq!(back.steps[0].reads(), [Dep::Uniform(uniform)]);
+    for step in &back.steps {
+        assert!(step.reads_are_current());
+    }
 }
 
 #[test]
@@ -1272,7 +1323,7 @@ fn equal_steps_are_one() {
         .frame
         .steps
         .iter()
-        .filter(|s| matches!(&s.kind, StepKind::Node(n) if n.node_type == "sin"))
+        .filter(|s| matches!(&s.kind(), StepKind::Node(n) if n.node_type == "sin"))
         .count();
     assert_eq!(sines, 1);
 }

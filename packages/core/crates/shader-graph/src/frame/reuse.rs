@@ -15,21 +15,18 @@ use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use indexmap::IndexMap;
-use rustc_hash::{FxBuildHasher, FxHashMap, FxHasher};
+use rustc_hash::{FxHashMap, FxHasher};
 
 use super::analysis::{CYCLE_REASON, FrameResult, Key, Table};
 use super::program::{
     CompiledFrameValue, FrameInput, FrameProgram, FrameSource, FrameStep, InputFrom, StepKind,
 };
 use crate::assets::Asset;
-use crate::codegen::{UniformId, UniformInput, UniformValue};
+use crate::codegen::{UniformInput, UniformTable, UniformValue};
 use crate::graph::{GraphDocument, GraphProject, ROOT_ID};
 use crate::passes::{Instance, OutputTable, TextureSources};
 use crate::types::{TypeBindings, WgslType};
 use crate::zones::ZoneAnalysis;
-
-type FxIndexMap<K, V> = IndexMap<K, V, FxBuildHasher>;
 
 /// A document as a plan saw it.
 pub(crate) struct DocSnap {
@@ -102,8 +99,8 @@ pub struct FrameReuse {
     /// Whether each step reads the size of a texture or the length of a buffer, which what is
     /// reusable depends on as the plan's textures and buffers do.
     reads_sizes: Vec<bool>,
-    pub(super) uniforms: FxIndexMap<UniformId, UniformValue>,
-    pub(super) uniform_inputs: FxIndexMap<UniformId, UniformInput>,
+    pub(super) uniforms: UniformTable<UniformValue>,
+    pub(super) uniform_inputs: UniformTable<UniformInput>,
     /// What each step's value depends on, where the plan looked.
     pub deps: Vec<Option<Rc<crate::codegen::FrameDeps>>>,
     /// The length of the program of the last plan that reused nothing, before this.
@@ -124,8 +121,8 @@ pub(super) struct Kept {
     pub memo: OutputTable<Option<CompiledFrameValue>>,
     pub analysis: Table,
     pub dynamics: Vec<bool>,
-    pub uniforms: FxIndexMap<UniformId, UniformValue>,
-    pub uniform_inputs: FxIndexMap<UniformId, UniformInput>,
+    pub uniforms: UniformTable<UniformValue>,
+    pub uniform_inputs: UniformTable<UniformInput>,
 }
 
 impl FrameReuse {
@@ -145,7 +142,7 @@ impl FrameReuse {
         let mut same: FxHashMap<u64, u32> =
             previous.map_or_else(FxHashMap::default, |p| (*p.same).clone());
         for (at, step) in program.steps.iter().enumerate().skip(known) {
-            if step.loop_id.is_none() && !matches!(step.kind, StepKind::Repeat(_)) {
+            if step.loop_id.is_none() && !matches!(step.kind(), StepKind::Repeat(_)) {
                 same.entry(step_key(step)).or_insert(at as u32);
             }
         }
@@ -250,7 +247,7 @@ fn doc_key<'g>(sources: &TextureSources<'g>, instance: &Instance<'g>) -> Option<
 fn own_reusable(step: &FrameStep) -> bool {
     let plain = |input: &FrameInput| !matches!(input.from, InputFrom::Loop { .. });
     step.loop_id.is_none()
-        && match &step.kind {
+        && match step.kind() {
             StepKind::Node(node) => node
                 .inputs
                 .values()
@@ -435,7 +432,7 @@ pub(super) fn step_key(step: &FrameStep) -> u64 {
         }
     }
     let mut hasher = FxHasher::default();
-    match &step.kind {
+    match step.kind() {
         StepKind::Node(node) => {
             0u8.hash(&mut hasher);
             node.node_type.hash(&mut hasher);
@@ -522,7 +519,7 @@ impl<'g> Reusing<'g> {
                             from: InputFrom::Source { source },
                         },
                     ty: to,
-                } = &step.kind
+                } = step.kind()
                     && step.loop_id.is_none()
                     && !matches!(source, FrameSource::Iteration(_) | FrameSource::PassSize)
                 {
@@ -548,13 +545,13 @@ impl<'g> Reusing<'g> {
     /// with: the earlier steps, but those no later plan may read, which a
     /// step reading nothing stands in for (a loop's must not run twice).
     pub(super) fn prefix(&self) -> (Vec<Rc<FrameStep>>, Vec<bool>) {
-        let inert = Rc::new(FrameStep {
-            loop_id: None,
-            kind: StepKind::Read {
+        let inert = Rc::new(FrameStep::new(
+            None,
+            StepKind::Read {
                 input: FrameInput::literal(vec![0.0], WgslType::F32),
                 ty: None,
             },
-        });
+        ));
         let steps = self
             .program
             .steps

@@ -5,10 +5,6 @@ use std::fmt;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use indexmap::IndexMap;
-
-/// An `IndexMap` with the fast hasher: its keys are ours, not an attacker's.
-type FxIndexMap<K, V> = IndexMap<K, V, rustc_hash::FxBuildHasher>;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use thiserror::Error;
 
@@ -17,8 +13,8 @@ use super::reuse::{FrameReuse, Kept, Reusing};
 use super::upstream::visit_upstream;
 use crate::assets::frame_interval;
 use crate::codegen::{
-    CodegenGraph, UniformId, UniformInput, UniformNames, UniformValue, ident_suffix, param_value,
-    uniform_name, uniform_value,
+    CodegenGraph, UniformId, UniformInput, UniformNames, UniformTable, UniformValue, ident_suffix,
+    param_value, uniform_name, uniform_value,
 };
 use crate::given::given_inputs;
 use crate::graph::{GROUP_INPUT, GraphNode, NODE_GROUP, REROUTE, ROOT_ID};
@@ -378,13 +374,134 @@ pub enum StepKind {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// What a step reads that a walk over a program follows, in the order `step_inputs` meets them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Dep {
+    /// An earlier step, by number.
+    Step(u32),
+    Uniform(UniformId),
+}
+
+/// A step's `Dep`s, listed once when it is made.
+#[derive(Clone)]
+struct Reads {
+    list: Box<[Dep]>,
+    /// Whether some input reads what a `Dep` can't say: an iteration, a texture's size or a
+    /// buffer's length.
+    named: bool,
+}
+
+impl Reads {
+    fn of(kind: &StepKind) -> Self {
+        let mut list = Vec::new();
+        let mut named = false;
+        for input in kind_inputs(kind) {
+            match &input.from {
+                InputFrom::Ref { reference } => list.push(Dep::Step(reference.step as u32)),
+                InputFrom::Source { source } => match source {
+                    FrameSource::Uniform(name) => list.push(Dep::Uniform(*name)),
+                    FrameSource::Iteration(_)
+                    | FrameSource::TextureSize(_)
+                    | FrameSource::BufferLength(_) => named = true,
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+        Self {
+            list: list.into_boxed_slice(),
+            named,
+        }
+    }
+}
+
+/// A step of a frame program. Its kind is private so that what it reads, listed when it is made,
+/// can't go stale: a step is made by `new` or read back, and never changes what it reads.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(from = "StepWire")]
 pub struct FrameStep {
     /// The repeat step whose body it's in, which runs it instead of the program.
     #[serde(rename = "loop", skip_serializing_if = "Option::is_none")]
     pub loop_id: Option<String>,
     #[serde(flatten)]
-    pub kind: StepKind,
+    kind: StepKind,
+    #[serde(skip)]
+    reads: Reads,
+}
+
+#[derive(Deserialize)]
+struct StepWire {
+    #[serde(rename = "loop", default)]
+    loop_id: Option<String>,
+    #[serde(flatten)]
+    kind: StepKind,
+}
+
+impl From<StepWire> for FrameStep {
+    fn from(wire: StepWire) -> Self {
+        Self::new(wire.loop_id, wire.kind)
+    }
+}
+
+impl PartialEq for FrameStep {
+    fn eq(&self, other: &Self) -> bool {
+        self.loop_id == other.loop_id && self.kind == other.kind
+    }
+}
+
+impl fmt::Debug for FrameStep {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FrameStep")
+            .field("loop_id", &self.loop_id)
+            .field("kind", &self.kind)
+            .finish()
+    }
+}
+
+impl FrameStep {
+    pub fn new(loop_id: Option<String>, kind: StepKind) -> Self {
+        let reads = Reads::of(&kind);
+        Self {
+            loop_id,
+            kind,
+            reads,
+        }
+    }
+
+    pub fn kind(&self) -> &StepKind {
+        &self.kind
+    }
+
+    /// The steps and uniforms it reads, in the order of `step_inputs`.
+    pub(crate) fn reads(&self) -> &[Dep] {
+        &self.reads.list
+    }
+
+    /// Whether it reads an iteration, a texture's size or a buffer's length, which `reads` leaves
+    /// out.
+    pub(crate) fn reads_named(&self) -> bool {
+        self.reads.named
+    }
+
+    /// Whether the list of what it reads is what its kind reads now.
+    #[cfg(test)]
+    pub(crate) fn reads_are_current(&self) -> bool {
+        let now = Reads::of(&self.kind);
+        now.list == self.reads.list && now.named == self.reads.named
+    }
+
+    /// Gives a node step the evaluator and kernel of its type's descriptor, which the JSON form
+    /// doesn't carry. What it reads stays as it was.
+    fn restore_evaluator(&mut self) -> Result<(), RestoreError> {
+        if let StepKind::Node(node) = &mut self.kind {
+            let no_evaluator = || RestoreError::NoEvaluator(node.node_type.clone());
+            let descriptor = registered(&node.node_type).ok_or_else(no_evaluator)?;
+            let cpu = descriptor.cpu.clone().ok_or_else(no_evaluator)?;
+            node.cpu = CpuHandle(cpu);
+            node.kernel = KernelHandle(descriptor.kernel.as_ref().map(|k| k(&node.data)));
+        }
+        Ok(())
+    }
 }
 
 /// The frame values a plan needs, as steps each reading only earlier ones
@@ -447,13 +564,7 @@ impl FrameProgram {
     /// doesn't carry: a program read back by type name gets the registry's.
     pub fn restore_evaluators(&mut self) -> Result<(), RestoreError> {
         for step in &mut self.steps {
-            if let StepKind::Node(node) = &mut Rc::make_mut(step).kind {
-                let no_evaluator = || RestoreError::NoEvaluator(node.node_type.clone());
-                let descriptor = registered(&node.node_type).ok_or_else(no_evaluator)?;
-                let cpu = descriptor.cpu.clone().ok_or_else(no_evaluator)?;
-                node.cpu = CpuHandle(cpu);
-                node.kernel = KernelHandle(descriptor.kernel.as_ref().map(|k| k(&node.data)));
-            }
+            Rc::make_mut(step).restore_evaluator()?;
         }
         Ok(())
     }
@@ -503,7 +614,11 @@ pub struct FrameEnv<'a> {
 /// The steps a step reads.
 // An iterator: every walk over a program calls this for each of thousands of steps.
 pub fn step_inputs(step: &FrameStep) -> impl Iterator<Item = &FrameInput> {
-    let (node, pair, repeat) = match &step.kind {
+    kind_inputs(&step.kind)
+}
+
+fn kind_inputs(kind: &StepKind) -> impl Iterator<Item = &FrameInput> {
+    let (node, pair, repeat) = match kind {
         StepKind::Node(node) => (Some(node), [None, None], None),
         StepKind::Read { input, .. } => (None, [Some(input), None], None),
         StepKind::Texel { size, level } => (None, [Some(size), level.as_ref()], None),
@@ -745,8 +860,8 @@ struct State {
     sized: BTreeMap<String, TextureSource>,
     /// The buffers whose lengths the program reads, by id.
     buffers: BTreeMap<String, BufferSource>,
-    uniforms: FxIndexMap<UniformId, UniformValue>,
-    uniform_inputs: FxIndexMap<UniformId, UniformInput>,
+    uniforms: UniformTable<UniformValue>,
+    uniform_inputs: UniformTable<UniformInput>,
     /// Whether each instance's unlinked inputs are uniforms, by `Instance::id`.
     scoped: FxHashMap<u32, bool>,
     /// What node steps share of their node's types, by the types' address
@@ -810,7 +925,11 @@ impl<'g> FrameCompiler<'g> {
         let names = reusing
             .as_ref()
             .map_or_else(UniformNames::new, |r| r.program.names.clone());
-        let mut state = State::default();
+        let mut state = State {
+            uniforms: UniformTable::with_numbers(names.len()),
+            uniform_inputs: UniformTable::with_numbers(names.len()),
+            ..State::default()
+        };
         if let Some(reusing) = &reusing {
             (state.steps, state.dynamics) = reusing.prefix();
         }
@@ -849,10 +968,7 @@ impl<'g> FrameCompiler<'g> {
     /// without copying them.
     pub fn with_uniforms<R>(
         &self,
-        f: impl FnOnce(
-            &IndexMap<UniformId, UniformValue, rustc_hash::FxBuildHasher>,
-            &IndexMap<UniformId, UniformInput, rustc_hash::FxBuildHasher>,
-        ) -> R,
+        f: impl FnOnce(&UniformTable<UniformValue>, &UniformTable<UniformInput>) -> R,
     ) -> R {
         let state = self.state.borrow();
         f(&state.uniforms, &state.uniform_inputs)
@@ -862,11 +978,7 @@ impl<'g> FrameCompiler<'g> {
     /// and inputs.
     pub fn with_steps_and_uniforms<R>(
         &self,
-        f: impl FnOnce(
-            &[Rc<FrameStep>],
-            &IndexMap<UniformId, UniformValue, rustc_hash::FxBuildHasher>,
-            &IndexMap<UniformId, UniformInput, rustc_hash::FxBuildHasher>,
-        ) -> R,
+        f: impl FnOnce(&[Rc<FrameStep>], &UniformTable<UniformValue>, &UniformTable<UniformInput>) -> R,
     ) -> R {
         let state = self.state.borrow();
         f(&state.steps, &state.uniforms, &state.uniform_inputs)
@@ -1113,23 +1225,23 @@ impl<'g> FrameCompiler<'g> {
             if std::mem::replace(&mut seen[at], true) {
                 continue;
             }
-            let mut read = |input: &FrameInput| match &input.from {
-                InputFrom::Ref { reference } => stack.push(reference.step),
-                InputFrom::Source {
-                    source: FrameSource::Uniform(name),
-                } => self.import_uniform(reusing, *name),
-                _ => {}
-            };
-            match &steps[at].kind {
-                StepKind::Node(node) => {
-                    node.inputs
-                        .values()
-                        .chain(node.operands.values().flatten())
-                        .chain(node.params.values())
-                        .for_each(&mut read);
+            let step = &steps[at];
+            // Repeat steps aren't reused.
+            if matches!(step.kind(), StepKind::Repeat(_)) {
+                continue;
+            }
+            for dep in step.reads() {
+                match *dep {
+                    Dep::Step(from) => stack.push(from as usize),
+                    Dep::Uniform(name) => self.import_uniform(reusing, name),
                 }
+            }
+            if !step.reads_named() {
+                continue;
+            }
+            match step.kind() {
+                StepKind::Node(_) => {}
                 StepKind::Read { input, ty } => {
-                    read(input);
                     if let InputFrom::Source {
                         source: FrameSource::BufferLength(id),
                     } = &input.from
@@ -1163,11 +1275,7 @@ impl<'g> FrameCompiler<'g> {
                             });
                     }
                 }
-                StepKind::Texel { size, level } => {
-                    read(size);
-                    if let Some(level) = level {
-                        read(level);
-                    }
+                StepKind::Texel { size, .. } => {
                     if let InputFrom::Source {
                         source: FrameSource::TextureSize(id),
                     } = &size.from
@@ -1185,7 +1293,6 @@ impl<'g> FrameCompiler<'g> {
                             .or_insert_with(|| texture.clone());
                     }
                 }
-                // Repeat steps aren't reused.
                 StepKind::Repeat(_) => {}
             }
         }
@@ -1246,30 +1353,46 @@ impl<'g> FrameCompiler<'g> {
     /// Compiles the frame values a node reads, in the order compiling the node
     /// would reach them, without recursing down a chain of links.
     fn compile_sources(&self, instance: &Rc<Instance<'g>>, node: usize) {
-        // Each node's links are found once, though the walk asks for them thrice.
-        let links: RefCell<FxHashMap<usize, Vec<(usize, &'g str)>>> = RefCell::default();
-        let found = |id: usize| {
-            if !links.borrow().contains_key(&id) {
-                let read = self.read_links(instance, id);
-                links.borrow_mut().insert(id, read);
+        // Each node's links are found once, though the walk asks for them thrice, and kept in
+        // one vector, each node's a range of it.
+        struct Links<'g> {
+            all: Vec<(usize, &'g str)>,
+            ranges: FxHashMap<usize, (usize, usize)>,
+        }
+        let links = RefCell::new(Links {
+            all: Vec::new(),
+            ranges: FxHashMap::default(),
+        });
+        let found = |id: usize| -> (usize, usize) {
+            if let Some(&range) = links.borrow().ranges.get(&id) {
+                return range;
             }
+            let read = self.read_links(instance, id);
+            let mut links = links.borrow_mut();
+            let start = links.all.len();
+            links.all.extend(read);
+            let range = (start, links.all.len());
+            links.ranges.insert(id, range);
+            range
         };
         visit_upstream(
             node,
-            |&id: &usize| {
-                found(id);
-                links.borrow()[&id].iter().map(|(s, _)| *s).collect()
+            |&id: &usize, into: &mut Vec<usize>| {
+                let (start, end) = found(id);
+                into.extend(links.borrow().all[start..end].iter().map(|(s, _)| *s));
             },
             |&id: &usize| {
-                found(id);
-                links.borrow()[&id]
+                let (start, end) = found(id);
+                links.borrow().all[start..end]
                     .iter()
                     .all(|(s, h)| self.state.borrow().memo.contains(instance.id, *s, h))
             },
             |&id: &usize| {
-                found(id);
-                for (s, h) in links.borrow()[&id].iter() {
-                    self.compile_at(instance, *s, h);
+                let (start, end) = found(id);
+                // Compiling can find other nodes' links, which `links` isn't borrowed for.
+                for at in start..end {
+                    let (s, h) = links.borrow().all[at];
+                    self.compile_at(instance, s, h);
                 }
             },
         );
@@ -1386,16 +1509,16 @@ impl<'g> FrameCompiler<'g> {
             return known.clone();
         }
         let reference = self.push(
-            FrameStep {
-                loop_id: None,
-                kind: StepKind::Read {
+            FrameStep::new(
+                None,
+                StepKind::Read {
                     input: FrameInput::source(
                         FrameSource::Iteration(loop_id.to_owned()),
                         WgslType::I32,
                     ),
                     ty: None,
                 },
-            },
+            ),
             true,
             "value",
         );
@@ -1544,10 +1667,7 @@ impl<'g> FrameCompiler<'g> {
             };
         }
         let reference = self.push(
-            FrameStep {
-                loop_id,
-                kind: StepKind::Read { input, ty },
-            },
+            FrameStep::new(loop_id, StepKind::Read { input, ty }),
             true,
             "value",
         );
@@ -1684,13 +1804,13 @@ impl<'g> FrameCompiler<'g> {
                 let level = self.input(instance, index, TEXTURE_SIZE_LEVEL)?;
                 let loop_id = self.loop_of(instance, node_id);
                 let reference = self.push(
-                    FrameStep {
+                    FrameStep::new(
                         loop_id,
-                        kind: StepKind::Texel {
+                        StepKind::Texel {
                             size,
                             level: Some(level.input),
                         },
-                    },
+                    ),
                     true,
                     handle,
                 );
@@ -2011,10 +2131,7 @@ impl<'g> FrameCompiler<'g> {
             .unwrap_or(WgslType::F32);
         let loop_id = self.loop_of(instance, &node.id);
         let reference = self.push(
-            FrameStep {
-                loop_id,
-                kind: StepKind::Node(Box::new(step)),
-            },
+            FrameStep::new(loop_id, StepKind::Node(Box::new(step))),
             true,
             handle,
         );
@@ -2091,14 +2208,7 @@ impl<'g> FrameCompiler<'g> {
                     items,
                 };
                 let index = self
-                    .push(
-                        FrameStep {
-                            loop_id: parent,
-                            kind: StepKind::Repeat(step),
-                        },
-                        true,
-                        handle,
-                    )
+                    .push(FrameStep::new(parent, StepKind::Repeat(step)), true, handle)
                     .step;
                 self.state.borrow_mut().zones.insert(loop_id, index);
                 index
