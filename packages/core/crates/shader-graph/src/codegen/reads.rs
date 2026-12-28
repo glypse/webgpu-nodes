@@ -361,7 +361,7 @@ impl FrameRead {
         }
         // The reads of one instance share its path, so the instance is found once for them all.
         let found = asked.instance(sources, frame, path);
-        let Some(instance) = found.instance.clone() else {
+        let Some(instance) = &found.instance else {
             return false;
         };
         // Nothing the earlier plan found of an instance whose document is as it was, with
@@ -387,14 +387,14 @@ impl FrameRead {
             | Self::Scan { .. }
             | Self::Sources { .. } => None,
         };
-        if node.is_some_and(|node| frame.node_unchanged(&instance, node)) {
+        if node.is_some_and(|node| frame.node_unchanged(instance, node)) {
             return true;
         }
         // The step a value is read from is the earlier plan's while it is kept, and the pass's
         // references register what the steps read.
         if let Self::Hoist { node, handle, .. } = self
             && let Some(at) = instance.doc.node_index(node)
-            && frame.value_kept(&instance, at, handle)
+            && frame.value_kept(instance, at, handle)
         {
             return true;
         }
@@ -404,7 +404,7 @@ impl FrameRead {
                 handle,
                 answer,
                 ..
-            } => frame.analysis.is_frame_value_in(&instance, node, handle) == *answer,
+            } => frame.analysis.is_frame_value_in(instance, node, handle) == *answer,
             Self::AllFrame {
                 node,
                 handles,
@@ -413,12 +413,12 @@ impl FrameRead {
             } => {
                 handles
                     .iter()
-                    .all(|handle| frame.analysis.is_frame_value_in(&instance, node, handle))
+                    .all(|handle| frame.analysis.is_frame_value_in(instance, node, handle))
                     == *answer
             }
             // A link that was refused is left out as it is, and so is one that has gone.
             Self::Refused { edge, answer, .. } => match instance.doc.edge(edge) {
-                Some(found) => frame.analysis.is_refused_in(&instance, found) == *answer,
+                Some(found) => frame.analysis.is_refused_in(instance, found) == *answer,
                 None => *answer,
             },
             Self::MayVary {
@@ -429,20 +429,20 @@ impl FrameRead {
             } => instance
                 .doc
                 .node_index(node)
-                .is_some_and(|at| frame.input_may_vary_in(&instance, at, input) == *answer),
+                .is_some_and(|at| frame.input_may_vary_in(instance, at, input) == *answer),
             Self::Hoist {
                 node,
                 handle,
                 answer,
                 ..
-            } => frame.hoist_in(&instance, node, handle) == *answer,
+            } => frame.hoist_in(instance, node, handle) == *answer,
             Self::Dynamic {
                 node,
                 handle,
                 answer,
                 ..
-            } => frame.dynamic_in(&instance, node, handle) == *answer,
-            Self::Scan { digest, .. } => scan_digest(&instance) == *digest,
+            } => frame.dynamic_in(instance, node, handle) == *answer,
+            Self::Scan { digest, .. } => scan_digest(instance) == *digest,
             Self::Sources {
                 definition, answer, ..
             } => asked.holds_frame_source(sources.project(), definition) == *answer,
@@ -629,11 +629,39 @@ pub struct DefShape {
     tree: std::cell::OnceCell<(FxHashSet<u64>, u64)>,
 }
 
-/// The shapes of definitions, by definition and the outputs read.
+/// A shape and the outputs it was made for.
+type ShapeOf = (Option<Rc<[Rc<str>]>>, Rc<DefShape>);
+
+/// What a plan finds once and every pass that reads it shares: the shapes of definitions, by
+/// definition and the outputs read, and the part of a root node's stamp that is the same
+/// whatever pass reads it.
 #[derive(Default)]
-pub struct DefStamps(RefCell<FxHashMap<String, Rc<DefShape>>>);
+pub struct DefStamps {
+    shapes: RefCell<FxHashMap<String, Vec<ShapeOf>>>,
+    /// The links and zone of a node, by `Instance::id` and node index (`node_surroundings`): the
+    /// frame analysis answers the same for the whole plan, and the document doesn't change in it.
+    surroundings: RefCell<FxHashMap<(u32, u32), u64>>,
+}
 
 impl DefStamps {
+    fn known(&self, key: &str, reads: Option<&[Rc<str>]>) -> Option<Rc<DefShape>> {
+        self.shapes
+            .borrow()
+            .get(key)?
+            .iter()
+            .find(|(at, _)| at.as_deref() == reads)
+            .map(|(_, shape)| shape.clone())
+    }
+
+    fn put(&self, key: &str, reads: Option<&[Rc<str>]>, shape: Rc<DefShape>) {
+        let mut shapes = self.shapes.borrow_mut();
+        let found = shapes.entry(key.to_owned()).or_default();
+        match found.iter_mut().find(|(at, _)| at.as_deref() == reads) {
+            Some((_, slot)) => *slot = shape,
+            None => found.push((reads.map(Rc::from), shape)),
+        }
+    }
+
     /// The shape of what a call of `key` reading `reads` (every output when `None`) is made from.
     pub(super) fn shape(
         &self,
@@ -642,19 +670,8 @@ impl DefStamps {
         key: &str,
         reads: Option<&[Rc<str>]>,
     ) -> Rc<DefShape> {
-        let at = match reads {
-            Some(reads) => {
-                let mut at = format!("{key}|");
-                for read in reads {
-                    at.push_str(read);
-                    at.push(',');
-                }
-                at
-            }
-            None => format!("{key}|*"),
-        };
-        if let Some(known) = self.0.borrow().get(&at) {
-            return known.clone();
+        if let Some(known) = self.known(key, reads) {
+            return known;
         }
         // A definition that calls itself is left out of its own shape.
         let empty = Rc::new(DefShape {
@@ -665,9 +682,9 @@ impl DefStamps {
             values: Default::default(),
             tree: Default::default(),
         });
-        self.0.borrow_mut().insert(at.clone(), empty.clone());
+        self.put(key, reads, empty);
         let shape = Rc::new(self.make(project, sources, key, reads));
-        self.0.borrow_mut().insert(at, shape.clone());
+        self.put(key, reads, shape.clone());
         shape
     }
 
@@ -1056,48 +1073,22 @@ pub(super) struct StampEnv<'a, 'g> {
     pub(super) names: &'a Names,
 }
 
-/// What reading a node of the root comes to: a digest of the node, the links
-/// into it (those codegen follows marked), the types of what they link from
-/// and the zone it is in, with the types it has.
-fn stamp_node<'g>(
-    env: &StampEnv<'_, 'g>,
+/// A digest of the links into a node and the zone it is in: what stamping it reads of them is the
+/// same whichever pass reads it.
+fn node_surroundings<'g>(
+    frame: &FrameCompiler<'g>,
     identities: &mut DocIdentities<'_>,
     instance: &Rc<Instance<'g>>,
     node: &GraphNode,
-    hoisted: bool,
-    reads: Option<&Rc<[Rc<str>]>>,
-) -> NodeStamp {
-    let StampEnv {
-        project,
-        defs,
-        sources: _,
-        frame,
-        removed,
-        names,
-    } = *env;
+    at: Option<usize>,
+) -> u64 {
     let mut hasher = Xxh3::new();
-    if hoisted {
-        return NodeStamp {
-            id: names.get(&node.id),
-            hoisted,
-            digest: hasher.digest(),
-            reads: None,
-            types: instance.types(node),
-        };
-    }
-    if !off(Check::Node) {
-        hasher.update(&identities.node(node, &removed.of(node)).to_le_bytes());
-    }
     let zones = &instance.zones;
     if !off(Check::Links) {
         // The links codegen follows, which is the ones that are valid and not refused: the others
         // are left out as they are, so one more of them is no change.
         let refusable = node.is(NODE_GROUP) || node.is(CUSTOM_COMPUTE);
-        let links = instance
-            .doc
-            .index_of(node)
-            .into_iter()
-            .flat_map(|at| instance.edges_into_at(at));
+        let links = at.into_iter().flat_map(|at| instance.edges_into_at(at));
         for edge in links {
             if (refusable || enters_compute_zone(zones, edge))
                 && frame.analysis.is_refused_in(instance, edge)
@@ -1138,6 +1129,55 @@ fn stamp_node<'g>(
         hash_text(&mut hasher, &found.input_id);
         hash_text(&mut hasher, &found.output_id);
     }
+    hasher.digest()
+}
+
+/// What reading a node of the root comes to: a digest of the node, the links
+/// into it (those codegen follows marked), the types of what they link from
+/// and the zone it is in, with the types it has.
+fn stamp_node<'g>(
+    env: &StampEnv<'_, 'g>,
+    identities: &mut DocIdentities<'_>,
+    instance: &Rc<Instance<'g>>,
+    node: &GraphNode,
+    hoisted: bool,
+    reads: Option<&Rc<[Rc<str>]>>,
+) -> NodeStamp {
+    let StampEnv {
+        project,
+        defs,
+        sources: _,
+        frame,
+        removed,
+        names,
+    } = *env;
+    let mut hasher = Xxh3::new();
+    if hoisted {
+        return NodeStamp {
+            id: names.get(&node.id),
+            hoisted,
+            digest: hasher.digest(),
+            reads: None,
+            types: instance.types(node),
+        };
+    }
+    if !off(Check::Node) {
+        hasher.update(&identities.node(node, &removed.of(node)).to_le_bytes());
+    }
+    let at = instance.doc.index_of(node);
+    let key = at.map(|at| (instance.id, at as u32));
+    let known = key.and_then(|key| defs.surroundings.borrow().get(&key).copied());
+    let surroundings = match known {
+        Some(known) => known,
+        None => {
+            let found = node_surroundings(frame, identities, instance, node, at);
+            if let Some(key) = key {
+                defs.surroundings.borrow_mut().insert(key, found);
+            }
+            found
+        }
+    };
+    hasher.update(&surroundings.to_le_bytes());
     if let Some(definition) = node.definition_ref().filter(|_| !off(Check::Group)) {
         let shape = defs.shape(project, env.sources, definition, reads.map(|r| &**r));
         hasher.update(&DefStamps::stamp(project, &shape, removed).to_le_bytes());
@@ -1295,6 +1335,34 @@ fn seeds_of(instance: &Instance<'_>, seed_type: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shapes_are_kept_apart_by_definition_and_outputs_read() {
+        let shape = |structure| {
+            Rc::new(DefShape {
+                key: String::new(),
+                structure,
+                nodes: Vec::new(),
+                nested: Vec::new(),
+                values: Default::default(),
+                tree: Default::default(),
+            })
+        };
+        let out = |names: &[&str]| -> Vec<Rc<str>> { names.iter().map(|n| Rc::from(*n)).collect() };
+        let defs = DefStamps::default();
+        defs.put("a", None, shape(1));
+        defs.put("a", Some(&out(&["x"])), shape(2));
+        defs.put("a", Some(&out(&["x", "y"])), shape(3));
+        defs.put("b", None, shape(4));
+        let at = |key, reads: Option<&[Rc<str>]>| defs.known(key, reads).map(|s| s.structure);
+        assert_eq!(at("a", None), Some(1));
+        assert_eq!(at("a", Some(&out(&["x"]))), Some(2));
+        assert_eq!(at("a", Some(&out(&["x", "y"]))), Some(3));
+        assert_eq!(at("a", Some(&out(&["y"]))), None);
+        assert_eq!(at("b", None), Some(4));
+        defs.put("a", None, shape(5));
+        assert_eq!(at("a", None), Some(5));
+    }
 
     #[test]
     fn texts_that_meet_in_a_digest_are_told_apart() {

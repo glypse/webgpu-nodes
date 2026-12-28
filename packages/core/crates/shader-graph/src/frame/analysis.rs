@@ -216,18 +216,30 @@ fn table_get<'t>(table: &'t Table, id: u32, node: usize, key: Key<'_>) -> Option
 /// What computing an output of a group instance read from outside it: the
 /// values its group inputs were given, in the order read, and what it gave.
 struct Trace {
-    inputs: Vec<(String, FrameResult)>,
+    inputs: Vec<(Rc<str>, FrameResult)>,
     result: FrameResult,
 }
 
 /// The group inputs a fresh instance's computation reads, recorded as it reads them.
 struct Recording {
     instance: u32,
-    inputs: Vec<(String, FrameResult)>,
+    inputs: Vec<(Rc<str>, FrameResult)>,
 }
 
 /// What instances of one class share (see `FrameValueAnalysis::class_of`).
 type ClassKey = (usize, Vec<(String, i64)>, Vec<bool>);
+
+/// The traces of the outputs of a class of instances, by class and output node, then by handle.
+type Traces = FxHashMap<(u32, u32), Vec<(Box<str>, Vec<Trace>)>>;
+
+/// The traces kept for one handle of an output.
+fn kept<'t>(traces: &'t Traces, key: &(u32, u32), handle: &str) -> Option<&'t [Trace]> {
+    traces
+        .get(key)?
+        .iter()
+        .find(|(h, _)| &**h == handle)
+        .map(|(_, kept)| &kept[..])
+}
 
 /// How many traces are kept for one output of one class of instances.
 const TRACES_PER_OUTPUT: usize = 8;
@@ -265,7 +277,7 @@ pub struct FrameValueAnalysis<'g> {
     classes: RefCell<FxHashMap<u32, u32>>,
     class_ids: RefCell<FxHashMap<ClassKey, u32>>,
     /// Traces of group outputs, by (class, output node index, handle).
-    traces: RefCell<FxHashMap<(u32, u32, String), Vec<Trace>>>,
+    traces: RefCell<Traces>,
     recording: RefCell<Vec<Recording>>,
     /// An earlier plan's results, read where nothing they depend on changed.
     reusing: Option<Rc<Reusing<'g>>>,
@@ -614,15 +626,20 @@ impl<'g> FrameValueAnalysis<'g> {
             .any(|i| i.id == input_id && i.frame)
     }
 
-    /// The memoised entry of an output, if it's known: valid, or found under assumptions.
-    fn known(&self, id: u32, node: usize, key: Key<'_>) -> Option<Entry> {
-        let found = table_get(&self.memo.borrow(), id, node, key).cloned();
-        found.or_else(|| {
-            if !self.scratch_used.get() {
-                return None;
-            }
-            table_get(&self.scratch.borrow(), id, node, key).cloned()
-        })
+    /// The memoised result of an output, if it's known: valid, or found under assumptions. What
+    /// it depends on is registered with the result being computed.
+    fn known(&self, id: u32, node: usize, key: Key<'_>) -> Option<FrameResult> {
+        let take = |entry: &Entry| {
+            self.depend_on_all(&entry.deps);
+            entry.result.clone()
+        };
+        if let Some(entry) = table_get(&self.memo.borrow(), id, node, key) {
+            return Some(take(entry));
+        }
+        if !self.scratch_used.get() {
+            return None;
+        }
+        table_get(&self.scratch.borrow(), id, node, key).map(take)
     }
 
     fn is_known(&self, instance: &Instance<'g>, node: usize, handle: &str) -> bool {
@@ -666,9 +683,8 @@ impl<'g> FrameValueAnalysis<'g> {
         };
         let id = instance.id;
         let key = key_of(instance, node, handle);
-        if let Some(entry) = self.known(id, node, key) {
-            self.depend_on_all(&entry.deps);
-            return entry.result;
+        if let Some(result) = self.known(id, node, key) {
+            return result;
         }
         // A group's results are traced from what it reads of its inputs, which a reused result doesn't read.
         if let Some(reusing) = &self.reusing
@@ -819,9 +835,9 @@ impl<'g> FrameValueAnalysis<'g> {
                         .iter_mut()
                         .rev()
                         .find(|r| r.instance == instance.id)
-                        && !open.inputs.iter().any(|(h, _)| h == handle)
+                        && !open.inputs.iter().any(|(h, _)| **h == *handle)
                     {
-                        open.inputs.push((handle.to_owned(), result.clone()));
+                        open.inputs.push((Rc::from(handle), result.clone()));
                     }
                     result
                 }
@@ -899,9 +915,9 @@ impl<'g> FrameValueAnalysis<'g> {
         // A fresh instance computes as others of its class did when given the
         // same group inputs: their trace is replayed rather than computed again.
         let fresh = !self.cyclic.get() && self.is_fresh(child.id);
-        let key = fresh.then(|| (self.class_of(&child), index as u32, handle.to_owned()));
+        let key = fresh.then(|| (self.class_of(&child), index as u32));
         if let Some(key) = &key
-            && let Some(result) = self.replay(instance, group, key)
+            && let Some(result) = self.replay(instance, group, key, handle)
         {
             return result;
         }
@@ -922,7 +938,15 @@ impl<'g> FrameValueAnalysis<'g> {
                 && !self.cyclic.get()
             {
                 let mut traces = self.traces.borrow_mut();
-                let kept = traces.entry(key).or_default();
+                let by_handle = traces.entry(key).or_default();
+                let at = match by_handle.iter().position(|(h, _)| &**h == handle) {
+                    Some(at) => at,
+                    None => {
+                        by_handle.push((handle.into(), Vec::new()));
+                        by_handle.len() - 1
+                    }
+                };
+                let kept = &mut by_handle[at].1;
                 if kept.len() < TRACES_PER_OUTPUT {
                     kept.push(Trace {
                         inputs: recording.inputs,
@@ -985,24 +1009,22 @@ impl<'g> FrameValueAnalysis<'g> {
         &self,
         instance: &Rc<Instance<'g>>,
         group: usize,
-        key: &(u32, u32, String),
+        key: &(u32, u32),
+        output: &str,
     ) -> Option<FrameResult> {
-        let count = self.traces.borrow().get(key).map_or(0, Vec::len);
+        let count = kept(&self.traces.borrow(), key, output).map_or(0, <[Trace]>::len);
         'traces: for t in 0..count {
             let mut read = 0;
             loop {
                 let next = {
                     let traces = self.traces.borrow();
-                    let trace = &traces.get(key)?[t];
-                    trace
-                        .inputs
-                        .get(read)
-                        .map(|(handle, expected)| (handle.clone(), expected.clone()))
+                    let trace = &kept(&traces, key, output)?[t];
+                    match trace.inputs.get(read) {
+                        Some((handle, expected)) => Some((handle.clone(), expected.clone())),
+                        None => return Some(trace.result.clone()),
+                    }
                 };
-                let Some((handle, expected)) = next else {
-                    let traces = self.traces.borrow();
-                    return Some(traces.get(key)?[t].result.clone());
-                };
+                let (handle, expected) = next?;
                 self.deps.borrow_mut().push(Vec::new());
                 let actual = self.input_in(instance, group, &handle);
                 let deps = self.deps.borrow_mut().pop().unwrap_or_default();
