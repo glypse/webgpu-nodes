@@ -421,13 +421,26 @@ type Job = Box<dyn FnOnce(&mut Session) + Send>;
 
 /// The handle the tool handlers use to reach the project thread.
 pub struct Worker {
-    jobs: mpsc::Sender<Job>,
+    /// Both are taken when the worker is dropped.
+    jobs: Option<mpsc::Sender<Job>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+/// Waits for the thread to end. It lets go of the GPU as it does, and a process that exits
+/// meanwhile unloads the driver it is still calling.
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.jobs = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 impl Worker {
     pub fn spawn() -> Self {
         let (jobs, received) = mpsc::channel::<Job>();
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("webgpu-nodes-project".to_owned())
             .spawn(move || {
                 let mut session = Session::default();
@@ -436,7 +449,10 @@ impl Worker {
                 }
             })
             .expect("the project thread starts");
-        Self { jobs }
+        Self {
+            jobs: Some(jobs),
+            thread: Some(thread),
+        }
     }
 
     /// Runs `work` on the project thread. A panic there is reported as an error.
@@ -451,8 +467,9 @@ impl Worker {
             let _ = reply.send(outcome);
         });
         self.jobs
-            .send(job)
-            .map_err(|_| "The project thread has stopped.".to_owned())?;
+            .as_ref()
+            .and_then(|jobs| jobs.send(job).ok())
+            .ok_or("The project thread has stopped.")?;
         match answer.await {
             Ok(Ok(value)) => Ok(value),
             Ok(Err(_)) => Err(
@@ -465,8 +482,26 @@ impl Worker {
 
 #[cfg(test)]
 mod tests {
-    use super::check_overwrite;
+    use super::{Worker, check_overwrite};
     use std::fs;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[test]
+    fn dropping_the_worker_waits_for_its_thread_to_end() {
+        let worker = Worker::spawn();
+        let ended = Arc::new(AtomicBool::new(false));
+        let end = ended.clone();
+        let sent = worker.jobs.as_ref().map(|jobs| {
+            jobs.send(Box::new(move |_| {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                end.store(true, Ordering::SeqCst);
+            }))
+        });
+        assert!(matches!(sent, Some(Ok(()))));
+        drop(worker);
+        assert!(ended.load(Ordering::SeqCst));
+    }
 
     #[test]
     fn a_file_that_isnt_a_project_is_kept_unless_overwrite_is_set() {
