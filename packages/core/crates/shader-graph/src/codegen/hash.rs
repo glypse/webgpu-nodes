@@ -27,7 +27,9 @@ use crate::graph::{
 use crate::nodes::resolve_descriptor;
 use crate::passes::TextureSource;
 use crate::types::{NodeData, NodeDescriptor};
-use crate::zones::{analyze_zones, is_zone_node_type, root_analysis_unchecked, zone_options};
+use crate::zones::{
+    analyze_zones, is_zone_node_type, options_digest, root_analysis_unchecked, zone_options,
+};
 
 /// The definitions whose values a user can edit: every unlocked one, the root
 /// included. Making them all uniform scopes keeps the shader independent of
@@ -86,6 +88,7 @@ pub(crate) fn reachable_shader_hash_of(
         root_nodes,
         root_edges,
         ignored,
+        Some(&reach),
     );
     for reference in &reach.definitions {
         let Some(doc) = project.document(reference) else {
@@ -102,6 +105,7 @@ pub(crate) fn reachable_shader_hash_of(
             doc.nodes().iter(),
             doc.edges().iter(),
             ignored,
+            None,
         );
     }
     memo.prune(project);
@@ -120,9 +124,107 @@ struct Reach {
     nodes: Vec<usize>,
     edges: Vec<usize>,
     definitions: Vec<String>,
+    /// Tells this reach from every other one made, which a reach carried over edits keeps.
+    id: u64,
+    /// The analysis revision it holds at: what moved it on since is what `carries` reads.
+    analysis: std::cell::Cell<u64>,
+    /// What the project's zone options came to when it was found.
+    options: u128,
+    /// Whether the root holds a zone node.
+    zoned: bool,
+    /// The last node and link read, by place and id: a node or link taken out from before them
+    /// moves them, so if they are where they were, no place read has moved.
+    last: (Option<Place>, Option<Place>),
 }
 
+/// How many reaches were carried over an edit, and how many documents' digests were kept
+/// because nothing they read changed, in all models: for the tests to count work that wasn't done.
+static REUSED: [std::sync::atomic::AtomicUsize; 2] = [
+    std::sync::atomic::AtomicUsize::new(0),
+    std::sync::atomic::AtomicUsize::new(0),
+];
+
+/// `(reaches carried over an edit, digests kept)` so far, in all models.
+pub fn shader_hash_reuse() -> (usize, usize) {
+    let read = |at: usize| REUSED[at].load(std::sync::atomic::Ordering::Relaxed);
+    (read(0), read(1))
+}
+
+fn count_reuse(at: usize) {
+    REUSED[at].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A node or link by place and id.
+type Place = (usize, String);
+
+/// The reaches made, to tell them apart.
+static REACHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 impl Reach {
+    /// Whether an edit since this was found left it as it is: it touched only nodes and links of
+    /// the root that no reached link or node is, that aren't zone nodes or the output, and no
+    /// link into a reached node, and nothing was taken out from before a place read. Then adding
+    /// a node, or a link between nodes nothing reads, costs nothing here. In a root with zones, a
+    /// link of any kind may put a reached node into one (a path from it through nodes nothing
+    /// reads to a zone's output), so only nodes with no links at all are let go.
+    fn carries(&self, project: &GraphProject) -> bool {
+        let Some(touched) = project.analysis_touched_since(self.analysis.get()) else {
+            return false;
+        };
+        if options_digest(project, &zone_options(project)) != self.options {
+            return false;
+        }
+        let root = project.root();
+        let (last_node, last_edge) = &self.last;
+        if last_node
+            .as_ref()
+            .is_some_and(|(at, id)| root.nodes().get(*at).is_none_or(|n| n.id != *id))
+            || last_edge
+                .as_ref()
+                .is_some_and(|(at, id)| root.edges().get(*at).is_none_or(|e| e.id != *id))
+        {
+            return false;
+        }
+        for id in &touched.nodes {
+            // One taken out was read by nobody, or the places would have moved.
+            let Some(at) = root.node_index(id) else {
+                // A node taken out may have been a zone node, whose pairing the zones digest reads.
+                if self.zoned {
+                    return false;
+                }
+                continue;
+            };
+            let node = &root.nodes()[at];
+            if self.nodes.binary_search(&at).is_ok()
+                || node.is(FRAG_OUTPUT)
+                || is_zone_node_type(&node.node_type)
+                || (self.zoned
+                    && (root.edges_into(id).next().is_some()
+                        || root.edges_from(id).next().is_some()))
+            {
+                return false;
+            }
+        }
+        if self.zoned && !touched.edges.is_empty() {
+            return false;
+        }
+        for id in &touched.edges {
+            let Some(edge) = root.edge(id) else {
+                continue;
+            };
+            let Some(at) = root.edge_index_of(edge) else {
+                return false;
+            };
+            let reached_target = root
+                .node_index(&edge.target)
+                .is_some_and(|at| self.nodes.binary_search(&at).is_ok());
+            if reached_target || self.edges.binary_search(&at).is_ok() {
+                return false;
+            }
+        }
+        true
+    }
+
     fn of(project: &GraphProject) -> Self {
         let root = project.root();
         let reachable: FxHashSet<&str> = find_reachable(
@@ -188,7 +290,7 @@ impl Reach {
             });
             for &at in &nodes {
                 let id = root.nodes()[at].id.as_str();
-                let zone = analysis.node_zone.get(id).and_then(|z| z.as_deref());
+                let zone = analysis.node_zone.get(id).map(String::as_str);
                 for text in [
                     zone.unwrap_or(""),
                     analysis.zone_of_boundary.get(id).map_or("", String::as_str),
@@ -212,11 +314,20 @@ impl Reach {
                 zones.write_str(if invalid { "i" } else { "v" });
             }
         }
+        let place = |at: Option<&usize>, id: &dyn Fn(usize) -> String| at.map(|&at| (at, id(at)));
         Self {
             zones: zones.0.digest128(),
+            last: (
+                place(nodes.last(), &|at| root.nodes()[at].id.clone()),
+                place(edges.last(), &|at| root.edges()[at].id.clone()),
+            ),
             nodes,
             edges,
             definitions,
+            id: REACHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            analysis: std::cell::Cell::new(project.tracker.analysis),
+            options: options_digest(project, &options),
+            zoned: root.nodes().iter().any(|n| is_zone_node_type(&n.node_type)),
         }
     }
 }
@@ -309,14 +420,31 @@ const STALE_IDENTITIES: usize = 64;
 impl IdentityMemos {
     fn reach(&mut self, project: &GraphProject) -> Rc<Reach> {
         let revision = project.structure_revision();
-        match &self.reach {
-            Some((at, reach)) if *at == revision => Rc::clone(reach),
-            _ => {
-                let reach = Rc::new(Reach::of(project));
-                self.reach = Some((revision, Rc::clone(&reach)));
-                reach
+        if let Some((at, reach)) = &mut self.reach {
+            if *at == revision {
+                return Rc::clone(reach);
+            }
+            if reach.carries(project) {
+                #[cfg(debug_assertions)]
+                {
+                    let fresh = Reach::of(project);
+                    assert!(
+                        fresh.nodes == reach.nodes
+                            && fresh.edges == reach.edges
+                            && fresh.definitions == reach.definitions
+                            && fresh.zones == reach.zones,
+                        "a reach carried over an edit is the one found afresh"
+                    );
+                }
+                count_reuse(0);
+                *at = revision;
+                reach.analysis.set(project.tracker.analysis);
+                return Rc::clone(reach);
             }
         }
+        let reach = Rc::new(Reach::of(project));
+        self.reach = Some((revision, Rc::clone(&reach)));
+        reach
     }
 
     /// Drops the entries of documents, nodes and links no longer in the
@@ -349,6 +477,19 @@ struct DocMemo {
     digests: Vec<(u64, u64, u128)>,
     nodes: FxHashMap<String, Memoised>,
     edges: FxHashMap<String, Memoised>,
+    /// The digest of the root as the last reach gave it.
+    carried: Option<Carried>,
+}
+
+/// A digest of a document, with what it was made at: while the reach is the same one and no
+/// node or link it reads changed since, the digest is the same, and nothing is read again.
+#[derive(Clone, Copy)]
+struct Carried {
+    reach: u64,
+    revision: u64,
+    meta: u64,
+    ignored: u64,
+    digest: u128,
 }
 
 /// An entry's serialisations at one revision, by the names it removes: the
@@ -468,6 +609,7 @@ fn hash_doc<'n, 'e>(
     nodes: impl Iterator<Item = &'n GraphNode>,
     edges: impl Iterator<Item = &'e GraphEdge>,
     ignored: &IgnoredValues,
+    reach: Option<&Reach>,
 ) {
     let record = project.tracker.docs.get(key);
     let born = record.map(|r| r.born);
@@ -486,6 +628,20 @@ fn hash_doc<'n, 'e>(
             .find(|(at, set, _)| *at == revision && *set == ignored.id)
     {
         identity.write_bytes(&digest.to_le_bytes());
+        return;
+    }
+    if let (Some(reach), Some(revision), Some(record), Some(doc)) =
+        (reach, revision, record, definition)
+        && let Some(kept) = memo.carried
+        && kept.reach == reach.id
+        && kept.ignored == ignored.id
+        && kept.meta == record.meta
+        && !reads_changed_since(doc, record, reach, kept.revision)
+    {
+        identity.write_bytes(&kept.digest.to_le_bytes());
+        count_reuse(1);
+        memo.carried = Some(Carried { revision, ..kept });
+        keep_digest(memo, revision, ignored.id, kept.digest);
         return;
     }
     let mut part = Identity::default();
@@ -509,12 +665,51 @@ fn hash_doc<'n, 'e>(
     let digest = part.0.digest128();
     identity.write_bytes(&digest.to_le_bytes());
     if let Some(revision) = revision {
-        memo.digests.retain(|(at, _, _)| *at == revision);
-        if memo.digests.len() >= MEMOISED_VARIANTS {
-            memo.digests.remove(0);
-        }
-        memo.digests.push((revision, ignored.id, digest));
+        keep_digest(memo, revision, ignored.id, digest);
+        memo.carried = match (reach, record) {
+            (Some(reach), Some(record)) => Some(Carried {
+                reach: reach.id,
+                revision,
+                meta: record.meta,
+                ignored: ignored.id,
+                digest,
+            }),
+            _ => None,
+        };
     }
+}
+
+/// Keeps a document's digest at a revision, with the one before it.
+fn keep_digest(memo: &mut DocMemo, revision: u64, ignored: u64, digest: u128) {
+    memo.digests.retain(|(at, _, _)| *at == revision);
+    if memo.digests.len() >= MEMOISED_VARIANTS {
+        memo.digests.remove(0);
+    }
+    memo.digests.push((revision, ignored, digest));
+}
+
+/// Whether a node or link `reach` reads changed after the document's revision `since`. Reading
+/// it is one pass over the revisions, with no lookup of a node or link that didn't change.
+fn reads_changed_since(
+    doc: &GraphDocument,
+    record: &crate::graph::DocRecord,
+    reach: &Reach,
+    since: u64,
+) -> bool {
+    let read = |places: &[usize], at: Option<usize>| {
+        at.is_some_and(|at| places.binary_search(&at).is_ok())
+    };
+    record
+        .nodes
+        .iter()
+        .any(|(id, rev)| *rev > since && read(&reach.nodes, doc.node_index(id)))
+        || record.edges.iter().any(|(id, rev)| {
+            *rev > since
+                && read(
+                    &reach.edges,
+                    doc.edge(id).and_then(|edge| doc.edge_index_of(edge)),
+                )
+        })
 }
 
 /// A document's node and link identities, from the memo while unchanged.

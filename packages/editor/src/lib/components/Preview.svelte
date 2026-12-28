@@ -25,7 +25,7 @@
 
 	$effect(() => {
 		if (!canvas) return;
-		return preview.attach(canvas);
+		return preview.attach(canvas, areaId);
 	});
 
 	$effect(() => {

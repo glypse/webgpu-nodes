@@ -19,7 +19,9 @@ use crate::codegen::{
 use crate::given::given_inputs;
 use crate::graph::{GROUP_INPUT, GraphNode, NODE_GROUP, REROUTE, ROOT_ID};
 use crate::nodes::block::BLOCK_TO_FRAME;
+use crate::nodes::cpu::kernel_cpu;
 use crate::nodes::cpu::{Kernel, convert, stored_value};
+use crate::nodes::live::{CURSOR, cursor_button_name};
 use crate::nodes::{
     BUFFER_INPUT, BUFFER_LENGTH, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL,
     is_video_metadata, registered,
@@ -36,6 +38,7 @@ use crate::zones::{
     ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, REPEAT_INPUT, ZoneKind, zone_items,
     zone_kind_of, zone_max_iterations,
 };
+use frame_ir::live as live_names;
 
 /// Where a frame program reads what only the runtime knows.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -53,6 +56,9 @@ pub enum FrameSource {
     BufferLength(String),
     /// The value of a Block to Frame node, by its id.
     Block(String),
+    /// A live value the host measures, by its name (`frame_ir::live` says what names are): one
+    /// number, which is its default until the host gives one.
+    Live(String),
     /// An input value that's a uniform, so editing it doesn't recompile.
     Uniform(UniformId),
 }
@@ -69,6 +75,7 @@ impl fmt::Display for FrameSource {
             Self::TextureSize(id) => write!(f, "texture-size:{id}"),
             Self::BufferLength(id) => write!(f, "buffer-length:{id}"),
             Self::Block(id) => write!(f, "block:{id}"),
+            Self::Live(name) => write!(f, "live:{name}"),
             Self::Uniform(id) => match crate::codegen::uniform_names::current() {
                 Some(names) => names.with_name(*id, |name| write!(f, "uniform:{name}")),
                 None => write!(f, "uniform:#{}", id.index()),
@@ -101,6 +108,8 @@ impl FrameSource {
                     Self::BufferLength(id.to_owned())
                 } else if let Some(id) = text.strip_prefix("block:") {
                     Self::Block(id.to_owned())
+                } else if let Some(name) = text.strip_prefix("live:") {
+                    Self::Live(name.to_owned())
                 } else {
                     let name = text.strip_prefix("uniform:")?;
                     Self::Uniform(crate::codegen::uniform_names::current()?.intern(name))
@@ -586,11 +595,16 @@ pub struct FrameDependencies {
     pub textures: BTreeSet<String>,
     /// The block-rate values reduced to frame values they read.
     pub blocks: BTreeSet<String>,
+    /// The live values they read, by name.
+    pub live: BTreeSet<String>,
 }
 
 pub type IterationOf<'a> = dyn Fn(&str) -> Option<f64> + 'a;
 pub type TextureSizeOf<'a> = dyn Fn(&str) -> Option<(Size, Option<u32>)> + 'a;
 pub type BlockOf<'a> = dyn Fn(&str) -> Option<f64> + 'a;
+/// The value a host gave a live value, by name: none until it gives one, which reads as the
+/// default (`frame_ir::live::default_of`).
+pub type LiveOf<'a> = dyn Fn(&str) -> Option<f64> + 'a;
 
 /// What a frame program's sources are while a pass is drawn.
 #[derive(Default)]
@@ -607,6 +621,8 @@ pub struct FrameEnv<'a> {
     pub texture_size: Option<&'a TextureSizeOf<'a>>,
     /// The value of each Block to Frame node at this frame, by node id.
     pub blocks: Option<&'a BlockOf<'a>>,
+    /// The live values at this frame, by name.
+    pub live: Option<&'a LiveOf<'a>>,
     /// The values of uniform inputs, by name.
     pub uniforms: &'a [(String, UniformValue)],
 }
@@ -668,6 +684,11 @@ pub fn frame_dependencies(program: &FrameProgram, refs: &[FrameRef]) -> FrameDep
                     source: FrameSource::Block(id),
                 } => {
                     found.blocks.insert(id.clone());
+                }
+                InputFrom::Source {
+                    source: FrameSource::Live(name),
+                } => {
+                    found.live.insert(name.clone());
                 }
                 _ => {}
             }
@@ -1739,15 +1760,14 @@ impl<'g> FrameCompiler<'g> {
                 .zones
                 .node_zone
                 .get(&outer.doc.nodes()[group as usize].id)
-                .cloned()
-                .flatten();
+                .cloned();
             at = outer;
         }
     }
 
     /// The loop a node of an instance runs in, if it's in a repeat zone.
     fn loop_of(&self, instance: &Rc<Instance<'g>>, node: &str) -> Option<String> {
-        let zone = instance.zones.node_zone.get(node).cloned().flatten();
+        let zone = instance.zones.node_zone.get(node).cloned();
         self.enclosing_loop(instance, zone.as_deref())
     }
 
@@ -1769,6 +1789,7 @@ impl<'g> FrameCompiler<'g> {
                 FrameSource::Block(node_id.to_owned()),
                 WgslType::F32,
             )),
+            CURSOR => self.compile_cursor(handle),
             BUFFER_LENGTH => {
                 if !self.texture_size {
                     return None;
@@ -1871,6 +1892,78 @@ impl<'g> FrameCompiler<'g> {
                 None => self.compile_node(instance, index, handle),
             },
         }
+    }
+
+    /// An output of a Cursor: read from the live values, as many as it takes.
+    fn compile_cursor(&self, handle: &str) -> Option<CompiledFrameValue> {
+        let live = |name: &str| source(FrameSource::Live(name.to_owned()), WgslType::F32);
+        let pair = |x: &str, y: &str| {
+            self.kernel_step(
+                Kernel::Declare,
+                [("x", live(x), WgslType::F32), ("y", live(y), WgslType::F32)],
+                ("value", WgslType::Vec2f),
+            )
+        };
+        match handle {
+            "position" => Some(pair(live_names::CURSOR_X, live_names::CURSOR_Y)),
+            "wheel" => Some(pair(live_names::CURSOR_WHEEL_X, live_names::CURSOR_WHEEL_Y)),
+            "pixel" => {
+                // Whole texels of the canvas, as the rest of the project counts them: rows go down.
+                let position = pair(live_names::CURSOR_X, live_names::CURSOR_Y);
+                let canvas = source(FrameSource::Canvas, WgslType::Vec2f);
+                Some(self.kernel_step(
+                    Kernel::UvToTexel,
+                    [
+                        ("uv", position, WgslType::Vec2f),
+                        ("size", canvas, WgslType::Vec2f),
+                    ],
+                    ("result", WgslType::Vec2i),
+                ))
+            }
+            "inside" => self.cast(Some(live(live_names::CURSOR_INSIDE)), Some(WgslType::Bool)),
+            _ => {
+                let name = cursor_button_name(handle)?;
+                self.cast(Some(live(&name)), Some(WgslType::Bool))
+            }
+        }
+    }
+
+    /// A step that applies `kernel` to `inputs`, as a node of its own would, and its output.
+    fn kernel_step<const N: usize>(
+        &self,
+        kernel: Kernel,
+        inputs: [(&str, CompiledFrameValue, WgslType); N],
+        (output, output_type): (&str, WgslType),
+    ) -> CompiledFrameValue {
+        let ids: Vec<NodeInputDef> = inputs
+            .iter()
+            .map(|(id, _, ty)| NodeInputDef::new(*id, *id, &[*ty]))
+            .collect();
+        let input_types = inputs.iter().map(|(id, _, ty)| ((*id).to_owned(), *ty));
+        let present = inputs.iter().map(|(id, _, _)| (*id).to_owned());
+        let step = NodeStep {
+            node_type: CURSOR.to_owned(),
+            cpu: CpuHandle(kernel_cpu(Arc::new(move |_: &NodeData| kernel))),
+            kernel: KernelHandle(Some(kernel)),
+            data: Rc::new(NodeData::default()),
+            input_types: Rc::new(input_types.collect()),
+            output_types: Rc::new(BTreeMap::from([(output.to_owned(), output_type)])),
+            output_type,
+            resolved_inputs: Rc::new(ids),
+            present: present.collect(),
+            inputs: inputs
+                .into_iter()
+                .map(|(id, value, _)| (id.to_owned(), value.input))
+                .collect(),
+            operands: BTreeMap::new(),
+            params: BTreeMap::new(),
+        };
+        let reference = self.push(
+            FrameStep::new(None, StepKind::Node(Box::new(step))),
+            true,
+            output,
+        );
+        self.reference(reference, output_type)
     }
 
     /// What a node's input reads: its link's value, or its stored one. A link

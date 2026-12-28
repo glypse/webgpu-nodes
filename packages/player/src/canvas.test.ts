@@ -15,10 +15,17 @@ const FRAME: FrameInputs = { time: 0, delta: 0, frame: 0 };
  * with one target: a draw when `redraw` is set, a present to surface 0 when the
  * frame presents and isn't held (or the target was drawn), and nothing else.
  */
-function fakeCore(assets: readonly string[] = [], blockNodes: string[] = []) {
+function fakeCore(
+	assets: readonly string[] = [],
+	blockNodes: string[] = [],
+	liveNames: string[] = [],
+) {
 	const core = {
 		assets,
 		blockNodes,
+		liveNames,
+		/** The live values the core was given, each time. */
+		live: [] as number[][],
 		arrays: [],
 		/** How many times the block values were given. */
 		blockWrites: 0,
@@ -39,6 +46,9 @@ function fakeCore(assets: readonly string[] = [], blockNodes: string[] = []) {
 		setAlias: () => undefined,
 		setDirect: () => false,
 		invalidate: () => undefined,
+		setLive(values: Float64Array) {
+			core.live.push([...values]);
+		},
 		setBlocks() {
 			core.blockWrites += 1;
 		},
@@ -296,6 +306,34 @@ describe("a canvas presents a plan only when what it shows changes", () => {
 		value = 0.75;
 		await target.render(plan, FRAME);
 		expect(core.blockWrites).toBe(2);
+	});
+
+	test("live values are asked for by name, given only when they change, and NaN where the host has none", async () => {
+		const core = fakeCore([], [], ["cursor.x", "cursor.inside"]);
+		const { target, plan } = await setup(core);
+		const given: { x?: number } = {};
+		plan.setLiveSource((name) => (name === "cursor.x" ? given.x : undefined));
+		await target.render(plan, FRAME);
+		expect(core.live).toEqual([[Number.NaN, Number.NaN]]);
+		await target.render(plan, FRAME);
+		expect(core.live.length).toBe(1);
+		given.x = 0.25;
+		await target.render(plan, FRAME);
+		expect(core.live).toEqual([
+			[Number.NaN, Number.NaN],
+			[0.25, Number.NaN],
+		]);
+	});
+
+	test("a plan that reads no live value never asks the source", async () => {
+		const { target, plan } = await setup();
+		let asked = 0;
+		plan.setLiveSource(() => {
+			asked += 1;
+			return undefined;
+		});
+		await target.render(plan, FRAME);
+		expect(asked).toBe(0);
 	});
 
 	test("a frame that only requests media submits nothing and keeps the meter's value", async () => {

@@ -54,6 +54,8 @@ type RawExports = {
 	player_data_len(): number;
 	player_target(): number;
 	player_asset_name(asset: number, length: number): number;
+	player_live_name(index: number, length: number): number;
+	player_set_live(pointer: number, count: number): number;
 	player_lost(): number;
 	player_reset_state(): number;
 	player_clock_timing(fps: number, realtime: number): number;
@@ -173,13 +175,22 @@ export function loadRawPlayer(
 		throw new Error(`The project file couldn't be loaded (code ${String(loadCode)}).`);
 	}
 	const assets = assetNames(wasm);
+	const liveNames = namesOf(wasm, (index, length) => wasm.player_live_name(index, length));
 	const clockOut = wasm.alloc(3 * 8);
 
 	const core: PlayerCore = {
 		assets,
 		// The standalone player takes no audio yet: exports with audio are refused, so these stay empty.
 		blockNodes: [],
+		liveNames,
 		arrays: [],
+		setLive(values) {
+			if (values.length === 0) return;
+			const bytes = new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
+			const pointer = copyIn(bytes);
+			wasm.player_set_live(pointer, values.length);
+			wasm.dealloc(pointer, bytes.length);
+		},
 		setBlocks(values) {
 			if (values.length !== 0) throw new Error("Audio values aren't in exports yet.");
 		},
@@ -295,11 +306,16 @@ export function loadRawPlayer(
 
 /** The asset ids the plan names, read from the core's memory. */
 function assetNames(wasm: RawExports): string[] {
+	return namesOf(wasm, (index, length) => wasm.player_asset_name(index, length));
+}
+
+/** The names the core lists by index, read from its memory until it has no more. */
+function namesOf(wasm: RawExports, nameAt: (index: number, length: number) => number): string[] {
 	const decoder = new TextDecoder();
 	const lengthOut = wasm.alloc(4);
 	const names: string[] = [];
 	for (let asset = 0; ; asset++) {
-		const pointer = wasm.player_asset_name(asset, lengthOut);
+		const pointer = nameAt(asset, lengthOut);
 		if (pointer === 0) break;
 		const length = new Uint32Array(wasm.memory.buffer, lengthOut, 1)[0] ?? 0;
 		names.push(decoder.decode(new Uint8Array(wasm.memory.buffer, pointer, length)));

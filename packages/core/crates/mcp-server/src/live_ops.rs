@@ -179,11 +179,16 @@ pub async fn render(
     time: f64,
     width: u32,
     height: u32,
+    values: &[(String, f64)],
 ) -> Result<CallToolResult, String> {
+    let values: serde_json::Map<String, serde_json::Value> = values
+        .iter()
+        .map(|(name, value)| (name.clone(), json!(value)))
+        .collect();
     let answer = live
         .call(
             "render",
-            json!({ "time": time, "width": width, "height": height }),
+            json!({ "time": time, "width": width, "height": height, "live": values }),
         )
         .await?;
     let png = answer["png"]

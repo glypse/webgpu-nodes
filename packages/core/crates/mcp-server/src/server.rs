@@ -152,6 +152,8 @@ pub struct RenderArgs {
     pub height: u32,
     /// A project file to render instead of the open project (not saved).
     pub document: Option<String>,
+    /// Live values the host would measure, by name: `cursor.x` and `cursor.y` (the cursor in UV, y up), `cursor.inside`, `cursor.left.down` (also `pressed`, `released`, `middle`, `right`), `cursor.wheel.x`, `cursor.wheel.y`. Booleans are 0 or 1. A value left out is its default: the cursor in the centre, everything else 0.
+    pub live: Option<std::collections::HashMap<String, f64>>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -373,11 +375,18 @@ impl Server {
         Parameters(args): Parameters<RenderArgs>,
     ) -> Result<CallToolResult, String> {
         let notice = self.begin().await;
+        let live: Vec<(String, f64)> = args.live.unwrap_or_default().into_iter().collect();
         let result = if self.attached() && args.document.is_none() {
-            live_ops::render(&self.live, args.time, args.width, args.height).await
+            live_ops::render(&self.live, args.time, args.width, args.height, &live).await
         } else {
             self.on_session(move |s| {
-                s.render(args.document.as_deref(), args.time, args.width, args.height)
+                s.render(
+                    args.document.as_deref(),
+                    args.time,
+                    args.width,
+                    args.height,
+                    &live,
+                )
             })
             .await
         };

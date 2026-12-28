@@ -1251,7 +1251,6 @@ export class GraphModel {
 				const wire = this.read<{
 					zones: Record<string, Zone & { members: string[] }>;
 					zoneOfBoundary: Record<string, string>;
-					nodeZone: Record<string, string | null>;
 					invalidEdges: string[];
 					reasons: Record<string, string>;
 					unpaired: string[];
@@ -1264,7 +1263,6 @@ export class GraphModel {
 						]),
 					),
 					zoneOfBoundary: new Map(Object.entries(wire.zoneOfBoundary)),
-					nodeZone: new Map(Object.entries(wire.nodeZone)),
 					invalidEdges: new Set(wire.invalidEdges),
 					reasons: new Map(Object.entries(wire.reasons)),
 					unpaired: new Set(wire.unpaired),

@@ -12,10 +12,12 @@ import { packBundle } from "$core";
 
 import {
 	centerOf,
+	clickText,
 	countNodes,
 	drag,
 	evaluateJson,
 	openEditor,
+	openMenuWith,
 	pickBundle,
 	type Preview,
 	REPLACE_QUESTION_SHOWN,
@@ -26,7 +28,6 @@ import {
 	takeConsoleErrors,
 	takeLinkGaps,
 	waitFor,
-	waitForJson,
 	waitForPicture,
 	watchLinks,
 } from "./harness";
@@ -722,25 +723,6 @@ async function saveBundle(): Promise<string> {
 }
 
 /**
- * Opens the menu at the first of `selector` whose text starts with `text`, once
- * it has stopped moving, and checks that it shows `item`: one click, so a lost
- * click fails the test instead of being retried.
- */
-async function openMenuWith(view: Bun.WebView, selector: string, text: string, item: string) {
-	const at = await settledCenterOf(view, selector, { text });
-	await view.click(at.x, at.y);
-	await waitFor(
-		view,
-		`[...document.querySelectorAll('[role="menuitem"]')].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(item)}))`,
-		`"${item}" in the menu`,
-		5_000,
-	);
-	// SvelteFlow drops a click that comes in the same instant as the end of a press on a
-	// node, when the press ends over something else, here the menu that opened.
-	await settleFrames(view);
-}
-
-/**
  * Activates the menu item starting with `text`, in the page task that finds it.
  * A menu takes the focus for itself more than once while it opens, so a key
  * press or a click sent afterwards can reach another item, or none.
@@ -752,25 +734,6 @@ async function chooseMenuItem(view: Bun.WebView, text: string, timeoutMs?: numbe
 		`"${text}" in the menu`,
 		timeoutMs,
 	);
-}
-
-/**
- * Clicks the first element of `selector` whose text starts with `text`, once
- * it's drawn: menus mount after the click that opens them. The element is
- * read in the page task that finds it, since a re-render can remove it
- * straight after.
- */
-async function clickText(view: Bun.WebView, selector: string, text: string) {
-	const rect = await waitForJson<{ left: number; top: number; width: number; height: number }>(
-		view,
-		`(() => {
-			const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) =>
-				(e.textContent ?? "").trim().startsWith(${JSON.stringify(text)}));
-			return el?.getBoundingClientRect();
-		})()`,
-		`"${text}" in ${selector}`,
-	);
-	await view.click(rect.left + rect.width / 2, rect.top + rect.height / 2);
 }
 
 describe("rendering on WebGL 2", () => {

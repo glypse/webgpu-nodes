@@ -24,6 +24,7 @@ mod groups;
 mod index_switch;
 mod layout;
 mod library;
+mod live;
 mod model;
 mod model_edits;
 mod nodes;

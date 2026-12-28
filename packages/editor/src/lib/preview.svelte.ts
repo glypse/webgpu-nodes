@@ -12,6 +12,7 @@ import {
 	type DeviceLost,
 	type FrameInputs,
 	type FrameRate,
+	type LiveInputs,
 	measureRefreshRate,
 	type MediaFiles,
 	planInput,
@@ -21,6 +22,7 @@ import {
 	readPixels,
 	Renderer,
 	type Size,
+	startLiveInputs,
 	type Timing,
 	WebGl2Backend,
 	WebGpuBackend,
@@ -167,6 +169,11 @@ export class Preview {
 
 	private renderer: Renderer | undefined;
 	private rendererRequest: Promise<Renderer> | undefined;
+	/** The canvas each preview area shows, by area id: the active one's gives the live values. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- never displayed
+	private areaCanvases = new Map<string, HTMLCanvasElement>();
+	/** The devices the plan's live values (the cursor) come from, while the plan reads any. */
+	private inputs: { names: readonly string[]; devices: LiveInputs } | undefined;
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- only drawn to, never displayed
 	private targets = new Map<HTMLCanvasElement, CanvasTarget | undefined>();
 	private size = $state<Size>({ width: 0, height: 0 });
@@ -316,9 +323,14 @@ export class Preview {
 		this.ensureRenderer().catch(() => undefined);
 	}
 
-	/** Present on `canvas` from now on; returns a function detaching it. */
-	attach(canvas: HTMLCanvasElement): () => void {
+	/**
+	 * Present on `canvas` from now on; returns a function detaching it. The canvas of the preview
+	 * area `areaId`, if it is one, is what the live values (the cursor) are measured on while
+	 * that area is the active one.
+	 */
+	attach(canvas: HTMLCanvasElement, areaId?: string): () => void {
 		this.targets.set(canvas, undefined);
+		if (areaId !== undefined) this.areaCanvases.set(areaId, canvas);
 		// A failure is shown as the preview's error.
 		this.ensureRenderer().then(
 			() => {
@@ -329,6 +341,8 @@ export class Preview {
 		return () => {
 			this.targets.get(canvas)?.destroy();
 			this.targets.delete(canvas);
+			if (areaId !== undefined && this.areaCanvases.get(areaId) === canvas)
+				this.areaCanvases.delete(areaId);
 		};
 	}
 
@@ -546,7 +560,11 @@ export class Preview {
 	 */
 	forkProgram(): CompiledPlan {
 		if (!this.program) throw new Error("The shader hasn't compiled yet.");
-		return this.program.fork();
+		const forked = this.program.fork();
+		// Frames drawn apart from the preview's have the live values' defaults, as there is no
+		// recording of them yet: the caller may give some.
+		forked.setLiveSource(undefined);
+		return forked;
 	}
 
 	/** Draw `frames` at `size` without reading them back, to step the simulations in `state`. */
@@ -589,6 +607,8 @@ export class Preview {
 		this.audioOutput.destroy();
 		clearTimeout(this.recovery);
 		this.player.destroy();
+		this.inputs?.devices.stop();
+		this.inputs = undefined;
 		this.program?.destroy();
 		this.source?.player.free();
 		for (const target of this.targets.values()) target?.destroy();
@@ -743,7 +763,9 @@ export class Preview {
 		this.frameRate = this.player.meter.rate;
 		this.releaseFrames();
 		const program = this.program;
+		this.syncInputs(program);
 		if (!program) return undefined;
+		this.inputs?.devices.advance(frame.frame, this.player.playing);
 		this.live.analysis?.snapshot();
 		program.setBlockSource(this.live.analysis ?? this.audio);
 		const timing = this.timesGpu() ? this.renderer?.timer?.begin() : undefined;
@@ -776,6 +798,44 @@ export class Preview {
 				inFlight.finishedAt = performance.now();
 			}
 		});
+	}
+
+	/**
+	 * Starts the devices `program`'s live values come from, or stops them when it reads none, and
+	 * has it read them. A frame drawn twice, or by another plan, sees the values of the one the
+	 * player advanced to.
+	 */
+	private syncInputs(program: CompiledPlan | undefined) {
+		const names = program?.liveNames ?? [];
+		const current = this.inputs;
+		if (
+			current?.names.length === names.length &&
+			current.names.every((name, i) => name === names[i])
+		) {
+			program?.setLiveSource(current.devices.source);
+			return;
+		}
+		current?.devices.stop();
+		this.inputs = undefined;
+		if (!program) return;
+		const devices = startLiveInputs(names, {
+			canvas: () => {
+				const area =
+					this.activeArea === null ? undefined : this.areaCanvases.get(this.activeArea);
+				return (
+					area ??
+					this.areaCanvases.values().next().value ??
+					this.targets.keys().next().value
+				);
+			},
+			// Playing, the next frame shows the change; paused, it is drawn once more, at the same
+			// time and with no delta: a simulation repeats its step from the state before it.
+			changed: () => {
+				if (!this.player.playing) this.player.invalidate();
+			},
+		});
+		program.setLiveSource(devices?.source);
+		if (devices) this.inputs = { names, devices };
 	}
 
 	/**

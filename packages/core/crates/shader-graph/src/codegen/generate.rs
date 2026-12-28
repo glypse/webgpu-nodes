@@ -42,6 +42,7 @@ use crate::graph::{
     NODE_GROUP, REROUTE, ROOT_ID,
 };
 use crate::nodes::block::{BLOCK_TO_FRAME, is_block_tier_node};
+use crate::nodes::live::{CURSOR, is_live_node};
 use crate::nodes::{
     BUFFER_LENGTH, CUSTOM_COMPUTE, CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, READ_BUFFER,
     RENDER_TEXTURE, SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, TEXTURE_SIZE, compute_input_sockets,
@@ -1049,7 +1050,6 @@ impl<'a> BodyEmitter<'a> {
             .node_zone
             .get(node)
             .cloned()
-            .flatten()
             .and_then(|z| self.zones.zones.get(&z))
             .is_some_and(|z| z.kind == ZoneKind::Compute)
     }
@@ -1952,7 +1952,7 @@ impl<'a> BodyEmitter<'a> {
             return;
         }
         // Block-rate values are computed by the block tier, and a texture reads them from there.
-        if is_block_tier_node(&node.node_type) {
+        if is_block_tier_node(&node.node_type) || is_live_node(&node.node_type) {
             return;
         }
         let carries_array = resolved.input_types.values().any(|t| t.is_array())
@@ -2234,7 +2234,7 @@ impl<'a> BodyEmitter<'a> {
         scope: Option<&str>,
         node_id: &'z str,
     ) -> Option<Unit<'z>> {
-        let mut zone = zones.node_zone.get(node_id).and_then(Option::as_deref);
+        let mut zone = zones.node_zone.get(node_id).map(String::as_str);
         if zone == scope {
             return if zones.zone_of_boundary.contains_key(node_id) {
                 None
@@ -3050,12 +3050,12 @@ fn hoist_frame_values<'g>(
         let Some(handles) = read.get(node.id.as_str()) else {
             continue;
         };
-        let zone = zones.node_zone.get(&node.id).and_then(Option::as_deref);
+        let zone = zones.node_zone.get(&node.id).map(String::as_str);
         if seeds.contains(node.id.as_str()) || zones.refuses_frame_values(zone) {
             continue;
         }
         // A Block to Frame has no CPU function: its value is read from the block analysis.
-        if instance.descriptor(node).cpu.is_none() && !node.is(BLOCK_TO_FRAME) {
+        if instance.descriptor(node).cpu.is_none() && !node.is(BLOCK_TO_FRAME) && !node.is(CURSOR) {
             continue;
         }
         let all_frame = handles
@@ -4058,7 +4058,7 @@ fn enclosed_by_zone<'g>(state: &ShaderState<'_, 'g>, instance: &Instance<'g>) ->
             .zones
             .node_zone
             .get(&outer.doc.nodes()[node as usize].id)
-            .and_then(Option::as_deref);
+            .map(String::as_str);
         if outer.zones.refuses_frame_values(zone) {
             return true;
         }
@@ -4223,11 +4223,7 @@ fn hoists_own<'g>(
         outgoing.entry(e.source.as_str()).or_default().push(e);
     }
     definition.nodes().iter().any(|node| {
-        let zone = instance
-            .zones
-            .node_zone
-            .get(&node.id)
-            .and_then(Option::as_deref);
+        let zone = instance.zones.node_zone.get(&node.id).map(String::as_str);
         if instance.zones.refuses_frame_values(zone) {
             return false;
         }

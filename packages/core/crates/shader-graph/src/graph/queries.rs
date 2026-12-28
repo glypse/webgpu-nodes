@@ -411,7 +411,7 @@ impl GraphModel {
             Query::IsLockedAt { path } => ser(&self.is_locked_at(path))?,
             Query::HiddenInputs(args) => {
                 let path = self.path_arg(optional_path(args));
-                ser(&self.hidden_inputs_by_node(&path))?
+                ser(&*self.hidden_inputs_kept(&path))?
             }
             Query::NodeLabels(args) => ser(&self.node_labels(optional_document(args))?)?,
             Query::DefaultNodeLabel { node_id } => ser(&self.default_node_label(node_id))?,
@@ -553,12 +553,7 @@ impl GraphModel {
             }
             Query::UnavailableLinks(args) => {
                 let path = self.path_arg(optional_path(args));
-                let doc_ref = self.definition_ref_at(&path);
-                let links: BTreeSet<String> = self
-                    .unavailable_links(&doc_ref, &path)
-                    .into_iter()
-                    .collect();
-                ser(&links)?
+                ser(&*self.unavailable_links_kept(&path))?
             }
             Query::CpuEvaluate {
                 node_id,
@@ -732,7 +727,7 @@ impl GraphModel {
     }
 
     /// The inputs each node of the document at `path` hides, for the nodes that hide any.
-    fn hidden_inputs_by_node(&self, path: &[String]) -> ById<BTreeSet<String>> {
+    pub(crate) fn hidden_inputs_by_node(&self, path: &[String]) -> ById<BTreeSet<String>> {
         let mut out = ById::new();
         for node in self.document_at(path).nodes() {
             let hidden = self.hidden_inputs_at(&node.id, path);

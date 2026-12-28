@@ -11,6 +11,7 @@ mod custom;
 mod custom_compute;
 mod dev;
 pub(crate) mod dynamic;
+pub mod live;
 mod media;
 mod render_texture;
 mod standard;
@@ -70,6 +71,7 @@ struct Registry {
 static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     let mut all = Vec::new();
     all.extend(standard::input_nodes());
+    all.extend(live::live_nodes());
     let mut math = standard::math_nodes();
     let after_pow = math
         .iter()

@@ -411,6 +411,41 @@ pub unsafe extern "C" fn player_asset_name(asset: u32, length: *mut usize) -> *c
     }
 }
 
+/// The name of live value `index`, in the order `player_set_live` takes their values: null past the
+/// last. The bytes belong to the player.
+///
+/// # Safety
+/// `length` must point to a writable `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn player_live_name(index: u32, length: *mut usize) -> *const u8 {
+    let name = player().and_then(|p| p.live_names().get(index as usize));
+    match name {
+        Some(name) => {
+            unsafe { *length = name.len() };
+            name.as_ptr()
+        }
+        None => {
+            unsafe { *length = 0 };
+            core::ptr::null()
+        }
+    }
+}
+
+/// Sets the live values, `count` little-endian f64s in the order of `player_live_name`, for the
+/// next frame. 0; 1 before `player_load`.
+///
+/// # Safety
+/// `pointer` must address `count` f64s' bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn player_set_live(pointer: *const u8, count: usize) -> i32 {
+    let Some(player) = player() else { return 1 };
+    let values = (0..count)
+        .map(|i| unsafe { core::ptr::read_unaligned(pointer.add(i * 8).cast::<f64>()) })
+        .collect();
+    player.set_live(values);
+    0
+}
+
 /// Frees the player and the frame program.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_unload() {

@@ -7,21 +7,21 @@ description: Open, search, edit, render and save webgpu-nodes projects (.wgnodes
 
 The server holds one open project. Read and edit it as group text (below).
 
-| Tool                                                                         | Use                                                                                                                        |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `project_open {path}`                                                        | Open a `.wgnodes` bundle or project JSON.                                                                                  |
-| `project_info`                                                               | File, settings, documents, groups, assets, history.                                                                        |
-| `catalog_search {query, limit?}`                                             | Nodes and library groups as signatures, with their description where they have one.                                        |
-| `graph_read {document?, group?, format?, offset?, limit?}`                   | A document as group text. `group` (node ids from the root) reads one group. `format: "json"` gives nodes and links, paged. |
-| `graph_edit {text, group?, dry_run?}`                                        | Edit statements, applied as one batch.                                                                                     |
-| `graph_apply {commands, dry_run?}`                                           | Command JSON, one batch, for what the text doesn't cover (such as a document's interface).                                 |
-| `undo` / `redo`                                                              | Step the edit history.                                                                                                     |
-| `diagnostics {document?}`                                                    | Every problem as JSON: `severity`, `code`, `message`, `path`, and what it is about.                                        |
-| `render {time, width, height, document?}`                                    | One frame as a PNG (needs a GPU adapter).                                                                                  |
-| `project_save {path?}`                                                       | Save over the file, or to `path` (`.wgnodes` a bundle, other paths JSON).                                                  |
-| `export_component {out_dir, name, framework?, mode?, renderers?, language?}` | Write the project as a custom element folder with `manifest.json`. `mode: "inline"` is refused.                            |
-| `groups_list`, `groups_export {groups, path}`, `groups_import {path}`        | `.wggroups` bundles of groups.                                                                                             |
-| `live_status`, `live_attach_wait`, `live_detach`                             | The editor bridge (see Live editing).                                                                                      |
+| Tool                                                                         | Use                                                                                                                                                               |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project_open {path}`                                                        | Open a `.wgnodes` bundle or project JSON.                                                                                                                         |
+| `project_info`                                                               | File, settings, documents, groups, assets, history.                                                                                                               |
+| `catalog_search {query, limit?}`                                             | Nodes and library groups as signatures, with their description where they have one.                                                                               |
+| `graph_read {document?, group?, format?, offset?, limit?}`                   | A document as group text. `group` (node ids from the root) reads one group. `format: "json"` gives nodes and links, paged.                                        |
+| `graph_edit {text, group?, dry_run?}`                                        | Edit statements, applied as one batch.                                                                                                                            |
+| `graph_apply {commands, dry_run?}`                                           | Command JSON, one batch, for what the text doesn't cover (such as a document's interface).                                                                        |
+| `undo` / `redo`                                                              | Step the edit history.                                                                                                                                            |
+| `diagnostics {document?}`                                                    | Every problem as JSON: `severity`, `code`, `message`, `path`, and what it is about.                                                                               |
+| `render {time, width, height, document?, live?}`                             | One frame as a PNG (needs a GPU adapter). `live` gives the host's measurements by name (`cursor.x`, `cursor.left.down`…) to a Cursor node; the rest are defaults. |
+| `project_save {path?}`                                                       | Save over the file, or to `path` (`.wgnodes` a bundle, other paths JSON).                                                                                         |
+| `export_component {out_dir, name, framework?, mode?, renderers?, language?}` | Write the project as a custom element folder with `manifest.json`. `mode: "inline"` is refused.                                                                   |
+| `groups_list`, `groups_export {groups, path}`, `groups_import {path}`        | `.wggroups` bundles of groups.                                                                                                                                    |
+| `live_status`, `live_attach_wait`, `live_detach`                             | The editor bridge (see Live editing).                                                                                                                             |
 
 `document` on `graph_read`, `render` and `diagnostics` reads another file for that call only.
 

@@ -7,7 +7,6 @@ import type { ZoneWire } from "./ZoneWire";
 export type ZoneAnalysisWire = {
 	zones: { [key in string]: ZoneWire };
 	zoneOfBoundary: Record<string, string>;
-	nodeZone: Record<string, string | null>;
 	invalidEdges: Array<string>;
 	reasons: Record<string, string>;
 	unpaired: Array<string>;

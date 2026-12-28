@@ -150,11 +150,14 @@ export async function renderFrame(
 	time: number,
 	size: Size,
 	fps: number,
+	/** The live values to draw with, by name (`cursor.x`); the others have their defaults. */
+	live: Readonly<Record<string, number>> = {},
 ): Promise<Blob> {
 	const frameAt = (frame: number) => ({ time: frame / fps, delta: 1 / fps, frame });
 	const frame = Math.round(time * fps);
 	await preview.upToDate();
 	const state = preview.forkProgram();
+	state.setLiveSource((name) => live[name]);
 	let pixels: Uint8ClampedArray<ArrayBuffer>;
 	try {
 		if (preview.simulates) {

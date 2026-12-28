@@ -2049,7 +2049,7 @@ impl<'g> TextureSources<'g> {
         let zone = match own {
             Some(own) if id == own.output_id => own.parent.as_deref(),
             Some(own) => Some(own.id.as_str()),
-            None => zones.node_zone.get(id).and_then(Option::as_deref),
+            None => zones.node_zone.get(id).map(String::as_str),
         };
         // A zone keeping its items in textures is never in a repeat zone: what's
         // in one is computed by passes, and is in none.

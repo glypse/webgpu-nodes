@@ -556,3 +556,46 @@ export async function pickBundle(
 		await view.evaluate(`HTMLInputElement.prototype.click = window.__picker`);
 	}
 }
+
+/**
+ * Opens the menu at the first of `selector` whose text starts with `text`, once
+ * it has stopped moving, and checks that it shows `item`: one click, so a lost
+ * click fails the test instead of being retried.
+ */
+export async function openMenuWith(
+	view: Bun.WebView,
+	selector: string,
+	text: string,
+	item: string,
+) {
+	const at = await settledCenterOf(view, selector, { text });
+	await view.click(at.x, at.y);
+	await waitFor(
+		view,
+		`[...document.querySelectorAll('[role="menuitem"]')].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(item)}))`,
+		`"${item}" in the menu`,
+		5_000,
+	);
+	// SvelteFlow drops a click that comes in the same instant as the end of a press on a
+	// node, when the press ends over something else, here the menu that opened.
+	await settleFrames(view);
+}
+
+/**
+ * Clicks the first element of `selector` whose text starts with `text`, once
+ * it's drawn: menus mount after the click that opens them. The element is
+ * read in the page task that finds it, since a re-render can remove it
+ * straight after.
+ */
+export async function clickText(view: Bun.WebView, selector: string, text: string) {
+	const rect = await waitForJson<{ left: number; top: number; width: number; height: number }>(
+		view,
+		`(() => {
+			const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) =>
+				(e.textContent ?? "").trim().startsWith(${JSON.stringify(text)}));
+			return el?.getBoundingClientRect();
+		})()`,
+		`"${text}" in ${selector}`,
+	);
+	await view.click(rect.left + rect.width / 2, rect.top + rect.height / 2);
+}

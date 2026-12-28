@@ -831,7 +831,7 @@ impl<'g> Reusing<'g> {
             let zone = zones
                 .node_zone
                 .get(id)
-                .and_then(|z| z.as_deref())
+                .map(String::as_str)
                 .or_else(|| zones.zone_of_boundary.get(id).map(String::as_str))
                 .and_then(|z| zones.zones.get(z));
             if let Some(zone) = zone {

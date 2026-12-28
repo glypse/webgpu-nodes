@@ -126,6 +126,7 @@ fn with_environment<R>(
         iteration: Some(&iteration_of),
         texture_size: Some(&texture_of),
         blocks: None,
+        live: None,
         uniforms,
     })
 }
@@ -424,6 +425,7 @@ fn scripted_values(
                 iteration: Some(&iteration_of),
                 texture_size: Some(&texture_of),
                 blocks: None,
+                live: None,
                 uniforms: &uniforms,
             },
         );

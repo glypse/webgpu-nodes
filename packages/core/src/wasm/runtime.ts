@@ -82,11 +82,13 @@ export function frameDependencies(
 		loops: string[];
 		textures: string[];
 		blocks: string[];
+		live: string[];
 	};
 	return {
 		loops: new Set(found.loops),
 		textures: new Set(found.textures),
 		blocks: new Set(found.blocks),
+		live: new Set(found.live),
 	};
 }
 
@@ -111,11 +113,18 @@ type FrameLayout = {
 	loops: string[];
 	textures: string[];
 	blocks: string[];
+	live: { name: string; default: number }[];
 	uniforms: { name: string; components: number }[];
 };
 
 /** References evaluated together: their slots, and the loops and textures they read, by input index. */
-type Group = { slots: Uint32Array; loops: number[]; textures: number[]; blocks: number[] };
+type Group = {
+	slots: Uint32Array;
+	loops: number[];
+	textures: number[];
+	blocks: number[];
+	live: number[];
+};
 
 /**
  * A program's layout and its evaluator, with what's known of the references
@@ -128,6 +137,7 @@ type ProgramEvaluator = {
 	loopIndex: Map<string, number>;
 	textureIndex: Map<string, number>;
 	blockIndex: Map<string, number>;
+	liveIndex: Map<string, number>;
 	inputs: Float32Array;
 	/** The uniforms `inputs` holds, so they're written again only when they change. */
 	uniforms: FrameEnv["uniforms"] | null;
@@ -174,6 +184,7 @@ function programEvaluator(program: FrameProgram): ProgramEvaluator {
 		loopIndex: new Map(layout.loops.map((id, i) => [id, i])),
 		textureIndex: new Map(layout.textures.map((id, i) => [id, i])),
 		blockIndex: new Map(layout.blocks.map((id, i) => [id, i])),
+		liveIndex: new Map(layout.live.map(({ name }, i) => [name, i])),
 		inputs: new Float32Array(layout.inputs),
 		uniforms: null,
 		evaluator,
@@ -217,6 +228,7 @@ function groupOf(program: ProgramEvaluator, key: object, refs: readonly FrameRef
 		loops: string[];
 		textures: string[];
 		blocks: string[];
+		live: string[];
 	};
 	const indices = (ids: string[], index: Map<string, number>) =>
 		ids.flatMap((id) => {
@@ -228,6 +240,7 @@ function groupOf(program: ProgramEvaluator, key: object, refs: readonly FrameRef
 		loops: indices(deps.loops, program.loopIndex),
 		textures: indices(deps.textures, program.textureIndex),
 		blocks: indices(deps.blocks, program.blockIndex),
+		live: indices(deps.live, program.liveIndex),
 	};
 	program.groups.set(key, group);
 	return group;
@@ -272,8 +285,14 @@ function writeInputs(
 		const block = layout.blocks[i];
 		out[blocks + i] = (block === undefined ? undefined : env.blocks?.(block)) ?? 0;
 	}
+	const live = blocks + layout.blocks.length;
+	for (const i of group.live) {
+		const entry = layout.live[i];
+		if (entry === undefined) continue;
+		out[live + i] = env.live?.(entry.name) ?? entry.default;
+	}
 	if (!uniforms) return;
-	let at = blocks + layout.blocks.length;
+	let at = live + layout.live.length;
 	for (const { name, components } of layout.uniforms) {
 		const value = env.uniforms?.[name];
 		if (typeof value === "number") {

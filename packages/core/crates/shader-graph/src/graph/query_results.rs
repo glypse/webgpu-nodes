@@ -501,8 +501,6 @@ pub struct ZoneAnalysisWire {
     pub zones: IndexMap<String, ZoneWire>,
     #[ts(type = "Record<string, string>")]
     pub zone_of_boundary: IndexMap<String, String>,
-    #[ts(type = "Record<string, string | null>")]
-    pub node_zone: IndexMap<String, Option<String>>,
     pub invalid_edges: BTreeSet<String>,
     #[ts(type = "Record<string, string>")]
     pub reasons: IndexMap<String, String>,
@@ -519,11 +517,6 @@ impl From<&ZoneAnalysis> for ZoneAnalysisWire {
                 .collect(),
             zone_of_boundary: analysis
                 .zone_of_boundary
-                .iter()
-                .map(|(node, zone)| (node.clone(), zone.clone()))
-                .collect(),
-            node_zone: analysis
-                .node_zone
                 .iter()
                 .map(|(node, zone)| (node.clone(), zone.clone()))
                 .collect(),

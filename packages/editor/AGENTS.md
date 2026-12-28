@@ -14,6 +14,10 @@ Documents are `ReactiveGraphDocument`s whose node and edge arrays use `$state.ra
 
 `src/lib/audio/`: the analysis worker (`analysis.worker.ts`, the core analysis of the project's audio files), `analysis.ts` (its main-thread holder, which the preview's plans read as a `BlockSource`) and `playback.ts` (the files played through an `AudioContext`, started and stopped with the transport).
 
+## Live values
+
+The preview starts the devices its plan's `liveNames` call for (`syncInputs` in `preview.svelte.ts`, over `$player`'s `startLiveInputs`), measured on the active preview area's canvas, and advances them once per `Player` frame, so a plan drawn for anything else (thumbnails, an export's fork) reads the same snapshot or, for a fork, the defaults: `forkProgram` clears the source, and `renderFrame` takes the values an agent's `render` gives.
+
 ## Views
 
 Code that draws a document reads it through its area's view (`GraphView`, the `DocumentView` context: `path` and `document`) and passes that `path` to type queries. It must not assume the active area.

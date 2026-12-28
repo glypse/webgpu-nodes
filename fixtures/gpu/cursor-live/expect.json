@@ -1,0 +1,99 @@
+{
+	"description": "A Cursor read by a pass: red and green are its position in UV and blue is the left button down, given by the host in three frames: none (the centre, up), inside the canvas with the button down, and outside it on both sides, where the position leaves 0 to 1.",
+	"size": {
+		"width": 4,
+		"height": 4
+	},
+	"format": "rgba32float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 1,
+			"live": {
+				"cursor.x": 0.25,
+				"cursor.y": 0.75,
+				"cursor.inside": 1,
+				"cursor.left.down": 1
+			}
+		},
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 2,
+			"live": {
+				"cursor.x": -0.5,
+				"cursor.y": 1.5,
+				"cursor.inside": 0,
+				"cursor.left.down": 0
+			}
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"frame": 0,
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.5, 0.5, 0, 1]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [0.5, 0.5, 0, 1]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 1,
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.25, 0.75, 1, 1]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [0.25, 0.75, 1, 1]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 2,
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [-0.5, 1.5, 0, 1]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [-0.5, 1.5, 0, 1]
+				}
+			]
+		}
+	]
+}

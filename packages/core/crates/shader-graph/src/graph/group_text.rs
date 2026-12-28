@@ -4277,7 +4277,7 @@ pub fn arrange_document(
             ));
         }
     }
-    let zone_of = |i: usize| zones.node_zone.get(&source[i].id).cloned().flatten();
+    let zone_of = |i: usize| zones.node_zone.get(&source[i].id).cloned();
     type PathEntry = ((usize, u8, usize), Container);
     let mut paths: Vec<Vec<PathEntry>> = Vec::with_capacity(source.len());
     for (i, node) in source.iter().enumerate() {

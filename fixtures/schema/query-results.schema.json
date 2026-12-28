@@ -2099,12 +2099,6 @@
 						"type": "string"
 					}
 				},
-				"nodeZone": {
-					"type": "object",
-					"additionalProperties": {
-						"type": ["string", "null"]
-					}
-				},
 				"invalidEdges": {
 					"type": "array",
 					"uniqueItems": true,
@@ -2126,14 +2120,7 @@
 					}
 				}
 			},
-			"required": [
-				"zones",
-				"zoneOfBoundary",
-				"nodeZone",
-				"invalidEdges",
-				"reasons",
-				"unpaired"
-			],
+			"required": ["zones", "zoneOfBoundary", "invalidEdges", "reasons", "unpaired"],
 			"description": "The zones of a document, as `zoneAnalysis` answers it."
 		},
 		"ZoneWire": {

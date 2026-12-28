@@ -200,11 +200,7 @@ fn scan_digest_of(instance: &Instance<'_>) -> u64 {
             hash_text(&mut hasher, &node.id);
             hash_text(&mut hasher, &node.node_type);
             hash_text(&mut hasher, nested.unwrap_or(""));
-            let zone = instance
-                .zones
-                .node_zone
-                .get(&node.id)
-                .and_then(|z| z.as_deref());
+            let zone = instance.zones.node_zone.get(&node.id).map(String::as_str);
             hash_text(&mut hasher, zone.unwrap_or("\u{0}"));
             hasher.update(b"|");
         }
@@ -1107,7 +1103,7 @@ fn node_surroundings<'g>(
     let node_zone = zones
         .node_zone
         .get(&node.id)
-        .and_then(|z| z.as_deref())
+        .map(String::as_str)
         .filter(|_| !off(Check::Zone));
     if !off(Check::Zone) {
         zone(

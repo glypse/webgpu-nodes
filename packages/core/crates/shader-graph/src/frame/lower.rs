@@ -70,6 +70,7 @@ fn source_of(source: &FrameSource, names: &crate::codegen::UniformNames) -> Sour
         FrameSource::TextureSize(id) => Source::TextureSize(id.clone()),
         FrameSource::BufferLength(id) => Source::BufferLength(id.clone()),
         FrameSource::Block(id) => Source::Block(id.clone()),
+        FrameSource::Live(name) => Source::Live(name.clone()),
         FrameSource::Uniform(id) => Source::Uniform(names.name(*id).to_string()),
     }
 }
@@ -408,14 +409,21 @@ impl<'p> Builder<'p> {
     }
 }
 
-/// The loops, textures, block values and uniforms of a program's inputs, as `layout` lists the
-/// sources: each in order of first use, the layout of a flat array of inputs.
-type InputLayout = (Vec<String>, Vec<String>, Vec<String>, Vec<(String, u8)>);
+/// The loops, textures, block values, live values and uniforms of a program's inputs, as `layout`
+/// lists the sources: each in order of first use, the layout of a flat array of inputs.
+type InputLayout = (
+    Vec<String>,
+    Vec<String>,
+    Vec<String>,
+    Vec<String>,
+    Vec<(String, u8)>,
+);
 
 fn input_layout(layout: &[(FrameSource, u8)], names: &crate::codegen::UniformNames) -> InputLayout {
     let mut loops = Vec::new();
     let mut textures = Vec::new();
     let mut blocks = Vec::new();
+    let mut live = Vec::new();
     let mut uniforms = Vec::new();
     for (source, components) in layout {
         match source {
@@ -424,6 +432,7 @@ fn input_layout(layout: &[(FrameSource, u8)], names: &crate::codegen::UniformNam
                 textures.push(id.clone())
             }
             FrameSource::Block(id) => blocks.push(id.clone()),
+            FrameSource::Live(name) => live.push(name.clone()),
             FrameSource::Uniform(id) => uniforms.push((names.name(*id).to_string(), *components)),
             FrameSource::Time
             | FrameSource::Delta
@@ -432,7 +441,7 @@ fn input_layout(layout: &[(FrameSource, u8)], names: &crate::codegen::UniformNam
             | FrameSource::PassSize => {}
         }
     }
-    (loops, textures, blocks, uniforms)
+    (loops, textures, blocks, live, uniforms)
 }
 
 /// Whether `source` is one the layout of inputs lists.
@@ -443,6 +452,7 @@ fn in_layout(source: &FrameSource) -> bool {
             | FrameSource::TextureSize(_)
             | FrameSource::BufferLength(_)
             | FrameSource::Block(_)
+            | FrameSource::Live(_)
             | FrameSource::Uniform(_)
     )
 }
@@ -677,7 +687,7 @@ pub fn lower_frame_after(
             layout: layout.len() as u32,
         });
     }
-    let (loops, textures, blocks, uniforms) = input_layout(&layout, &program.names);
+    let (loops, textures, blocks, live, uniforms) = input_layout(&layout, &program.names);
     // A frame program is a batch of one, so every register holds one value, and it keeps no state.
     let lowered = Program {
         batch: 1,
@@ -689,6 +699,7 @@ pub fn lower_frame_after(
         loops,
         textures,
         blocks,
+        live,
         uniforms,
         state_keys: Vec::new(),
         state_kinds: Vec::new(),
@@ -734,6 +745,7 @@ pub fn frame_source_values(program: &Program, env: &FrameEnv<'_>) -> Vec<Lanes> 
         iteration: env.iteration,
         texture_size: Some(&texture_size),
         blocks: env.blocks,
+        live: env.live,
         uniforms: &uniforms,
     };
     program.source_values(&view)

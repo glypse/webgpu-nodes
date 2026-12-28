@@ -262,7 +262,6 @@ export type Zone = {
 export type ZoneAnalysis = {
 	zones: Map<string, Zone>;
 	zoneOfBoundary: Map<string, string>;
-	nodeZone: Map<string, string | null>;
 	invalidEdges: Set<string>;
 	reasons: Map<string, string>;
 	unpaired: Set<string>;

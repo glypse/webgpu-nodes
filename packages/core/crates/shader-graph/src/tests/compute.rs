@@ -150,8 +150,8 @@ fn a_compute_zone_holds_the_nodes_downstream_of_its_input() {
     g.link((&zone, "uv"), (&inside, "uv"));
     g.link((&inside, "color"), (&output, &item));
     let analysis = g.model.zone_analysis(g.model.root());
-    assert_eq!(analysis.node_zone.get(&inside), Some(&Some(zone.clone())));
-    assert_eq!(analysis.node_zone.get(&outside), Some(&None));
+    assert_eq!(analysis.node_zone.get(&inside), Some(&zone));
+    assert_eq!(analysis.node_zone.get(&outside), None);
     assert_eq!(
         analysis.zone_of(&output).map(|z| z.kind),
         Some(crate::zones::ZoneKind::Compute)
@@ -1484,5 +1484,5 @@ fn a_group_reading_only_the_invocation_is_in_the_zone_it_reaches() {
     g.link((&call, &out), (&to_float, "e"));
     let analysis = g.model.zone_analysis(g.model.root());
     assert!(analysis.invalid_edges.is_empty(), "{:?}", analysis.reasons);
-    assert_eq!(analysis.node_zone.get(&call), Some(&Some(zone)));
+    assert_eq!(analysis.node_zone.get(&call), Some(&zone));
 }

@@ -103,6 +103,7 @@ fn player(plan: Plan) -> Player {
         loops: Vec::new(),
         textures: Vec::new(),
         blocks: Vec::new(),
+        live: Vec::new(),
         uniforms: Vec::new(),
         state_keys: Vec::new(),
         state_kinds: Vec::new(),

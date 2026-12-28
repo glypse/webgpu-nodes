@@ -186,6 +186,7 @@ impl Session {
         time: f64,
         width: u32,
         height: u32,
+        live: &[(String, f64)],
     ) -> Result<CallToolResult, String> {
         if !(1..=MAX_RENDER_SIDE).contains(&width) || !(1..=MAX_RENDER_SIDE).contains(&height) {
             return Err(format!(
@@ -200,12 +201,26 @@ impl Session {
         match document {
             None => {
                 let loaded = self.open.as_ref().ok_or_else(no_project_message)?;
-                crate::render::render(renderer(&mut self.renderer)?, loaded, time, width, height)
+                crate::render::render(
+                    renderer(&mut self.renderer)?,
+                    loaded,
+                    time,
+                    width,
+                    height,
+                    live,
+                )
             }
             // Read for this call only, so it is not held beside the open project.
             Some(path) => {
                 let loaded = load_file(Path::new(path))?;
-                crate::render::render(renderer(&mut self.renderer)?, &loaded, time, width, height)
+                crate::render::render(
+                    renderer(&mut self.renderer)?,
+                    &loaded,
+                    time,
+                    width,
+                    height,
+                    live,
+                )
             }
         }
     }

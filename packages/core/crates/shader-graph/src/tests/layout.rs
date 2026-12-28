@@ -141,10 +141,7 @@ fn keeps_a_zones_nodes_between_its_boundaries() {
         zone.as_str(),
         item.as_str()
     )));
-    assert_eq!(
-        model.active_zones().node_zone.get("body"),
-        Some(&Some(zone.clone()))
-    );
+    assert_eq!(model.active_zones().node_zone.get("body"), Some(&zone));
 
     let k = key(&model);
     model

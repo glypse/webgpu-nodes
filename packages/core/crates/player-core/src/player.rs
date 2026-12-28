@@ -187,6 +187,8 @@ pub(crate) enum SourceKind {
     BufferLength(Option<usize>),
     /// A Block to Frame value, by its index in the program's blocks (`Player::set_blocks`).
     Block(Option<usize>),
+    /// A live value, by its index in the program's live names (`Player::set_live`).
+    Live(Option<usize>),
 }
 
 /// The plan and its frame program as loaded, with what the walk looks up.
@@ -206,6 +208,8 @@ pub(crate) struct Loaded {
     pub array_lengths: Vec<usize>,
     /// The Block to Frame node ids the program reads, in input order.
     pub block_ids: Vec<String>,
+    /// The live value names the program reads, in input order.
+    pub live_names: Vec<String>,
     /// Where the frame blocks start in the data region: after the uniform blocks.
     pub data_base: usize,
 }
@@ -235,6 +239,7 @@ pub(crate) struct FrameKey {
     canvas: Dims,
     uniforms: u32,
     blocks: u32,
+    live: u32,
 }
 
 /// Empty pool lists kept by `trim_pool`: see there.
@@ -325,6 +330,9 @@ pub struct Player {
     /// The block arrays' values, in the order of `Loaded::array_resources`.
     pub(crate) arrays: Vec<Vec<f32>>,
     pub(crate) block_epoch: u32,
+    /// The live values, in the order of `Loaded::live_names`: the defaults until a host gives some.
+    pub(crate) live: Vec<f64>,
+    pub(crate) live_epoch: u32,
     /// Per pass: whether its uniform block's bytes differ from the ones the GPU was last
     /// given, so the next frame writes them. A block is stale until it's written.
     pub(crate) uniforms_stale: Vec<bool>,
@@ -568,6 +576,7 @@ impl Player {
         }
         let media_texture = media_texture_ids(&plan);
         let block_ids = program.blocks.clone();
+        let live_names = program.live.clone();
         let array_resources: Vec<usize> = plan
             .resources
             .iter()
@@ -591,6 +600,7 @@ impl Player {
             media_texture,
             loop_names,
             block_ids,
+            live_names,
             data_base,
         };
         Ok(Self::new(Rc::new(loaded)))
@@ -620,6 +630,12 @@ impl Player {
     /// The Block to Frame nodes the frame program reads, in the order `set_blocks` takes their values.
     pub fn block_names(&self) -> &[String] {
         &self.loaded.block_ids
+    }
+
+    /// The live values the frame program reads, by name, in the order `set_live` takes their values.
+    /// None means nothing the project draws depends on the host's measurements.
+    pub fn live_names(&self) -> &[String] {
+        &self.loaded.live_names
     }
 
     /// The texture the frame is drawn into, once a frame has been recorded: copyable for reading back.
@@ -652,7 +668,15 @@ impl Player {
                 .program
                 .sources
                 .iter()
-                .map(|source| source_kind(source, plan, &loaded.loop_names, &loaded.block_ids))
+                .map(|source| {
+                    source_kind(
+                        source,
+                        plan,
+                        &loaded.loop_names,
+                        &loaded.block_ids,
+                        &loaded.live_names,
+                    )
+                })
                 .collect(),
             run: Some(loaded.program.run_state()),
             arg_schedules: Vec::new(),
@@ -663,6 +687,12 @@ impl Player {
             blocks: vec![0.0; loaded.block_ids.len()],
             arrays: vec![Vec::new(); loaded.array_resources.len()],
             block_epoch: 0,
+            live: loaded
+                .live_names
+                .iter()
+                .map(|name| frame_ir::live::default_of(name))
+                .collect(),
+            live_epoch: 0,
             uniforms_stale: vec![true; loaded.passes.len()],
             uniform_old: Vec::new(),
             last_key: None,
@@ -860,6 +890,22 @@ impl Player {
         }
     }
 
+    /// The live values, in the order of `live_names`, for the next frame. NaN is a value the host
+    /// doesn't have, which reads as its default (`frame_ir::live::default_of`). A changed value
+    /// redoes the frame values that read it, and a pass is drawn again only if its own values
+    /// came out different.
+    pub fn set_live(&mut self, mut values: Vec<f64>) {
+        for (value, name) in values.iter_mut().zip(&self.loaded.live_names) {
+            if value.is_nan() {
+                *value = frame_ir::live::default_of(name);
+            }
+        }
+        if self.live != values {
+            self.live = values;
+            self.live_epoch = self.live_epoch.wrapping_add(1);
+        }
+    }
+
     /// Replaces the uniform values; the next frame writes every program's block.
     pub fn set_uniforms(&mut self, values: Vec<(String, Vec<f64>)>) {
         self.uniforms = values;
@@ -989,6 +1035,7 @@ impl Player {
             canvas: self.canvas,
             uniforms: self.uniform_epoch,
             blocks: self.block_epoch,
+            live: self.live_epoch,
         };
         // Values that hold for a whole frame are kept only while its inputs stay the same.
         let new_frame = self.last_key != Some(key);
@@ -1006,6 +1053,7 @@ impl Player {
             iteration: None,
             texture_size: None,
             blocks: None,
+            live: None,
             uniforms: &[],
         };
         for &index in schedule.sources() {
@@ -1035,6 +1083,8 @@ impl Player {
                 SourceKind::BufferLength(_) => Lanes::scalar(1.0),
                 SourceKind::Block(Some(i)) => Lanes::scalar(self.blocks[i]),
                 SourceKind::Block(None) => Lanes::scalar(0.0),
+                SourceKind::Live(Some(i)) => Lanes::scalar(self.live[i]),
+                SourceKind::Live(None) => Lanes::scalar(0.0),
             };
         }
         let mut run = self.run.take().ok_or(ERR_INVALID)?;
@@ -1322,10 +1372,12 @@ fn source_kind(
     plan: &Plan,
     loop_names: &[String],
     blocks: &[String],
+    live: &[String],
 ) -> SourceKind {
     match source {
         Source::Iteration(id) => SourceKind::Iteration(loop_names.iter().position(|l| l == id)),
         Source::Block(id) => SourceKind::Block(blocks.iter().position(|b| b == id)),
+        Source::Live(name) => SourceKind::Live(live.iter().position(|l| l == name)),
         Source::TextureSize(id) => {
             SourceKind::TextureSize(plan.resources.iter().position(|r| r.id() == id))
         }

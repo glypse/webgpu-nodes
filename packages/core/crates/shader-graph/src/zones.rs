@@ -731,11 +731,15 @@ pub fn root_analysis_unchecked(
     }
     let fingerprint = zone_fingerprint(root, options, true);
     let analysis = std::rc::Rc::new(analyze_zones(root.nodes(), root.edges(), options, true));
-    project
-        .handles
-        .zones
-        .borrow_mut()
-        .insert(key, (fingerprint, analysis.clone(), Some(stamp)));
+    project.handles.zones.borrow_mut().insert(
+        key,
+        (
+            fingerprint,
+            analysis.clone(),
+            Some(stamp),
+            project.analysis_revision(),
+        ),
+    );
     Some(analysis)
 }
 
@@ -757,6 +761,16 @@ fn cached_zone_analysis_stamped(
     // The analysis depends on whether `doc` is the root, which the address and the
     // content don't tell: a freed document's address can come back for another.
     let root = is_root(project, doc);
+    if root
+        && let Some(stamp) = stamp
+        && let Some(found) = cache.borrow_mut().get_mut(&key)
+        && carries_over_edits(project, options, stamp, found)
+    {
+        found.0 = NO_FINGERPRINT;
+        found.2 = Some(stamp);
+        found.3 = project.analysis_revision();
+        return found.1.clone();
+    }
     let fingerprint = zone_fingerprint(doc, options, root);
     if let Some(found) = cache.borrow_mut().get_mut(&key)
         && found.0 == fingerprint
@@ -783,13 +797,60 @@ fn cached_zone_analysis_stamped(
             .collect();
         cache.retain(|key, _| live.contains(key));
     }
-    cache.insert(key, (fingerprint, analysis.clone(), stamp));
+    cache.insert(
+        key,
+        (
+            fingerprint,
+            analysis.clone(),
+            stamp,
+            project.analysis_revision(),
+        ),
+    );
     analysis
+}
+
+/// What an entry kept for the root whose fingerprint isn't known holds, which no fingerprint is.
+const NO_FINGERPRINT: u128 = 0;
+
+/// Whether the root's analysis `found` holds after the edits since, which touched nothing but
+/// nodes of the root with no links, none of which a zone or a compute zone's rules read: such a
+/// node is in no zone, and adds no pairing, no link, and no workgroup read, so the analysis of
+/// the rest is as it was (it lists only nodes that are in a zone).
+fn carries_over_edits(
+    project: &GraphProject,
+    options: &ZoneOptions,
+    stamp: (u64, u64, u128),
+    found: &crate::graph::ZoneEntry,
+) -> bool {
+    let Some((born, _, digest)) = found.2 else {
+        return false;
+    };
+    if (born, digest) != (stamp.0, stamp.2) {
+        return false;
+    }
+    let Some(touched) = project.unlinked_nodes_touched_since(found.3) else {
+        return false;
+    };
+    let root = project.root();
+    let analysis = &found.1;
+    touched.iter().all(|id| {
+        // A node taken out that the analysis names was in a zone, or a boundary of one.
+        let named = analysis.unpaired.contains(id)
+            || analysis.zone_of_boundary.contains_key(id)
+            || analysis.node_zone.contains_key(id)
+            || analysis.uniform_reads.contains(id);
+        !named
+            && root.node(id).is_none_or(|n| {
+                !is_zone_node_type(&n.node_type)
+                    && !needs_compute_zone(n)
+                    && !crate::compute::holds_workgroup_memory(n, options)
+            })
+    })
 }
 
 /// What `options` say, as a digest, found again only when the project's structure revision
 /// moves (they are the project's `zone_options`).
-fn options_digest(project: &GraphProject, options: &ZoneOptions) -> u128 {
+pub(crate) fn options_digest(project: &GraphProject, options: &ZoneOptions) -> u128 {
     let revision = project.structure_revision();
     if let Some((at, digest)) = *project.handles.zone_options_digest.borrow()
         && at == revision
@@ -1096,8 +1157,8 @@ pub struct ZoneAnalysis {
     pub zones: OrderedMap<Zone>,
     /// Zone id of every paired zone input / output node.
     pub zone_of_boundary: FxHashMap<String, String>,
-    /// Innermost zone containing each node. Boundary nodes map to their own zone.
-    pub node_zone: FxHashMap<String, Option<String>>,
+    /// Innermost zone containing each node that is in one. Boundary nodes map to their own zone.
+    pub node_zone: FxHashMap<String, String>,
     /// Links breaking zone rules: drawn red, treated as disconnected by codegen.
     pub invalid_edges: FxHashSet<String>,
     /// Why some of them do, by link, when it's a nesting rule, in document order of the links.
@@ -1177,10 +1238,10 @@ pub fn would_create_cycle(
 /// The compute zone a node is in, however deeply it's nested in repeat zones.
 pub fn compute_zone_of(
     zones: &OrderedMap<Zone>,
-    node_zone: &FxHashMap<String, Option<String>>,
+    node_zone: &FxHashMap<String, String>,
     node: &str,
 ) -> Option<String> {
-    let mut current = node_zone.get(node).cloned().flatten();
+    let mut current = node_zone.get(node).cloned();
     while let Some(id) = current {
         let zone = zones.get(&id)?;
         if zone.kind == ZoneKind::Compute {
@@ -1981,14 +2042,12 @@ pub fn analyze_zones(
         .into_iter()
         .map(|zone| (zone.id.clone(), zone))
         .collect();
-    let node_zone: FxHashMap<String, Option<String>> = place_id
+    let node_zone: FxHashMap<String, String> = place_id
         .iter()
-        .map(|&id| {
+        .filter_map(|&id| {
             let id = id as usize;
-            (
-                names.list[id].to_owned(),
-                node_zone[id].map(|zone| zone_at[zone].id.clone()),
-            )
+            let zone = node_zone[id]?;
+            Some((names.list[id].to_owned(), zone_at[zone].id.clone()))
         })
         .collect();
     let invalid_edges: FxHashSet<String> = invalid
@@ -2082,12 +2141,9 @@ mod tests {
             analysis.zones.get("z_in").map(|z| z.output_id.as_str()),
             Some("z_out")
         );
-        assert_eq!(
-            analysis.node_zone.get("body"),
-            Some(&Some("z_in".to_owned()))
-        );
-        assert_eq!(analysis.node_zone.get("init"), Some(&None));
-        assert_eq!(analysis.node_zone.get("out"), Some(&None));
+        assert_eq!(analysis.node_zone.get("body"), Some(&"z_in".to_owned()));
+        assert_eq!(analysis.node_zone.get("init"), None);
+        assert_eq!(analysis.node_zone.get("out"), None);
         let members: Vec<&String> = analysis
             .zones
             .get("z_in")
@@ -2134,7 +2190,7 @@ mod tests {
         let analysis = analyze(&nodes, &edges);
         let invalid: Vec<&String> = analysis.invalid_edges.iter().collect();
         assert_eq!(invalid, vec!["body.result->mix.operands"]);
-        assert_eq!(analysis.node_zone.get("mix"), Some(&None));
+        assert_eq!(analysis.node_zone.get("mix"), None);
     }
 
     #[test]
@@ -2152,7 +2208,7 @@ mod tests {
         ];
         let analysis = analyze(&nodes, &edges);
         assert_eq!(analysis.invalid_edges.len(), 1);
-        assert!(analysis.node_zone.get("both").is_some_and(Option::is_some));
+        assert!(analysis.node_zone.contains_key("both"));
     }
 
     #[test]
@@ -2272,10 +2328,7 @@ mod tests {
         ];
         let analysis = analyze(&nodes, &edges);
         assert!(analysis.invalid_edges.is_empty());
-        assert_eq!(
-            analysis.node_zone.get("inv"),
-            Some(&Some("a_in".to_owned()))
-        );
+        assert_eq!(analysis.node_zone.get("inv"), Some(&"a_in".to_owned()));
         assert!(analysis.zones.values().all(|z| z.parent.is_none()));
     }
 
@@ -2300,11 +2353,8 @@ mod tests {
             Some(&"p_in".to_owned())
         );
         assert!(analysis.unpaired.is_empty());
-        assert_eq!(
-            analysis.node_zone.get("body"),
-            Some(&Some("p_in".to_owned()))
-        );
-        assert_eq!(analysis.node_zone.get("init"), Some(&None));
+        assert_eq!(analysis.node_zone.get("body"), Some(&"p_in".to_owned()));
+        assert_eq!(analysis.node_zone.get("init"), None);
     }
 
     #[test]

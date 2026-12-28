@@ -1318,11 +1318,13 @@ pub(crate) struct GroupHandleCache {
     pub(crate) zone_options_digest: RefCell<Option<(u64, u128)>>,
 }
 
-/// A document's zone analysis as `Handles::zones` keeps it.
+/// A document's zone analysis as `Handles::zones` keeps it: the fingerprint, the analysis, the
+/// stamp, and the analysis revision the entry was found or last shown to hold at.
 pub(crate) type ZoneEntry = (
     u128,
     Rc<crate::zones::ZoneAnalysis>,
     Option<(u64, u64, u128)>,
+    u64,
 );
 
 /// The places of a document's nodes that need a compute zone, or nest a group, and are in

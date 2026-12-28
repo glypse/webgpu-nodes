@@ -33,6 +33,7 @@ fn every_node_generates_valid_wgsl_for_every_input_type() {
         if descriptor.type_id == "frag-output"
             || descriptor.dev
             || is_block_tier_node(&descriptor.type_id)
+            || crate::nodes::live::is_live_node(&descriptor.type_id)
         {
             continue;
         }

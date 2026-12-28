@@ -22,7 +22,13 @@ export function exactNumber(x: ExactNumber): number {
 
 const SizeSchema = v.object({ width: Count, height: Count });
 
-const FrameInputsSchema = v.object({ time: Finite, delta: Finite, frame: Count });
+const FrameInputsSchema = v.object({
+	time: Finite,
+	delta: Finite,
+	frame: Count,
+	/** The live values the host gives this frame, by name (`cursor.x`); the rest are their defaults. */
+	live: v.optional(v.record(v.string(), Finite)),
+});
 export type FixtureFrame = v.InferOutput<typeof FrameInputsSchema>;
 
 /** Pixel x, y of rows top first; UV is `((x + 0.5) / width, 1 - (y + 0.5) / height)`. */

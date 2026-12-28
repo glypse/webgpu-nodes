@@ -64,13 +64,18 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 function attached(changeDelayMs = 1) {
 	const graph = new GraphManager();
 	const { transport, sockets, urls } = fakeTransport();
-	const renders: { time: number; width: number; height: number }[] = [];
+	const renders: {
+		time: number;
+		width: number;
+		height: number;
+		live: Record<string, number>;
+	}[] = [];
 	const bridge = new LiveBridge({
 		graph,
 		transport,
 		changeDelayMs,
-		render: (time, size) => {
-			renders.push({ time, ...size });
+		render: (time, size, live) => {
+			renders.push({ time, ...size, live });
 			return Promise.resolve(new Blob([PNG], { type: "image/png" }));
 		},
 	});
@@ -280,10 +285,23 @@ describe("LiveBridge requests", () => {
 		const { socket, renders } = attached();
 		const id = request(socket, "render", { time: 0.5, width: 64, height: 32 });
 		await settle();
-		expect(renders).toEqual([{ time: 0.5, width: 64, height: 32 }]);
+		expect(renders).toEqual([{ time: 0.5, width: 64, height: 32, live: {} }]);
 		expect(socket.replyTo(id)?.result).toEqual({
 			png: btoa(String.fromCharCode(...PNG)),
 		});
+	});
+
+	it("draws with the live values the render is given, and refuses ones that aren't numbers", async () => {
+		const { socket, renders } = attached();
+		const live = { "cursor.x": 0.25, "cursor.left.down": 1 };
+		const given = request(socket, "render", { time: 0, width: 8, height: 8, live });
+		await settle();
+		expect(renders).toEqual([{ time: 0, width: 8, height: 8, live }]);
+		expect(socket.replyTo(given)?.error).toBeUndefined();
+		const wrong = request(socket, "render", { time: 0, width: 8, height: 8, live: { a: "x" } });
+		await settle();
+		expect(String(socket.replyTo(wrong)?.error)).toContain("live takes numbers");
+		expect(renders.length).toBe(1);
 	});
 
 	it("refuses a render without a whole-pixel size", async () => {

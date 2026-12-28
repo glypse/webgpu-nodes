@@ -55,6 +55,7 @@ impl KernelIo for Kernel {
             Self::Switch => &["condition", "false", "true"],
             Self::Declare => return resolved.iter().map(|i| i.id.clone()).collect(),
             Self::Reroute => &["in"],
+            Self::UvToTexel => &["uv", "size"],
         };
         ids.iter().map(|id| (*id).to_owned()).collect()
     }

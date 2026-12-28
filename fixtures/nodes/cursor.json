@@ -1,0 +1,6 @@
+{
+	"node": "cursor",
+	"skip": "reads the host's measurements, which a case can't set: the GPU fixture cursor-live and the frame tests pin them",
+	"cases": [],
+	"sweeps": []
+}

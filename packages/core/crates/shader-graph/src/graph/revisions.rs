@@ -411,6 +411,20 @@ impl GraphProject {
         Some(all)
     }
 
+    /// The nodes the moves of the analysis revision after `since` touched, when they touched
+    /// nothing but nodes of the root with no links, and no link: what such an edit changes
+    /// of an answer is that of those nodes alone. `None` when it touched more, or reached
+    /// further (see `analysis_touched_since`).
+    pub(crate) fn unlinked_nodes_touched_since(&self, since: u64) -> Option<Vec<String>> {
+        let touched = self.analysis_touched_since(since)?;
+        let root = self.root();
+        let linked = touched
+            .nodes
+            .iter()
+            .any(|id| root.edges_into(id).next().is_some() || root.edges_from(id).next().is_some());
+        (touched.edges.is_empty() && !linked).then_some(touched.nodes)
+    }
+
     /// The revision a node of a document last changed at.
     pub(crate) fn node_changed_at(&self, definition: &str, node: &str) -> Option<u64> {
         self.tracker.docs.get(definition)?.nodes.get(node).copied()

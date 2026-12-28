@@ -22,6 +22,7 @@ pub fn render(
     time: f64,
     width: u32,
     height: u32,
+    live: &[(String, f64)],
 ) -> Result<CallToolResult, String> {
     let model = &loaded.model;
     let project = model.project();
@@ -85,6 +86,7 @@ pub fn render(
             videos: HashSet::new(),
         })
         .map_err(gpu)?;
+    compiled.set_live(live);
     renderer
         .draw(
             &mut compiled,

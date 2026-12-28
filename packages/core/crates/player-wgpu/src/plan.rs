@@ -151,6 +151,28 @@ impl CompiledPlan {
         self.player.update_uniforms(changes);
     }
 
+    /// The live values the plan reads, by name (`frame_ir::live` says what they are): what the caller
+    /// has to measure for it. None when nothing it draws depends on the host.
+    pub fn live_names(&self) -> &[String] {
+        self.player.live_names()
+    }
+
+    /// Gives the live values the next frame reads, by name. One not named is its default, so a
+    /// caller that knows nothing draws the defaults.
+    pub fn set_live(&mut self, values: &[(String, f64)]) {
+        let names = self.player.live_names();
+        let ordered = names
+            .iter()
+            .map(|name| {
+                values
+                    .iter()
+                    .find(|(given, _)| given == name)
+                    .map_or(f64::NAN, |(_, value)| *value)
+            })
+            .collect();
+        self.player.set_live(ordered);
+    }
+
     /// Runs every pass on every frame, rather than only those whose results have changed and
     /// are read: for timing passes.
     pub fn set_draw_all(&mut self, draw_all: bool) {

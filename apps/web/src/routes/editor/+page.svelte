@@ -54,7 +54,8 @@
 	const live = new LiveBridge({
 		graph,
 		transport: webHost.agent,
-		render: (time, size) => renderFrame(preview, time, size, graph.settings.timing.fps),
+		render: (time, size, live) =>
+			renderFrame(preview, time, size, graph.settings.timing.fps, live),
 	});
 	setLiveBridge(live);
 	$effect(() => () => {

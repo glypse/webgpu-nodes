@@ -145,7 +145,7 @@ impl<'a> Check<'a> {
     /// The repeat zones enclosing a node, innermost first.
     fn enclosing_repeats(&self, node: &str) -> Vec<&'a Zone> {
         let mut repeats = Vec::new();
-        let mut current = self.analysis.node_zone.get(node).cloned().flatten();
+        let mut current = self.analysis.node_zone.get(node).cloned();
         while let Some(id) = current {
             let Some(zone) = self.analysis.zones.get(&id) else {
                 break;

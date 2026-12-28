@@ -15,6 +15,7 @@ import type {
 import type {
 	BlockSource,
 	FrameInputs,
+	LiveValueSource,
 	MediaInfo,
 	MediaSample,
 	PlayerCore,
@@ -137,8 +138,9 @@ export class CompiledPlan {
 	private recordCount = 0;
 	private submitted = 0;
 	private blockSource: BlockSource | undefined;
+	private liveSource: LiveValueSource | undefined;
 	/** The block values the core was last given, by `feedBlocks`; a new core starts with none. */
-	private fed: { holds?: Float64Array; arrays?: Float32Array } = {};
+	private fed: { holds?: Float64Array; arrays?: Float32Array; live?: Float64Array } = {};
 	private targetFormat: TextureFormat | undefined;
 
 	/** Whether the plan keeps state between frames, which drawing it then needs. */
@@ -215,6 +217,20 @@ export class CompiledPlan {
 		this.blockSource = source;
 	}
 
+	/**
+	 * Feeds the plan's live values from `source` on every frame drawn, or none with `undefined`:
+	 * every value is then its default. A plan that reads none lists no `liveNames`, and the
+	 * source is never asked.
+	 */
+	setLiveSource(source: LiveValueSource | undefined) {
+		this.liveSource = source;
+	}
+
+	/** The live values the plan reads, by name: what a host has to measure for it. */
+	get liveNames(): readonly string[] {
+		return this.core.liveNames;
+	}
+
 	/** Draw into `format` from now on (the frame's target), instead of linear. */
 	setTargetFormat(format: TextureFormat) {
 		this.targetFormat = format;
@@ -278,6 +294,7 @@ export class CompiledPlan {
 		if (this.directing) forked.core.setDirect(true);
 		if (this.targetFormat) forked.setTargetFormat(this.targetFormat);
 		forked.setBlockSource(this.blockSource);
+		forked.setLiveSource(this.liveSource);
 		forked.setDrawAll(this.drawAll);
 		forked.setAlias(this.alias);
 		return forked;
@@ -332,6 +349,7 @@ export class CompiledPlan {
 				this.sentMedia[i] = info;
 			});
 			this.feedBlocks(frame);
+			this.feedLive();
 			this.core.frame(frame, { colour, presentation: current, exact });
 			const recorded = recordedFrame(this.core.commands());
 			const record = recorded.draws ? ++this.recordCount : this.recordCount;
@@ -399,6 +417,17 @@ export class CompiledPlan {
 				this.fed.arrays = values;
 			}
 		}
+	}
+
+	/** Gives the core the live values of this frame, when they differ from the ones it has. */
+	private feedLive() {
+		const { core } = this;
+		if (core.liveNames.length === 0) return;
+		const source = this.liveSource;
+		const values = Float64Array.from(core.liveNames, (name) => source?.(name) ?? Number.NaN);
+		if (sameValues(values, this.fed.live)) return;
+		core.setLive(values);
+		this.fed.live = values;
 	}
 
 	/** The texture the last frame was drawn into. */

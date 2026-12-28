@@ -733,7 +733,7 @@ impl Joining {
         let start = match zones.zone_of_boundary.get(&pending.node) {
             Some(zone) if is_zone_input(node_type_of(doc, &pending.node)) => Some(zone.clone()),
             Some(zone) => zones.zones.get(zone).and_then(|z| z.parent.clone()),
-            None => zones.node_zone.get(&pending.node).cloned().flatten(),
+            None => zones.node_zone.get(&pending.node).cloned(),
         };
         let mut kinds = Vec::new();
         let mut current = start;

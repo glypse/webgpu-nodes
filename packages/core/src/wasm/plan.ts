@@ -281,6 +281,7 @@ export type FrameSource =
 	| `iteration:${string}`
 	| `texture-size:${string}`
 	| `buffer-length:${string}`
+	| `live:${string}`
 	| `uniform:${string}`;
 
 export type FrameRef = { step: number; output: string; component?: number };
@@ -332,6 +333,8 @@ export type FrameEnv = {
 	textureSize?: (resource: string) => (Size & { levels?: number }) | undefined;
 	/** The value of a Block to Frame node at this frame, by node id. */
 	blocks?: (node: string) => number | undefined;
+	/** The live values at this frame, by name: one the host hasn't given reads as its default. */
+	live?: (name: string) => number | undefined;
 	uniforms?: Readonly<Record<string, number | readonly number[]>>;
 };
 
@@ -339,6 +342,7 @@ export type FrameDependencies = {
 	loops: Set<string>;
 	textures: Set<string>;
 	blocks: Set<string>;
+	live: Set<string>;
 };
 
 export const DISPLAY_P3_FIELD = "display_p3";

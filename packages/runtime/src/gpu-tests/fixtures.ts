@@ -116,11 +116,13 @@ export async function measureGpuFixture(
 	let timing = "";
 	try {
 		for (const [i, frame] of expect.frames.entries()) {
-			const draw = (of: CompiledPlan) =>
-				gpu.drawCompiled(compiled, expect.size, frame, {
+			const draw = (of: CompiledPlan) => {
+				of.setLiveSource((name) => frame.live?.[name]);
+				return gpu.drawCompiled(compiled, expect.size, frame, {
 					colorSpace: expect.colorSpace,
 					state: of,
 				});
+			};
 			const pixels = await draw(state);
 			const whole = await draw(full);
 			// A frame drawn again is where the most is left out.

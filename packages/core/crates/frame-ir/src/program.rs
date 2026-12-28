@@ -32,6 +32,8 @@ pub enum Source {
     BufferLength(String),
     /// The value of a Block to Frame node, by its id.
     Block(String),
+    /// A live value the host measures, by its name (see `live`): one number.
+    Live(String),
     /// A uniform, by name.
     Uniform(String),
 }
@@ -51,7 +53,8 @@ impl Source {
             | Self::Delta
             | Self::Frame
             | Self::Iteration(_)
-            | Self::Block(_) => false,
+            | Self::Block(_)
+            | Self::Live(_) => false,
         }
     }
 }
@@ -65,6 +68,9 @@ pub type TextureSizeFn<'a> = &'a dyn Fn(&str) -> Option<([u32; 2], Option<u32>)>
 /// The value of a block-rate node reduced to a frame, by its id.
 pub type BlockFn<'a> = &'a dyn Fn(&str) -> Option<f64>;
 
+/// The value the host gave a live value, by its name: none until it gives one.
+pub type LiveFn<'a> = &'a dyn Fn(&str) -> Option<f64>;
+
 /// The environment a frame's sources are read in.
 pub struct Env<'a> {
     pub time: f64,
@@ -76,6 +82,7 @@ pub struct Env<'a> {
     pub iteration: Option<IterationFn<'a>>,
     pub texture_size: Option<TextureSizeFn<'a>>,
     pub blocks: Option<BlockFn<'a>>,
+    pub live: Option<LiveFn<'a>>,
     pub uniforms: &'a [(String, &'a [f64])],
 }
 
@@ -107,6 +114,11 @@ pub fn source_value(source: &Source, env: &Env<'_>) -> Lanes {
             Lanes::scalar(f64::from(length))
         }
         Source::Block(id) => Lanes::scalar(env.blocks.and_then(|f| f(id)).unwrap_or(0.0)),
+        Source::Live(name) => Lanes::scalar(
+            env.live
+                .and_then(|f| f(name))
+                .unwrap_or_else(|| crate::live::default_of(name)),
+        ),
         Source::Uniform(name) => env
             .uniforms
             .iter()
@@ -438,11 +450,13 @@ pub struct Program<K> {
     /// The sources whose values `run` takes, in order.
     pub sources: Vec<Source>,
     pub repeats: u32,
-    /// The loops, textures, block values and uniforms the sources read, in
+    /// The loops, textures, block values, live values and uniforms the sources read, in
     /// input order: the layout of a flat input array (see `Program::input_length`).
     pub loops: Vec<String>,
     pub textures: Vec<String>,
     pub blocks: Vec<String>,
+    /// The live values' names.
+    pub live: Vec<String>,
     /// Each uniform's name and component count.
     pub uniforms: Vec<(String, u8)>,
     /// Each state slot's key: a slot is carried to another program's slot with the same key.
@@ -503,6 +517,7 @@ impl<K: StepKind> Program<K> {
             loops: Vec::new(),
             textures: Vec::new(),
             blocks: Vec::new(),
+            live: Vec::new(),
             uniforms: Vec::new(),
             state_keys,
             state_kinds,
@@ -551,6 +566,7 @@ impl<K: StepKind> Program<K> {
     pub fn input_slots(&self) -> Vec<InputSlot> {
         let texture_base = FIXED_INPUTS + self.loops.len();
         let block_base = self.block_base();
+        let live_base = self.live_base();
         let uniform_base = self.uniform_base();
         let mut at = uniform_base;
         let mut uniform_at = std::collections::BTreeMap::new();
@@ -590,6 +606,11 @@ impl<K: StepKind> Program<K> {
                     .iter()
                     .position(|b| b == id)
                     .map_or(InputSlot::Missing, |i| InputSlot::Scalar(block_base + i)),
+                Source::Live(name) => self
+                    .live
+                    .iter()
+                    .position(|l| l == name)
+                    .map_or(InputSlot::Missing, |i| InputSlot::Scalar(live_base + i)),
                 Source::Uniform(name) => uniform_at
                     .get(name.as_str())
                     .map_or(InputSlot::Missing, |&(at, n)| InputSlot::Uniform(at, n)),
@@ -608,9 +629,14 @@ impl<K: StepKind> Program<K> {
         FIXED_INPUTS + self.loops.len() + 3 * self.textures.len()
     }
 
+    /// Where the live values start in the flat inputs, one float each: after the block values.
+    pub fn live_base(&self) -> usize {
+        self.block_base() + self.blocks.len()
+    }
+
     /// Where the uniforms start in the flat inputs.
     pub fn uniform_base(&self) -> usize {
-        self.block_base() + self.blocks.len()
+        self.live_base() + self.live.len()
     }
 }
 

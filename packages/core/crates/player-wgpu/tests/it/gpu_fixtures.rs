@@ -105,11 +105,13 @@ fn spread<T: Sync, R: Send>(
         .collect())
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Frame {
     time: f64,
     delta: f64,
     frame: f64,
+    /// The live values the host gives this frame, by name; the rest are their defaults.
+    live: Vec<(String, f64)>,
 }
 
 /// The frame drawn when an expectation gives none.
@@ -117,6 +119,7 @@ const DEFAULT_FRAME: Frame = Frame {
     time: 0.0,
     delta: 1.0 / 60.0,
     frame: 0.0,
+    live: Vec::new(),
 };
 
 enum Outcome {
@@ -481,6 +484,7 @@ fn draw_and_check(
         for again in ["", " again"] {
             let mut pixels = Vec::new();
             for plan in [&mut compiled, &mut full] {
+                plan.set_live(&frame.live);
                 let drawing = renderer.draw(
                     plan,
                     FrameRequest {
@@ -531,7 +535,7 @@ fn draw_and_check(
         };
         let summary = match check["kind"].as_str() {
             Some("pixels") => check_pixels(check, &pixels)?,
-            Some("cpu") => check_cpu(&model, check, size, colour, frames[i], &pixels)?,
+            Some("cpu") => check_cpu(&model, check, size, colour, frames[i].clone(), &pixels)?,
             Some("flow") => check_flow(check, &pixels)?,
             Some("image") => check_image(check, &pixels)?,
             Some("zero") => check_zero(check, &pixels)?,
@@ -569,6 +573,13 @@ fn frame_of(value: &Value) -> Result<Frame, String> {
         time: value["time"].as_f64().ok_or("frame.time")?,
         delta: value["delta"].as_f64().ok_or("frame.delta")?,
         frame: value["frame"].as_f64().ok_or("frame.frame")?,
+        live: match value["live"].as_object() {
+            Some(values) => values
+                .iter()
+                .map(|(name, v)| Ok((name.clone(), v.as_f64().ok_or("frame.live")?)))
+                .collect::<Result<_, String>>()?,
+            None => Vec::new(),
+        },
     })
 }
 

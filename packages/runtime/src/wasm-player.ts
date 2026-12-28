@@ -37,6 +37,10 @@ function playerCoreOf(handle: PlayerHandle): PlayerCore {
 	return {
 		assets: JSON.parse(handle.assetNames()) as string[],
 		blockNodes: JSON.parse(handle.blockNames()) as string[],
+		liveNames: JSON.parse(handle.liveNames()) as string[],
+		setLive: (values: Float64Array) => {
+			handle.setLive(values);
+		},
 		arrays,
 		setBlocks: (values: Float64Array) => {
 			handle.setBlocks(values);

@@ -25,7 +25,7 @@ export type LiveBridgeOptions = {
 	graph: GraphManager;
 	transport: AgentTransport;
 	/** Draws the frame at `time` seconds at `size`, as a PNG. */
-	render: (time: number, size: Size) => Promise<Blob>;
+	render: (time: number, size: Size, live: Record<string, number>) => Promise<Blob>;
 	/** The quiet time before `changed` is sent; the default is for the editor. */
 	changeDelayMs?: number;
 };
@@ -265,7 +265,16 @@ export class LiveBridge {
 		if (!isPixels(width) || !isPixels(height)) {
 			throw new Error("render needs a width and a height in whole pixels, up to 8192.");
 		}
-		return this.render(time, { width, height });
+		const { live = {} } = args;
+		if (
+			!isRecord(live) ||
+			!Object.values(live).every(
+				(value) => typeof value === "number" && Number.isFinite(value),
+			)
+		) {
+			throw new Error('render\'s live takes numbers by name, such as { "cursor.x": 0.25 }.');
+		}
+		return this.render(time, { width, height }, live as Record<string, number>);
 	}
 
 	/** The connection closed. Before it was attached, nothing on the port answered the hello. */

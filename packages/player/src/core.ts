@@ -63,6 +63,12 @@ export type BlockSource = {
 	arrayAt(node: string, handle: string, time: number): Float32Array | undefined;
 };
 
+/**
+ * The live values a frame reads, by name (`cursor.x`: the core's table says what names there are
+ * and what each is): the value the host measured, or `undefined` for the default.
+ */
+export type LiveValueSource = (name: string) => number | undefined;
+
 export type PlayerCore = {
 	/** The asset ids, by the number media requests name them with. */
 	readonly assets: readonly string[];
@@ -100,7 +106,11 @@ export type PlayerCore = {
 	readonly blockNodes: readonly string[];
 	/** The block arrays the plan writes, in the order `setArrays` takes them. */
 	readonly arrays: readonly ArraySource[];
+	/** The live values the frame reads, in the order `setLive` takes their values: none when no node reads one. */
+	readonly liveNames: readonly string[];
 	setBlocks(values: Float64Array): void;
+	/** The live values, in the order of `liveNames`: NaN where the host has none, which is the default. */
+	setLive(values: Float64Array): void;
 	/** The arrays' values, one after another, each `length` long. */
 	setArrays(values: Float32Array): void;
 	/** Records the commands of a frame. Throws when the plan can't be drawn. */

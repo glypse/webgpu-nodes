@@ -327,6 +327,7 @@ struct ProgramInner {
     loops: Vec<String>,
     textures: Vec<String>,
     blocks: Vec<String>,
+    live: Vec<String>,
     uniforms: Vec<(String, usize)>,
 }
 
@@ -344,6 +345,7 @@ impl ProgramInner {
             loops: lowered.loops.clone(),
             textures: lowered.textures.clone(),
             blocks: lowered.blocks.clone(),
+            live: lowered.live.clone(),
             uniforms: lowered
                 .uniforms
                 .iter()
@@ -365,6 +367,7 @@ impl ProgramInner {
             + self.loops.len()
             + 3 * self.textures.len()
             + self.blocks.len()
+            + self.live.len()
             + self.uniforms.iter().map(|(_, c)| c).sum::<usize>()
     }
 }
@@ -521,6 +524,18 @@ impl PlayerCore {
     #[wasm_bindgen(js_name = setBlocks)]
     pub fn set_blocks(&mut self, values: &[f64]) {
         self.inner.set_blocks(values.to_vec());
+    }
+
+    /// The live values the frame reads, as a JSON array of names: `setLive` takes their values in this order.
+    #[wasm_bindgen(js_name = liveNames)]
+    pub fn live_names(&self) -> Result<String, JsError> {
+        serde_json::to_string(self.inner.live_names()).map_err(js_error)
+    }
+
+    /// The live values for the next frame, in `liveNames` order. Without a call each is its default.
+    #[wasm_bindgen(js_name = setLive)]
+    pub fn set_live(&mut self, values: &[f64]) {
+        self.inner.set_live(values.to_vec());
     }
 
     /// The block arrays the plan writes, as JSON `{ node, handle, length }`, in the order `setArrays` takes them.
@@ -707,6 +722,7 @@ impl FrameProgramHandle {
             "loops": inner.loops,
             "textures": inner.textures,
             "blocks": inner.blocks,
+            "live": inner.live.iter().map(|name| json!({ "name": name, "default": frame_ir::live::default_of(name) })).collect::<Vec<_>>(),
             "uniforms": inner.uniforms.iter().map(|(name, components)| json!({ "name": name, "components": components })).collect::<Vec<_>>(),
         }))
     }
@@ -740,6 +756,7 @@ impl FrameProgramHandle {
             "loops": deps.loops,
             "textures": deps.textures,
             "blocks": deps.blocks,
+            "live": deps.live,
         }))
     }
 

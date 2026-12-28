@@ -4,6 +4,7 @@ import type { Backend } from "./backend";
 import { CanvasTarget } from "./canvas";
 import type { FrameInputs } from "./core";
 import type { RendererKind } from "./exported";
+import { type LiveInputs, startLiveInputs } from "./live/provider";
 import { type BackendMakers, joinPageHost, type PageHost, type PageMember } from "./page-host";
 import { Player } from "./player";
 import { type LoadedProject, loadProject } from "./project";
@@ -43,6 +44,8 @@ type Session = {
 	visibility: IntersectionObserver;
 	kind: RendererKind;
 	colorSpace: ColorSpace;
+	/** The devices the plan's live values come from, while the element plays: none for a plan that reads none. */
+	inputs?: LiveInputs;
 };
 
 /** Element classes whose prop accessors are installed already. */
@@ -173,6 +176,7 @@ export abstract class ShaderElement extends HTMLElement {
 		this.#playing = playing;
 		if (playing) this.#session?.player.play();
 		else this.#session?.player.pause();
+		this.#syncInputs();
 	}
 
 	/** The project time shown, in seconds. */
@@ -408,8 +412,29 @@ export abstract class ShaderElement extends HTMLElement {
 		visibility.observe(this);
 		player.seek(this.#time);
 		if (this.#playing) player.play();
+		this.#syncInputs();
 		// The renderer may have been lost while the session was being made, after its loss was told.
 		if (!host.holds(renderer)) this.#start();
+	}
+
+	/**
+	 * Starts the devices the plan's live values come from while the element plays, and stops them
+	 * (removing their listeners) while it doesn't. A paused element keeps the last values it saw.
+	 */
+	#syncInputs() {
+		const session = this.#session;
+		if (!session || session.plan.liveNames.length === 0) return;
+		if (!session.player.playing) {
+			session.inputs?.stop();
+			return;
+		}
+		if (session.inputs?.running) return;
+		// Nothing draws for a change while the element is paused, so nothing listens for one.
+		session.inputs = startLiveInputs(session.plan.liveNames, {
+			canvas: () => this.#canvas,
+			changed: () => undefined,
+		});
+		session.plan.setLiveSource(session.inputs?.source);
 	}
 
 	/** Swaps in a fresh canvas, for a renderer whose context type the current canvas doesn't have. */
@@ -427,6 +452,7 @@ export abstract class ShaderElement extends HTMLElement {
 		this.#session = undefined;
 		this.toggleAttribute("failed", false);
 		if (!session) return;
+		session.inputs?.stop();
 		session.observer.disconnect();
 		session.visibility.disconnect();
 		session.player.destroy();
@@ -464,6 +490,8 @@ export abstract class ShaderElement extends HTMLElement {
 		target: CanvasTarget,
 		backend: Backend,
 	): Promise<void> {
+		const session = this.#session;
+		if (session?.plan === plan) session.inputs?.advance(frame.frame, session.player.playing);
 		return target
 			.render(plan, frame)
 			.then((submitted) => (submitted ? backend.done() : undefined))

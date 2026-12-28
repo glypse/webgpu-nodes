@@ -45,8 +45,8 @@ use crate::types::{
 };
 use crate::zones::{
     COMPUTE_OUTPUT, NEW_ITEM_HANDLE, ZoneAnalysis, analyze_zones_checked, cached_zone_analysis,
-    inferred_item_family, is_zone_input, is_zone_node_type, is_zone_output, would_create_cycle,
-    zone_options,
+    cached_zone_analysis_of, inferred_item_family, is_zone_input, is_zone_node_type,
+    is_zone_output, would_create_cycle, zone_options,
 };
 
 /// What the editor offers for a node's type picker.
@@ -229,6 +229,8 @@ pub struct GraphModel {
     pub(crate) plans: super::queries::PlanCache,
     /// The link analyses last given out, to answer with what changed since.
     pub(crate) links: super::link_analysis::LinkStore,
+    /// The answers an edit seldom changes, kept (see `kept_answers`).
+    pub(crate) kept: super::kept_answers::KeptAnswers,
     /// The groups whose library versions stay out of the project, by id.
     replaced: Vec<String>,
     /// Whether the project holds the whole library, or only what its documents reach.
@@ -305,6 +307,7 @@ impl GraphModel {
             saved: ProjectSnapshot::default(),
             plans: super::queries::PlanCache::default(),
             links: super::link_analysis::LinkStore::default(),
+            kept: super::kept_answers::KeptAnswers::default(),
             replaced: replaced.iter().map(|id| (*id).to_owned()).collect(),
             whole_library: whole,
         };
@@ -1159,12 +1162,21 @@ impl GraphModel {
     /// Zone membership / invalid links of a document, derived from its links. It is found again
     /// only when what it reads changes, and codegen and the texture analysis share it.
     pub fn zone_analysis(&self, doc: &GraphDocument) -> Rc<ZoneAnalysis> {
-        cached_zone_analysis(
-            &self.resolver,
-            &self.project,
-            doc,
-            &zone_options(&self.project),
-        )
+        let options = zone_options(&self.project);
+        // A document of the project is told from the same one by its revision, and the root's
+        // from the edits since that left it as it was, with no fingerprint of it made.
+        let key = std::iter::once(ROOT_ID)
+            .chain(self.project.definitions.keys().map(String::as_str))
+            .find(|key| {
+                self.project
+                    .definitions
+                    .get(key)
+                    .is_some_and(|d| std::ptr::eq(d, doc))
+            });
+        match key {
+            Some(key) => cached_zone_analysis_of(&self.resolver, &self.project, doc, key, &options),
+            None => cached_zone_analysis(&self.resolver, &self.project, doc, &options),
+        }
     }
 
     pub fn active_zones(&self) -> Rc<ZoneAnalysis> {

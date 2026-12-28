@@ -8,16 +8,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { GraphModel, type GraphProject } from "$core";
+import type { GraphProject } from "$core";
 
+import { exportProjectElement, PLAYER_WASM } from "./export-element";
 import { probeWebGpu, serveExportPage, srgb, until, untilPixel } from "./export-page";
 import { absorbFirstReload, chromeBackend, evaluateJson } from "./harness";
 
 setDefaultTimeout(120_000);
 
 const ROOT = join(import.meta.dir, "../../..");
-const PLAYER = join(ROOT, "packages/player/src");
-const PLAYER_WASM = join(ROOT, "packages/core/player-wasm/player-core.wasm");
 
 /** Two projects with different pictures, each exported for WebGL 2 alone: no WGSL in either. */
 /** Projects exported for WebGL 2 alone, and one exported for both renderers, for the allocation count. */
@@ -58,55 +57,7 @@ async function exportElement(
 	const project = JSON.parse(
 		await Bun.file(join(ROOT, "fixtures/gpu", fixture, "project.json")).text(),
 	) as GraphProject;
-	const model = new GraphModel(project);
-	const exported = await model.exportProject({
-		tag,
-		renderers,
-		language: "typescript",
-		mode: "npm",
-		framework: null,
-	});
-	model.dispose();
-	const files = new Map<string, Uint8Array | string>();
-	for (const file of exported.files) {
-		files.set(file.path, file.contents);
-	}
-	const element = exported.files.find((file) => typeof file.contents === "string");
-	if (!element) throw new Error(`${fixture} has no element module`);
-	const base = join(dir, tag);
-	await Bun.write(join(base, "player-core-base.ts"), 'export default "/player-core.wasm";\n');
-	await Bun.write(join(base, element.path), element.contents);
-	const bundle = await Bun.build({
-		entrypoints: [join(base, element.path)],
-		target: "browser",
-		format: "esm",
-		plugins: [
-			{
-				name: "player-sources",
-				setup(build) {
-					build.onResolve({ filter: /^\$player\/element\/webgl2$/ }, () => ({
-						path: join(PLAYER, "element-webgl2.ts"),
-					}));
-					build.onResolve({ filter: /^\$player\/element\/webgpu$/ }, () => ({
-						path: join(PLAYER, "element-webgpu.ts"),
-					}));
-					build.onResolve({ filter: /^\$player\/element$/ }, () => ({
-						path: join(PLAYER, "element.ts"),
-					}));
-					build.onResolve({ filter: /^\$player\/wasm\/base$/ }, () => ({
-						path: join(base, "player-core-base.ts"),
-					}));
-				},
-			},
-		],
-	});
-	const [output] = bundle.outputs;
-	if (!bundle.success || !output) {
-		throw new Error(
-			`bundling ${tag} failed: ${bundle.logs.map((log) => log.message).join("\n")}`,
-		);
-	}
-	return { files, script: await output.text() };
+	return exportProjectElement(project, tag, dir, renderers);
 }
 
 const dir = await mkdtemp(join(tmpdir(), "pages-"));

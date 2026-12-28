@@ -38,6 +38,9 @@ pub enum Kernel {
     },
     /// One component from each of its resolved inputs.
     Declare,
+    /// The texel a UV position (`uv`, origin bottom left, y up) falls on in an image of `size`
+    /// texels: rows go down, so the row is counted from the top.
+    UvToTexel,
     Reroute,
     /// To the output's scalar kind, rounding floats by `round` first if given.
     Convert {
@@ -454,6 +457,19 @@ impl Kernel {
                 }
             })
             .coerce(ty),
+            Self::UvToTexel => {
+                let (uv, size) = (at(0).fit(2), at(1).fit(2));
+                Lanes {
+                    v: [
+                        (uv.v[0] * size.v[0]).floor(),
+                        ((1.0 - uv.v[1]) * size.v[1]).floor(),
+                        0.0,
+                        0.0,
+                    ],
+                    n: 2,
+                }
+                .coerce(ty)
+            }
             Self::Declare => {
                 let mut value = Lanes {
                     v: [0.0; LANES],

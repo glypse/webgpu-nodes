@@ -11,6 +11,7 @@ use crate::codegen::CodegenGraph;
 use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH};
 use crate::graph::{FrameKey, GROUP_INPUT, GraphEdge, GraphNode, NODE_GROUP};
 use crate::nodes::block::BLOCK_TO_FRAME;
+use crate::nodes::live::CURSOR;
 use crate::nodes::{
     BUFFER_LENGTH, COMPONENT_COUNT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, INVOCATION,
     SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, WORKGROUP_READ,
@@ -818,6 +819,10 @@ impl<'g> FrameValueAnalysis<'g> {
         // A texture's size is known to the runtime, at the level asked for.
         if ty == TEXTURE_SIZE {
             return self.input_in(instance, index, TEXTURE_SIZE_LEVEL);
+        }
+        // The host measures a Cursor's values and gives them once a frame.
+        if ty == CURSOR {
+            return FrameResult::Frame;
         }
         // A Block to Frame's value is fed to the frame once a frame, whatever its input is.
         if ty == BLOCK_TO_FRAME && instance.parent.is_none() {
