@@ -68,15 +68,16 @@ threads-required = "num-cpus"
 		expect(analyse(tests, overrides, 8).join("\n")).not.toContain("over half");
 	});
 
-	test("one test over a third of the run can only be split", () => {
+	test("a test the run ends waiting for is named even when it starts first", () => {
 		const tests = [at("tests::huge", 0, 30), ...filler(60, 1)];
 		const overrides = parseOverrides(`
 [[profile.default.overrides]]
 filter = "test(huge)"
 priority = 100
 `);
-		const warnings = analyse(tests, overrides, 8);
-		expect(warnings.filter((warning) => warning.includes("only splitting it"))).toHaveLength(1);
+		const [warning] = analyse(tests, overrides, 8);
+		expect(warning).toContain("tests::huge (30.0 s, started at 0.0 s)");
+		expect(warning).toContain("split them");
 	});
 
 	test("an ordinary run has nothing to say", () => {

@@ -1,7 +1,7 @@
 /**
  * Runs after `cargo nextest` in a crate's `test-rust` target and warns when the run's order cost
- * time: a long test that doesn't start first, a run that ended waiting for a few tests, or one
- * test that is a third of the run. The warnings never fail a run: machines differ in speed.
+ * time: a long test that doesn't start first, or a run that ended waiting for a few tests.
+ * The warnings never fail a run: machines differ in speed.
  *
  * Usage for UI test files, from `apps/web`: `bun ../../tools/check-test-times.ts time <file> <command>`
  * runs a command and writes its length to `<file>`; `ui <folder> <parallel> <names>` warns about a
@@ -33,9 +33,6 @@ export const LONG_TEST_SHARE = 0.1;
 /** A run that ends waiting this long, and this share of its length, for what is left, warns. */
 export const MIN_WAIT_SECONDS = 10;
 export const MIN_WAIT_SHARE = 0.05;
-/** One test this long and over this share of the run can't be helped by order. */
-export const MIN_SINGLE_SECONDS = 15;
-export const MAX_SINGLE_SHARE = 1 / 3;
 
 export type TestTime = {
 	name: string;
@@ -140,11 +137,6 @@ function priorityOf(name: string, overrides: readonly Override[]): number | unde
 	return overrides.find((o) => o.priority !== undefined && o.matches(name))?.priority;
 }
 
-/** A test that holds threads of its own is a suite that spreads over them: its length is by design. */
-function holdsThreads(name: string, overrides: readonly Override[]): boolean {
-	return overrides.some((o) => o.threadsRequired !== undefined && o.matches(name));
-}
-
 function runsAlone(name: string, overrides: readonly Override[]): boolean {
 	return (
 		overrides.find((o) => o.threadsRequired !== undefined && o.matches(name))
@@ -217,20 +209,6 @@ export function analyse(
 		warnings.push(
 			`over half the cores were idle for the last ${show(drain)} of the ${show(runLength)} run, ` +
 				`waiting for ${names.join(", ")}. Start the longest of them first, or split them.`,
-		);
-	}
-
-	const longest = tests
-		.filter((test) => !holdsThreads(test.name, overrides))
-		.sort((a, b) => b.seconds - a.seconds)[0];
-	if (
-		longest !== undefined &&
-		longest.seconds >= MIN_SINGLE_SECONDS &&
-		longest.seconds > MAX_SINGLE_SHARE * runLength
-	) {
-		warnings.push(
-			`${longest.name} alone takes ${show(longest.seconds)} of the ${show(runLength)} run: ` +
-				`its order can't help, only splitting it.`,
 		);
 	}
 	return warnings;
