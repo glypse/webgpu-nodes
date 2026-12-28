@@ -323,12 +323,8 @@ enum ProgramSource {
 
 struct ProgramInner {
     source: ProgramSource,
+    /// The lowered program, which holds the loops, textures, blocks, live values and uniforms of its inputs.
     compiled: Rc<frame_ir::Program>,
-    loops: Vec<String>,
-    textures: Vec<String>,
-    blocks: Vec<String>,
-    live: Vec<String>,
-    uniforms: Vec<(String, usize)>,
 }
 
 impl ProgramInner {
@@ -339,20 +335,7 @@ impl ProgramInner {
                 Rc::new(lower_frame(program, &loop_bodies(program)).map_err(js_error)?)
             }
         };
-        let lowered = &compiled;
-        Ok(Self {
-            source,
-            loops: lowered.loops.clone(),
-            textures: lowered.textures.clone(),
-            blocks: lowered.blocks.clone(),
-            live: lowered.live.clone(),
-            uniforms: lowered
-                .uniforms
-                .iter()
-                .map(|(name, components)| (name.clone(), usize::from(*components)))
-                .collect(),
-            compiled,
-        })
+        Ok(Self { source, compiled })
     }
 
     fn program(&self) -> &FrameProgram {
@@ -364,11 +347,16 @@ impl ProgramInner {
 
     fn input_length(&self) -> usize {
         FIXED_INPUTS
-            + self.loops.len()
-            + 3 * self.textures.len()
-            + self.blocks.len()
-            + self.live.len()
-            + self.uniforms.iter().map(|(_, c)| c).sum::<usize>()
+            + self.compiled.loops.len()
+            + 3 * self.compiled.textures.len()
+            + self.compiled.blocks.len()
+            + self.compiled.live.len()
+            + self
+                .compiled
+                .uniforms
+                .iter()
+                .map(|(_, c)| usize::from(*c))
+                .sum::<usize>()
     }
 }
 
@@ -719,11 +707,11 @@ impl FrameProgramHandle {
         let inner = &self.inner;
         to_text(&json!({
             "inputs": inner.input_length(),
-            "loops": inner.loops,
-            "textures": inner.textures,
-            "blocks": inner.blocks,
-            "live": inner.live.iter().map(|name| json!({ "name": name, "default": frame_ir::live::default_of(name) })).collect::<Vec<_>>(),
-            "uniforms": inner.uniforms.iter().map(|(name, components)| json!({ "name": name, "components": components })).collect::<Vec<_>>(),
+            "loops": inner.compiled.loops,
+            "textures": inner.compiled.textures,
+            "blocks": inner.compiled.blocks,
+            "live": inner.compiled.live.iter().map(|name| json!({ "name": name, "default": frame_ir::live::default_of(name) })).collect::<Vec<_>>(),
+            "uniforms": inner.compiled.uniforms.iter().map(|(name, components)| json!({ "name": name, "components": components })).collect::<Vec<_>>(),
         }))
     }
 

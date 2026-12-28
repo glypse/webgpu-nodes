@@ -10,6 +10,55 @@ function add(model: GraphModel, nodeType: string): string {
 }
 
 describe("the mirror", () => {
+	test("keeps its lookups equal to the document's after each kind of edit", () => {
+		const model = new GraphModel();
+		const check = () => {
+			const doc = model.root;
+			expect([...doc.nodesById.keys()].sort()).toEqual(doc.nodes.map((n) => n.id).sort());
+			for (const node of doc.nodes) expect(doc.nodesById.get(node.id)).toBe(node);
+			const ends = (key: "source" | "target") => {
+				const lists = new Map<string, string[]>();
+				for (const edge of doc.edges)
+					lists.set(edge[key], [...(lists.get(edge[key]) ?? []), edge.id]);
+				return lists;
+			};
+			const read = (map: Map<string, { id: string }[]>) =>
+				new Map([...map].map(([key, edges]) => [key, edges.map((e) => e.id)]));
+			expect(read(doc.edgesBySource)).toEqual(ends("source"));
+			expect(read(doc.edgesByTarget)).toEqual(ends("target"));
+		};
+		const a = add(model, "sin");
+		const b = add(model, "sin");
+		const c = add(model, "sin");
+		check();
+		const link = (source: string, target: string) =>
+			model.tryApply({
+				kind: "connect",
+				args: {
+					connection: { source, sourceHandle: "result", target, targetHandle: "e" },
+				},
+			});
+		link(a, b);
+		check();
+		link(b, c);
+		check();
+		link(a, c);
+		// The link into c replaces the one from b.
+		expect(model.root.edges.length).toBe(2);
+		check();
+		model.apply({ kind: "moveNodes", args: { from: { [a]: AT }, offset: { x: 3, y: 3 } } });
+		check();
+		model.apply({ kind: "deleteNodes", args: { nodeIds: [b] } });
+		check();
+		model.apply({ kind: "undo" });
+		check();
+		model.apply({ kind: "redo" });
+		check();
+		model.apply({ kind: "selectNodes", args: { nodeIds: [a, c] } });
+		check();
+		expect(model.root.nodesById.get(a)?.selected).toBe(true);
+	});
+
 	test("keeps a moved node's data", () => {
 		const model = new GraphModel();
 		const id = add(model, "sin");

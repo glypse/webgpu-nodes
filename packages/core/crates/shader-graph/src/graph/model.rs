@@ -112,17 +112,33 @@ impl DocSnapshot {
         record: Option<&super::revisions::DocRecord>,
     ) -> Self {
         let reuse = previous.zip(record);
+        let written = reuse.and_then(|((at, _), r)| r.written_since(doc, at));
+        let (nodes_written, edges_written) = match &written {
+            Some(w) => (
+                Some(Written {
+                    places: &w.nodes,
+                    removed: w.removed,
+                }),
+                Some(Written {
+                    places: &w.edges,
+                    removed: w.removed,
+                }),
+            ),
+            None => (None, None),
+        };
         Self {
             meta: doc.metadata(),
             nodes: shared(
                 doc.nodes(),
                 |n| &n.id,
                 reuse.map(|((at, prev), r)| (at, &prev.nodes[..], &*r.nodes)),
+                nodes_written,
             ),
             edges: shared(
                 doc.edges(),
                 |e| &e.id,
                 reuse.map(|((at, prev), r)| (at, &prev.edges[..], &*r.edges)),
+                edges_written,
             ),
         }
     }
@@ -138,23 +154,56 @@ impl DocSnapshot {
 /// A snapshot's revision, its nodes or links, and each one's revision now, by id.
 type Previous<'a, T> = (u64, &'a [Rc<T>], &'a rustc_hash::FxHashMap<String, u64>);
 
+/// The places in a list of what was written since a snapshot, and whether anything was removed.
+struct Written<'a> {
+    places: &'a [usize],
+    removed: bool,
+}
+
 /// `items` behind pointers, each the one of `previous` when its revision is
 /// no later than `previous`'s. Items mostly keep their places, so the one at
 /// the same place is tried before looking up the id.
-fn shared<T: Clone>(
+///
+/// `written`, when the places of `items` written since `previous` are known, spares looking
+/// up each item's revision: an item at another place that holds the same id is `previous`'s.
+fn shared<T: Clone + std::fmt::Debug>(
     items: &[T],
     id: impl Fn(&T) -> &String,
     previous: Option<Previous<'_, T>>,
+    written: Option<Written<'_>>,
 ) -> Vec<Rc<T>> {
     let Some((at, before, revisions)) = previous else {
         return items.iter().map(|item| Rc::new(item.clone())).collect();
     };
+    if let Some(written) = &written
+        && !written.removed
+        && let Some(kept) = append_to(before, items, written.places, &id)
+    {
+        return kept;
+    }
+    let dirty = written.map(|written| {
+        let mut dirty = vec![false; items.len()];
+        for &place in written.places {
+            dirty[place] = true;
+        }
+        dirty
+    });
     let mut by_id: Option<rustc_hash::FxHashMap<&String, &Rc<T>>> = None;
     items
         .iter()
         .enumerate()
         .map(|(i, item)| {
             let key = id(item);
+            if let (Some(dirty), Some(old)) = (&dirty, before.get(i))
+                && !dirty[i]
+                && id(old) == key
+            {
+                debug_assert!(
+                    format!("{old:?}") == format!("{item:?}"),
+                    "a snapshot kept an item that changed"
+                );
+                return Rc::clone(old);
+            }
             if revisions.get(key).is_some_and(|rev| *rev <= at) {
                 let found = match before.get(i) {
                     Some(old) if id(old) == key => Some(old),
@@ -170,6 +219,46 @@ fn shared<T: Clone>(
             Rc::new(item.clone())
         })
         .collect()
+}
+
+/// `before` with the items at `places` made again from `items` and the ones after its end
+/// added, when that is all `items` differs by: nothing was removed, so the places of the rest
+/// are what they were. `None` when the places don't say that.
+fn append_to<T: Clone>(
+    before: &[Rc<T>],
+    items: &[T],
+    places: &[usize],
+    id: &impl Fn(&T) -> &String,
+) -> Option<Vec<Rc<T>>> {
+    let appended = items.len().checked_sub(before.len())?;
+    let mut added = vec![false; appended];
+    for &place in places {
+        match place.checked_sub(before.len()) {
+            Some(extra) => *added.get_mut(extra)? = true,
+            None if id(&items[place]) != id(&before[place]) => return None,
+            None => {}
+        }
+    }
+    if added.contains(&false) {
+        return None;
+    }
+    let mut kept = Vec::with_capacity(items.len());
+    kept.extend_from_slice(before);
+    for &place in places.iter().filter(|place| **place < before.len()) {
+        kept[place] = Rc::new(items[place].clone());
+    }
+    kept.extend(
+        items[before.len()..]
+            .iter()
+            .map(|item| Rc::new(item.clone())),
+    );
+    debug_assert!(
+        kept.iter()
+            .zip(items)
+            .all(|(kept, item)| id(kept) == id(item)),
+        "a snapshot's items are not the document's, in order"
+    );
+    Some(kept)
 }
 
 impl PartialEq for ProjectSnapshot {
@@ -244,11 +333,16 @@ impl Default for GraphModel {
 }
 
 /// Gives `project` its library documents: all of them when `whole`, else those it reaches.
-fn register_library(project: &mut GraphProject, replaced: &[&str], whole: bool) {
+fn register_library(
+    project: &mut GraphProject,
+    replaced: &[&str],
+    whole: bool,
+    edited: Option<&[(String, Vec<String>)]>,
+) {
     if whole {
-        crate::library::register_replacing(project, replaced);
+        crate::library::register_replacing_for(project, replaced, edited);
     } else {
-        crate::library::register_reached_replacing(project, replaced);
+        crate::library::register_reached_replacing_for(project, replaced, edited);
     }
 }
 
@@ -288,7 +382,7 @@ impl GraphModel {
     }
 
     fn build(mut project: GraphProject, ids: IdSource, replaced: &[&str], whole: bool) -> Self {
-        register_library(&mut project, replaced, whole);
+        register_library(&mut project, replaced, whole, None);
         project.layout.get_or_insert_with(default_screen);
         project.reindex();
         project.take_type_changes();
@@ -404,7 +498,12 @@ impl GraphModel {
 
     /// Replace the whole project, forgetting history and selection.
     pub fn set_project(&mut self, mut project: GraphProject) {
-        register_library(&mut project, &self.replaced_refs(), self.whole_library);
+        register_library(
+            &mut project,
+            &self.replaced_refs(),
+            self.whole_library,
+            None,
+        );
         project.layout.get_or_insert_with(default_screen);
         // The revisions carry over, so they keep moving on past the old project's and
         // nothing cached against them is mistaken for the new content. The new documents
@@ -518,7 +617,17 @@ impl GraphModel {
     fn changed_with(&mut self, retype: bool) {
         let replaced: Vec<&str> = self.replaced.iter().map(String::as_str).collect();
         if self.project.library_may_change() {
-            register_library(&mut self.project, &replaced, self.whole_library);
+            let edited = self
+                .replaced
+                .is_empty()
+                .then(|| self.project.nodes_edited_since_sync())
+                .flatten();
+            register_library(
+                &mut self.project,
+                &replaced,
+                self.whole_library,
+                edited.as_deref(),
+            );
         }
         self.project.reindex();
         self.settle_types(retype);

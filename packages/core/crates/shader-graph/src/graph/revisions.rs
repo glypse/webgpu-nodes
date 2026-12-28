@@ -115,6 +115,67 @@ pub(crate) struct DocRecord {
     /// is back in the document is dropped from here.
     removed_nodes: BTreeMap<String, u64>,
     removed_edges: BTreeMap<String, u64>,
+    /// The nodes and links each of the last revisions wrote, so `changes_since` reads only those.
+    /// Complete for the revisions after `log_floor`.
+    log: Vec<LoggedChange>,
+    log_floor: u64,
+}
+
+/// The places in a document of what was written after a revision.
+pub(crate) struct Written {
+    pub(crate) nodes: Vec<usize>,
+    pub(crate) edges: Vec<usize>,
+    /// Whether anything went since: the places of what stayed may have moved.
+    pub(crate) removed: bool,
+}
+
+/// The ids of the nodes and links a revision of a document recorded, present then.
+#[derive(Clone, Debug)]
+struct LoggedChange {
+    revision: u64,
+    nodes: Vec<String>,
+    edges: Vec<String>,
+    /// Whether a node or a link went, which moves the places of the ones after it.
+    removed: bool,
+}
+
+/// The revisions of a document whose changes are remembered.
+const DOC_LOG: usize = 64;
+
+impl DocRecord {
+    /// Forgets the log: the whole document was recorded at `revision`.
+    fn restart_log(&mut self, revision: u64) {
+        self.log.clear();
+        self.log_floor = revision;
+    }
+
+    /// The places in `doc` of the nodes and of the links written after `since`, or `None` when
+    /// the log doesn't reach back that far.
+    pub(crate) fn written_since(&self, doc: &GraphDocument, since: u64) -> Option<Written> {
+        if since < self.log_floor {
+            return None;
+        }
+        let mut nodes = Vec::new();
+        let mut edges = Vec::new();
+        let mut removed = false;
+        for logged in self.log.iter().filter(|l| l.revision > since) {
+            removed |= logged.removed;
+            nodes.extend(logged.nodes.iter().filter_map(|id| doc.node_index(id)));
+            edges.extend(logged.edges.iter().filter_map(|id| doc.edge_position(id)));
+        }
+        Some(Written {
+            nodes,
+            edges,
+            removed,
+        })
+    }
+
+    fn remember(&mut self, change: LoggedChange) {
+        self.log.push(change);
+        if self.log.len() > DOC_LOG {
+            self.log_floor = self.log.remove(0).revision;
+        }
+    }
 }
 
 /// The revisions of a document's nodes and links.
@@ -251,6 +312,7 @@ impl GraphProject {
                     Some(facts) => {
                         record.nodes = Arc::clone(&facts.revisions.nodes);
                         record.edges = Arc::clone(&facts.revisions.edges);
+                        record.restart_log(rev);
                     }
                     None => read_whole(record, doc, key, index, rev),
                 }
@@ -454,18 +516,56 @@ impl GraphProject {
         ) else {
             return DocumentPatch::default();
         };
-        let upserted_nodes = doc
-            .nodes()
-            .iter()
-            .filter(|n| record.nodes.get(&n.id).is_some_and(|rev| *rev > since))
-            .cloned()
-            .collect();
-        let upserted_edges = doc
-            .edges()
-            .iter()
-            .filter(|e| record.edges.get(&e.id).is_some_and(|rev| *rev > since))
-            .cloned()
-            .collect();
+        let scan = || -> (Vec<GraphNode>, Vec<GraphEdge>) {
+            let nodes = doc
+                .nodes()
+                .iter()
+                .filter(|n| record.nodes.get(&n.id).is_some_and(|rev| *rev > since))
+                .cloned()
+                .collect();
+            let edges = doc
+                .edges()
+                .iter()
+                .filter(|e| record.edges.get(&e.id).is_some_and(|rev| *rev > since))
+                .cloned()
+                .collect();
+            (nodes, edges)
+        };
+        let logged = || -> (Vec<GraphNode>, Vec<GraphEdge>) {
+            // Only what the remembered revisions after `since` wrote, in the document's order.
+            let mut nodes: Vec<(usize, &GraphNode)> = Vec::new();
+            let mut edges: Vec<(usize, &GraphEdge)> = Vec::new();
+            for logged in record.log.iter().filter(|l| l.revision > since) {
+                for id in &logged.nodes {
+                    if let Some(at) = doc.node_index(id) {
+                        nodes.push((at, &doc.nodes()[at]));
+                    }
+                }
+                for id in &logged.edges {
+                    if let Some(at) = doc.edge_position(id) {
+                        edges.push((at, &doc.edges()[at]));
+                    }
+                }
+            }
+            nodes.sort_unstable_by_key(|(at, _)| *at);
+            nodes.dedup_by_key(|(at, _)| *at);
+            edges.sort_unstable_by_key(|(at, _)| *at);
+            edges.dedup_by_key(|(at, _)| *at);
+            (
+                nodes.into_iter().map(|(_, n)| n.clone()).collect(),
+                edges.into_iter().map(|(_, e)| e.clone()).collect(),
+            )
+        };
+        let (upserted_nodes, upserted_edges) = if since >= record.log_floor {
+            let found = logged();
+            debug_assert!(
+                format!("{found:?}") == format!("{:?}", scan()),
+                "the log of {definition} lost a change"
+            );
+            found
+        } else {
+            scan()
+        };
         let removed_node_ids = record
             .removed_nodes
             .iter()
@@ -505,6 +605,7 @@ fn read_whole(
     index: &mut FxHashMap<String, String>,
     rev: u64,
 ) {
+    record.restart_log(rev);
     let nodes: FxHashSet<&str> = doc.nodes().iter().map(|n| n.id.as_str()).collect();
     let gone: Vec<String> = record
         .nodes
@@ -553,8 +654,15 @@ fn apply(
     rev: u64,
     retype: &mut BTreeSet<String>,
 ) {
+    let mut logged = LoggedChange {
+        revision: rev,
+        nodes: Vec::new(),
+        edges: Vec::new(),
+        removed: false,
+    };
     for id in &changes.nodes {
         if doc.has_node(id) {
+            logged.nodes.push(id.clone());
             Arc::make_mut(&mut record.nodes).insert(id.clone(), rev);
             record.removed_nodes.remove(id);
             index.insert(id.clone(), key.to_owned());
@@ -564,6 +672,7 @@ fn apply(
         if !doc.has_node(id) {
             if Arc::make_mut(&mut record.nodes).remove(id).is_some() {
                 record.removed_nodes.insert(id.clone(), rev);
+                logged.removed = true;
             }
             unindex(index, id, key);
             retype.insert(id.clone());
@@ -571,6 +680,7 @@ fn apply(
     }
     for id in &changes.edges {
         if doc.edge(id).is_some() {
+            logged.edges.push(id.clone());
             Arc::make_mut(&mut record.edges).insert(id.clone(), rev);
             record.removed_edges.remove(id);
         }
@@ -578,7 +688,9 @@ fn apply(
     for id in &changes.removed_edges {
         if doc.edge(id).is_none() && Arc::make_mut(&mut record.edges).remove(id).is_some() {
             record.removed_edges.insert(id.clone(), rev);
+            logged.removed = true;
         }
     }
+    record.remember(logged);
     retype.extend(changes.retype.iter().cloned());
 }

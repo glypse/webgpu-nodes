@@ -590,8 +590,18 @@ pub fn register(project: &mut GraphProject) {
 /// version's node ids, and two copies of a node id would make lookups by id
 /// find the wrong one.
 pub fn register_replacing(project: &mut GraphProject, replaced: &[&str]) {
+    register_replacing_for(project, replaced, None);
+}
+
+/// `register_replacing`, after edits that only `edited` (nodes by id, in documents by key) could
+/// have made refer to library documents the project lacks.
+pub(crate) fn register_replacing_for(
+    project: &mut GraphProject,
+    replaced: &[&str],
+    edited: Option<&[(String, Vec<String>)]>,
+) {
     if let Some(library) = loaded() {
-        register_in(project, library, replaced, true);
+        register_in(project, library, replaced, true, edited);
     }
 }
 
@@ -600,12 +610,28 @@ pub fn register_replacing(project: &mut GraphProject, replaced: &[&str]) {
 /// it costs what they reach rather than the whole library. A project of no replaced groups
 /// also reads the library entries it doesn't hold from the library (`reaches_library`).
 pub fn register_reached_replacing(project: &mut GraphProject, replaced: &[&str]) {
+    register_reached_replacing_for(project, replaced, None);
+}
+
+/// `register_reached_replacing`, after edits that only `edited` could have made refer to
+/// library documents the project lacks (see `register_replacing_for`).
+pub(crate) fn register_reached_replacing_for(
+    project: &mut GraphProject,
+    replaced: &[&str],
+    edited: Option<&[(String, Vec<String>)]>,
+) {
     if let Some(library) = loaded() {
-        register_in(project, library, replaced, false);
+        register_in(project, library, replaced, false, edited);
     }
 }
 
-fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str], whole: bool) {
+fn register_in(
+    project: &mut GraphProject,
+    library: &Library,
+    replaced: &[&str],
+    whole: bool,
+    edited: Option<&[(String, Vec<String>)]>,
+) {
     project.reaches_library = !whole && replaced.is_empty();
     let mut left_out: FxHashSet<&str> = library
         .entries
@@ -630,7 +656,9 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str],
         }
     }
     for entry in &library.entries {
+        // Kept whole by the first registration: edits don't take documents out.
         if whole
+            && edited.is_none()
             && !left_out.contains(entry.reference.as_str())
             && !project.definitions.contains_key(&entry.reference)
         {
@@ -639,26 +667,57 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str],
                 .insert_shared(entry.reference.clone(), Arc::clone(entry.definition()));
         }
     }
-    loop {
-        let missing: Vec<(String, &LibraryEntry)> = project
+    // The refs to look at: all of the project's, or those of the nodes edited; then those of
+    // the documents just added, the only new ones.
+    let mut refs: Vec<String> = match edited {
+        Some(edited) => edited
+            .iter()
+            .filter_map(|(key, ids)| Some((project.definitions.get(key)?, ids)))
+            .flat_map(|(doc, ids)| ids.iter().filter_map(|id| doc.node(id)?.definition_ref()))
+            .map(str::to_owned)
+            .collect(),
+        None => project
             .definitions
             .values()
             .flat_map(GraphDocument::group_refs)
-            .filter(|r| !project.definitions.contains_key(r))
-            .filter_map(|r| Some((r.to_owned(), resolve_in(library, r)?)))
+            .map(str::to_owned)
+            .collect(),
+    };
+    loop {
+        refs.sort_unstable();
+        refs.dedup();
+        let missing: Vec<(String, &LibraryEntry)> = refs
+            .iter()
+            .filter(|r| !project.definitions.contains_key(r.as_str()))
+            .filter_map(|r| Some((r.clone(), resolve_in(library, r)?)))
             .filter(|(_, entry)| !left_out.contains(entry.reference.as_str()))
             .collect();
         if missing.is_empty() {
-            return;
+            break;
         }
+        refs.clear();
         for (reference, entry) in missing {
             // Two nodes can miss one group, and adding it again would copy it.
             if !project.definitions.contains_key(&reference) {
+                refs.extend(entry.definition().group_refs().map(str::to_owned));
                 project
                     .definitions
                     .insert_shared(reference, Arc::clone(entry.definition()));
             }
         }
+    }
+    if edited.is_some() {
+        // What the edits left unnoticed would be a refusal at the next full registration.
+        debug_assert!(
+            project
+                .definitions
+                .values()
+                .flat_map(GraphDocument::group_refs)
+                .all(|r| project.definitions.contains_key(r)
+                    || resolve_in(library, r)
+                        .is_none_or(|e| left_out.contains(e.reference.as_str()))),
+            "an edit made a ref to a library document the project lacks"
+        );
     }
 }
 
@@ -701,12 +760,12 @@ pub fn library_with_older_version(id: &str) -> (Library, String) {
 
 #[cfg(test)]
 pub fn register_with(project: &mut GraphProject, library: &Library) {
-    register_in(project, library, &[], true);
+    register_in(project, library, &[], true, None);
 }
 
 #[cfg(test)]
 pub fn register_reached_with(project: &mut GraphProject, library: &Library) {
-    register_in(project, library, &[], false);
+    register_in(project, library, &[], false, None);
 }
 
 #[cfg(test)]

@@ -44,9 +44,9 @@ fn meta_of(doc: &GraphDocument) -> DocumentMetaWire {
 /// The state a patch is measured against: taken before a command runs.
 #[derive(Clone, Debug)]
 pub struct PatchBase {
-    revisions: BTreeMap<String, u64>,
-    /// Each document's metadata revision and camera, which changes without a revision.
-    meta: BTreeMap<String, ((u64, u64), Option<Viewport>)>,
+    /// Each document in the project's order, with its revision, metadata revision and camera
+    /// (which changes without a revision).
+    docs: Vec<DocBase>,
     structure: u64,
     content: u64,
     analysis: u64,
@@ -57,6 +57,13 @@ pub struct PatchBase {
     path: Vec<String>,
     active_area: Option<String>,
     history: HistoryCounts,
+}
+
+#[derive(Clone, Debug)]
+struct DocBase {
+    key: String,
+    revision: u64,
+    meta: ((u64, u64), Option<Viewport>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -233,17 +240,15 @@ impl GraphModel {
     /// The state a command's patch is measured from.
     pub fn patch_base(&self) -> PatchBase {
         PatchBase {
-            revisions: self
-                .project
-                .definitions
-                .keys()
-                .map(|key| (key.clone(), self.revision(key)))
-                .collect(),
-            meta: self
+            docs: self
                 .project
                 .definitions
                 .iter()
-                .map(|(key, doc)| (key.clone(), (self.project.meta_revision(key), doc.viewport)))
+                .map(|(key, doc)| DocBase {
+                    key: key.clone(),
+                    revision: self.revision(key),
+                    meta: (self.project.meta_revision(key), doc.viewport),
+                })
                 .collect(),
             structure: self.project.structure_revision(),
             content: self.project.content_revision(),
@@ -261,17 +266,27 @@ impl GraphModel {
     /// What changed since `base`.
     pub fn patch_from(&self, base: &PatchBase) -> ModelPatch {
         let mut patch = ModelPatch::default();
-        for (key, doc) in &self.project.definitions {
-            match base.revisions.get(key) {
+        // Documents keep their places mostly, so the one at the same place is tried first.
+        let mut in_place = base.docs.len() == self.project.definitions.len();
+        for (at, (key, doc)) in self.project.definitions.iter().enumerate() {
+            let known = match base.docs.get(at) {
+                Some(known) if known.key == *key => Some(known),
+                _ => {
+                    in_place = false;
+                    base.docs.iter().find(|known| known.key == *key)
+                }
+            };
+            match known {
                 None if self.project.definitions.is_librarys(key) => {
                     patch.added_library.push(key.clone());
                 }
                 None => {
                     patch.added.insert(key.clone(), doc.clone());
                 }
-                Some(&since) => {
-                    let meta_changed = base.meta.get(key)
-                        != Some(&(self.project.meta_revision(key), doc.viewport));
+                Some(known) => {
+                    let since = known.revision;
+                    let meta_changed =
+                        known.meta != (self.project.meta_revision(key), doc.viewport);
                     if meta_changed {
                         patch.meta.insert(key.clone(), meta_of(doc));
                     }
@@ -283,12 +298,15 @@ impl GraphModel {
                 }
             }
         }
-        patch.removed = base
-            .revisions
-            .keys()
-            .filter(|key| !self.project.definitions.contains_key(key))
-            .cloned()
-            .collect();
+        if !in_place {
+            patch.removed = base
+                .docs
+                .iter()
+                .filter(|known| !self.project.definitions.contains_key(&known.key))
+                .map(|known| known.key.clone())
+                .collect();
+            patch.removed.sort();
+        }
         if self.project.settings != base.settings {
             patch.settings = Some(self.project.settings);
         }

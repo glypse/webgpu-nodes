@@ -492,12 +492,18 @@ export class GraphModel {
 		this.state.selectedNodeIds = selection;
 		const doc = this.documentAt(this.state.path);
 		const ids = new Set(selection);
-		doc.nodes = doc.nodes.map((node) =>
-			(node.selected ?? false) === ids.has(node.id)
-				? node
-				: { ...node, selected: ids.has(node.id) },
-		);
-		indexDocument(doc);
+		const changed: GraphNode[] = [];
+		const nodes = doc.nodes.map((node) => {
+			if ((node.selected ?? false) === ids.has(node.id)) return node;
+			const flagged = { ...node, selected: ids.has(node.id) };
+			changed.push(flagged);
+			return flagged;
+		});
+		if (changed.length === 0) return;
+		doc.nodes = nodes;
+		const byId = new Map(doc.nodesById);
+		for (const node of changed) byId.set(node.id, node);
+		doc.nodesById = byId;
 	}
 
 	// ── Commands ────────────────────────────────────────────────────────────
@@ -1792,13 +1798,18 @@ function metaOf(doc: GraphDocument): DocumentMeta {
 
 /** Lookup maps rebuilt after the nodes or edges are reassigned, as `indexDocument` does. */
 function indexDocument(doc: HydratedGraphDocument) {
+	doc.nodesById = new Map(doc.nodes.map((node) => [node.id, node]));
+	indexEdges(doc);
+}
+
+/** The lookups of the document's links. */
+function indexEdges(doc: HydratedGraphDocument) {
 	const edgesBySource = new Map<string, GraphEdge[]>();
 	const edgesByTarget = new Map<string, GraphEdge[]>();
 	for (const edge of doc.edges) {
 		push(edgesBySource, edge.source, edge);
 		push(edgesByTarget, edge.target, edge);
 	}
-	doc.nodesById = new Map(doc.nodes.map((node) => [node.id, node]));
 	doc.edgesBySource = edgesBySource;
 	doc.edgesByTarget = edgesByTarget;
 }
@@ -1815,9 +1826,10 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V) {
  * list or lookup that didn't change keeps its object.
  */
 function mergeDocument(doc: HydratedGraphDocument, change: DocumentChange) {
+	const touchedNodes: GraphNode[] = [];
 	const nodes = mergeById(
 		doc.nodes,
-		doc.nodesById,
+		(id) => doc.nodesById.has(id),
 		change.nodes.map(hydrateNode),
 		change.removedNodeIds,
 		(previous, next) => {
@@ -1839,21 +1851,45 @@ function mergeDocument(doc: HydratedGraphDocument, change: DocumentChange) {
 						measured: previous.measured,
 					};
 		},
+		touchedNodes,
 	);
 	if (nodes !== doc.nodes) {
+		// Only what changed is written into the copy of the lookup.
+		const byId = new Map(doc.nodesById);
+		for (const id of change.removedNodeIds) byId.delete(id);
+		for (const node of touchedNodes) byId.set(node.id, node);
 		doc.nodes = nodes;
-		doc.nodesById = new Map(nodes.map((node) => [node.id, node]));
+		doc.nodesById = byId;
 	}
 	if (change.edges.length > 0 || change.removedEdgeIds.length > 0) {
-		doc.edges = mergeById<GraphEdge>(
-			doc.edges,
-			new Map(doc.edges.map((edge) => [edge.id, edge])),
+		const touchedEdges: GraphEdge[] = [];
+		const before = doc.edges;
+		const edges = mergeById<GraphEdge>(
+			before,
+			(id) => before.some((edge) => edge.id === id),
 			change.edges,
 			change.removedEdgeIds,
 			(previous, next) =>
 				previous.selected === undefined ? next : { ...next, selected: previous.selected },
+			touchedEdges,
 		);
-		indexDocument(doc);
+		doc.edges = edges;
+		if (
+			change.removedEdgeIds.length === 0 &&
+			edges.length === before.length + touchedEdges.length
+		) {
+			// Only new links: each is added to the lists of its ends, the others keep theirs.
+			const bySource = new Map(doc.edgesBySource);
+			const byTarget = new Map(doc.edgesByTarget);
+			for (const edge of touchedEdges) {
+				bySource.set(edge.source, [...(bySource.get(edge.source) ?? []), edge]);
+				byTarget.set(edge.target, [...(byTarget.get(edge.target) ?? []), edge]);
+			}
+			doc.edgesBySource = bySource;
+			doc.edgesByTarget = byTarget;
+		} else {
+			indexEdges(doc);
+		}
 	}
 }
 
@@ -1868,19 +1904,32 @@ export function sameItems(a: readonly string[], b: readonly string[]): boolean {
 
 function mergeById<T extends { id: string }>(
 	list: T[],
-	byId: ReadonlyMap<string, T>,
+	exists: (id: string) => boolean,
 	upserts: readonly T[],
 	removed: readonly string[],
 	carry: (previous: T, next: T) => T,
+	/** Receives each item the merge wrote: a carried one, or an added one. */
+	touched: T[],
 ): T[] {
 	if (upserts.length === 0 && removed.length === 0) return list;
-	const replacements = new Map(upserts.map((item) => [item.id, item]));
-	if (removed.length === 0 && upserts.every((item) => byId.has(item.id))) {
-		return list.map((item) => {
-			const next = replacements.get(item.id);
-			return next ? carry(item, next) : item;
-		});
+	if (removed.length === 0) {
+		const existing = upserts.filter((item) => exists(item.id));
+		if (existing.length === 0) {
+			touched.push(...upserts);
+			return [...list, ...upserts];
+		}
+		if (existing.length === upserts.length) {
+			const replacements = new Map(upserts.map((item) => [item.id, item]));
+			return list.map((item) => {
+				const next = replacements.get(item.id);
+				if (!next) return item;
+				const carried = carry(item, next);
+				touched.push(carried);
+				return carried;
+			});
+		}
 	}
+	const replacements = new Map(upserts.map((item) => [item.id, item]));
 	const gone = new Set(removed);
 	const present = new Set<string>();
 	const merged: T[] = [];
@@ -1888,10 +1937,17 @@ function mergeById<T extends { id: string }>(
 		if (gone.has(item.id)) continue;
 		present.add(item.id);
 		const next = replacements.get(item.id);
-		merged.push(next ? carry(item, next) : item);
+		if (next) {
+			const carried = carry(item, next);
+			touched.push(carried);
+			merged.push(carried);
+		} else merged.push(item);
 	}
 	for (const item of upserts) {
-		if (!present.has(item.id)) merged.push(item);
+		if (!present.has(item.id)) {
+			touched.push(item);
+			merged.push(item);
+		}
 	}
 	return merged;
 }

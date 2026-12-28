@@ -96,3 +96,63 @@ fn undoing_an_addition_removes_the_node() {
     assert_eq!(patch.removed_node_ids, vec![id]);
     assert!(patch.upserted_nodes.is_empty());
 }
+
+/// A mirror brought up to date with `changes_since` holds the document, from any revision
+/// remembered or not (the log of a document's changes is shorter than this session).
+#[test]
+fn a_patch_from_any_earlier_revision_brings_a_copy_up_to_date() {
+    use shader_graph::graph::{Connection, GraphNode};
+
+    let mut model = model();
+    let mut copies: Vec<(u64, Vec<GraphNode>, usize)> = Vec::new();
+    let mut ids: Vec<String> = Vec::new();
+    for step in 0..120_usize {
+        copies.push((
+            model.revision(ROOT_ID),
+            model.root().nodes().to_vec(),
+            model.root().edges().len(),
+        ));
+        match step % 4 {
+            0 | 1 => {
+                if let Some(id) = model.add_node("declare", Point::new(step as f64, 0.0)) {
+                    ids.push(id);
+                }
+            }
+            2 => {
+                let id = ids[step / 2 % ids.len()].clone();
+                model.move_nodes(
+                    &BTreeMap::from([(id, Point::new(0.0, 0.0))]),
+                    Point::new(1.0, 2.0),
+                );
+            }
+            _ => {
+                if step % 8 == 7 && ids.len() > 3 {
+                    let gone = ids.remove(step % 3);
+                    model.delete_nodes(&[gone], &[]);
+                } else if ids.len() > 1 {
+                    let _ = model.connect(Connection {
+                        source: ids[0].clone(),
+                        source_handle: "value".to_owned(),
+                        target: ids[ids.len() - 1].clone(),
+                        target_handle: "value".to_owned(),
+                    });
+                }
+            }
+        }
+    }
+    for (since, mut nodes, _) in copies {
+        let patch = model.changes_since(ROOT_ID, since);
+        nodes.retain(|n| !patch.removed_node_ids.contains(&n.id));
+        for upsert in patch.upserted_nodes {
+            match nodes.iter().position(|n| n.id == upsert.id) {
+                Some(at) => nodes[at] = upsert,
+                None => nodes.push(upsert),
+            }
+        }
+        assert_eq!(
+            format!("{nodes:?}"),
+            format!("{:?}", model.root().nodes()),
+            "from revision {since}"
+        );
+    }
+}

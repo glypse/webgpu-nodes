@@ -785,6 +785,11 @@ impl GraphDocument {
         (offset % size == 0 && at < self.edges.len()).then_some(at)
     }
 
+    /// The position of the link with this id in `edges()`.
+    pub fn edge_position(&self, id: &str) -> Option<usize> {
+        self.index.edges.get(id).copied()
+    }
+
     pub fn has_node(&self, id: &str) -> bool {
         self.index.nodes.contains_key(id)
     }
@@ -1417,6 +1422,25 @@ impl GraphProject {
                 .definitions
                 .values()
                 .any(GraphDocument::changed_structure)
+    }
+
+    /// The nodes, by document, whose refs the edits since the last sync can have changed, when
+    /// that is all they changed; `None` when a document came or went or was read whole.
+    pub(crate) fn nodes_edited_since_sync(&self) -> Option<Vec<(String, Vec<String>)>> {
+        if self.definitions.len() != self.tracker.docs.len() {
+            return None;
+        }
+        let mut edited = Vec::new();
+        for (key, doc) in &self.definitions {
+            if doc.changes.all {
+                return None;
+            }
+            if doc.changed_structure() {
+                let ids = doc.changes.nodes.iter().chain(&doc.changes.retype);
+                edited.push((key.clone(), ids.cloned().collect()));
+            }
+        }
+        Some(edited)
     }
 
     pub fn set_settings(&mut self, settings: ProjectSettings) {
