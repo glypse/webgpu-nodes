@@ -58,6 +58,23 @@ const RECORD_START = `(() => {
 	});
 })()`;
 
+/** Lists, from before any page script runs, each change of colour mode and of the style that stops transitions. */
+const RECORD_MODE = `(() => {
+	const seen = (window.__mode = []);
+	let dark;
+	const isStop = (node) => node.nodeName === "STYLE" && node.textContent.includes("transition: none");
+	new MutationObserver((records) => {
+		for (const record of records) {
+			for (const node of record.addedNodes) if (isStop(node)) seen.push("style added");
+			for (const node of record.removedNodes) if (isStop(node)) seen.push("style removed");
+			if (record.type !== "attributes") continue;
+			const now = document.documentElement.classList.contains("dark");
+			if (dark !== undefined && now !== dark) seen.push(now ? "dark" : "light");
+			dark = now;
+		}
+	}).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+})()`;
+
 type StartState = { dark: boolean; shell: boolean; apps: number; shellBackground: string };
 
 /** Navigates to `path` and resolves with the page's state at DOMContentLoaded. */
@@ -125,6 +142,29 @@ describe("the loading shell", () => {
 			expect({ stored, scheme, dark: start.dark }).toEqual({ stored, scheme, dark });
 			expect(start.shellBackground).toBe(dark ? "oklch(0.145 0 0)" : "oklch(1 0 0)");
 		}
+	});
+
+	test("the style that stops transitions is only added for a change of mode, and before it", async () => {
+		const view = await viewWith("dark", "dark");
+		await view.cdp("Page.enable");
+		await view.cdp("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_MODE });
+		await view.navigate(`${preview.origin}/editor`);
+		await waitFor(
+			view,
+			`document.querySelectorAll(".svelte-flow__node").length > 0`,
+			"the graph",
+		);
+		// Two frames on, whatever the start defers to one has run.
+		await view.evaluate(
+			`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`,
+		);
+		const seen = () => evaluateJson<string[]>(view, `JSON.stringify(window.__mode)`);
+		expect(await seen()).toEqual([]);
+		await view.evaluate(
+			`window.dispatchEvent(new KeyboardEvent("keydown", { key: "m", ctrlKey: true, bubbles: true })), true`,
+		);
+		await waitFor(view, `window.__mode.length >= 3`, "the mode to change");
+		expect(await seen()).toEqual(["style added", "light", "style removed"]);
 	});
 
 	test("the WebAssembly core is fetched once", async () => {

@@ -1,5 +1,7 @@
-import { setMode, userPrefersMode } from "mode-watcher";
+import { userPrefersMode } from "mode-watcher";
 import { createContext } from "svelte";
+
+import { changeMode } from "./colour-mode";
 
 export type Theme = "light" | "dark" | "system";
 
@@ -49,7 +51,7 @@ export class Preferences {
 	}
 
 	set theme(value: Theme) {
-		setMode(value);
+		changeMode(value);
 	}
 
 	/** A CSS `font-family` list for the interface; empty for the default. */

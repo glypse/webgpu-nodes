@@ -7,6 +7,7 @@ export { GraphManager, setGraphManager, getGraphManager } from "./graph-manager.
 export { ReactiveGraphDocument } from "./reactive-document.svelte";
 export { DevTools, getDevTools, setDevTools } from "./dev-tools.svelte";
 export { Preview, getPreview, setPreview } from "./preview.svelte";
+export { toggleMode } from "./colour-mode";
 export { Preferences, getPreferences, setPreferences } from "./preferences.svelte";
 export * from "./utils";
 export { exportFrame, renderFrame } from "./exports";

@@ -18,10 +18,10 @@
 		setLiveBridge,
 		setPreferences,
 		setPreview,
+		toggleMode,
 		webHost,
 	} from "$editor";
 	import { AlertDialog, buttonVariants, Menubar } from "$theme";
-	import { toggleMode } from "mode-watcher";
 	import { onMount } from "svelte";
 
 	const graph = new GraphManager();

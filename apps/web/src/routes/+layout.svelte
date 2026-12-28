@@ -11,5 +11,6 @@
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
 
 <!-- Its script would only run once the page is up, as it isn't server rendered, and the CSP has no hash for it. -->
-<ModeWatcher defaultMode="dark" disableHeadScriptInjection />
+<!-- `changeMode` keeps the colours from animating, which this would do as the page starts too. -->
+<ModeWatcher defaultMode="dark" disableHeadScriptInjection disableTransitions={false} />
 {@render children()}
