@@ -145,7 +145,7 @@ fn printed(definition: &GraphDocument, meta: Meta<'_>) -> Result<String, String>
     group_as_text(
         &meta.as_group_meta(),
         definition,
-        &|r: &str| library::entry_for_ref(r).map(|entry| &entry.definition),
+        &|r: &str| library::entry_for_ref(r).map(|entry| entry.definition.as_ref()),
         Default::default(),
         &[],
     )

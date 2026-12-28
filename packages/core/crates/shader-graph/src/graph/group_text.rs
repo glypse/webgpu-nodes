@@ -1050,7 +1050,7 @@ impl<'a, 'c> Printer<'a, 'c> {
         match node_data.definition_ref() {
             Some(reference) => {
                 let definition = library::entry_for_ref(reference)
-                    .map(|entry| &entry.definition)
+                    .map(|entry| entry.definition.as_ref())
                     .or_else(|| (self.context.lookup)(reference))?;
                 definition.defaults.get(handle).copied()
             }
@@ -4599,7 +4599,7 @@ impl<'a, 'c> Printer<'a, 'c> {
         match node.definition_ref() {
             Some(reference) => {
                 let definition = library::entry_for_ref(reference)
-                    .map(|entry| &entry.definition)
+                    .map(|entry| entry.definition.as_ref())
                     .or_else(|| (self.context.lookup)(reference));
                 definition.is_some_and(|d| d.outputs.is_empty())
             }

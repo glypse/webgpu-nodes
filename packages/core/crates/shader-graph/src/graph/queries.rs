@@ -1416,7 +1416,7 @@ impl GraphModel {
             layout,
             &|r: &str| {
                 crate::library::entry_for_ref(r)
-                    .map(|entry| &entry.definition)
+                    .map(|entry| entry.definition.as_ref())
                     .or_else(|| self.project.document(r))
             },
             crate::graph::group_text::project_group_names(&self.project),
@@ -1482,7 +1482,7 @@ impl GraphModel {
             doc,
             &|r: &str| {
                 crate::library::entry_for_ref(r)
-                    .map(|entry| &entry.definition)
+                    .map(|entry| entry.definition.as_ref())
                     .or_else(|| self.project.document(r))
             },
             &self.project.assets,

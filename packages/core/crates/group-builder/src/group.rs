@@ -496,7 +496,7 @@ fn fallbacks_of(
             );
             project
                 .definitions
-                .insert(reference.to_owned(), entry.definition.clone());
+                .insert_shared(reference.to_owned(), Arc::clone(&entry.definition));
         }
     }
     fallback_handle_ids(definition, &project, &mut Vec::new())

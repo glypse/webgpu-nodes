@@ -431,7 +431,7 @@ fn projects_share_the_library_documents_until_one_changes_its_copy() {
             .cloned()
             .expect("the entry is registered")
     };
-    assert!(Arc::ptr_eq(&shared(&first), &entry.shared));
+    assert!(Arc::ptr_eq(&shared(&first), &entry.definition));
     assert!(Arc::ptr_eq(&shared(&first), &shared(&second)));
 
     first
@@ -447,8 +447,8 @@ fn projects_share_the_library_documents_until_one_changes_its_copy() {
             .and_then(|doc| doc.label.as_deref()),
         Some("Edited")
     );
-    assert!(!Arc::ptr_eq(&shared(&first), &entry.shared));
-    assert!(Arc::ptr_eq(&shared(&second), &entry.shared));
+    assert!(!Arc::ptr_eq(&shared(&first), &entry.definition));
+    assert!(Arc::ptr_eq(&shared(&second), &entry.definition));
     assert_eq!(
         entry.definition.label.as_deref(),
         Some(entry.label.as_str())

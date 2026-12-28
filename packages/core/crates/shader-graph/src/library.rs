@@ -207,10 +207,9 @@ pub struct LibraryEntry {
     /// The section of search results it is listed in.
     pub search_section: Option<String>,
     pub dependencies: Vec<String>,
-    /// Locked, labelled and carrying the entry's widget, as the file holds it.
-    pub definition: GraphDocument,
-    /// `definition` with the node defaults a file's definitions get on load: what projects share.
-    pub(crate) shared: Arc<GraphDocument>,
+    /// Locked, labelled and carrying the entry's widget, as the file holds it, with no changes
+    /// to hand over. Projects share it and copy it only when they change it.
+    pub definition: Arc<GraphDocument>,
     facts: Arc<OnceLock<SharedFacts>>,
 }
 
@@ -293,7 +292,7 @@ pub(crate) fn shared_facts(
     // Loading the library makes projects of its own, which can't share what isn't loaded yet.
     LazyLock::get(&LIBRARY)?;
     let entry = CURRENT.get(reference)?;
-    Arc::ptr_eq(&entry.shared, doc)
+    Arc::ptr_eq(&entry.definition, doc)
         .then(|| entry.facts.get_or_init(|| SharedFacts::of(reference, doc)))
 }
 
@@ -303,7 +302,7 @@ pub(crate) fn reference_of_node(id: &str) -> Option<&'static str> {
         entries()
             .iter()
             .flat_map(|e| {
-                e.shared
+                e.definition
                     .nodes()
                     .iter()
                     .map(|n| (n.id.as_str(), e.reference.as_str()))
@@ -366,6 +365,7 @@ fn load_source(id: &'static str, source: &str) -> Result<LibraryEntry, LibraryEr
 
 fn entry_of(file: LibraryFile) -> LibraryEntry {
     let version = file.version;
+    // The file's Arc is the only one, so this moves the document out without a copy.
     let mut definition = Arc::unwrap_or_clone(file.definition);
     definition.label = Some(file.label.clone());
     definition.locked = true;
@@ -373,8 +373,7 @@ fn entry_of(file: LibraryFile) -> LibraryEntry {
     // Shared between projects, which are copied only when they change it: a library
     // document has no changes to hand over, so every project's first sync reads it whole.
     // The file holds the document normalised (`stdlib` writes it so), which is what loading relies on.
-    let mut shared = definition.clone();
-    shared.take_changes();
+    definition.take_changes();
     LibraryEntry {
         reference: make_ref(&file.id, &version),
         id: file.id,
@@ -385,8 +384,7 @@ fn entry_of(file: LibraryFile) -> LibraryEntry {
         section: file.section,
         search_section: file.search_section,
         dependencies: file.dependencies,
-        definition,
-        shared: Arc::new(shared),
+        definition: Arc::new(definition),
         facts: Arc::default(),
     }
 }
@@ -433,7 +431,9 @@ pub fn load_error() -> Option<&'static LibraryError> {
 
 /// Each current entry's reference, and the document projects share for it.
 pub fn shared_definitions() -> impl Iterator<Item = (&'static str, &'static GraphDocument)> {
-    entries().iter().map(|e| (e.reference.as_str(), &*e.shared))
+    entries()
+        .iter()
+        .map(|e| (e.reference.as_str(), &*e.definition))
 }
 
 fn find_in<'a>(library: &'a Library, reference: &str) -> Option<&'a LibraryEntry> {
@@ -511,7 +511,7 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str],
         {
             project
                 .definitions
-                .insert_shared(entry.reference.clone(), Arc::clone(&entry.shared));
+                .insert_shared(entry.reference.clone(), Arc::clone(&entry.definition));
         }
     }
     loop {
@@ -529,7 +529,7 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str],
         for (reference, entry) in missing {
             project
                 .definitions
-                .insert_shared(reference, Arc::clone(&entry.shared));
+                .insert_shared(reference, Arc::clone(&entry.definition));
         }
     }
 }
@@ -558,8 +558,7 @@ pub fn library_with_older_version(id: &str) -> (Library, String) {
         .clone();
     older.version = "000000000000000a".to_owned();
     older.reference = format!("{}{VERSION_SEPARATOR}{}", older.id, older.version);
-    older.definition.label = Some("Older test version".to_owned());
-    Arc::make_mut(&mut older.shared).label = Some("Older test version".to_owned());
+    Arc::make_mut(&mut older.definition).label = Some("Older test version".to_owned());
     let reference = older.reference.clone();
     (
         Library {

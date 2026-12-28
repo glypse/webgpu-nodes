@@ -342,7 +342,7 @@ fn printed_group(
     };
     let lookup = |r: &str| {
         shader_graph::library::entry_for_ref(r)
-            .map(|e| &e.definition)
+            .map(|e| e.definition.as_ref())
             .or_else(|| model.project().document(r))
     };
     group_as_text(&meta, doc, &lookup, names.clone(), model.assets())
