@@ -41,6 +41,9 @@ pub enum Kernel {
     /// The texel a UV position (`uv`, origin bottom left, y up) falls on in an image of `size`
     /// texels: rows go down, so the row is counted from the top.
     UvToTexel,
+    /// A stick (`stick`, a vector of -1 to 1) with a dead zone (`zone`, a radius): zero inside
+    /// it, and rescaled from its edge to 1 outside, so a stick starts smoothly.
+    DeadZone,
     Reroute,
     /// To the output's scalar kind, rounding floats by `round` first if given.
     Convert {
@@ -466,6 +469,21 @@ impl Kernel {
                         0.0,
                         0.0,
                     ],
+                    n: 2,
+                }
+                .coerce(ty)
+            }
+            Self::DeadZone => {
+                let (stick, zone) = (at(0).fit(2), at(1).v[0].clamp(0.0, 1.0));
+                let (x, y) = (stick.v[0], stick.v[1]);
+                let length = x.hypot(y);
+                let scale = if length <= zone || zone >= 1.0 {
+                    0.0
+                } else {
+                    (length.min(1.0) - zone) / ((1.0 - zone) * length)
+                };
+                Lanes {
+                    v: [x * scale, y * scale, 0.0, 0.0],
                     n: 2,
                 }
                 .coerce(ty)

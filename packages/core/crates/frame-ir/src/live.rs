@@ -19,15 +19,28 @@
 //! | `cursor.wheel.x`, `cursor.wheel.y`      | wheel movement over the canvas since the last frame, in canvas pixels, y up | 0 |
 //! | `cursor.<button>.down`                  | 1 while a press that began over the canvas lasts | 0     |
 //! | `cursor.<button>.pressed`               | 1 for the frame the button went down           | 0       |
-//! | `cursor.<button>.released`              | 1 for the frame the button went up             | 0       |
+//! | `touch.<i>.x`, `touch.<i>.y`            | where finger `i` is, or last was, in UV space  | 0.5     |
+//! | `touch.<i>.down`                        | 1 while the finger touches                     | 0       |
+//! | `touch.<i>.pressed`                     | 1 for the frame it landed                      | 0       |
+//! | `touch.<i>.pressure`                    | 0 to 1, as the screen reports it               | 0       |
+//! | `touch.<i>.id`                          | counts up from 1 for each landing; kept after the finger lifts | 0 |
+//! | `touch.count`                           | the fingers down, whatever their index         | 0       |
+//! | `gamepad.<i>.connected`                 | 1 for a gamepad with the standard mapping      | 0       |
+//! | `gamepad.<i>.left.x`, `.left.y`, `.right.x`, `.right.y` | a stick, -1 to 1, y up, as the gamepad reports it: the node applies its dead zone | 0 |
+//! | `gamepad.<i>.trigger.left`, `.trigger.right` | 0 to 1                                    | 0       |
+//! | `gamepad.<i>.dpad.x`, `gamepad.<i>.dpad.y` | -1, 0 or 1, y up                            | 0       |
+//! | `gamepad.<i>.button.<name>`             | 1 while the button is held                     | 0       |
 //!
-//! `<button>` is `left`, `middle` or `right`.
+//! `<button>` is `left`, `middle` or `right`. `<i>` is a finger's index, 0 to 9 (a landing finger
+//! takes the lowest free one and keeps it until it lifts), or a gamepad's, 0 to 3. `<name>` is one
+//! of `GAMEPAD_BUTTONS`, named by position on the standard mapping: `south` is the bottom button
+//! of the four on the right (A, Cross).
 
 /// The names of the cursor's buttons, in the order the Cursor node lists their outputs.
 pub const CURSOR_BUTTONS: [&str; 3] = ["left", "middle", "right"];
 
 /// What a button reports, as the last part of its name.
-pub const CURSOR_BUTTON_STATES: [&str; 3] = ["down", "pressed", "released"];
+pub const CURSOR_BUTTON_STATES: [&str; 2] = ["down", "pressed"];
 
 pub const CURSOR_X: &str = "cursor.x";
 pub const CURSOR_Y: &str = "cursor.y";
@@ -35,7 +48,43 @@ pub const CURSOR_INSIDE: &str = "cursor.inside";
 pub const CURSOR_WHEEL_X: &str = "cursor.wheel.x";
 pub const CURSOR_WHEEL_Y: &str = "cursor.wheel.y";
 
-/// The name of what `state` (`down`, `pressed` or `released`) says of `button`.
+/// How many fingers a Touch can follow, and so the indices `touch.<i>` takes.
+pub const TOUCH_FINGERS: usize = 10;
+
+/// What a finger reports besides its position and the count, as the last part of its name.
+pub const TOUCH_CHANNELS: [&str; 4] = ["down", "pressed", "pressure", "id"];
+
+pub const TOUCH_COUNT: &str = "touch.count";
+
+/// How many gamepads a Gamepad can read, and so the indices `gamepad.<i>` takes.
+pub const GAMEPADS: usize = 4;
+
+/// The gamepad's buttons by position on the standard mapping, in the order the Gamepad node lists
+/// its outputs: its four face buttons, bumpers, select, start and stick presses.
+pub const GAMEPAD_BUTTONS: [&str; 10] = [
+    "south",
+    "east",
+    "west",
+    "north",
+    "leftbumper",
+    "rightbumper",
+    "select",
+    "start",
+    "leftstick",
+    "rightstick",
+];
+
+/// The gamepad's name for `channel`: `connected`, `left.x`, `trigger.left`, `button.south`...
+pub fn gamepad(index: usize, channel: &str) -> String {
+    format!("gamepad.{index}.{channel}")
+}
+
+/// The name of a finger's `channel` (`x`, `y`, or one of `TOUCH_CHANNELS`).
+pub fn touch(index: usize, channel: &str) -> String {
+    format!("touch.{index}.{channel}")
+}
+
+/// The name of what `state` (`down` or `pressed`) says of `button`.
 pub fn cursor_button(button: &str, state: &str) -> String {
     format!("cursor.{button}.{state}")
 }
@@ -44,11 +93,12 @@ pub fn cursor_button(button: &str, state: &str) -> String {
 pub fn default_of(name: &str) -> f64 {
     match name {
         CURSOR_X | CURSOR_Y => 0.5,
+        _ if name.starts_with("touch.") && (name.ends_with(".x") || name.ends_with(".y")) => 0.5,
         _ => 0.0,
     }
 }
 
-/// Every name the table defines, with its default: the cursor's.
+/// Every name the table defines, with its default.
 pub fn names() -> Vec<(String, f64)> {
     let mut all = vec![
         (CURSOR_X.to_owned(), 0.5),
@@ -62,6 +112,28 @@ pub fn names() -> Vec<(String, f64)> {
             all.push((cursor_button(button, state), 0.0));
         }
     }
+    for finger in 0..TOUCH_FINGERS {
+        for channel in ["x", "y"] {
+            all.push((touch(finger, channel), 0.5));
+        }
+        for channel in TOUCH_CHANNELS {
+            all.push((touch(finger, channel), 0.0));
+        }
+    }
+    all.push((TOUCH_COUNT.to_owned(), 0.0));
+    for pad in 0..GAMEPADS {
+        let mut channels = vec!["connected".to_owned()];
+        for side in ["left", "right"] {
+            channels.push(format!("{side}.x"));
+            channels.push(format!("{side}.y"));
+            channels.push(format!("trigger.{side}"));
+        }
+        channels.extend(["dpad.x".to_owned(), "dpad.y".to_owned()]);
+        channels.extend(GAMEPAD_BUTTONS.iter().map(|b| format!("button.{b}")));
+        for channel in channels {
+            all.push((gamepad(pad, &channel), 0.0));
+        }
+    }
     all
 }
 
@@ -70,9 +142,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_cursor_rests_in_the_centre_and_everything_else_at_zero() {
+    fn the_cursor_and_the_fingers_rest_in_the_centre_and_everything_else_at_zero() {
         assert_eq!(default_of(CURSOR_X), 0.5);
         assert_eq!(default_of(CURSOR_Y), 0.5);
+        assert_eq!(default_of("touch.3.x"), 0.5);
+        assert_eq!(default_of("touch.3.y"), 0.5);
+        assert_eq!(default_of("touch.3.pressure"), 0.0);
+        assert_eq!(default_of("gamepad.0.left.x"), 0.0);
         for (name, default) in names() {
             assert_eq!(default_of(&name), default, "{name}");
         }

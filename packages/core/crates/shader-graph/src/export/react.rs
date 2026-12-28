@@ -24,6 +24,7 @@ const WRAPPER_NAMES: &[&str] = &[
     "rest",
     "Tag",
     "time",
+    "touch",
     "useEffect",
     "useImperativeHandle",
     "useLayoutEffect",
@@ -57,6 +58,11 @@ const PLAYBACK: &[(&str, &str, &str)] = &[
         "renderer",
         "\"auto\" | \"webgpu\" | \"webgl2\"",
         "The renderer asked for: `auto` when absent.",
+    ),
+    (
+        "touch",
+        "\"scroll\" | \"draw\"",
+        "What a finger that starts on the canvas does: `scroll` leaves the page's scrolling alone, and the browser ends the finger when the page starts to scroll; `draw` gives the canvas every move and stops the page scrolling from it. The export's choice when absent. Only a project that reads Touch or the Cursor has any use for it.",
     ),
 ];
 
@@ -207,7 +213,7 @@ pub(super) fn source(
         out.push_str(&format!("\t\t{} = DEFAULTS.{},\n", prop.name, prop.name));
     }
     out.push_str(
-        "\t\tplaying = true,\n\t\ttime,\n\t\tpixelRatio,\n\t\tmaxPixels,\n\t\trenderer = \"auto\",\n\t\tonError,\n\t\tref,\n\t\tchildren,\n\t\t...rest\n\t} = props;\n\n",
+        "\t\tplaying = true,\n\t\ttime,\n\t\tpixelRatio,\n\t\tmaxPixels,\n\t\ttouch,\n\t\trenderer = \"auto\",\n\t\tonError,\n\t\tref,\n\t\tchildren,\n\t\t...rest\n\t} = props;\n\n",
     );
     if typed {
         out.push_str("\tconst element = useRef<Tag>(null);\n\n");
@@ -252,7 +258,7 @@ pub(super) fn source(
     for prop in &live {
         out.push_str(&format!("\n\t\t\t{}={{{}}}", prop.name, prop.name));
     }
-    out.push_str("\n\t\t\tplaying={playing}\n\t\t\tpixelRatio={pixelRatio}\n\t\t\tmaxPixels={maxPixels}\n\t\t\trenderer={renderer}>\n");
+    out.push_str("\n\t\t\tplaying={playing}\n\t\t\tpixelRatio={pixelRatio}\n\t\t\tmaxPixels={maxPixels}\n\t\t\ttouch={touch}\n\t\t\trenderer={renderer}>\n");
     out.push_str("\t\t\t{children}\n");
     out.push_str(&format!("\t\t</{name}>\n\t);\n}}\n"));
     Ok(out)
@@ -323,6 +329,7 @@ mod tests {
                 language,
                 mode: ExportMode::Npm,
                 framework: Some(Framework::React),
+                touch: None,
             })
             .unwrap();
         let file = match language {

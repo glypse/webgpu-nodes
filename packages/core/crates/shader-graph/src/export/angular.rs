@@ -22,6 +22,7 @@ const WRAPPER_NAMES: &[&str] = &[
     "renderer",
     "seek",
     "time",
+    "touch",
 ];
 
 /// The component's source. The element module is `./<tag>.js`, which
@@ -68,6 +69,7 @@ pub(super) fn source(
             "[pixelRatio]=\"pixelRatio()\"".to_owned(),
             "[maxPixels]=\"maxPixels()\"".to_owned(),
             "[renderer]=\"renderer()\"".to_owned(),
+            "[touch]=\"touch()\"".to_owned(),
         ])
         .collect();
     let template = format!(
@@ -116,6 +118,9 @@ pub(super) fn source(
     );
     out.push_str(
         "\t/** The renderer asked for: `auto` when absent. */\n\treadonly renderer = input<\"auto\" | \"webgpu\" | \"webgl2\">(\"auto\");\n\n",
+    );
+    out.push_str(
+        "\t/** What a finger that starts on the canvas does: `scroll` leaves the page's scrolling alone, and the browser ends the finger when the page starts to scroll; `draw` gives the canvas every move and stops the page scrolling from it. The export's choice when absent. Only a project that reads Touch or the Cursor has any use for it. */\n\treadonly touch = input<\"scroll\" | \"draw\" | undefined>(undefined);\n\n",
     );
     out.push_str(
         "\t/** Emits when the project can't be drawn, with the reason. */\n\treadonly error = output<string>();\n\n",

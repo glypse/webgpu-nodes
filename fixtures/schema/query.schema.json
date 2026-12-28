@@ -1507,6 +1507,18 @@
 							"type": "null"
 						}
 					]
+				},
+				"touch": {
+					"description": "What a finger on the canvas does, the element's `touch` unless the page sets the\nattribute: `scroll` when absent.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TouchChoice"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
 				}
 			},
 			"additionalProperties": false,
@@ -1538,6 +1550,21 @@
 			"description": "A framework a component export wraps its element in.",
 			"type": "string",
 			"enum": ["svelte", "react", "vue", "angular", "solid", "preact"]
+		},
+		"TouchChoice": {
+			"description": "What a finger that starts on the component's canvas does. Only a project that reads Touch or\nthe Cursor has any use for `draw`.",
+			"oneOf": [
+				{
+					"description": "The page keeps scrolling from the canvas: the browser ends the finger (`pointercancel`)\nwhen it starts to scroll.",
+					"type": "string",
+					"const": "scroll"
+				},
+				{
+					"description": "The canvas gets every move of a finger, and the page doesn't scroll from it\n(`touch-action: none`).",
+					"type": "string",
+					"const": "draw"
+				}
+			]
 		}
 	}
 }

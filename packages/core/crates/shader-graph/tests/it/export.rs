@@ -93,6 +93,7 @@ fn options(renderers: &[Renderer], language: Language) -> ExportOptions {
         language,
         mode: ExportMode::Npm,
         framework: None,
+        touch: None,
     }
 }
 
@@ -437,6 +438,7 @@ fn tags_follow_the_custom_element_rules() {
             language: Language::Typescript,
             mode: ExportMode::Npm,
             framework: None,
+            touch: None,
         })
     };
     for good in ["my-shader", "a.b-c_d1"] {

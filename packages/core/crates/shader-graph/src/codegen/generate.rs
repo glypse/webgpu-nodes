@@ -42,7 +42,7 @@ use crate::graph::{
     NODE_GROUP, REROUTE, ROOT_ID,
 };
 use crate::nodes::block::{BLOCK_TO_FRAME, is_block_tier_node};
-use crate::nodes::live::{CURSOR, is_live_node};
+use crate::nodes::live::is_live_node;
 use crate::nodes::{
     BUFFER_LENGTH, CUSTOM_COMPUTE, CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, READ_BUFFER,
     RENDER_TEXTURE, SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, TEXTURE_SIZE, compute_input_sockets,
@@ -3055,7 +3055,10 @@ fn hoist_frame_values<'g>(
             continue;
         }
         // A Block to Frame has no CPU function: its value is read from the block analysis.
-        if instance.descriptor(node).cpu.is_none() && !node.is(BLOCK_TO_FRAME) && !node.is(CURSOR) {
+        if instance.descriptor(node).cpu.is_none()
+            && !node.is(BLOCK_TO_FRAME)
+            && !is_live_node(&node.node_type)
+        {
             continue;
         }
         let all_frame = handles

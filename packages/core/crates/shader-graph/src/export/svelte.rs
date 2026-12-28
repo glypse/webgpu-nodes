@@ -22,6 +22,7 @@ const WRAPPER_NAMES: &[&str] = &[
     "rest",
     "seek",
     "time",
+    "touch",
 ];
 
 /// The playback members and the event the wrapper takes beside the props, each
@@ -51,6 +52,11 @@ const PLAYBACK: &[(&str, &str, &str)] = &[
         "renderer",
         "\"auto\" | \"webgpu\" | \"webgl2\"",
         "The renderer asked for: `auto` when absent.",
+    ),
+    (
+        "touch",
+        "\"scroll\" | \"draw\"",
+        "What a finger that starts on the canvas does: `scroll` leaves the page's scrolling alone, and the browser ends the finger when the page starts to scroll; `draw` gives the canvas every move and stops the page scrolling from it. The export's choice when absent. Only a project that reads Touch or the Cursor has any use for it.",
     ),
     (
         "onerror",
@@ -156,7 +162,7 @@ pub(super) fn source(tag: &str, props: &PropsSchema, typed: bool) -> Result<Stri
             literal(&prop.default)
         ));
     }
-    out.push_str("\t\tplaying = true,\n\t\ttime,\n\t\tpixelRatio,\n\t\tmaxPixels,\n\t\trenderer = \"auto\",\n\t\tonerror,\n\t\tchildren,\n\t\t...rest\n");
+    out.push_str("\t\tplaying = true,\n\t\ttime,\n\t\tpixelRatio,\n\t\tmaxPixels,\n\t\ttouch,\n\t\trenderer = \"auto\",\n\t\tonerror,\n\t\tchildren,\n\t\t...rest\n");
     out.push_str(if typed {
         "\t}: Props = $props();\n\n\tlet element: Handle | undefined = $state();\n\n"
     } else {
@@ -193,7 +199,7 @@ pub(super) fn source(tag: &str, props: &PropsSchema, typed: bool) -> Result<Stri
     for prop in &live {
         out.push_str(&format!("\n\t{}={{{}}}", prop.name, prop.name));
     }
-    out.push_str("\n\tplaying={playing}\n\tpixelRatio={pixelRatio}\n\tmaxPixels={maxPixels}\n\trenderer={renderer}>\n");
+    out.push_str("\n\tplaying={playing}\n\tpixelRatio={pixelRatio}\n\tmaxPixels={maxPixels}\n\ttouch={touch}\n\trenderer={renderer}>\n");
     out.push_str("\t{@render children?.()}\n");
     out.push_str(&format!("</{tag}>\n"));
     Ok(out)

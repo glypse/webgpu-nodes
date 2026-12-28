@@ -1,0 +1,6 @@
+{
+	"node": "gamepad",
+	"skip": "reads the host's measurements, which a case can't set: the GPU fixture touch-gamepad-live and the frame tests pin them",
+	"cases": [],
+	"sweeps": []
+}

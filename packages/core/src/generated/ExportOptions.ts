@@ -3,6 +3,7 @@ import type { ExportMode } from "./ExportMode";
 import type { Framework } from "./Framework";
 import type { Language } from "./Language";
 import type { Renderer } from "./Renderer";
+import type { TouchChoice } from "./TouchChoice";
 
 export type ExportOptions = {
 	/**
@@ -18,4 +19,9 @@ export type ExportOptions = {
 	 * is beside the element. Absent, the export writes the element alone.
 	 */
 	framework: Framework | null;
+	/**
+	 * What a finger on the canvas does, the element's `touch` unless the page sets the
+	 * attribute: `scroll` when absent.
+	 */
+	touch?: TouchChoice;
 };

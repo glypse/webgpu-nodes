@@ -1572,6 +1572,36 @@
 					"deletable": false
 				},
 				{
+					"key": "node:touch",
+					"label": "Touch",
+					"aliases": ["Finger", "Multitouch", "Touch Screen"],
+					"heading": "Input",
+					"kind": "node",
+					"type": "touch",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:gamepad",
+					"label": "Gamepad",
+					"aliases": [
+						"Controller",
+						"Joystick",
+						"Xbox",
+						"PlayStation",
+						"Joypad",
+						"A Button",
+						"Cross"
+					],
+					"heading": "Input",
+					"kind": "node",
+					"type": "gamepad",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:add",
 					"label": "Add",
 					"aliases": ["Plus", "Sum", "Vector Math"],
@@ -13035,6 +13065,36 @@
 					"heading": "Input",
 					"kind": "node",
 					"type": "cursor",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:touch",
+					"label": "Touch",
+					"aliases": ["Finger", "Multitouch", "Touch Screen"],
+					"heading": "Input",
+					"kind": "node",
+					"type": "touch",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:gamepad",
+					"label": "Gamepad",
+					"aliases": [
+						"Controller",
+						"Joystick",
+						"Xbox",
+						"PlayStation",
+						"Joypad",
+						"A Button",
+						"Cross"
+					],
+					"heading": "Input",
+					"kind": "node",
+					"type": "gamepad",
 					"choices": [],
 					"disabled": false,
 					"deletable": false

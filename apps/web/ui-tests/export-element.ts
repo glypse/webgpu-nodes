@@ -17,6 +17,7 @@ export async function exportProjectElement(
 	tag: string,
 	dir: string,
 	renderers: ("webgpu" | "webgl2")[] = ["webgl2"],
+	touch?: "scroll" | "draw",
 ) {
 	const model = new GraphModel(project);
 	const exported = await model.exportProject({
@@ -25,6 +26,7 @@ export async function exportProjectElement(
 		language: "typescript",
 		mode: "npm",
 		framework: null,
+		touch,
 	});
 	model.dispose();
 	const files = new Map<string, Uint8Array | string>();

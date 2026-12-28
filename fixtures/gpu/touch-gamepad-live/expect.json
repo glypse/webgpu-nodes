@@ -1,0 +1,103 @@
+{
+	"description": "A Touch (finger 2) and a Gamepad (pad 1, dead zone 0.2) read by a pass: red is the finger's x in UV, green the left stick's x after its dead zone, blue the finger's pressure and alpha is 1 while the south button is held, else 0.5. Three frames: nothing given (the centre, and everything off), then values, then a stick inside the dead zone and a finger beyond the canvas.",
+	"size": {
+		"width": 4,
+		"height": 4
+	},
+	"format": "rgba32float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 1,
+			"live": {
+				"touch.2.x": 0.25,
+				"touch.2.pressure": 0.75,
+				"touch.2.down": 1,
+				"touch.1.x": 0.9,
+				"gamepad.1.left.x": 0.6,
+				"gamepad.1.button.south": 1,
+				"gamepad.0.left.x": 1
+			}
+		},
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 2,
+			"live": {
+				"touch.2.x": 1.5,
+				"touch.2.pressure": 0,
+				"gamepad.1.left.x": 0.15,
+				"gamepad.1.left.y": 0.1,
+				"gamepad.1.button.south": 0
+			}
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"frame": 0,
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.5, 0, 0, 0.5]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [0.5, 0, 0, 0.5]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 1,
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.25, 0.5, 0.75, 1]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [0.25, 0.5, 0.75, 1]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 2,
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1.5, 0, 0, 0.5]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [1.5, 0, 0, 0.5]
+				}
+			]
+		}
+	]
+}

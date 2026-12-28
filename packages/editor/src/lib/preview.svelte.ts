@@ -146,6 +146,8 @@ export class Preview {
 	readonly live = new LiveSession();
 	/** Why live audio isn't running, while it should be. */
 	liveNotice = $state<PreviewError | null>(null);
+	/** Why a device the plan reads (a gamepad nobody has pressed a button on) gives nothing. */
+	inputNotice = $state<PreviewError | null>(null);
 	private liveRedraw: ReturnType<typeof setInterval> | undefined;
 	private audioSources: AudioSource[] = [];
 
@@ -800,6 +802,15 @@ export class Preview {
 		});
 	}
 
+	/** Whether the plan reads the pointer (the Cursor or a finger), which an export can choose touch handling for. */
+	readsPointer(): boolean {
+		return (
+			this.program?.liveNames.some(
+				(name) => name.startsWith("cursor.") || name.startsWith("touch."),
+			) ?? false
+		);
+	}
+
 	/**
 	 * Starts the devices `program`'s live values come from, or stops them when it reads none, and
 	 * has it read them. A frame drawn twice, or by another plan, sees the values of the one the
@@ -832,6 +843,12 @@ export class Preview {
 			// time and with no delta: a simulation repeats its step from the state before it.
 			changed: () => {
 				if (!this.player.playing) this.player.invalidate();
+			},
+			// A gamepad is looked at while paused, at the display's rate: nothing else tells that a
+			// stick moved.
+			pollPaused: true,
+			notice: (notice) => {
+				this.inputNotice = notice ?? null;
 			},
 		});
 		program.setLiveSource(devices?.source);
@@ -895,7 +912,11 @@ export class Preview {
 	}
 
 	private syncPlayback() {
-		if (this.playing && !this.player.playing) this.measureRefreshRate();
+		if (this.playing && !this.player.playing) {
+			this.measureRefreshRate();
+			// Pausing draws the frame again, which has the devices start to watch what a pause misses.
+			if (this.inputs) this.player.invalidate();
+		}
 		if (!this.playing && this.player.playing) this.playStarts += 1;
 		this.playing = this.player.playing;
 		const { time, frame } = this.player.now;

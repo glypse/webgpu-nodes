@@ -16,7 +16,7 @@ Documents are `ReactiveGraphDocument`s whose node and edge arrays use `$state.ra
 
 ## Live values
 
-The preview starts the devices its plan's `liveNames` call for (`syncInputs` in `preview.svelte.ts`, over `$player`'s `startLiveInputs`), measured on the active preview area's canvas, and advances them once per `Player` frame, so a plan drawn for anything else (thumbnails, an export's fork) reads the same snapshot or, for a fork, the defaults: `forkProgram` clears the source, and `renderFrame` takes the values an agent's `render` gives.
+The preview starts the devices its plan's `liveNames` call for (`syncInputs` in `preview.svelte.ts`, over `$player`'s `startLiveInputs`), measured on the active preview area's canvas, and advances them once per `Player` frame, so a plan drawn for anything else (thumbnails, an export's fork) reads the same snapshot or, for a fork, the defaults: `forkProgram` clears the source, and `renderFrame` takes the values an agent's `render` gives. The preview asks for gamepads to be watched while paused (`pollPaused`) and shows what a device says is missing (`inputNotice`, beside the microphone's `liveNotice` in `Preview.svelte`). The preview's area is `touch-none` (it pans and zooms by pointer), so a finger on it feeds Touch and pans the view, and never scrolls the page. The component export dialog offers "Touch" only while `readsPointer()`.
 
 ## Views
 

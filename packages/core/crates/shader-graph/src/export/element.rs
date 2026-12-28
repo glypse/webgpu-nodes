@@ -5,7 +5,7 @@ use crate::compatibility::Tier;
 use crate::props::{Prop, PropBinding, PropType, PropsSchema};
 
 use super::print::{comment, literal, string};
-use super::{AssetFileName, ExportError, PLAYER_PACKAGE, PROJECT_FILE, asset_path};
+use super::{AssetFileName, ExportError, PLAYER_PACKAGE, PROJECT_FILE, TouchChoice, asset_path};
 
 /// Where the element gets its player binary: the tier's module in the npm package,
 /// or the one wasm file an inline export carries.
@@ -46,6 +46,15 @@ const ELEMENT_MEMBERS: &[&str] = &[
     "translate",
 ];
 
+/// The player's element entry a generated element extends, and what a finger on its canvas does
+/// unless the page's `touch` attribute says otherwise.
+#[derive(Clone, Copy)]
+pub(super) struct Entry<'a> {
+    /// The entry's module, such as `$player/element`.
+    pub module: &'a str,
+    pub touch: TouchChoice,
+}
+
 /// The element source. The class takes the project file's URL from its own module,
 /// its player binary, its assets' URLs, and its props schema, which the element needs before
 /// the file loads to define its accessors. Its base class and its types come from `element`,
@@ -61,8 +70,12 @@ pub(super) fn source(
     core: &PlayerCore,
     assets: &[AssetFileName],
     typed: bool,
-    element: &str,
+    element: &Entry<'_>,
 ) -> Result<String, ExportError> {
+    let Entry {
+        module: element,
+        touch,
+    } = *element;
     if let Some(prop) = props
         .props
         .iter()
@@ -120,6 +133,11 @@ pub(super) fn source(
     out.push_str(&format!(
         "\t{over}static override readonly playerCoreUrl = {core_url};\n"
     ));
+    if touch == TouchChoice::Draw {
+        out.push_str(&format!(
+            "\t{over}static override readonly touch = \"draw\";\n"
+        ));
+    }
     if !assets.is_empty() {
         let entries: String = assets
             .iter()
@@ -271,7 +289,10 @@ mod tests {
             &PlayerCore::Package(Tier::Base),
             &[],
             true,
-            "$player/element",
+            &Entry {
+                module: "$player/element",
+                touch: TouchChoice::Scroll,
+            },
         );
         assert!(matches!(refused, Err(ExportError::PropName(name)) if name == "title"));
     }
@@ -302,6 +323,7 @@ mod tests {
                 language,
                 mode: ExportMode::Npm,
                 framework,
+                touch: None,
             })
             .unwrap()
     }
@@ -324,6 +346,69 @@ mod tests {
             .find("</script")
             .expect("the closing tag");
         &text[body..body + close]
+    }
+
+    /// The element's module and each framework's wrapper, exported with `touch` as given.
+    fn touch_files(touch: Option<TouchChoice>) -> Vec<(Option<Framework>, String)> {
+        let original = include_str!("../../../../../../fixtures/props/root-interface/project.json");
+        let mut files = Vec::new();
+        let mut frameworks: Vec<Option<Framework>> = vec![None];
+        frameworks.extend(
+            super::super::framework::frameworks()
+                .iter()
+                .map(|f| Some(f.id)),
+        );
+        for framework in frameworks {
+            let project: GraphProject = serde_json::from_str(original).unwrap();
+            let export = GraphModel::new(project)
+                .export_project(&ExportOptions {
+                    tag: "root-interface".to_owned(),
+                    renderers: vec![Renderer::Webgpu],
+                    language: Language::Typescript,
+                    mode: ExportMode::Npm,
+                    framework,
+                    touch,
+                })
+                .unwrap();
+            let all: String = export
+                .files
+                .iter()
+                .filter_map(|f| match &f.contents {
+                    ExportContents::Text { text } => Some(text.as_str()),
+                    ExportContents::Base64 { .. } => None,
+                })
+                .collect();
+            files.push((framework, all));
+        }
+        files
+    }
+
+    #[test]
+    fn the_element_scrolls_the_page_by_default_and_draws_when_the_export_says_so() {
+        for choice in [None, Some(TouchChoice::Scroll)] {
+            for (framework, text) in touch_files(choice) {
+                assert!(
+                    !text.contains("static override readonly touch"),
+                    "{framework:?}"
+                );
+            }
+        }
+        for (framework, text) in touch_files(Some(TouchChoice::Draw)) {
+            assert!(
+                text.contains("static override readonly touch = \"draw\";"),
+                "{framework:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_wrapper_passes_touch_to_the_element() {
+        for (framework, text) in touch_files(None) {
+            if framework.is_some() {
+                assert!(text.contains("\"scroll\" | \"draw\""), "{framework:?}");
+                assert!(text.contains("touch"), "{framework:?}");
+            }
+        }
     }
 
     #[test]

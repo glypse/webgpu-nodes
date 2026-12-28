@@ -56,6 +56,7 @@ impl KernelIo for Kernel {
             Self::Declare => return resolved.iter().map(|i| i.id.clone()).collect(),
             Self::Reroute => &["in"],
             Self::UvToTexel => &["uv", "size"],
+            Self::DeadZone => &["stick", "zone"],
         };
         ids.iter().map(|id| (*id).to_owned()).collect()
     }

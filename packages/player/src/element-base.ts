@@ -26,6 +26,13 @@ export type { PropsSchema };
 
 const RENDERERS: readonly ShaderRenderer[] = ["auto", "webgpu", "webgl2"];
 
+/**
+ * What a finger that starts on the canvas does: `scroll` leaves the page's scrolling alone, which
+ * ends the finger (`pointercancel`) as the page starts to scroll; `draw` keeps it, so the
+ * project gets every move and the page doesn't scroll from the canvas.
+ */
+export type TouchChoice = "scroll" | "draw";
+
 /** A positive number from an attribute's text, or `undefined` when it isn't one. */
 function positive(text: string | null): number | undefined {
 	const value = Number(text);
@@ -86,12 +93,14 @@ export abstract class ShaderElement extends HTMLElement {
 	static readonly props: PropsSchema;
 	/** The backends the element can draw with, which its entry module sets. */
 	static readonly backends: BackendMakers = {};
+	/** What `touch` is without the attribute: the export's choice. */
+	static readonly touch: TouchChoice = "scroll";
 
 	static get observedAttributes(): string[] {
 		const attributes = this.props.props
 			.filter(isLive)
 			.flatMap((prop) => (prop.attribute === undefined ? [] : [prop.attribute]));
-		return [...attributes, "renderer", "pixel-ratio", "max-pixels"];
+		return [...attributes, "renderer", "pixel-ratio", "max-pixels", "touch"];
 	}
 
 	#canvas: HTMLCanvasElement;
@@ -129,6 +138,7 @@ export abstract class ShaderElement extends HTMLElement {
 			:host([failed]) slot { display: block; }
 		</style><canvas part="canvas"></canvas><slot></slot>`;
 		this.#canvas = root.querySelector("canvas") ?? document.createElement("canvas");
+		this.#applyTouch();
 		ShaderElement.#installProps(new.target);
 	}
 
@@ -160,6 +170,27 @@ export abstract class ShaderElement extends HTMLElement {
 	set maxPixels(value: number | undefined) {
 		if (value === undefined) this.removeAttribute("max-pixels");
 		else this.setAttribute("max-pixels", String(value));
+	}
+
+	/**
+	 * What a finger that starts on the canvas does, from the `touch` attribute: `scroll` (the
+	 * export's choice unless it said `draw`) leaves the page's scrolling alone, `draw` stops it.
+	 * Only a project that reads Touch or the Cursor has any use for `draw`.
+	 */
+	get touch(): TouchChoice {
+		const choice = this.getAttribute("touch");
+		return choice === "scroll" || choice === "draw"
+			? choice
+			: (this.constructor as typeof ShaderElement).touch;
+	}
+
+	set touch(choice: TouchChoice | undefined) {
+		if (choice === undefined) this.removeAttribute("touch");
+		else this.setAttribute("touch", choice);
+	}
+
+	#applyTouch() {
+		this.#canvas.style.touchAction = this.touch === "draw" ? "none" : "";
 	}
 
 	/** The renderer drawing the element, once it's drawing. */
@@ -221,6 +252,10 @@ export abstract class ShaderElement extends HTMLElement {
 		}
 		if (name === "pixel-ratio" || name === "max-pixels") {
 			this.#resize();
+			return;
+		}
+		if (name === "touch") {
+			this.#applyTouch();
 			return;
 		}
 		const prop = this.#liveProp(name);
@@ -443,6 +478,7 @@ export abstract class ShaderElement extends HTMLElement {
 		canvas.part = "canvas";
 		this.#canvas.replaceWith(canvas);
 		this.#canvas = canvas;
+		this.#applyTouch();
 	}
 
 	/** Stops the session, if any, and cancels a start still waiting. */

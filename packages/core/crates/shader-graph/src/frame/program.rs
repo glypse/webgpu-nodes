@@ -21,7 +21,9 @@ use crate::graph::{GROUP_INPUT, GraphNode, NODE_GROUP, REROUTE, ROOT_ID};
 use crate::nodes::block::BLOCK_TO_FRAME;
 use crate::nodes::cpu::kernel_cpu;
 use crate::nodes::cpu::{Kernel, convert, stored_value};
-use crate::nodes::live::{CURSOR, cursor_button_name};
+use crate::nodes::live::{
+    CURSOR, DEAD_ZONE, DEVICE_INDEX, GAMEPAD, TOUCH, cursor_button_name, gamepad_button_name,
+};
 use crate::nodes::{
     BUFFER_INPUT, BUFFER_LENGTH, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL,
     is_video_metadata, registered,
@@ -1790,6 +1792,8 @@ impl<'g> FrameCompiler<'g> {
                 WgslType::F32,
             )),
             CURSOR => self.compile_cursor(handle),
+            TOUCH => self.compile_touch(instance, index, handle),
+            GAMEPAD => self.compile_gamepad(instance, index, handle),
             BUFFER_LENGTH => {
                 if !self.texture_size {
                     return None;
@@ -1907,25 +1911,129 @@ impl<'g> FrameCompiler<'g> {
         match handle {
             "position" => Some(pair(live_names::CURSOR_X, live_names::CURSOR_Y)),
             "wheel" => Some(pair(live_names::CURSOR_WHEEL_X, live_names::CURSOR_WHEEL_Y)),
-            "pixel" => {
-                // Whole texels of the canvas, as the rest of the project counts them: rows go down.
-                let position = pair(live_names::CURSOR_X, live_names::CURSOR_Y);
-                let canvas = source(FrameSource::Canvas, WgslType::Vec2f);
-                Some(self.kernel_step(
-                    Kernel::UvToTexel,
-                    [
-                        ("uv", position, WgslType::Vec2f),
-                        ("size", canvas, WgslType::Vec2f),
-                    ],
-                    ("result", WgslType::Vec2i),
-                ))
-            }
+            "pixel" => Some(self.texel_of(pair(live_names::CURSOR_X, live_names::CURSOR_Y))),
             "inside" => self.cast(Some(live(live_names::CURSOR_INSIDE)), Some(WgslType::Bool)),
             _ => {
                 let name = cursor_button_name(handle)?;
                 self.cast(Some(live(&name)), Some(WgslType::Bool))
             }
         }
+    }
+
+    /// The device a Touch or Gamepad reads: its `index` input as the node stores it, since the
+    /// input is compiled in and picks which live names the plan reads. A link into it is ignored.
+    fn device_index(&self, instance: &Rc<Instance<'g>>, node: usize, count: usize) -> usize {
+        let node = &instance.doc.nodes()[node];
+        let descriptor = instance.descriptor(node);
+        let stored = node
+            .data
+            .values
+            .get(DEVICE_INDEX)
+            .or_else(|| descriptor.default_value(DEVICE_INDEX));
+        let value = stored_value(stored, WgslType::I32)
+            .first()
+            .copied()
+            .unwrap_or(0.0);
+        (value.max(0.0) as usize).min(count - 1)
+    }
+
+    /// An output of a Touch: the finger its `index` picks, read from the live values.
+    fn compile_touch(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: usize,
+        handle: &str,
+    ) -> Option<CompiledFrameValue> {
+        let finger = self.device_index(instance, node, live_names::TOUCH_FINGERS);
+        let live = |name: &str| source(FrameSource::Live(name.to_owned()), WgslType::F32);
+        let channel = |name: &str| live(&live_names::touch(finger, name));
+        let position = || {
+            self.kernel_step(
+                Kernel::Declare,
+                [
+                    ("x", channel("x"), WgslType::F32),
+                    ("y", channel("y"), WgslType::F32),
+                ],
+                ("value", WgslType::Vec2f),
+            )
+        };
+        match handle {
+            "position" => Some(position()),
+            "pixel" => Some(self.texel_of(position())),
+            "down" | "pressed" => self.cast(Some(channel(handle)), Some(WgslType::Bool)),
+            "pressure" => Some(channel("pressure")),
+            "id" => self.cast(Some(channel("id")), Some(WgslType::I32)),
+            "count" => self.cast(Some(live(live_names::TOUCH_COUNT)), Some(WgslType::I32)),
+            _ => None,
+        }
+    }
+
+    /// An output of a Gamepad: the one its `index` picks, read from the live values.
+    fn compile_gamepad(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: usize,
+        handle: &str,
+    ) -> Option<CompiledFrameValue> {
+        let pad = self.device_index(instance, node, live_names::GAMEPADS);
+        let channel = |name: &str| {
+            source(
+                FrameSource::Live(live_names::gamepad(pad, name)),
+                WgslType::F32,
+            )
+        };
+        let pair = |x: &str, y: &str| {
+            self.kernel_step(
+                Kernel::Declare,
+                [
+                    ("x", channel(x), WgslType::F32),
+                    ("y", channel(y), WgslType::F32),
+                ],
+                ("value", WgslType::Vec2f),
+            )
+        };
+        // The pad gives a stick as it reads, and the node's dead zone shapes it.
+        let stick = |side: &str| {
+            let raw = pair(&format!("{side}.x"), &format!("{side}.y"));
+            let zone = self.input(instance, node, DEAD_ZONE)?;
+            Some(self.kernel_step(
+                Kernel::DeadZone,
+                [
+                    ("stick", raw, WgslType::Vec2f),
+                    ("zone", zone, WgslType::F32),
+                ],
+                ("result", WgslType::Vec2f),
+            ))
+        };
+        match handle {
+            "connected" => self.cast(Some(channel("connected")), Some(WgslType::Bool)),
+            "left_stick" => stick("left"),
+            "right_stick" => stick("right"),
+            "left_trigger" => Some(channel("trigger.left")),
+            "right_trigger" => Some(channel("trigger.right")),
+            "dpad" => Some(pair("dpad.x", "dpad.y")),
+            _ => {
+                let name = gamepad_button_name(pad, handle)?;
+                self.cast(
+                    Some(source(FrameSource::Live(name), WgslType::F32)),
+                    Some(WgslType::Bool),
+                )
+            }
+        }
+    }
+
+    /// The whole texels of the canvas a UV position falls on, as the rest of the project counts
+    /// them: rows go down.
+    fn texel_of(&self, position: CompiledFrameValue) -> CompiledFrameValue {
+        let canvas = source(FrameSource::Canvas, WgslType::Vec2f);
+        self.kernel_step(
+            Kernel::UvToTexel,
+            [
+                ("uv", position, WgslType::Vec2f),
+                ("size", canvas, WgslType::Vec2f),
+            ],
+            ("result", WgslType::Vec2i),
+        )
     }
 
     /// A step that applies `kernel` to `inputs`, as a node of its own would, and its output.

@@ -22,6 +22,7 @@ const WRAPPER_NAMES: &[&str] = &[
     "renderer",
     "style",
     "time",
+    "touch",
 ];
 
 /// A prop of the component: its name, its Vue constructor, its type (valid in TypeScript and
@@ -94,6 +95,13 @@ pub(super) fn source(
             ty: "\"auto\" | \"webgpu\" | \"webgl2\"".to_owned(),
             default: Some("\"auto\"".to_owned()),
             doc: "The renderer asked for: `auto` when absent.".to_owned(),
+        },
+        Input {
+            name: "touch".to_owned(),
+            ctor: "String",
+            ty: "\"scroll\" | \"draw\"".to_owned(),
+            default: None,
+            doc: "What a finger that starts on the canvas does: `scroll` leaves the page's scrolling alone, and the browser ends the finger when the page starts to scroll; `draw` gives the canvas every move and stops the page scrolling from it. The export's choice when absent. Only a project that reads Touch or the Cursor has any use for it.".to_owned(),
         },
     ]);
     // `time` seeks rather than being a property of the element.

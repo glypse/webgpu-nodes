@@ -623,6 +623,7 @@ mod tests {
                     language: Language::Typescript,
                     mode: ExportMode::Npm,
                     framework: None,
+                    touch: None,
                 };
                 let export = match model.export_project(&options) {
                     Ok(export) => export,

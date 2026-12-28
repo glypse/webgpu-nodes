@@ -60,6 +60,31 @@ pub enum ExportMode {
     Inline,
 }
 
+/// What a finger that starts on the component's canvas does. Only a project that reads Touch or
+/// the Cursor has any use for `draw`.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    ts_rs::TS,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum TouchChoice {
+    /// The page keeps scrolling from the canvas: the browser ends the finger (`pointercancel`)
+    /// when it starts to scroll.
+    #[default]
+    Scroll,
+    /// The canvas gets every move of a finger, and the page doesn't scroll from it
+    /// (`touch-action: none`).
+    Draw,
+}
+
 #[derive(Clone, Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExportOptions {
@@ -72,6 +97,11 @@ pub struct ExportOptions {
     /// The framework the export also writes a component for, over the element: its wrapper file
     /// is beside the element. Absent, the export writes the element alone.
     pub framework: Option<Framework>,
+    /// What a finger on the canvas does, the element's `touch` unless the page sets the
+    /// attribute: `scroll` when absent.
+    #[serde(default)]
+    #[ts(optional)]
+    pub touch: Option<TouchChoice>,
 }
 
 /// The file the project's data is written to, beside the element.
@@ -323,7 +353,18 @@ pub fn export(
             }),
         ),
     };
-    let element_ts = element::source(tag, &class, &props, &core, &assets, typed, &entry)?;
+    let element_ts = element::source(
+        tag,
+        &class,
+        &props,
+        &core,
+        &assets,
+        typed,
+        &element::Entry {
+            module: &entry,
+            touch: options.touch.unwrap_or_default(),
+        },
+    )?;
     let wrapper = match (options.framework, wrapper_file) {
         (Some(framework), Some(path)) => {
             let text = match framework {
@@ -537,6 +578,7 @@ mod tests {
             language,
             mode: ExportMode::Npm,
             framework,
+            touch: None,
         })
     }
 

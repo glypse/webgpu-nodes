@@ -26,6 +26,7 @@ const WRAPPER_NAMES: &[&str] = &[
     "renderer",
     "seek",
     "time",
+    "touch",
 ];
 
 /// The playback props and the event the wrapper takes beside the project's props, each
@@ -54,6 +55,12 @@ const PLAYBACK: &[(&str, &str, &str, &str)] = &[
         "\"auto\" | \"webgpu\" | \"webgl2\"",
         "The renderer asked for: `auto` when absent.",
         "\"auto\"",
+    ),
+    (
+        "touch",
+        "\"scroll\" | \"draw\"",
+        "What a finger that starts on the canvas does: `scroll` leaves the page's scrolling alone, and the browser ends the finger when the page starts to scroll; `draw` gives the canvas every move and stops the page scrolling from it. The export's choice when absent. Only a project that reads Touch or the Cursor has any use for it.",
+        "undefined",
     ),
 ];
 

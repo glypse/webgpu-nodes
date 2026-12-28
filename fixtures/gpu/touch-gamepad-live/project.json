@@ -1,0 +1,202 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "touch",
+					"type": "touch",
+					"data": {
+						"values": {
+							"index": 2
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "pad",
+					"type": "gamepad",
+					"data": {
+						"values": {
+							"index": 1,
+							"dead_zone": 0.2
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "touch_split",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "stick_split",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "alpha",
+					"type": "switch",
+					"data": {
+						"values": {
+							"false": 0.5,
+							"true": 1
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "color",
+					"type": "declare",
+					"data": {
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "touch",
+					"target": "touch_split",
+					"sourceHandle": "position",
+					"targetHandle": "v"
+				},
+				{
+					"id": "1",
+					"source": "pad",
+					"target": "stick_split",
+					"sourceHandle": "left_stick",
+					"targetHandle": "v"
+				},
+				{
+					"id": "2",
+					"source": "pad",
+					"target": "alpha",
+					"sourceHandle": "south",
+					"targetHandle": "condition"
+				},
+				{
+					"id": "3",
+					"source": "touch_split",
+					"target": "color",
+					"sourceHandle": "x",
+					"targetHandle": "x"
+				},
+				{
+					"id": "4",
+					"source": "stick_split",
+					"target": "color",
+					"sourceHandle": "x",
+					"targetHandle": "y"
+				},
+				{
+					"id": "5",
+					"source": "touch",
+					"target": "color",
+					"sourceHandle": "pressure",
+					"targetHandle": "z"
+				},
+				{
+					"id": "6",
+					"source": "alpha",
+					"target": "color",
+					"sourceHandle": "result",
+					"targetHandle": "w"
+				},
+				{
+					"id": "7",
+					"source": "color",
+					"target": "out",
+					"sourceHandle": "value",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

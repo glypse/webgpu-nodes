@@ -300,6 +300,7 @@ fn prop_names_are_camel_case_unique_and_avoid_the_playback_members() {
         "Playing now",
         "Pixel ratio",
         "Max pixels",
+        "Touch",
         "Drawn with",
     ];
     for label in labels {
@@ -327,6 +328,7 @@ fn prop_names_are_camel_case_unique_and_avoid_the_playback_members() {
             "playingNow",
             "pixelRatio2",
             "maxPixels2",
+            "touch2",
             "drawnWith2",
         ]
     );

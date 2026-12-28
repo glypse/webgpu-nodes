@@ -11,13 +11,14 @@ use crate::graph::{GROUP_INPUT, GraphProject};
 use crate::types::{EnumVariant, GroupHandleDef, HandleType, InputValue, ScalarKind, WgslType};
 
 /// Names the player's own members take, which a prop can't shadow.
-const RESERVED: [&str; 9] = [
+const RESERVED: [&str; 10] = [
     "playing",
     "time",
     "renderer",
     "drawnWith",
     "pixelRatio",
     "maxPixels",
+    "touch",
     "play",
     "pause",
     "seek",

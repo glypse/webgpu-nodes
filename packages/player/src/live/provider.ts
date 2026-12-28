@@ -1,5 +1,7 @@
 import type { LiveValueSource } from "../core";
 import { type CursorEnv, CursorProvider } from "./cursor";
+import { type GamepadEnv, GamepadProvider } from "./gamepad";
+import { TouchProvider } from "./touch";
 
 /**
  * Measures one device for a plan's live values (`frame-ir`'s `live.rs` names them and says what
@@ -31,7 +33,22 @@ export type LiveHost = {
 	changed: () => void;
 	/** The window and layout the providers listen to and measure by: the page's, unless a test says. */
 	env?: CursorEnv;
+	/** The gamepads and display a gamepad is read from: the page's, unless a test says. */
+	gamepads?: GamepadEnv;
+	/**
+	 * Whether a paused project is watched for changes at the display's rate, which only a gamepad
+	 * needs (a pointer's events arrive by themselves). Off by default.
+	 */
+	pollPaused?: boolean;
+	/**
+	 * Told why a device the plan reads gives nothing (a gamepad nobody has pressed a button on yet),
+	 * and with `undefined` once it does. Not called when there is nothing to say; an export has none.
+	 */
+	notice?: (notice: LiveNotice | undefined) => void;
 };
+
+/** Why a device gives nothing, for the host to show. */
+export type LiveNotice = { title: string; message: string };
 
 /** The providers of the devices a plan's live names belong to, behind one source. */
 export type LiveInputs = {
@@ -52,6 +69,10 @@ export function startLiveInputs(names: readonly string[], host: LiveHost): LiveI
 	const providers: LiveProvider[] = [];
 	const cursor = names.filter((name) => name.startsWith("cursor."));
 	if (cursor.length > 0) providers.push(new CursorProvider(cursor, host));
+	const touch = names.filter((name) => name.startsWith("touch."));
+	if (touch.length > 0) providers.push(new TouchProvider(touch, host));
+	const gamepad = names.filter((name) => name.startsWith("gamepad."));
+	if (gamepad.length > 0) providers.push(new GamepadProvider(gamepad, host));
 	if (providers.length === 0) return undefined;
 	const inputs: LiveInputs = {
 		running: true,
@@ -63,6 +84,8 @@ export function startLiveInputs(names: readonly string[], host: LiveHost): LiveI
 			return undefined;
 		},
 		advance: (frame, playing) => {
+			// A frame that was due before the stop still draws, with the last values.
+			if (!inputs.running) return;
 			for (const provider of providers) provider.advance(frame, playing);
 		},
 		stop: () => {

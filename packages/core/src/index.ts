@@ -52,6 +52,7 @@ export type { ExportMode } from "./generated/ExportMode";
 export type { InlinePlayer } from "./generated/InlinePlayer";
 export type { Language } from "./generated/Language";
 export type { Renderer } from "./generated/Renderer";
+export type { TouchChoice } from "./generated/TouchChoice";
 export type { NodePath } from "./generated/NodePath";
 export type { Point } from "./generated/Point";
 export type { Prop } from "./generated/Prop";

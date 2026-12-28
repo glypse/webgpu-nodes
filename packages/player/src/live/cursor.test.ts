@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { type CursorBox, type CursorEnv, MAX_QUEUED } from "./cursor";
+import type { CursorBox, CursorEnv } from "./cursor";
 import { startLiveInputs } from "./provider";
+import { MAX_QUEUED } from "./queue";
 
 const ALL = [
 	"cursor.x",
@@ -10,7 +11,7 @@ const ALL = [
 	"cursor.wheel.x",
 	"cursor.wheel.y",
 	...["left", "middle", "right"].flatMap((button) =>
-		["down", "pressed", "released"].map((state) => `cursor.${button}.${state}`),
+		["down", "pressed"].map((state) => `cursor.${button}.${state}`),
 	),
 ];
 
@@ -103,7 +104,7 @@ function setup(names: readonly string[] = ALL) {
 	};
 }
 
-const LEFT = ["cursor.left.down", "cursor.left.pressed", "cursor.left.released"];
+const LEFT = ["cursor.left.down", "cursor.left.pressed"];
 
 describe("the cursor provider", () => {
 	test("a plan that reads no live value has no provider and no listener", () => {
@@ -127,7 +128,7 @@ describe("the cursor provider", () => {
 	test("values are undefined, so defaults, until the pointer is seen", () => {
 		const page = setup();
 		expect(page.next("cursor.x", "cursor.y")).toEqual([undefined, undefined]);
-		expect(page.read("cursor.inside", ...LEFT)).toEqual([0, 0, 0, 0]);
+		expect(page.read("cursor.inside", ...LEFT)).toEqual([0, 0, 0]);
 	});
 
 	test("the position is UV of the canvas' box, y up, and not clamped", () => {
@@ -181,21 +182,21 @@ describe("the cursor provider", () => {
 		expect(page.next("cursor.x", "cursor.inside")).toEqual([0.75, 1]);
 		page.pointer("pointermove", { x: 1000, y: 150, buttons: 1 });
 		page.pointer("pointerup", { x: 1000, y: 150 });
-		const [kept, outside, up] = page.next("cursor.x", "cursor.inside", "cursor.left.released");
+		const [kept, outside, lifted] = page.next("cursor.x", "cursor.inside", "cursor.left.down");
 		expect(kept).toBeCloseTo(2.25);
 		expect(outside).toBe(0);
-		expect(up).toBe(1);
+		expect(lifted).toBe(0);
 		page.pointer("pointermove", { x: 400, y: 150 });
 		expect(page.next("cursor.x", "cursor.inside")).toEqual([0.75, 1]);
 	});
 
-	test("a press and release within one frame show as down and pressed, then as released", () => {
+	test("a press and release within one frame show as down and pressed, then with nothing down", () => {
 		const page = setup();
 		page.pointer("pointerdown", { x: 300, y: 150, buttons: 1 });
 		page.pointer("pointerup", { x: 300, y: 150 });
-		expect(page.next(...LEFT)).toEqual([1, 1, 0]);
-		expect(page.next(...LEFT)).toEqual([0, 0, 1]);
-		expect(page.next(...LEFT)).toEqual([0, 0, 0]);
+		expect(page.next(...LEFT)).toEqual([1, 1]);
+		expect(page.next(...LEFT)).toEqual([0, 0]);
+		expect(page.next(...LEFT)).toEqual([0, 0]);
 	});
 
 	test("two quick clicks between frames are two presses, one after the other", () => {
@@ -204,32 +205,32 @@ describe("the cursor provider", () => {
 			page.pointer("pointerdown", { x: 300, y: 150, buttons: 1 });
 			page.pointer("pointerup", { x: 300, y: 150 });
 		}
-		expect(page.next(...LEFT)).toEqual([1, 1, 0]);
-		expect(page.next(...LEFT)).toEqual([0, 0, 1]);
-		expect(page.next(...LEFT)).toEqual([1, 1, 0]);
-		expect(page.next(...LEFT)).toEqual([0, 0, 1]);
-		expect(page.next(...LEFT)).toEqual([0, 0, 0]);
+		expect(page.next(...LEFT)).toEqual([1, 1]);
+		expect(page.next(...LEFT)).toEqual([0, 0]);
+		expect(page.next(...LEFT)).toEqual([1, 1]);
+		expect(page.next(...LEFT)).toEqual([0, 0]);
+		expect(page.next(...LEFT)).toEqual([0, 0]);
 	});
 
 	test("a held button stays down over frames and is pressed on one only", () => {
 		const page = setup();
 		page.pointer("pointerdown", { x: 300, y: 150, buttons: 1 });
-		expect(page.next(...LEFT)).toEqual([1, 1, 0]);
-		expect(page.next(...LEFT)).toEqual([1, 0, 0]);
-		expect(page.next(...LEFT)).toEqual([1, 0, 0]);
+		expect(page.next(...LEFT)).toEqual([1, 1]);
+		expect(page.next(...LEFT)).toEqual([1, 0]);
+		expect(page.next(...LEFT)).toEqual([1, 0]);
 		page.pointer("pointerup", { x: 300, y: 150 });
-		expect(page.next(...LEFT)).toEqual([0, 0, 1]);
+		expect(page.next(...LEFT)).toEqual([0, 0]);
 	});
 
 	test("a button pressed while another is held comes as a move with buttons, and is told apart", () => {
 		const page = setup();
-		const right = ["cursor.right.down", "cursor.right.pressed", "cursor.right.released"];
+		const right = ["cursor.right.down", "cursor.right.pressed"];
 		page.pointer("pointerdown", { x: 300, y: 150, buttons: 1 });
 		page.next();
 		page.pointer("pointermove", { x: 300, y: 150, buttons: 3 });
-		expect(page.next(...LEFT, ...right)).toEqual([1, 0, 0, 1, 1, 0]);
+		expect(page.next(...LEFT, ...right)).toEqual([1, 0, 1, 1]);
 		page.pointer("pointermove", { x: 300, y: 150, buttons: 1 });
-		expect(page.next(...LEFT, ...right)).toEqual([1, 0, 0, 0, 0, 1]);
+		expect(page.next(...LEFT, ...right)).toEqual([1, 0, 0, 0]);
 		page.pointer("pointermove", { x: 300, y: 150, buttons: 5 });
 		expect(page.next("cursor.middle.down", "cursor.middle.pressed")).toEqual([1, 1]);
 	});
@@ -239,21 +240,21 @@ describe("the cursor provider", () => {
 		page.pointer("pointerdown", { x: 300, y: 150, buttons: 3 });
 		page.next();
 		page.pointer("pointercancel", { x: 300, y: 150 });
-		expect(page.next(...LEFT, "cursor.right.released")).toEqual([0, 0, 1, 1]);
+		expect(page.next(...LEFT, "cursor.right.down")).toEqual([0, 0, 0]);
 		page.pointer("pointerdown", { x: 300, y: 150, buttons: 1 });
 		page.next();
 		page.blur();
-		expect(page.next(...LEFT)).toEqual([0, 0, 1]);
+		expect(page.next(...LEFT)).toEqual([0, 0]);
 		// A second blur has nothing to release.
 		page.blur();
-		expect(page.next(...LEFT)).toEqual([0, 0, 0]);
+		expect(page.next(...LEFT)).toEqual([0, 0]);
 	});
 
 	test("only the primary pointer counts", () => {
 		const page = setup();
 		page.pointer("pointermove", { x: 300, y: 150 });
 		page.pointer("pointerdown", { x: 400, y: 200, buttons: 1, primary: false });
-		expect(page.next("cursor.x", ...LEFT)).toEqual([0.5, 0, 0, 0]);
+		expect(page.next("cursor.x", ...LEFT)).toEqual([0.5, 0, 0]);
 	});
 
 	test("a finger is inside only while it touches", () => {
@@ -261,7 +262,7 @@ describe("the cursor provider", () => {
 		page.pointer("pointerdown", { x: 300, y: 150, buttons: 1, kind: "touch" });
 		expect(page.next("cursor.inside", "cursor.left.down")).toEqual([1, 1]);
 		page.pointer("pointerup", { x: 300, y: 150, kind: "touch" });
-		expect(page.next("cursor.inside", "cursor.left.released", "cursor.x")).toEqual([0, 1, 0.5]);
+		expect(page.next("cursor.inside", "cursor.left.down", "cursor.x")).toEqual([0, 0, 0.5]);
 	});
 
 	test("the wheel sums between frames, in canvas pixels with y up, and is 0 after", () => {
@@ -277,16 +278,16 @@ describe("the cursor provider", () => {
 		const page = setup();
 		page.wheel(4, -10, 0, { x: 20, y: 100 });
 		page.pointer("pointerdown", { x: 20, y: 100, buttons: 1 });
-		expect(page.next(...LEFT, "cursor.wheel.y")).toEqual([0, 0, 0, 0]);
+		expect(page.next(...LEFT, "cursor.wheel.y")).toEqual([0, 0, 0]);
 		// Dragged onto the canvas, it is still the page's; a button pressed there counts.
 		page.pointer("pointermove", { x: 300, y: 100, buttons: 1 });
-		expect(page.next(...LEFT)).toEqual([0, 0, 0]);
+		expect(page.next(...LEFT)).toEqual([0, 0]);
 		page.pointer("pointermove", { x: 300, y: 100, buttons: 3 });
-		expect(page.next(...LEFT, "cursor.right.pressed")).toEqual([0, 0, 0, 1]);
+		expect(page.next(...LEFT, "cursor.right.pressed")).toEqual([0, 0, 1]);
 		page.pointer("pointerup", { x: 300, y: 100, buttons: 0 });
-		expect(page.next(...LEFT, "cursor.right.released")).toEqual([0, 0, 0, 1]);
+		expect(page.next(...LEFT, "cursor.right.down")).toEqual([0, 0, 0]);
 		page.pointer("pointerdown", { x: 300, y: 100, buttons: 1 });
-		expect(page.next(...LEFT)).toEqual([1, 1, 0]);
+		expect(page.next(...LEFT)).toEqual([1, 1]);
 	});
 
 	test("wheel lines and pages are pixels too", () => {
@@ -317,20 +318,20 @@ describe("the cursor provider", () => {
 		page.pointer("pointerdown", { x: 300, y: 150, buttons: 1 });
 		page.pointer("pointerup", { x: 300, y: 150 });
 		page.inputs?.advance(7, true);
-		expect(page.read(...LEFT)).toEqual([1, 1, 0]);
+		expect(page.read(...LEFT)).toEqual([1, 1]);
 		// The same frame drawn again, by a resize or for a second renderer, playing or not.
 		page.inputs?.advance(7, true);
 		page.inputs?.advance(7, false);
-		expect(page.read(...LEFT)).toEqual([1, 1, 0]);
+		expect(page.read(...LEFT)).toEqual([1, 1]);
 		// A pointer that moved meanwhile doesn't change a playing frame drawn again.
 		page.pointer("pointermove", { x: 310, y: 150 });
 		page.inputs?.advance(7, true);
-		expect(page.read(...LEFT, "cursor.x")).toEqual([1, 1, 0, 0.5]);
+		expect(page.read(...LEFT, "cursor.x")).toEqual([1, 1, 0.5]);
 		// Paused, it does, and the next change in the queue shows with it.
 		page.inputs?.advance(7, false);
-		expect(page.read(...LEFT, "cursor.x")).toEqual([0, 0, 1, 0.525]);
+		expect(page.read(...LEFT, "cursor.x")).toEqual([0, 0, 0.525]);
 		page.inputs?.advance(7, false);
-		expect(page.read(...LEFT)).toEqual([0, 0, 0]);
+		expect(page.read(...LEFT)).toEqual([0, 0]);
 	});
 
 	test("a paused project is told of a change to what it reads, until every change has shown and gone", () => {
@@ -384,17 +385,20 @@ describe("the cursor provider", () => {
 			page.pointer("pointerup", { x: 300, y: 150 });
 		}
 		let presses = 0;
+		let releases = 0;
 		let last = 0;
 		for (let i = 0; i < MAX_QUEUED * 6; i++) {
-			const [down, pressed, released] = page.next(...LEFT);
+			const [down, pressed] = page.next(...LEFT);
 			if (pressed === 1) {
 				presses += 1;
 				expect(last).not.toBe(1);
 			}
-			if (released === 1) expect(last).toBe(1);
+			// A release shows as the button going up, after a frame it was down.
+			if (last === 1 && down === 0) releases += 1;
 			last = down ?? 0;
 		}
 		expect(presses).toBe(MAX_QUEUED / 2);
+		expect(releases).toBe(presses);
 		expect(last).toBe(0);
 	});
 });

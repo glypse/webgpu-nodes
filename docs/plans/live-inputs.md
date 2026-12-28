@@ -1,6 +1,6 @@
 # Live inputs: cursor, touch, gamepad, webcam and body tracking
 
-Status: designed 2026-12-22, not started. Don't build it before it's asked for. The decisions below were settled with the project's owner unless marked **proposed**. The library facts come from web research on that date: check them again before starting step 5.
+Status: designed 2026-12-22, being built since 2026-12-28: steps 1 and 2 are done. The decisions below were settled with the project's owner unless marked **proposed**. The library facts come from web research on that date: check them again before starting step 5.
 
 ## Goal
 
@@ -25,7 +25,7 @@ Values from the real world drive a graph: where the cursor is, what a finger or 
 
 ### Cursor and touch
 
-- **Cursor** node: `position` (UV, f32), `pixel` (i32), `inside` (bool), `down`, `pressed` and `released` for each button, wheel movement.
+- **Cursor** node: `position` (UV, f32), `pixel` (i32), `inside` (bool), `down` and `pressed` for each button, wheel movement.
 - The position isn't limited to the canvas: outside it, UV leaves 0 to 1 and pixels go negative or past the size. The provider says how far it can see. In a browser that's the window, plus drags that leave it, and the last position is kept beyond. The native app should follow the cursor everywhere.
 - **Touch** node: a finger by index, with its position, `down`, pressure and an id kept while it touches. Also the number of fingers.
 - `touch-action` stays `auto` unless the project reads touch, so a component doesn't stop its page from scrolling. When it does, the export offers the choice between scrolling and drawing.

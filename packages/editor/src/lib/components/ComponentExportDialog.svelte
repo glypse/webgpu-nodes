@@ -6,6 +6,7 @@
 		type Framework,
 		type Language,
 		type Renderer,
+		type TouchChoice,
 	} from "$core";
 	import { Button, Checkbox, Dialog, Input, Select, ToggleGroup } from "$theme";
 
@@ -47,6 +48,7 @@
 	let language = $state<Language>("typescript");
 	let renderers = $state<Record<Renderer, boolean>>({ webgpu: true, webgl2: false });
 	let mode = $state<ExportMode>("npm");
+	let touch = $state<TouchChoice>("scroll");
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 
@@ -54,6 +56,7 @@
 	$effect(() => {
 		if (preview.componentDialogOpen) {
 			tag = DEFAULT_TAG;
+			touch = "scroll";
 			renderers.webgl2 = !graph.compatibility().some((item) => item.target === "webgl2");
 			error = null;
 		}
@@ -65,12 +68,15 @@
 	const chosenFramework = $derived(FRAMEWORKS.find((info) => info.id === target));
 	// A framework without a JavaScript form is written in TypeScript, whatever language is chosen.
 	const javascriptAllowed = $derived(chosenFramework?.javascript ?? true);
+	/** Whether the project reads Touch or the Cursor, which is when a finger on the canvas matters. */
+	const readsPointer = $derived(preview.componentDialogOpen && preview.readsPointer());
 	const options = $derived<ExportOptions>({
 		tag,
 		renderers: chosen,
 		language: javascriptAllowed ? language : "typescript",
 		mode,
 		framework: chosenFramework?.id ?? null,
+		touch: readsPointer ? touch : "scroll",
 	});
 	const problem = $derived(exportProblem(graph, options));
 	// The incompatibilities the export would refuse: the component's, and WebGL 2's when chosen.
@@ -192,6 +198,30 @@
 					</label>
 				</div>
 			</SettingField>
+
+			{#if readsPointer}
+				<SettingField
+					label="Touch"
+					description="What a finger that starts on the component does."
+				>
+					<ToggleGroup.Root
+						type="single"
+						value={touch}
+						aria-label="Touch"
+						onValueChange={(value: string) => {
+							if (value === "scroll" || value === "draw") touch = value;
+						}}
+					>
+						<ToggleGroup.Item value="scroll">Scroll the page</ToggleGroup.Item>
+						<ToggleGroup.Item value="draw">Draw</ToggleGroup.Item>
+					</ToggleGroup.Root>
+					<p class="text-muted-foreground text-xs">
+						{touch === "scroll"
+							? "The page keeps scrolling from the component, and the browser ends a finger when the page starts to scroll."
+							: "The component gets every move of a finger, and the page doesn't scroll from it."}
+					</p>
+				</SettingField>
+			{/if}
 
 			<SettingField label="Mode">
 				<div class="flex flex-col gap-2">

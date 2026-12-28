@@ -15,6 +15,7 @@ Pane-layout edits (split, join, close, dock, and the hit tests and edge drags in
 - `evaluateFrame` in `packages/core/src/wasm/runtime.ts` holds frame values in a `Float32Array`, so a large integer (above 2^24) feeding a frame-level value is rounded there, while uniforms keep their scalar type from codegen to the GPU.
 - The `renderPlan` query's answer has no JSON Schema (`fixtures/schema/query-results.schema.json` allows anything): type codegen's wire format first.
 - A group bundle (`.wggroups`) leaves a group's colour widget and menu fields (`aliases`, `section`, `searchSection`) empty (`GroupEntry` in `shader-graph/src/graph/import_groups.rs`), so an exported library-style group loses them.
+- The desktop app's live inputs (`live-inputs.md`): the Gamepad node's values come from the `gilrs` crate there, polled once per frame while the plan reads one (`gamepad.<i>.*` by the standard mapping, y up); the app follows the cursor everywhere and has no touch of its own. `player-wgpu` takes the values from its caller until the app exists.
 
 ## MCP server and rendering
 

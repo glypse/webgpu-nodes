@@ -152,7 +152,7 @@ pub struct RenderArgs {
     pub height: u32,
     /// A project file to render instead of the open project (not saved).
     pub document: Option<String>,
-    /// Live values the host would measure, by name: `cursor.x` and `cursor.y` (the cursor in UV, y up), `cursor.inside`, `cursor.left.down` (also `pressed`, `released`, `middle`, `right`), `cursor.wheel.x`, `cursor.wheel.y`. Booleans are 0 or 1. A value left out is its default: the cursor in the centre, everything else 0.
+    /// Live values the host would measure, by name: `cursor.x` and `cursor.y` (the cursor in UV, y up), `cursor.inside`, `cursor.left.down` (also `pressed`, `middle`, `right`), `cursor.wheel.x`, `cursor.wheel.y`. Booleans are 0 or 1. A value left out is its default: the cursor in the centre, everything else 0.
     pub live: Option<std::collections::HashMap<String, f64>>,
 }
 
@@ -166,6 +166,8 @@ pub struct ExportComponentArgs {
     pub name: String,
     /// A framework wrapper written beside the element. Omit for the element alone.
     pub framework: Option<shader_graph::export::Framework>,
+    /// What a finger on the canvas does when the project reads Touch or the Cursor: "scroll" (default) leaves the page's scrolling alone, and the browser ends the finger when the page starts to scroll; "draw" gives the canvas every move and stops the page scrolling from it.
+    pub touch: Option<shader_graph::export::TouchChoice>,
     /// "npm" (default): the element imports the player from its package. "inline" isn't available in this server.
     pub mode: Option<shader_graph::export::ExportMode>,
     /// Renderers the element supports: "webgpu", "webgl2". Default ["webgpu"].
@@ -436,6 +438,7 @@ impl Server {
                 .unwrap_or(shader_graph::export::Language::Typescript),
             mode: args.mode.unwrap_or(shader_graph::export::ExportMode::Npm),
             framework: args.framework,
+            touch: args.touch,
         };
         let out_dir = std::path::PathBuf::from(args.out_dir);
         let result = self

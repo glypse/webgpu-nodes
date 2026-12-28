@@ -1,4 +1,5 @@
 import type { LiveHost, LiveProvider } from "./provider";
+import { ChangeQueue } from "./queue";
 
 /** The canvas' picture as it is laid out in the page, in client pixels. */
 export type CursorBox = { left: number; top: number; width: number; height: number };
@@ -21,14 +22,7 @@ const BUTTONS = [
 ] as const;
 
 /** What a button reports, as the last part of its live name. */
-const STATES = ["down", "pressed", "released"] as const;
-
-/**
- * The most button changes kept per button while the project draws nothing (paused, or off screen).
- * Past it the two oldest go: changes alternate, so what's left still does, and a drawing project
- * sees the latest ones.
- */
-export const MAX_QUEUED = 64;
+const STATES = ["down", "pressed"] as const;
 
 /** Pixels a wheel "line" and "page" step stands for, when the browser reports them. */
 const LINE_PIXELS = 16;
@@ -80,7 +74,8 @@ function pageBox(canvas: HTMLCanvasElement): CursorBox | undefined {
 	return box;
 }
 
-const pageEnv = (): CursorEnv => ({
+/** The page's own window and layout. */
+export const pageEnv = (): CursorEnv => ({
 	target: window,
 	size: () => ({ width: window.innerWidth, height: window.innerHeight }),
 	box: pageBox,
@@ -95,7 +90,6 @@ type Frame = {
 	wheelY: number;
 	down: number[];
 	pressed: number[];
-	released: number[];
 };
 
 /**
@@ -106,8 +100,8 @@ type Frame = {
  * page does: the page's own use of the pointer is untouched, and nothing is captured.
  *
  * A button change is queued as it happens and shows on the frames that follow, one for each
- * button at most: a press and release within a frame show as `down` and `pressed`, then as
- * `released`; two clicks between frames show as two presses, in order.
+ * button at most: a press and release within a frame show as `down` and `pressed` on one frame and
+ * not down on the next; two clicks between frames show as two presses, in order.
  */
 export class CursorProvider implements LiveProvider {
 	readonly #canvas: LiveHost["canvas"];
@@ -127,7 +121,7 @@ export class CursorProvider implements LiveProvider {
 	/** The buttons held that were pressed elsewhere, on the page's own content, which don't count. */
 	#elsewhere = 0;
 	/** The changes of each button not shown yet: `true` for a press, `false` for a release. */
-	readonly #queues: boolean[][] = BUTTONS.map(() => []);
+	readonly #queues = BUTTONS.map(() => new ChangeQueue<boolean>());
 	/** The buttons the last frame showed as down. */
 	readonly #shownDown = BUTTONS.map(() => false);
 	/** Wheel movement since the last frame, in client pixels, y up. */
@@ -142,7 +136,6 @@ export class CursorProvider implements LiveProvider {
 		wheelY: 0,
 		down: [0, 0, 0],
 		pressed: [0, 0, 0],
-		released: [0, 0, 0],
 	};
 	readonly #listening: [string, EventListener][] = [];
 
@@ -212,7 +205,6 @@ export class CursorProvider implements LiveProvider {
 			if (change !== undefined) this.#shownDown[i] = change;
 			shown.down[i] = this.#shownDown[i] ? 1 : 0;
 			shown.pressed[i] = change === true ? 1 : 0;
-			shown.released[i] = change === false ? 1 : 0;
 			more ||= change !== undefined || queue.length > 0;
 		}
 		// A paused project draws once more for each change still queued, and once more after the last:
@@ -225,7 +217,7 @@ export class CursorProvider implements LiveProvider {
 			this.#env.target.removeEventListener(type, handler, { capture: true });
 		}
 		this.#listening.length = 0;
-		for (const queue of this.#queues) queue.length = 0;
+		for (const queue of this.#queues) queue.clear();
 	}
 
 	#boxNow(): CursorBox | undefined {
@@ -323,9 +315,7 @@ export class CursorProvider implements LiveProvider {
 			const is = (mask & bit) !== 0;
 			if (was === is) continue;
 			changed = true;
-			const queue = this.#queues[i];
-			queue?.push(is);
-			if (queue && queue.length > MAX_QUEUED) queue.splice(0, 2);
+			this.#queues[i]?.push(is);
 		}
 		this.#mask = mask;
 		return changed;

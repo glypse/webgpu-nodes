@@ -234,6 +234,7 @@ fn the_printed_exports_are_as_recorded() {
                 language,
                 mode: ExportMode::Npm,
                 framework,
+                touch: None,
             })
             .expect("exports");
         let files: BTreeMap<String, String> = export
