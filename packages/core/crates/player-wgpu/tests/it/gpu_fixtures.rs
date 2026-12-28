@@ -9,6 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
+use std::time::Instant;
 
 use player_core::player::{ColourSpace, FrameInputs, Player, Present, PresentTo};
 use player_plan::Format;
@@ -184,6 +185,46 @@ fn gpu_fixtures() {
     run_suite(&editor_options(), "");
 }
 
+/// Writes what `tools/check-test-times.ts` prints after the run when the run's end only waited
+/// for a few fixtures: more than 5 s and 5% of the run, with `WORKERS` threads. Nextest keeps
+/// no output of a passing test, so it goes to a file; no warning removes the file.
+fn report_waiting(suffix: &str, spans: &[(String, f64, f64)]) {
+    let file = repo_root()
+        .join(".nx/test-times")
+        .join(format!("gpu-fixtures{}.txt", suffix.replace(' ', "-")));
+    let _ = fs::remove_file(&file);
+    let end = spans.iter().map(|span| span.2).fold(0.0, f64::max);
+    let last_start = spans.iter().map(|span| span.1).fold(0.0, f64::max);
+    let waiting = end - last_start;
+    if waiting <= 5.0 || waiting <= 0.05 * end {
+        return;
+    }
+    let mut running: Vec<_> = spans
+        .iter()
+        .filter(|span| span.1 <= last_start && span.2 > last_start)
+        .collect();
+    running.sort_by(|a, b| b.2.total_cmp(&a.2));
+    let names: Vec<String> = running
+        .iter()
+        .map(|(name, started, ended)| {
+            format!(
+                "{name} ({:.1} s, started at {started:.1} s)",
+                ended - started
+            )
+        })
+        .collect();
+    let text = format!(
+        "the GPU fixtures{suffix}: the last {waiting:.1} s of the {end:.1} s run only waited for {} \
+         fixture{}: {}. They start longest first from the times of the last run, so this is a first \
+         run, a fixture that got slower, or one too long to split across threads.\n",
+        running.len(),
+        if running.len() == 1 { "" } else { "s" },
+        names.join(", "),
+    );
+    let _ = fs::create_dir_all(file.parent().unwrap_or(Path::new(".")));
+    let _ = fs::write(file, text);
+}
+
 /// The fixtures planned as an export plans them (`plan_options`), which the browser's
 /// exported element draws: the root's props are uniforms, and nothing else is.
 #[test]
@@ -200,12 +241,38 @@ fn run_suite(options: &ShaderOptions, suffix: &str) {
     }
     let (mut passed, mut failed, mut skipped, mut reused) = (0, 0, 0, 0);
     let mut failures = Vec::new();
-    let dirs = fixture_dirs();
+    let mut dirs = fixture_dirs();
     let gate = Gate::open();
-    let outcomes = spread(&dirs, |renderer, dir| {
-        run_fixture(renderer, dir, &gate, options, suffix)
+    let times = gpu_passes::times_dir(&repo_root());
+    let name_of = |dir: &Path| {
+        dir.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+            + suffix
+    };
+    // The longest first: the run ends when the last fixture does, and a long one started last
+    // leaves the other threads idle. A fixture with no time yet starts before them all.
+    gpu_passes::longest_first(&mut dirs, |dir| {
+        gpu_passes::drawing_seconds(&times, &name_of(dir))
+    });
+    let run_start = Instant::now();
+    let timed = spread(&dirs, |renderer, dir| {
+        let started = run_start.elapsed().as_secs_f64();
+        let outcome = run_fixture(renderer, dir, &gate, options, suffix);
+        (outcome, started, run_start.elapsed().as_secs_f64())
     })
     .expect("a renderer starts, as it did for the check");
+    let mut spans = Vec::new();
+    let mut outcomes = Vec::new();
+    for (dir, (outcome, started, ended)) in dirs.iter().zip(timed) {
+        if matches!(outcome, Ok(Outcome::Passed(_))) {
+            gpu_passes::record_drawing_seconds(&times, &name_of(dir), ended - started);
+            spans.push((name_of(dir), started, ended));
+        }
+        outcomes.push(outcome);
+    }
+    report_waiting(suffix, &spans);
     for (dir, outcome) in dirs.iter().zip(outcomes) {
         let name = dir
             .file_name()

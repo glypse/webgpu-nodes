@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "Colour, curve and ramp maths shared by the node graph and the editor widgets"
 
+[lints]
+workspace = true
+
 [dependencies]
 palette.workspace = true
 serde.workspace = true

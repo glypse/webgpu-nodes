@@ -4,7 +4,7 @@ import { defineConfig, includeIgnoreFile } from "eslint/config";
 import globals from "globals";
 import ts from "typescript-eslint";
 
-import rootConfig from "../../eslint.config";
+import rootConfig, { focusedTests } from "../../eslint.config";
 import svelteConfig from "./svelte.config";
 
 // Read from the generated union, so the rule follows the commands the core accepts. The camera
@@ -30,6 +30,7 @@ export default defineConfig(
 			"no-undef": "off",
 			"no-restricted-syntax": [
 				"error",
+				...focusedTests,
 				{
 					selector: `CallExpression[callee.type="MemberExpression"][callee.object.name!="view"][callee.property.name=/^(${COMMAND_KINDS.join("|")})$/]`,
 					// GraphView's navigation wrappers activate the area, then edit through apply().

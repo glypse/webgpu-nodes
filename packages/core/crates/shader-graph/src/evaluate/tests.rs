@@ -320,13 +320,13 @@ fn sweep_bench(id: &str) {
 }
 
 #[test]
-#[ignore]
+#[ignore = "a benchmark, run by hand in release"]
 fn voronoi_sweep_bench() {
     sweep_bench("std-fractal-voronoi");
 }
 
 #[test]
-#[ignore]
+#[ignore = "a benchmark, run by hand in release"]
 fn simpler_sweep_benches() {
     for id in [
         "std-hash",

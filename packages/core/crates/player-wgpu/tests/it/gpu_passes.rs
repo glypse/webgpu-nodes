@@ -19,6 +19,31 @@ pub fn store_dir(repo_root: &Path) -> PathBuf {
     repo_root.join(".nx/gpu-passes")
 }
 
+/// How long each fixture took to draw the last time it did, by name, in seconds: the next run
+/// starts the longest first. Never an Nx input or output either.
+pub fn times_dir(repo_root: &Path) -> PathBuf {
+    repo_root.join(".nx/gpu-times")
+}
+
+/// What `name` took last time it drew, if it has.
+pub fn drawing_seconds(dir: &Path, name: &str) -> Option<f64> {
+    fs::read_to_string(dir.join(name)).ok()?.trim().parse().ok()
+}
+
+pub fn record_drawing_seconds(dir: &Path, name: &str, seconds: f64) {
+    // Only an order depends on it: a time that can't be written is a run in the old order.
+    let _ = fs::create_dir_all(dir).and_then(|()| fs::write(dir.join(name), seconds.to_string()));
+}
+
+/// The items longest first, those with no time yet before all of them, as `seconds` gives them.
+/// The sort is stable, so equal items keep their order.
+pub fn longest_first<T>(items: &mut [T], seconds: impl Fn(&T) -> Option<f64>) {
+    items.sort_by(|a, b| {
+        let key = |item: &T| seconds(item).unwrap_or(f64::INFINITY);
+        key(b).total_cmp(&key(a))
+    });
+}
+
 pub struct Store {
     dir: PathBuf,
     all: bool,
@@ -227,6 +252,23 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("gpu-passes-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn the_longest_start_first_and_the_unknown_before_them() {
+        let mut items = vec![("a", Some(1.0)), ("b", None), ("c", Some(9.0)), ("d", None)];
+        longest_first(&mut items, |item| item.1);
+        let names: Vec<_> = items.iter().map(|item| item.0).collect();
+        assert_eq!(names, ["b", "d", "c", "a"]);
+    }
+
+    #[test]
+    fn a_drawing_time_is_read_back() {
+        let dir = scratch("times");
+        assert_eq!(drawing_seconds(&dir, "fixture"), None);
+        record_drawing_seconds(&dir, "fixture", 2.5);
+        assert_eq!(drawing_seconds(&dir, "fixture"), Some(2.5));
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

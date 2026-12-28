@@ -1549,18 +1549,27 @@ fn deleting_what_makes_calls_share_no_function_remakes_the_pass_that_calls_them(
     assert!(check(&model, "the share deleted"));
 }
 
+// Deleting a node leaves a plan reusing the earlier one as a fresh one.
+
 #[test]
-fn deleting_a_node_leaves_a_plan_reusing_the_earlier_one_as_a_fresh_one() {
-    type Session = (String, fn(&str));
-    let mut sessions: Vec<Session> = Vec::new();
-    for path in ["perf/large.json", "perf/demo.json"] {
-        sessions.push((path.to_owned(), deleting_each_node));
-        sessions.push((path.to_owned(), deleting_nodes_one_after_another));
-    }
-    for path in feature_projects() {
-        sessions.push((path, deleting_each_node));
-    }
-    on_every_core(&sessions, |(path, session)| session(path));
+fn deleting_each_node_of_the_large_project_leaves_plans_as_fresh_ones() {
+    deleting_each_node("perf/large.json");
+}
+
+#[test]
+fn deleting_nodes_of_the_large_project_one_after_another_leaves_plans_as_fresh_ones() {
+    deleting_nodes_one_after_another("perf/large.json");
+}
+
+#[test]
+fn deleting_nodes_of_the_demo_leaves_plans_as_fresh_ones() {
+    deleting_each_node("perf/demo.json");
+    deleting_nodes_one_after_another("perf/demo.json");
+}
+
+#[test]
+fn deleting_nodes_of_feature_projects_leaves_plans_as_fresh_ones() {
+    on_every_core(&feature_projects(), |path| deleting_each_node(path));
 }
 
 // ---- What a reused pass is checked against ----
@@ -1954,8 +1963,9 @@ fn the_other_checks_of_a_reused_pass_are_needed_by_sessions() {
     }
 }
 
-/// What the plans of an edit sequence made again, and of that what came out as it was.
-fn remade_in_sequence(path: &str, edits: usize) -> (usize, usize, usize) {
+/// What the plans of links made and undone one after another made again, and of that what came out
+/// as it was.
+fn remade_by_links(path: &str, edits: usize) -> (usize, usize, usize) {
     let mut model = fixture(path);
     assert!(check(&model, "the project"));
     let connections = links(&model, ROOT_ID, 60);
@@ -1970,6 +1980,14 @@ fn remade_in_sequence(path: &str, edits: usize) -> (usize, usize, usize) {
         model.undo();
         assert!(check(&model, "an undone link"));
     }
+    TALLY.with_borrow(|tally| (tally.passes, tally.remade, tally.identical))
+}
+
+/// `remade_by_links` for nodes added and linked, then nodes deleted.
+fn remade_by_nodes(path: &str, edits: usize) -> (usize, usize, usize) {
+    let mut model = fixture(path);
+    assert!(check(&model, "the project"));
+    let connections = links(&model, ROOT_ID, 60);
     let sources: Vec<String> = model
         .root()
         .nodes()
@@ -2143,20 +2161,37 @@ fn a_link_in_one_group_and_edits_in_another_keep_the_frame_uniforms() {
     remade_in_group_edits("perf/demo.json", true);
 }
 
-/// A plan after a link, a new node, an undo or a deletion makes again the passes the edit
-/// changed, and almost none it left as they were.
+/// A plan after an edit makes again the passes the edit changed, and almost none it left as they
+/// were: `most` of each. A test for each project and kind of edit, as together they take longer
+/// than the rest of the suite.
+fn remakes_at_most(
+    (passes, remade, identical): (usize, usize, usize),
+    (most_remade, most_identical): (usize, usize),
+) {
+    assert!(
+        remade <= most_remade && identical <= most_identical,
+        "of {passes} passes, {remade} were made again (at most {most_remade}), {identical} of them as they were (at most {most_identical})"
+    );
+}
+
 #[test]
-fn edits_leave_the_passes_they_did_not_change_as_they_were() {
-    for (path, edits, most_remade, most_identical) in [
-        ("perf/demo.json", 30, 60, 9),
-        ("perf/large.json", 12, 115, 9),
-    ] {
-        let (passes, remade, identical) = remade_in_sequence(path, edits);
-        assert!(
-            remade <= most_remade && identical <= most_identical,
-            "{path}: of {passes} passes, {remade} were made again (at most {most_remade}), {identical} of them as they were (at most {most_identical})"
-        );
-    }
+fn links_leave_the_passes_of_the_demo_they_did_not_change() {
+    remakes_at_most(remade_by_links("perf/demo.json", 30), (26, 2));
+}
+
+#[test]
+fn links_leave_the_passes_of_the_large_project_they_did_not_change() {
+    remakes_at_most(remade_by_links("perf/large.json", 12), (26, 0));
+}
+
+#[test]
+fn nodes_leave_the_passes_of_the_demo_they_did_not_change() {
+    remakes_at_most(remade_by_nodes("perf/demo.json", 30), (29, 7));
+}
+
+#[test]
+fn nodes_leave_the_passes_of_the_large_project_they_did_not_change() {
+    remakes_at_most(remade_by_nodes("perf/large.json", 12), (33, 0));
 }
 
 #[test]

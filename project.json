@@ -7,6 +7,16 @@
 			"inputs": ["root-sources"],
 			"options": { "command": "bun --bun tsc --noEmit -p tsconfig.json" }
 		},
+		"test": {
+			"executor": "nx:run-commands",
+			"cache": true,
+			"inputs": [
+				"root-sources",
+				"{workspaceRoot}/packages/core/.config/nextest.toml",
+				"{workspaceRoot}/packages/core/crates/**/*.rs"
+			],
+			"options": { "command": "bun test tools" }
+		},
 		"lint": {
 			"executor": "nx:run-commands",
 			"inputs": ["root-sources"],

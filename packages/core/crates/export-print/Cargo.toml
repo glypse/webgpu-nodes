@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "Prints the TypeScript and JavaScript of a component export with Oxc, on plain text. Built into the core natively and as a WebAssembly module of its own for the editor, which loads it when a component is first exported"
 
+[lints]
+workspace = true
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 

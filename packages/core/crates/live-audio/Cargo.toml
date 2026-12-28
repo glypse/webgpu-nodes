@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "The block program a live audio input runs, built as a small WebAssembly module for an AudioWorklet"
 
+[lints]
+workspace = true
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 

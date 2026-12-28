@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "Describes node groups in Rust: the builder behind the standard library and group text"
 
+[lints]
+workspace = true
+
 [dependencies]
 # No default features: the WebAssembly core leaves the layout engine and the code printer out.
 shader-graph = { path = "../shader-graph", default-features = false }

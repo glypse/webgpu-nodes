@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "WebAssembly bindings of the core for the editor and runtime"
 
+[lints]
+workspace = true
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 

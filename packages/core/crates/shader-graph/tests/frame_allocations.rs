@@ -119,7 +119,7 @@ fn frames_allocate_within_the_bound() {
 /// frames each, with time advancing by 1/60 s. Ignored by default; run with
 /// `cargo test --release -p shader-graph --test frame_allocations -- --ignored --nocapture`.
 #[test]
-#[ignore]
+#[ignore = "a timing, run by hand in release"]
 fn frame_time() {
     const TIMED: usize = 2_000;
     const RUNS: usize = 5;

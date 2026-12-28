@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "webgpu-nodes-mcp: a stdio MCP server that edits projects through the core and renders them with wgpu"
 
+[lints]
+workspace = true
+
 [[bin]]
 name = "webgpu-nodes-mcp"
 path = "src/main.rs"

@@ -12,6 +12,9 @@ inputs = [
 	"packages/core/crates/stdlib/groups/**/*",
 ]
 
+[lints]
+workspace = true
+
 [dependencies]
 group-builder = { path = "../group-builder" }
 # No default features: the WebAssembly core leaves the layout engine and the code printer out.

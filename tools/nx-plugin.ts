@@ -65,6 +65,7 @@ function testRust({ name, metadata }: CargoPackage): TargetConfiguration {
 			"{projectRoot}/**/*",
 			"^rust-src",
 			"cargo-workspace",
+			"{workspaceRoot}/tools/check-test-times.ts",
 			...(extra?.inputs ?? []).map((path) => `{workspaceRoot}/${path}`),
 			...(extra?.env ?? []).map((env) => ({ env })),
 			...(extra?.runtime ?? []).map((runtime) => ({ runtime })),
@@ -74,7 +75,8 @@ function testRust({ name, metadata }: CargoPackage): TargetConfiguration {
 			// The whole workspace is selected, then filtered: `-p` would resolve other features for
 			// shared dependencies and compile them, and every crate above them, a second time.
 			// Double quotes: Windows' cmd doesn't strip single ones.
-			command: `cargo nextest run --workspace --no-fail-fast --no-tests=pass -E "package(=${name})"`,
+			// The script runs the command, exits with its code, and prints its warnings last.
+			command: `bun ../../tools/check-test-times.ts cargo nextest run --workspace --no-fail-fast --no-tests=pass -E "package(=${name})"`,
 			cwd: CARGO_WORKSPACE,
 		},
 	};
@@ -83,7 +85,22 @@ function testRust({ name, metadata }: CargoPackage): TargetConfiguration {
 type Inputs = NonNullable<TargetConfiguration["inputs"]>;
 type AppProject = { metadata?: { uiTestInputs?: Record<string, Inputs> } };
 
-function uiTests(app: string, files: readonly string[]): Record<string, TargetConfiguration> {
+/** Under an app, ignored by Git, so it never counts as one of the app's inputs. */
+const UI_TIMES = "test-results/ui-times";
+
+/** Nx's `parallel` as nx.json sets it; a `--parallel` of a run overrides it through NX_PARALLEL. */
+function nxParallel(root: string): number {
+	const { parallel } = JSON.parse(readFileSync(resolve(root, "nx.json"), "utf8")) as {
+		parallel?: number;
+	};
+	return parallel ?? 3;
+}
+
+function uiTests(
+	root: string,
+	app: string,
+	files: readonly string[],
+): Record<string, TargetConfiguration> {
 	const project = JSON.parse(readFileSync(resolve(app, "project.json"), "utf8")) as AppProject;
 	const extra = project.metadata?.uiTestInputs ?? {};
 	const targets: Record<string, TargetConfiguration> = {};
@@ -103,10 +120,26 @@ function uiTests(app: string, files: readonly string[]): Record<string, TargetCo
 				"fixtures",
 				...(extra[name] ?? []),
 			],
-			options: { command: `bun test ./ui-tests/${basename(file)}`, cwd: "{projectRoot}" },
+			// What the run took is a declared output, so a cached run still counts with its time.
+			outputs: [`{projectRoot}/${UI_TIMES}/${name}.json`],
+			options: {
+				command: `bun ../../tools/check-test-times.ts time ${UI_TIMES}/${name}.json bun test ./ui-tests/${basename(file)}`,
+				cwd: "{projectRoot}",
+			},
 		};
 	}
-	targets["ui-test"] = { executor: "nx:noop", dependsOn: Object.keys(targets) };
+	// The files run at once, as many as Nx runs tasks at a time: one that takes more than its
+	// share bounds the run, and the warning says so. Never cached, so the warning is always printed.
+	const names = Object.keys(targets).map((target) => target.slice("ui-test-".length));
+	targets["ui-test"] = {
+		executor: "nx:run-commands",
+		cache: false,
+		dependsOn: Object.keys(targets),
+		options: {
+			command: `bun ../../tools/check-test-times.ts ui ${UI_TIMES} ${String(nxParallel(root))} ${names.join(" ")}`,
+			cwd: "{projectRoot}",
+		},
+	};
 	return targets;
 }
 
@@ -142,7 +175,13 @@ export const createNodes: CreateNodes = [
 		for (const [root, tests] of byApp) {
 			results.push([
 				tests[0] ?? root,
-				{ projects: { [root]: { targets: uiTests(resolve(workspaceRoot, root), tests) } } },
+				{
+					projects: {
+						[root]: {
+							targets: uiTests(workspaceRoot, resolve(workspaceRoot, root), tests),
+						},
+					},
+				},
 			]);
 		}
 		return results;

@@ -10,6 +10,9 @@ inputs = ["fixtures/{assets,gpu,nodes,perf}/**/*"]
 env = ["GPU_TESTS_ALL"]
 runtime = ["bun tools/os-version.ts"]
 
+[lints]
+workspace = true
+
 [dependencies]
 frame-ir = { path = "../frame-ir", features = ["serde"] }
 graph-math = { path = "../graph-math" }

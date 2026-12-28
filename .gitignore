@@ -40,6 +40,9 @@ testem.log
 
 .nx/cache
 .nx/gpu-passes
+.nx/test-times
+.nx/gpu-times
+**/test-results
 .nx/workspace-data
 .cursor/rules/nx-rules.mdc
 .github/instructions/nx.instructions.md

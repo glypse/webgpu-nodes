@@ -521,7 +521,7 @@ fn stable_values_match_recomputing_every_value() {
 /// Native time per frame of the perf projects' frame values, with every top-level
 /// reference evaluated each frame. Run with `--ignored --nocapture`.
 #[test]
-#[ignore]
+#[ignore = "a timing, run by hand in release"]
 fn frame_evaluation_time_per_frame() {
     const FRAMES: u32 = 20_000;
     for (name, text) in projects() {

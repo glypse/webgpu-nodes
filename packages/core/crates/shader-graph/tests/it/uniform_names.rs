@@ -95,10 +95,12 @@ fn models_and_replaced_projects_have_tables_of_their_own() {
     assert!(before.len() <= after.len() || !std::rc::Rc::ptr_eq(&before, &after));
 }
 
-/// A node added, read by the plan and deleted again, a thousand times over: its names are
-/// gone from the table once the table has outgrown what plans read.
+/// Nodes added, read by the plan and deleted again, over and over: their names are gone from the
+/// table once the table has outgrown what plans read.
 #[test]
 fn a_table_does_not_keep_the_names_of_deleted_nodes() {
+    /// Many at a time, as it is the names that fill the table and the plans that take the time.
+    const AT_ONCE: usize = 64;
     let mut model = fixture("perf/demo.json");
     let target = model
         .root()
@@ -111,18 +113,19 @@ fn a_table_does_not_keep_the_names_of_deleted_nodes() {
     let plan = model.render_plan(&options(&model)).expect("plans");
     let live = plan.plan.uniforms.len();
     let mut largest = 0;
-    let mut cycles = 0;
     let mut table = plan.plan.frame.names.clone();
     let mut started_over = 0;
-    while cycles < 1500 {
-        let Some(added) = model.add_node("sin", Point { x: 0.0, y: 0.0 }) else {
-            panic!("a node is added");
-        };
-        let link = Connection::new(added.clone(), "result", target.clone(), "operands");
-        if !model.connect(link) {
-            model.delete_nodes(&[added], &[]);
-            continue;
-        }
+    for _ in 0..30 {
+        let added: Vec<String> = (0..AT_ONCE)
+            .map(|_| {
+                let node = model
+                    .add_node("sin", Point { x: 0.0, y: 0.0 })
+                    .expect("a node is added");
+                let link = Connection::new(node.clone(), "result", target.clone(), "operands");
+                assert!(model.connect(link), "the node is read");
+                node
+            })
+            .collect();
         let plan = model.render_plan(&options(&model)).expect("plans");
         largest = largest.max(plan.plan.frame.names.len());
         if !std::rc::Rc::ptr_eq(&table, &plan.plan.frame.names) {
@@ -130,14 +133,13 @@ fn a_table_does_not_keep_the_names_of_deleted_nodes() {
             started_over += 1;
             is_the_plan_from_nothing(&model, "with a new table");
         }
-        model.delete_nodes(&[added], &[]);
+        model.delete_nodes(&added, &[]);
         model.render_plan(&options(&model)).expect("plans");
         model.release_retired_plan();
-        cycles += 1;
     }
     let plan = model.render_plan(&options(&model)).expect("plans");
     assert!(
-        plan.plan.frame.names.len() <= live * 2 + 1024 + 64,
+        plan.plan.frame.names.len() <= live * 2 + 1024 + 2 * AT_ONCE,
         "the table holds {} names for {live} uniforms",
         plan.plan.frame.names.len()
     );

@@ -12,6 +12,9 @@ inputs = [
 	"packages/core/crates/shader-graph/tests/**/*",
 ]
 
+[lints]
+workspace = true
+
 [dependencies]
 graph-math = { path = "../graph-math" }
 shader-graph = { path = "../shader-graph" }

@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "The executable form of a frame program: its operations, and the evaluator that runs them"
 
+[lints]
+workspace = true
+
 [features]
 # Derives postcard-friendly serde impls on the IR, for exports.
 serde = ["dep:serde"]

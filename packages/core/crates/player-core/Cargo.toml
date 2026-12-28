@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "The player's logic: the command list a frame is drawn with, built as a small WebAssembly module for exported components"
 
+[lints]
+workspace = true
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 

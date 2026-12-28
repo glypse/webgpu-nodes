@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "ELK, the automatic layout engine, on plain data: a graph in its binary form in, positions out. Built into the core natively and as a WebAssembly module of its own for the editor, which loads it when a graph is first laid out"
 
+[lints]
+workspace = true
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 

@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "The render plan as the player reads it: resources, passes, loops and blocks, by index"
 
+[lints]
+workspace = true
+
 [features]
 # Derives postcard-friendly serde impls, for exports.
 serde = ["dep:serde"]
