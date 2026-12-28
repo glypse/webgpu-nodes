@@ -26,7 +26,7 @@ fn handle(side: &[GroupHandleDef], label: &str) -> String {
 
 fn inner_var(entry: &LibraryEntry, node_type: &str) -> String {
     let nodes: Vec<_> = entry
-        .definition
+        .definition()
         .nodes()
         .iter()
         .filter(|n| n.node_type == node_type)
@@ -50,8 +50,8 @@ enum Given {
 fn wrapped(depth: usize, reroute: bool, given: Given) -> (GraphModel, String) {
     let aspect = entry("std-aspect-uv");
     let (input, output) = (
-        handle(&aspect.definition.inputs, "Coordinates"),
-        handle(&aspect.definition.outputs, "Coordinates"),
+        handle(&aspect.definition().inputs, "Coordinates"),
+        handle(&aspect.definition().outputs, "Coordinates"),
     );
     let mut definitions = Vec::new();
     let (mut inner_ref, mut inner_in, mut inner_out) =
@@ -159,8 +159,8 @@ fn noise_coordinates_takes_a_linked_value_in_place_of_the_pixels_uv() {
     // Noise Coordinates: its vector input takes the linked value in place of the pixel's uv.
     let noise = entry("std-noise-coordinates");
     let (vector, out) = (
-        handle(&noise.definition.inputs, "Vector"),
-        handle(&noise.definition.outputs, "Coordinates"),
+        handle(&noise.definition().inputs, "Vector"),
+        handle(&noise.definition().outputs, "Coordinates"),
     );
     let uv = inner_var(noise, "uv");
     let linked = model_for(

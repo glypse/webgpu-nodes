@@ -212,7 +212,7 @@ mod aspect_uv {
 
     fn var_of(node_type: &str) -> String {
         let nodes: Vec<_> = entry()
-            .definition
+            .definition()
             .nodes()
             .iter()
             .filter(|n| n.node_type == node_type)
@@ -232,9 +232,9 @@ mod aspect_uv {
         let e = entry();
         Ids {
             function: format!("group_h_{}", ident_suffix(&e.reference)),
-            uv: handle(&e.definition.inputs, "Coordinates"),
-            mode: handle(&e.definition.inputs, "Mode"),
-            out: handle(&e.definition.outputs, "Coordinates"),
+            uv: handle(&e.definition().inputs, "Coordinates"),
+            mode: handle(&e.definition().inputs, "Mode"),
+            out: handle(&e.definition().outputs, "Coordinates"),
         }
     }
 

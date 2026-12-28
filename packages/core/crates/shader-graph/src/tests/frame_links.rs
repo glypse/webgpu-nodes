@@ -439,7 +439,7 @@ fn shader_of(model: &GraphModel) -> String {
 fn nested_model(qualities: &[f64]) -> GraphModel {
     let blur = library_entry("std-gaussian-blur");
     let blur_input = |key: &str| {
-        blur.definition
+        blur.definition()
             .inputs
             .iter()
             .find(|h| h.key.as_deref() == Some(key))
@@ -448,7 +448,7 @@ fn nested_model(qualities: &[f64]) -> GraphModel {
             .clone()
     };
     let blur_output = blur
-        .definition
+        .definition()
         .outputs
         .iter()
         .find(|h| h.key.as_deref() == Some("texture"))
@@ -558,7 +558,7 @@ fn no_link_into_a_group_with_an_auto_blur_is_refused() {
 fn mixed_model(per_pixel: &[bool]) -> GraphModel {
     let blur = library_entry("std-gaussian-blur");
     let blur_input = |key: &str| {
-        blur.definition
+        blur.definition()
             .inputs
             .iter()
             .find(|h| h.key.as_deref() == Some(key))
@@ -567,7 +567,7 @@ fn mixed_model(per_pixel: &[bool]) -> GraphModel {
             .clone()
     };
     let blur_output = blur
-        .definition
+        .definition()
         .outputs
         .iter()
         .find(|h| h.key.as_deref() == Some("texture"))
@@ -676,7 +676,7 @@ fn two_instances_of_one_group_get_the_branch_of_their_own_link() {
 fn match_model(mode: f64) -> GraphModel {
     let blur = library_entry("std-gaussian-blur");
     let blur_input = |key: &str| {
-        blur.definition
+        blur.definition()
             .inputs
             .iter()
             .find(|h| h.key.as_deref() == Some(key))
@@ -685,7 +685,7 @@ fn match_model(mode: f64) -> GraphModel {
             .clone()
     };
     let blur_output = blur
-        .definition
+        .definition()
         .outputs
         .iter()
         .find(|h| h.key.as_deref() == Some("texture"))
@@ -758,7 +758,7 @@ fn a_match_picking_the_radius_decides_the_branch() {
 fn inside_model(qualities: &[f64]) -> GraphModel {
     let blur = library_entry("std-gaussian-blur");
     let blur_input = |key: &str| {
-        blur.definition
+        blur.definition()
             .inputs
             .iter()
             .find(|h| h.key.as_deref() == Some(key))
@@ -767,7 +767,7 @@ fn inside_model(qualities: &[f64]) -> GraphModel {
             .clone()
     };
     let blur_output = blur
-        .definition
+        .definition()
         .outputs
         .iter()
         .find(|h| h.key.as_deref() == Some("texture"))

@@ -34,7 +34,7 @@ fn printed(entry: &GroupEntry) -> String {
     group_as_text(
         &meta,
         &entry.definition,
-        &|r: &str| library::entry_for_ref(r).map(|e| e.definition.as_ref()),
+        &|r: &str| library::entry_for_ref(r).map(|e| e.definition().as_ref()),
         Default::default(),
         &[],
     )

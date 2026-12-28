@@ -33,7 +33,7 @@ pub fn text(spec: &GroupSpec) -> Result<String> {
     let body = group_as_text(
         &meta,
         &definition,
-        &|r: &str| library::entry_for_ref(r).map(|e| e.definition.as_ref()),
+        &|r: &str| library::entry_for_ref(r).map(|e| e.definition().as_ref()),
         Default::default(),
         &[],
     )

@@ -8,6 +8,8 @@ use serde::de::{
 };
 use serde::forward_to_deserialize_any;
 
+use std::ops::Range;
+
 use rustc_hash::FxHashMap;
 
 use crate::library_format::{
@@ -16,36 +18,69 @@ use crate::library_format::{
 };
 
 /// A string of the table: text from the bytes, or an id, written out.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Entry<'de> {
     Text(&'de str),
     Id([u8; 36]),
 }
 
-struct Table<'de> {
+/// The strings the files share.
+#[derive(Clone, Debug)]
+pub struct Table<'de> {
     entries: Vec<Entry<'de>>,
 }
 
-/// Every file of the compact form `bytes`, as `T`.
-pub fn read_all<'de, T: de::Deserialize<'de>>(bytes: &'de [u8]) -> Result<Vec<T>, Error> {
+/// The headers of a library, each with the range of its definition.
+pub type Headers<H> = Vec<(H, Range<usize>)>;
+
+/// Every file's header, as `H`, with the range of its definition in `bytes`: each file is its
+/// group's id, its header object, the length of its definition in bytes, and the definition.
+/// A definition is read on its own by `read_definition`.
+pub fn read_headers<H: de::Deserialize<'static>>(
+    bytes: &'static [u8],
+) -> Result<(Table<'static>, Headers<H>), Error> {
     let mut cursor = Cursor { data: bytes, at: 0 };
     let table = read_table(&mut cursor)?;
     let count = cursor.varint()?;
-    let mut reader = Reader {
-        table: &table,
-        cursor,
-        file: FileIds::default(),
-    };
-    let mut files = Vec::with_capacity(usize::try_from(count).unwrap_or(0));
-    for _ in 0..count {
-        let group = reader.entry()?;
-        let Entry::Text(group) = group else {
-            return Err(de::Error::custom("a group's id isn't text"));
+    let files = {
+        let mut reader = Reader {
+            table: &table,
+            cursor,
+            file: FileIds::default(),
         };
-        reader.file = FileIds::of(group);
-        files.push(T::deserialize(&mut reader)?);
-    }
-    Ok(files)
+        let mut files = Vec::with_capacity(usize::try_from(count).unwrap_or(0));
+        for _ in 0..count {
+            let Entry::Text(group) = reader.entry()? else {
+                return Err(de::Error::custom("a group's id isn't text"));
+            };
+            reader.file = FileIds::of(group);
+            let header = H::deserialize(&mut reader)?;
+            let length = reader.length()?;
+            let start = reader.cursor.at;
+            reader.cursor.take(length)?;
+            files.push((header, start..start + length));
+        }
+        files
+    };
+    Ok((table, files))
+}
+
+/// The definition of the group `group` at `range` of `bytes`, as `read_headers` gives it.
+pub fn read_definition<T: de::Deserialize<'static>>(
+    table: &Table<'static>,
+    group: &str,
+    bytes: &'static [u8],
+    range: Range<usize>,
+) -> Result<T, Error> {
+    let data = bytes
+        .get(range)
+        .ok_or_else(|| de::Error::custom("the library ends early"))?;
+    let mut reader = Reader {
+        table,
+        cursor: Cursor { data, at: 0 },
+        file: FileIds::of(group),
+    };
+    T::deserialize(&mut reader)
 }
 
 struct Cursor<'de> {
@@ -117,8 +152,8 @@ fn read_table<'de>(cursor: &mut Cursor<'de>) -> Result<Table<'de>, Error> {
 
 /// The ids of the group being read that are made from names, kept as they are made.
 #[derive(Default)]
-struct FileIds<'de> {
-    group: &'de str,
+struct FileIds {
+    group: String,
     last_node: i64,
     last_edge: i64,
     nodes: Vec<Option<[u8; 36]>>,
@@ -126,10 +161,10 @@ struct FileIds<'de> {
     named: FxHashMap<(u8, u64, u64), [u8; 36]>,
 }
 
-impl<'de> FileIds<'de> {
-    fn of(group: &'de str) -> Self {
+impl FileIds {
+    fn of(group: &str) -> Self {
         Self {
-            group,
+            group: group.to_owned(),
             last_node: -1,
             last_edge: -1,
             ..Self::default()
@@ -141,8 +176,12 @@ impl<'de> FileIds<'de> {
         if self.nodes.len() <= at {
             self.nodes.resize(at + 1, None);
         }
-        let group = self.group;
-        Ok(*self.nodes[at].get_or_insert_with(|| format::stable_id(&format::node_key(group, n))))
+        if let Some(id) = self.nodes[at] {
+            return Ok(id);
+        }
+        let id = format::stable_id(&format::node_key(&self.group, n));
+        self.nodes[at] = Some(id);
+        Ok(id)
     }
 
     fn edge(&mut self, n: u64) -> Result<[u8; 36], Error> {
@@ -150,15 +189,19 @@ impl<'de> FileIds<'de> {
         if self.edges.len() <= at {
             self.edges.resize(at + 1, None);
         }
-        let group = self.group;
-        Ok(*self.edges[at].get_or_insert_with(|| format::stable_id(&format::edge_key(group, n))))
+        if let Some(id) = self.edges[at] {
+            return Ok(id);
+        }
+        let id = format::stable_id(&format::edge_key(&self.group, n));
+        self.edges[at] = Some(id);
+        Ok(id)
     }
 }
 
 struct Reader<'t, 'de> {
     table: &'t Table<'de>,
     cursor: Cursor<'de>,
-    file: FileIds<'de>,
+    file: FileIds,
 }
 
 impl<'t, 'de> Reader<'t, 'de> {
@@ -190,9 +233,9 @@ impl<'t, 'de> Reader<'t, 'de> {
         }
         let name = if matches!(tag, REROUTE | LINK) {
             let source = self.file.node(node)?;
-            format::branch_key(self.file.group, tag, id_str(&source), &self.text(key)?)
+            format::branch_key(&self.file.group, tag, id_str(&source), &self.text(key)?)
         } else {
-            format::keyed_key(self.file.group, tag, &self.text(key)?)
+            format::keyed_key(&self.file.group, tag, &self.text(key)?)
         }
         .ok_or_else(|| de::Error::custom("an unknown kind of id"))?;
         let id = format::stable_id(&name);

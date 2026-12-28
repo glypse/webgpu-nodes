@@ -47,7 +47,7 @@ fn accepts_what_the_app_ships() {
     assert!(GraphProject::from_json(&GraphProject::default().to_json()).is_ok());
     for entry in library::entries() {
         assert_eq!(
-            document_issues(&entry.reference, &entry.definition),
+            document_issues(&entry.reference, entry.definition()),
             Vec::new()
         );
     }

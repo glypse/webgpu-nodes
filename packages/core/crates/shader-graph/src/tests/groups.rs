@@ -43,7 +43,7 @@ fn cloning_a_locked_color_group_gives_an_editable_copy_without_its_wheel() {
     );
 
     let source_ids: Vec<&str> = entry
-        .definition
+        .definition()
         .nodes()
         .iter()
         .map(|n| n.id.as_str())

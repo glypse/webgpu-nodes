@@ -356,7 +356,7 @@ fn socket(side: GroupSide, label: &str) -> String {
         .find(|e| e.id == "std-blend")
         .expect("std-blend is in the library");
     entry
-        .definition
+        .definition()
         .interface(side)
         .iter()
         .find(|h| h.label == label)

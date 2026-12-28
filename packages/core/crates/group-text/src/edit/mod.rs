@@ -342,7 +342,7 @@ fn printed_group(
     };
     let lookup = |r: &str| {
         shader_graph::library::entry_for_ref(r)
-            .map(|e| e.definition.as_ref())
+            .map(|e| e.definition().as_ref())
             .or_else(|| model.project().document(r))
     };
     group_as_text(&meta, doc, &lookup, names.clone(), model.assets())
@@ -414,7 +414,7 @@ fn library_block(
     let entry = library::entries().iter().find(|e| e.id == group.id)?;
     let same = match (
         printed_group(&group.id, definition, model, names),
-        printed_group(&group.id, &entry.definition, model, names),
+        printed_group(&group.id, entry.definition(), model, names),
     ) {
         (Ok(block), Ok(library)) => block == library,
         _ => false,

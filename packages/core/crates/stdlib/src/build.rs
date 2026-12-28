@@ -79,7 +79,7 @@ pub fn library_group(id: &str) -> Result<ResolvedGroup, ErrorKind> {
         .ok_or_else(|| ErrorKind::NoGroup(id.to_owned()))?;
     Ok(ResolvedGroup {
         reference: entry.reference.clone(),
-        inputs: handles(&entry.definition.inputs),
-        outputs: handles(&entry.definition.outputs),
+        inputs: handles(&entry.definition().inputs),
+        outputs: handles(&entry.definition().outputs),
     })
 }

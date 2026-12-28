@@ -7,7 +7,8 @@ use crate::codegen::Program;
 use crate::graph::{
     Connection, GraphIssue, GraphModel, GraphProject, IdSource, LoadError, Point, ROOT_ID,
 };
-use crate::library::{self, entries, is_library_ref};
+use crate::library::{self, LibraryEntry, entries, is_library_ref};
+use crate::nodes::block::AUDIO_IN;
 use crate::testing::TestGraph;
 use crate::types::{HandleType, WgslType};
 use crate::zones::ZoneKind;
@@ -57,15 +58,64 @@ fn the_compact_form_holds_what_the_files_do() {
         encoded == library::LIBRARY_BYTES,
         "the embedded form is stale"
     );
-    let compact = crate::library_reader::read_all::<serde_json::Value>(library::LIBRARY_BYTES)
-        .expect("the compact form reads");
-    assert_eq!(compact.len(), files.len());
-    for ((id, read), file) in library::IDS.iter().zip(&compact).zip(&files) {
+    let (table, headers) =
+        crate::library_reader::read_headers::<serde_json::Value>(library::LIBRARY_BYTES)
+            .expect("the compact form reads");
+    assert_eq!(headers.len(), files.len());
+    for ((id, (header, range)), file) in library::IDS.iter().zip(&headers).zip(&files) {
+        let definition = crate::library_reader::read_definition::<serde_json::Value>(
+            &table,
+            id,
+            library::LIBRARY_BYTES,
+            range.clone(),
+        )
+        .expect("a definition reads");
+        // Each file's keys in their order, the definition put back where the file has it.
+        let serde_json::Value::Object(header) = header else {
+            panic!("{id}'s header is an object");
+        };
+        let file = file.as_object().expect("a library file is an object");
+        assert_eq!(
+            header.len() + 1,
+            file.len(),
+            "{id}'s header has its keys but the definition"
+        );
+        let read: serde_json::Map<String, serde_json::Value> = file
+            .keys()
+            .map(|key| {
+                let value = if key == "definition" {
+                    definition.clone()
+                } else {
+                    header[key].clone()
+                };
+                (key.clone(), value)
+            })
+            .collect();
         // Compared as text: it also holds the order of each object's keys.
         assert!(
-            serde_json::to_string(read).expect("JSON")
-                == serde_json::to_string(file).expect("JSON"),
+            serde_json::to_string(&read).expect("JSON")
+                == serde_json::to_string(&file).expect("JSON"),
             "{id} reads back differently from its file"
+        );
+    }
+}
+
+#[test]
+fn every_definition_decodes_as_its_file_holds_it() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/library");
+    for entry in entries() {
+        let text = std::fs::read_to_string(dir.join(format!("{}.json", entry.id)))
+            .expect("a library file");
+        let file: serde_json::Value = serde_json::from_str(&text).expect("a library file is JSON");
+        let decoded = library::decode_definition(entry)
+            .unwrap_or_else(|e| panic!("{} doesn't decode: {e}", entry.id));
+        let from_file: crate::graph::GraphDocument =
+            serde_json::from_value(file["definition"].clone()).expect("a definition");
+        assert!(
+            serde_json::to_string(&decoded).expect("JSON")
+                == serde_json::to_string(&from_file).expect("JSON"),
+            "{} decodes differently from its file",
+            entry.id
         );
     }
 }
@@ -74,7 +124,7 @@ fn the_compact_form_holds_what_the_files_do() {
 fn nested_groups_are_in_the_library() {
     for entry in entries() {
         for reference in entry
-            .definition
+            .definition()
             .group_refs()
             .chain(entry.dependencies.iter().map(String::as_str))
         {
@@ -170,7 +220,7 @@ fn an_exact_stored_older_version_resolves_to_its_own_definition() {
     );
     assert_eq!(
         project.definitions[&entry.reference].label,
-        entry.definition.label
+        entry.definition().label
     );
 }
 
@@ -314,7 +364,7 @@ fn check(reference: &str, bindings: &[(String, WgslType)]) {
 fn every_library_group_generates_valid_wgsl() {
     for entry in entries() {
         check(&entry.reference, &[]);
-        for variable in &entry.definition.type_variables {
+        for variable in &entry.definition().type_variables {
             for ty in &variable.types {
                 check(&entry.reference, &[(variable.id.clone(), *ty)]);
             }
@@ -346,15 +396,15 @@ fn no_library_pass_binds_more_than_16_sampled_textures() {
 fn library_inputs_and_outputs_resolve_to_types() {
     for entry in entries() {
         for handle in entry
-            .definition
+            .definition()
             .inputs
             .iter()
-            .chain(&entry.definition.outputs)
+            .chain(&entry.definition().outputs)
         {
             if let HandleType::Variable { variable } = &handle.ty {
                 assert!(
                     entry
-                        .definition
+                        .definition()
                         .type_variables
                         .iter()
                         .any(|v| &v.id == variable),
@@ -407,10 +457,10 @@ fn a_blur_takes_and_gives_a_texture() {
         .find(|e| e.id == "std-gaussian-blur")
         .expect("the blur");
     let texture = HandleType::Fixed(WgslType::Texture);
-    assert!(entry.definition.inputs.iter().any(|h| h.ty == texture));
+    assert!(entry.definition().inputs.iter().any(|h| h.ty == texture));
     assert_eq!(
         entry
-            .definition
+            .definition()
             .outputs
             .iter()
             .map(|h| &h.ty)
@@ -433,7 +483,7 @@ fn projects_share_the_library_documents_until_one_changes_its_copy() {
             .cloned()
             .expect("the entry is registered")
     };
-    assert!(Arc::ptr_eq(&shared(&first), &entry.definition));
+    assert!(Arc::ptr_eq(&shared(&first), entry.definition()));
     assert!(Arc::ptr_eq(&shared(&first), &shared(&second)));
 
     first
@@ -449,10 +499,10 @@ fn projects_share_the_library_documents_until_one_changes_its_copy() {
             .and_then(|doc| doc.label.as_deref()),
         Some("Edited")
     );
-    assert!(!Arc::ptr_eq(&shared(&first), &entry.definition));
-    assert!(Arc::ptr_eq(&shared(&second), &entry.definition));
+    assert!(!Arc::ptr_eq(&shared(&first), entry.definition()));
+    assert!(Arc::ptr_eq(&shared(&second), entry.definition()));
     assert_eq!(
-        entry.definition.label.as_deref(),
+        entry.definition().label.as_deref(),
         Some(entry.label.as_str())
     );
 }
@@ -482,7 +532,7 @@ fn a_project_loaded_from_json_holds_what_it_reaches_and_answers_as_the_whole_lib
     assert!(loaded.definitions.contains_key(&near.reference));
     assert!(!loaded.definitions.contains_key(&far.reference));
     assert!(loaded.definitions.len() < entries().len() / 2);
-    assert!(loaded.document(&far.reference) == Some(&*far.definition));
+    assert!(loaded.document(&far.reference) == Some(far.definition().as_ref()));
     // What it holds of the library is the library's own, never a copy.
     for key in loaded.definitions.keys().filter(|k| is_library_ref(k)) {
         assert!(loaded.definitions.is_librarys(key), "{key} is a copy");
@@ -534,12 +584,12 @@ fn a_project_loaded_from_json_holds_what_it_reaches_and_answers_as_the_whole_lib
 /// The handles of a library group as `(id, from_output)`: its outputs, then its inputs.
 fn entry_handles(entry: &library::LibraryEntry) -> Vec<(String, bool)> {
     let outputs = entry
-        .definition
+        .definition()
         .outputs
         .iter()
         .map(|h| (h.id.clone(), true));
     let inputs = entry
-        .definition
+        .definition()
         .inputs
         .iter()
         .map(|h| (h.id.clone(), false));
@@ -571,4 +621,45 @@ fn placing_a_library_group_the_project_does_not_hold_holds_it_and_undo_and_redo_
     assert!(model.redo());
     assert!(model.root().node(&placed).is_some());
     assert!(model.project().definitions.contains_key(&far.reference));
+}
+
+#[test]
+fn a_fresh_library_decodes_nothing_until_a_definition_is_read() {
+    let library = library::load().expect("loads");
+    assert!(library.entries.iter().all(|e| !e.is_decoded()));
+}
+
+#[test]
+fn a_project_decodes_only_what_it_reaches() {
+    let library = library::load().expect("loads");
+    let near = library
+        .entries
+        .iter()
+        .find(|e| e.id == "std-color")
+        .expect("the library has std-color");
+    // Deserialised as it is, so that nothing registers the library but this test.
+    let mut project: GraphProject =
+        serde_json::from_str(&project_calling(&near.reference)).expect("loads");
+    library::register_reached_with(&mut project, &library);
+    let decoded: Vec<&LibraryEntry> = library.entries.iter().filter(|e| e.is_decoded()).collect();
+    assert!(decoded.iter().any(|e| e.reference == near.reference));
+    assert!(decoded.len() < library.entries.len() / 2);
+    for entry in decoded {
+        assert!(
+            project.definitions.contains_key(&entry.reference),
+            "{} was decoded but isn't held",
+            entry.id
+        );
+    }
+}
+
+#[test]
+fn no_library_group_reads_the_microphone() {
+    for entry in entries() {
+        let microphone = entry.definition().nodes().iter().any(|node| {
+            node.is(AUDIO_IN)
+                && node.data.settings.get("source").map(String::as_str) == Some("microphone")
+        });
+        assert!(!microphone, "{} reads the microphone", entry.id);
+    }
 }

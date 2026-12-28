@@ -323,7 +323,7 @@ fn handle_of(group: Option<&LibraryEntry>, side: GroupSide, key: &str) -> Result
 
 fn library_handle(entry: &LibraryEntry, side: GroupSide, label: &str) -> Result<String, String> {
     entry
-        .definition
+        .definition()
         .interface(side)
         .iter()
         .find(|h| h.label == label)
@@ -334,7 +334,7 @@ fn library_handle(entry: &LibraryEntry, side: GroupSide, label: &str) -> Result<
 /// The type variable of the socket labelled `label`: the key a group's `types` use.
 fn type_variable_of(entry: &LibraryEntry, label: &str) -> Result<String, String> {
     for side in [GroupSide::Input, GroupSide::Output] {
-        for socket in entry.definition.interface(side) {
+        for socket in entry.definition().interface(side) {
             if let (true, HandleType::Variable { variable }) = (socket.label == label, &socket.ty) {
                 return Ok(variable.clone());
             }

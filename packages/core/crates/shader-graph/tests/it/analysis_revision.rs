@@ -358,7 +358,7 @@ fn a_model_holding_only_what_it_reaches_gains_the_library_groups_an_edit_reaches
     let entries = shader_graph::library::entries();
     let entry = entries
         .iter()
-        .find(|entry| entry.definition.group_refs().next().is_some())
+        .find(|entry| entry.definition().group_refs().next().is_some())
         .or_else(|| entries.first())
         .expect("the library has groups");
     assert!(!model.project().definitions.contains_key(&entry.reference));
@@ -384,7 +384,7 @@ fn a_model_holding_only_what_it_reaches_gains_the_library_groups_an_edit_reaches
         model.project().definitions.contains_key(&entry.reference),
         "the document the edit reaches is held"
     );
-    for nested in entry.definition.group_refs() {
+    for nested in entry.definition().group_refs() {
         assert!(
             model.project().definitions.contains_key(nested),
             "{nested} is reached"

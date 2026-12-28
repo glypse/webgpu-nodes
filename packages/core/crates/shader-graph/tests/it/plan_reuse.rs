@@ -1774,14 +1774,14 @@ fn fallback_value_given() {
         .find(|e| e.id == "std-aspect-uv")
         .expect("in the library");
     let input = aspect
-        .definition
+        .definition()
         .inputs
         .iter()
         .find(|h| h.label == "Coordinates")
         .map(|h| h.id.clone())
         .expect("its coordinates");
     let output = aspect
-        .definition
+        .definition()
         .outputs
         .first()
         .map(|h| h.id.clone())

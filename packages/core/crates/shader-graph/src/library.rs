@@ -1,6 +1,8 @@
 //! The standard library: locked group definitions shipped with the app.
 
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::ops::Range;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -12,6 +14,7 @@ use xxhash_rust::xxh3::xxh3_64;
 use crate::graph::{
     GraphDocument, GraphProject, GroupWidget, NodeRevisions, breaks_no_rule, first_revisions,
 };
+use crate::library_reader::{Table, read_definition, read_headers};
 use crate::types::WgslType;
 use crate::zones::{ZoneHoldings, outside_compute_zones};
 
@@ -207,11 +210,25 @@ pub struct LibraryEntry {
     /// The section of search results it is listed in.
     pub search_section: Option<String>,
     pub dependencies: Vec<String>,
-    /// Locked, labelled and carrying the entry's widget, as the file holds it, with no changes
-    /// to hand over. Projects share it and copy it only when they change it.
-    pub definition: Arc<GraphDocument>,
+    /// The widget of the group, as its definition carries it.
+    pub widget: Option<GroupWidget>,
+    /// Decoded when first read, by `definition`.
+    definition: OnceLock<Arc<GraphDocument>>,
+    /// Where the definition is in the library's bytes, while it isn't decoded.
+    stored: Option<Stored>,
     facts: Arc<OnceLock<SharedFacts>>,
 }
+
+/// A library definition in the compact form, read when the entry is first used.
+#[derive(Clone, Debug)]
+struct Stored {
+    table: Arc<Table<'static>>,
+    range: Range<usize>,
+}
+
+/// The number of entries whose definition is decoded so far: `reference_of_node` checks it
+/// against the entries it has indexed.
+static DECODED: AtomicUsize = AtomicUsize::new(0);
 
 /// What holds of a library document for as long as a project shares it unchanged: found once
 /// for every project, since the library has far more nodes than most projects.
@@ -292,26 +309,59 @@ pub(crate) fn shared_facts(
     // Loading the library makes projects of its own, which can't share what isn't loaded yet.
     LazyLock::get(&LIBRARY)?;
     let entry = CURRENT.get(reference)?;
-    Arc::ptr_eq(&entry.definition, doc)
-        .then(|| entry.facts.get_or_init(|| SharedFacts::of(reference, doc)))
+    // A document that was never decoded is no project's.
+    let shared = entry.definition.get()?;
+    Arc::ptr_eq(shared, doc).then(|| entry.facts.get_or_init(|| SharedFacts::of(reference, doc)))
 }
 
-/// The reference of the current entry whose definition has a node `id`.
+/// The current entries whose definitions have been decoded, and the nodes they hold.
+struct NodeIndex {
+    /// Whether each current entry is in `nodes`.
+    indexed: Vec<bool>,
+    /// How many entries are.
+    count: usize,
+    nodes: FxHashMap<&'static str, &'static str>,
+}
+
+static NODE_INDEX: LazyLock<RwLock<NodeIndex>> = LazyLock::new(|| {
+    RwLock::new(NodeIndex {
+        indexed: Vec::new(),
+        count: 0,
+        nodes: FxHashMap::default(),
+    })
+});
+
+/// The reference of the current entry whose definition has a node `id`. Only decoded
+/// definitions are looked at, so a node of a group nobody has read is not found: a node id is
+/// only ever known from a document that was read.
 pub(crate) fn reference_of_node(id: &str) -> Option<&'static str> {
-    static NODES: LazyLock<FxHashMap<&'static str, &'static str>> = LazyLock::new(|| {
-        entries()
-            .iter()
-            .flat_map(|e| {
-                e.definition
-                    .nodes()
-                    .iter()
-                    .map(|n| (n.id.as_str(), e.reference.as_str()))
-            })
-            .collect()
-    });
     // As in `shared_facts`.
     LazyLock::get(&LIBRARY)?;
-    NODES.get(id).copied()
+    {
+        let index = NODE_INDEX.read().unwrap_or_else(PoisonError::into_inner);
+        if index.count == DECODED.load(Ordering::Acquire) {
+            return index.nodes.get(id).copied();
+        }
+    }
+    let mut guard = NODE_INDEX.write().unwrap_or_else(PoisonError::into_inner);
+    let index = &mut *guard;
+    let all = entries();
+    if index.indexed.len() != all.len() {
+        index.indexed = vec![false; all.len()];
+    }
+    for (entry, indexed) in all.iter().zip(&mut index.indexed) {
+        let Some(definition) = entry.definition.get().filter(|_| !*indexed) else {
+            continue;
+        };
+        *indexed = true;
+        index.count += 1;
+        for node in definition.nodes() {
+            index
+                .nodes
+                .insert(node.id.as_str(), entry.reference.as_str());
+        }
+    }
+    index.nodes.get(id).copied()
 }
 
 /// The id and version a library ref points at; `None` for other refs.
@@ -336,11 +386,11 @@ pub struct Library {
     pub(crate) older: Vec<LibraryEntry>,
 }
 
-/// A library file as the generator writes it: a group entry with its version, which is
-/// `version_of` its definition, so that loading takes one typed parse.
+/// A library file's header: everything the file holds but its definition, which the compact
+/// form stores apart so that it is read only when used.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct LibraryFile {
+struct LibraryHeader {
     id: String,
     label: String,
     version: String,
@@ -353,39 +403,106 @@ struct LibraryFile {
     search_section: Option<String>,
     #[serde(default)]
     dependencies: Vec<String>,
-    definition: Arc<GraphDocument>,
     #[serde(default)]
     widget: Option<GroupWidget>,
 }
 
-fn load_source(id: &'static str, source: &str) -> Result<LibraryEntry, LibraryError> {
-    let invalid = |source| LibraryError::Invalid { id, source };
-    Ok(entry_of(serde_json::from_str(source).map_err(invalid)?))
+/// A library file as the generator writes it, with its definition, which `load_source` reads
+/// (`version_of` its definition is the version).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LibraryFile {
+    #[serde(flatten)]
+    header: LibraryHeader,
+    definition: GraphDocument,
 }
 
-fn entry_of(file: LibraryFile) -> LibraryEntry {
-    let version = file.version;
-    // The file's Arc is the only one, so this moves the document out without a copy.
-    let mut definition = Arc::unwrap_or_clone(file.definition);
-    definition.label = Some(file.label.clone());
+fn load_source(id: &'static str, source: &str) -> Result<LibraryEntry, LibraryError> {
+    let invalid = |source| LibraryError::Invalid { id, source };
+    let file: LibraryFile = serde_json::from_str(source).map_err(invalid)?;
+    let definition = prepared(
+        file.definition,
+        &file.header.label,
+        file.header.widget.clone(),
+    );
+    Ok(entry_of(
+        file.header,
+        OnceLock::from(Arc::new(definition)),
+        None,
+    ))
+}
+
+/// The document of a library file as a project holds it: locked, labelled, carrying the
+/// entry's widget. Projects share it and copy it only when they change it, so it has no changes
+/// to hand over, and every project's first sync reads it whole.
+fn prepared(
+    mut definition: GraphDocument,
+    label: &str,
+    widget: Option<GroupWidget>,
+) -> GraphDocument {
+    definition.label = Some(label.to_owned());
     definition.locked = true;
-    definition.widget = file.widget;
-    // Shared between projects, which are copied only when they change it: a library
-    // document has no changes to hand over, so every project's first sync reads it whole.
+    definition.widget = widget;
     // The file holds the document normalised (`stdlib` writes it so), which is what loading relies on.
     definition.take_changes();
+    definition
+}
+
+fn entry_of(
+    header: LibraryHeader,
+    definition: OnceLock<Arc<GraphDocument>>,
+    stored: Option<Stored>,
+) -> LibraryEntry {
     LibraryEntry {
-        reference: make_ref(&file.id, &version),
-        id: file.id,
-        version,
-        label: file.label,
-        aliases: file.aliases,
-        category: file.category,
-        section: file.section,
-        search_section: file.search_section,
-        dependencies: file.dependencies,
-        definition: Arc::new(definition),
+        reference: make_ref(&header.id, &header.version),
+        id: header.id,
+        version: header.version,
+        label: header.label,
+        aliases: header.aliases,
+        category: header.category,
+        section: header.section,
+        search_section: header.search_section,
+        dependencies: header.dependencies,
+        widget: header.widget,
+        definition,
+        stored,
         facts: Arc::default(),
+    }
+}
+
+impl LibraryEntry {
+    /// The entry's document, decoded from the library's bytes the first time it is asked for. A
+    /// file that can't be read is logged and gives an empty document: the tests decode every
+    /// entry, so a broken file fails them.
+    pub fn definition(&self) -> &Arc<GraphDocument> {
+        self.definition.get_or_init(|| {
+            let decoded = match &self.stored {
+                Some(stored) => stored.decode(&self.id).unwrap_or_else(|e| {
+                    log::error!("the standard library's {} isn't readable: {e}", self.id);
+                    GraphDocument::default()
+                }),
+                None => GraphDocument::default(),
+            };
+            let document = Arc::new(prepared(decoded, &self.label, self.widget.clone()));
+            DECODED.fetch_add(1, Ordering::AcqRel);
+            document
+        })
+    }
+}
+
+/// The document of `entry` as its bytes hold it, before `prepared` (the tests read it so).
+#[cfg(test)]
+pub(crate) fn decode_definition(
+    entry: &LibraryEntry,
+) -> Result<GraphDocument, serde::de::value::Error> {
+    let stored = entry.stored.as_ref().expect("a library entry is stored");
+    stored.decode(&entry.id)
+}
+
+impl Stored {
+    /// The definition of the entry `id`, as the library's bytes hold it.
+    fn decode(&self, id: &str) -> Result<GraphDocument, serde::de::value::Error> {
+        read_definition(&self.table, id, LIBRARY_BYTES, self.range.clone())
     }
 }
 
@@ -393,18 +510,28 @@ fn entry_of(file: LibraryFile) -> LibraryEntry {
 pub(crate) static LIBRARY_BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/library.bin"));
 
 pub(crate) fn load() -> Result<Library, LibraryError> {
-    let files = crate::library_reader::read_all::<LibraryFile>(LIBRARY_BYTES)
+    let (table, files) = read_headers::<LibraryHeader>(LIBRARY_BYTES)
         .map_err(|e| LibraryError::Unreadable(e.to_string()))?;
+    let table = Arc::new(table);
     let listed = files
         .iter()
-        .map(|file| file.id.as_str())
+        .map(|(header, _)| header.id.as_str())
         .eq(IDS.iter().copied());
     if !listed {
         return Err(LibraryError::Unreadable(
             "its files aren't the ones library.rs lists".to_owned(),
         ));
     }
-    let entries = files.into_iter().map(entry_of).collect();
+    let entries = files
+        .into_iter()
+        .map(|(header, range)| {
+            let stored = Stored {
+                table: Arc::clone(&table),
+                range,
+            };
+            entry_of(header, OnceLock::new(), Some(stored))
+        })
+        .collect();
     let older = OLDER_SOURCES
         .iter()
         .map(|&(id, source)| load_source(id, source))
@@ -427,13 +554,6 @@ pub fn entries() -> &'static [LibraryEntry] {
 #[cfg(test)]
 pub fn load_error() -> Option<&'static LibraryError> {
     (*LIBRARY).as_ref().err()
-}
-
-/// Each current entry's reference, and the document projects share for it.
-pub fn shared_definitions() -> impl Iterator<Item = (&'static str, &'static GraphDocument)> {
-    entries()
-        .iter()
-        .map(|e| (e.reference.as_str(), &*e.definition))
 }
 
 fn find_in<'a>(library: &'a Library, reference: &str) -> Option<&'a LibraryEntry> {
@@ -493,18 +613,21 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str],
         .filter(|e| replaced.contains(&e.id.as_str()))
         .map(|e| e.reference.as_str())
         .collect();
-    loop {
-        let calling: Vec<&str> = library
-            .entries
-            .iter()
-            .filter(|e| !left_out.contains(e.reference.as_str()))
-            .filter(|e| e.definition.group_refs().any(|r| left_out.contains(r)))
-            .map(|e| e.reference.as_str())
-            .collect();
-        if calling.is_empty() {
-            break;
+    // Nothing left out means nothing calls one, and no definition needs reading for that.
+    if !left_out.is_empty() {
+        loop {
+            let calling: Vec<&str> = library
+                .entries
+                .iter()
+                .filter(|e| !left_out.contains(e.reference.as_str()))
+                .filter(|e| e.definition().group_refs().any(|r| left_out.contains(r)))
+                .map(|e| e.reference.as_str())
+                .collect();
+            if calling.is_empty() {
+                break;
+            }
+            left_out.extend(calling);
         }
-        left_out.extend(calling);
     }
     for entry in &library.entries {
         if whole
@@ -513,7 +636,7 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str],
         {
             project
                 .definitions
-                .insert_shared(entry.reference.clone(), Arc::clone(&entry.definition));
+                .insert_shared(entry.reference.clone(), Arc::clone(entry.definition()));
         }
     }
     loop {
@@ -533,7 +656,7 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str],
             if !project.definitions.contains_key(&reference) {
                 project
                     .definitions
-                    .insert_shared(reference, Arc::clone(&entry.definition));
+                    .insert_shared(reference, Arc::clone(entry.definition()));
             }
         }
     }
@@ -563,7 +686,9 @@ pub fn library_with_older_version(id: &str) -> (Library, String) {
         .clone();
     older.version = "000000000000000a".to_owned();
     older.reference = format!("{}{VERSION_SEPARATOR}{}", older.id, older.version);
-    Arc::make_mut(&mut older.definition).label = Some("Older test version".to_owned());
+    let mut document = GraphDocument::clone(older.definition());
+    document.label = Some("Older test version".to_owned());
+    older.definition = OnceLock::from(Arc::new(document));
     let reference = older.reference.clone();
     (
         Library {
@@ -577,6 +702,18 @@ pub fn library_with_older_version(id: &str) -> (Library, String) {
 #[cfg(test)]
 pub fn register_with(project: &mut GraphProject, library: &Library) {
     register_in(project, library, &[], true);
+}
+
+#[cfg(test)]
+pub fn register_reached_with(project: &mut GraphProject, library: &Library) {
+    register_in(project, library, &[], false);
+}
+
+#[cfg(test)]
+impl LibraryEntry {
+    pub fn is_decoded(&self) -> bool {
+        self.definition.get().is_some()
+    }
 }
 
 #[cfg(test)]

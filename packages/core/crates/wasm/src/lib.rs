@@ -885,10 +885,11 @@ pub fn node_registry() -> Result<String, JsError> {
 /// The standard library's own definition of `reference`, as every project holds it until it changes it.
 #[wasm_bindgen(js_name = libraryDefinition)]
 pub fn library_definition(reference: &str) -> Result<String, JsError> {
-    let (_, doc) = library::shared_definitions()
-        .find(|(key, _)| *key == reference)
+    let entry = library::entries()
+        .iter()
+        .find(|entry| entry.reference == reference)
         .ok_or_else(|| js_error(format!("the library has no definition \"{reference}\"")))?;
-    serde_json::to_string(doc).map_err(js_error)
+    serde_json::to_string(&**entry.definition()).map_err(js_error)
 }
 
 /// `entries` as a JSON object in their order.
@@ -914,7 +915,7 @@ pub fn standard_library() -> Result<String, JsError> {
         let Value::Object(map) = json else {
             return Err(js_error("a library entry isn't an object"));
         };
-        if let Some(widget) = &entry.definition.widget {
+        if let Some(widget) = &entry.widget {
             map.insert("widget".to_owned(), to_value(widget)?);
         }
         map.insert("dependencies".to_owned(), json!(entry.dependencies));

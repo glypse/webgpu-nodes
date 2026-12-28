@@ -1050,7 +1050,7 @@ impl<'a, 'c> Printer<'a, 'c> {
         match node_data.definition_ref() {
             Some(reference) => {
                 let definition = library::entry_for_ref(reference)
-                    .map(|entry| entry.definition.as_ref())
+                    .map(|entry| entry.definition().as_ref())
                     .or_else(|| (self.context.lookup)(reference))?;
                 definition.defaults.get(handle).copied()
             }
@@ -1245,7 +1245,7 @@ impl<'a, 'c> Printer<'a, 'c> {
     /// The definition a group call runs: a library group's or one defined in the context.
     fn definition_of(&mut self, reference: &str) -> Result<&'a GraphDocument, String> {
         if let Some(entry) = library::entry_for_ref(reference) {
-            return Ok(&entry.definition);
+            return Ok(entry.definition());
         }
         (self.context.lookup)(reference).ok_or_else(|| format!("no group \"{reference}\""))
     }
@@ -3434,8 +3434,8 @@ pub fn signature_entries() -> Vec<(String, String, String)> {
     }
     for entry in library::entries() {
         let name = ident(entry.id.trim_start_matches("std-"));
-        let resolved = output_types(&entry.reference, &entry.definition);
-        let signature = group_signature(&name, &entry.definition, &resolved);
+        let resolved = output_types(&entry.reference, entry.definition());
+        let signature = group_signature(&name, entry.definition(), &resolved);
         found.push((name, format!("group:{}", entry.id), signature));
     }
     found.sort();
@@ -4599,7 +4599,7 @@ impl<'a, 'c> Printer<'a, 'c> {
         match node.definition_ref() {
             Some(reference) => {
                 let definition = library::entry_for_ref(reference)
-                    .map(|entry| entry.definition.as_ref())
+                    .map(|entry| entry.definition().as_ref())
                     .or_else(|| (self.context.lookup)(reference));
                 definition.is_some_and(|d| d.outputs.is_empty())
             }

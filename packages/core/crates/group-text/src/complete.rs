@@ -434,7 +434,7 @@ fn library_definition(callee: &str) -> Option<GraphDocument> {
     library::entries()
         .iter()
         .find(|e| e.id == id)
-        .map(|e| GraphDocument::clone(&e.definition))
+        .map(|e| GraphDocument::clone(e.definition()))
 }
 
 /// The names a binding in the text declares before the cursor, then the names and

@@ -2,7 +2,9 @@
 //! `library_reader` loads: what both sides agree on.
 //!
 //! ```text
-//! file    := strings, count, (group-string value)*     one per library file, in menu order
+//! file    := strings, count, group*                    one per library file, in menu order
+//! group   := group-string header len definition        the file's object without its definition,
+//!                                                      then the definition, `len` bytes of it
 //! strings := count, string*                            most used first
 //! string  := TEXT len bytes
 //!          | UUID 16 bytes

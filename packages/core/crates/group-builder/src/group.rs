@@ -489,14 +489,14 @@ fn fallbacks_of(
         } else if let Some(entry) = library::entry_for_ref(reference) {
             pending.extend(
                 entry
-                    .definition
+                    .definition()
                     .nodes()
                     .iter()
                     .filter_map(|n| n.definition_ref()),
             );
             project
                 .definitions
-                .insert_shared(reference.to_owned(), Arc::clone(&entry.definition));
+                .insert_shared(reference.to_owned(), Arc::clone(entry.definition()));
         }
     }
     fallback_handle_ids(definition, &project, &mut Vec::new())
@@ -2836,7 +2836,7 @@ impl<'r> GroupBuilder<'r> {
             held = Arc::clone(known);
             &held
         } else if let Some(entry) = library::entry_for_ref(&resolved.reference) {
-            &entry.definition
+            entry.definition()
         } else {
             return Vec::new();
         };

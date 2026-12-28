@@ -1416,7 +1416,7 @@ impl GraphModel {
             layout,
             &|r: &str| {
                 crate::library::entry_for_ref(r)
-                    .map(|entry| entry.definition.as_ref())
+                    .map(|entry| entry.definition().as_ref())
                     .or_else(|| self.project.document(r))
             },
             crate::graph::group_text::project_group_names(&self.project),
@@ -1456,7 +1456,7 @@ impl GraphModel {
         // A library group's file is the definition its version was made from; the
         // project's copy has been normalised with defaults the file leaves out.
         let doc = match entry {
-            Some(entry) => &entry.definition,
+            Some(entry) => entry.definition(),
             None => self
                 .project
                 .document(reference)
@@ -1482,7 +1482,7 @@ impl GraphModel {
             doc,
             &|r: &str| {
                 crate::library::entry_for_ref(r)
-                    .map(|entry| entry.definition.as_ref())
+                    .map(|entry| entry.definition().as_ref())
                     .or_else(|| self.project.document(r))
             },
             &self.project.assets,

@@ -22,6 +22,7 @@
 //! carry one through a loop, but a texture of the previous step is kept.
 
 use indexmap::{IndexMap, IndexSet};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
@@ -30,6 +31,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::graph::{GraphDocument, GraphEdge, GraphNode, GraphProject};
+use crate::library::SharedFacts;
 use crate::nodes::{INVOCATION, SHARED_HANDLE, WORKGROUP_READ, WORKGROUP_SHARE};
 use crate::passes::{ItemSizeMode, item_size_handles, size_inputs};
 use crate::types::{
@@ -850,28 +852,50 @@ impl ZoneHoldings {
     }
 }
 
-/// What a project's zones need to know about the groups nesting them: found again only when
-/// the project's structure revision moves, which is when its groups, nodes and links can change
-/// what it comes to (the same revision `Reach::zones` is kept by).
+/// A document a zone rule reads, with what holds of it when it is the library's own.
+type ZoneDocument<'a> = (&'a String, &'a GraphDocument, Option<&'static SharedFacts>);
+
+/// What a project's zones need to know about the groups nesting them, for the groups the project
+/// holds: a placed group is always held, with those it calls.
 pub fn zone_options(project: &GraphProject) -> Rc<ZoneOptions> {
+    options_cached(project, &project.handles.zone_options, || {
+        project.definitions.iter_with_facts().collect()
+    })
+}
+
+/// `zone_options` over the whole library, held or not: what the menus ask, since a group
+/// nobody placed may hold what a zone rule is about.
+pub fn zone_options_with_library(project: &GraphProject) -> Rc<ZoneOptions> {
+    options_cached(project, &project.handles.zone_options_with_library, || {
+        project.documents_with_library().collect()
+    })
+}
+
+/// Found again only when the project's structure revision moves, which is when its groups, nodes
+/// and links can change what it comes to (the same revision `Reach::zones` is kept by).
+fn options_cached<'p>(
+    project: &'p GraphProject,
+    cell: &RefCell<Option<(u64, Rc<ZoneOptions>)>>,
+    documents: impl FnOnce() -> Vec<ZoneDocument<'p>>,
+) -> Rc<ZoneOptions> {
     let revision = project.structure_revision();
-    if let Some((at, known)) = &*project.handles.zone_options.borrow()
+    if let Some((at, known)) = &*cell.borrow()
         && *at == revision
     {
         return known.clone();
     }
-    let made = Rc::new(zone_options_of(project));
-    *project.handles.zone_options.borrow_mut() = Some((revision, made.clone()));
+    let made = Rc::new(zone_options_of(project, &documents()));
+    *cell.borrow_mut() = Some((revision, made.clone()));
     made
 }
 
-fn zone_options_of(project: &GraphProject) -> ZoneOptions {
+fn zone_options_of(project: &GraphProject, documents: &[ZoneDocument]) -> ZoneOptions {
     let mut simulating = FxHashSet::default();
     let mut looping = FxHashSet::default();
     let mut varying = FxHashSet::default();
     let mut computing = FxHashSet::default();
     let mut in_call = false;
-    for (key, doc, facts) in project.documents_with_library() {
+    for &(key, doc, facts) in documents {
         let holds = facts.map_or_else(|| ZoneHoldings::of(doc), |f| f.holds);
         in_call |= holds.in_call;
         for (set, held) in [
@@ -886,15 +910,15 @@ fn zone_options_of(project: &GraphProject) -> ZoneOptions {
         }
     }
     let [invoking, sharing, reading] = if in_call {
-        held_outside_compute(project, &computing)
+        held_outside_compute(project, documents, &computing)
     } else {
         Default::default()
     };
     ZoneOptions {
-        simulating: holding_through_groups(project, simulating),
-        looping: holding_through_groups(project, looping),
-        varying: holding_through_groups(project, varying),
-        computing: holding_through_groups(project, computing),
+        simulating: holding_through_groups(documents, simulating),
+        looping: holding_through_groups(documents, looping),
+        varying: holding_through_groups(documents, varying),
+        computing: holding_through_groups(documents, computing),
         invoking,
         sharing,
         reading,
@@ -910,11 +934,12 @@ fn needs_compute_zone(node: &GraphNode) -> bool {
 /// that order) outside the compute zones of `zoned`, the definitions that have some.
 fn held_outside_compute(
     project: &GraphProject,
+    documents: &[ZoneDocument],
     zoned: &FxHashSet<String>,
 ) -> [FxHashSet<String>; 3] {
-    let outside: FxHashMap<&str, Vec<&GraphNode>> = project
-        .documents_with_library()
-        .map(|(key, doc, facts)| {
+    let outside: FxHashMap<&str, Vec<&GraphNode>> = documents
+        .iter()
+        .map(|&(key, doc, facts)| {
             let nodes_at = |places: &[usize]| -> Vec<&GraphNode> {
                 places
                     .iter()
@@ -995,12 +1020,12 @@ pub(crate) fn outside_compute_zones(doc: &GraphDocument, zoned: bool) -> Vec<usi
 
 /// `holding` with the definitions that nest one of them, through any depth of groups.
 fn holding_through_groups(
-    project: &GraphProject,
+    documents: &[ZoneDocument],
     mut holding: FxHashSet<String>,
 ) -> FxHashSet<String> {
     while !holding.is_empty() {
         let before = holding.len();
-        for (key, doc, _) in project.documents_with_library() {
+        for &(key, doc, _) in documents {
             if !holding.contains(key) && doc.group_refs().any(|r| holding.contains(r)) {
                 holding.insert(key.clone());
             }

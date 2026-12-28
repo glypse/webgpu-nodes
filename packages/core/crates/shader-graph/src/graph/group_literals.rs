@@ -76,7 +76,7 @@ pub(crate) fn standalone<'d>(
     while let Some(reference) = pending.pop() {
         if !definitions.contains_key(reference)
             && let Some(definition) = lookup(reference)
-                .or_else(|| library::entry_for_ref(reference).map(|e| e.definition.as_ref()))
+                .or_else(|| library::entry_for_ref(reference).map(|e| e.definition().as_ref()))
         {
             pending.extend(definition.nodes().iter().filter_map(|n| n.definition_ref()));
             definitions.insert(reference.to_owned(), definition.clone());

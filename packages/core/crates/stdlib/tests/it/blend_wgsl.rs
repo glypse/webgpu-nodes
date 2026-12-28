@@ -23,7 +23,7 @@ fn socket(group: &str, side: GroupSide, label: &str) -> String {
         .find(|e| e.id == group)
         .unwrap_or_else(|| panic!("{group} is in the library"));
     entry
-        .definition
+        .definition()
         .interface(side)
         .iter()
         .find(|h| h.label == label)

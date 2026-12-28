@@ -575,7 +575,7 @@ fn an_export_after_an_edit_has_the_edited_values() {
         .find(|entry| entry.id == "std-color")
         .expect("the Color group");
     let socket = |label: &str, output: bool| {
-        let definition = &color.definition;
+        let definition = color.definition();
         let handles = if output {
             &definition.outputs
         } else {

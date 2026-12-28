@@ -16,7 +16,7 @@ fn entry(id: &str) -> &'static crate::library::LibraryEntry {
 
 fn input_id(id: &str, label: &str, nth: usize) -> String {
     entry(id)
-        .definition
+        .definition()
         .inputs
         .iter()
         .filter(|h| h.label == label)
@@ -27,7 +27,7 @@ fn input_id(id: &str, label: &str, nth: usize) -> String {
 
 fn output_id(id: &str, label: &str) -> String {
     entry(id)
-        .definition
+        .definition()
         .outputs
         .iter()
         .find(|h| h.label == label)
@@ -36,7 +36,7 @@ fn output_id(id: &str, label: &str) -> String {
 }
 
 fn components_of(mode: ColorMode) -> [String; 3] {
-    let Some(GroupWidget::Color { modes, .. }) = &entry(COLOR).definition.widget else {
+    let Some(GroupWidget::Color { modes, .. }) = &entry(COLOR).definition().widget else {
         panic!("Color has a widget")
     };
     let value = ColorMode::ALL.iter().position(|m| *m == mode).unwrap_or(0);
@@ -233,7 +233,7 @@ fn compiles_each_converter() {
         "std-oklch-gamut-map",
         "std-in-display-gamut",
     ] {
-        let Some(out) = entry(id).definition.outputs.first().map(|h| h.id.clone()) else {
+        let Some(out) = entry(id).definition().outputs.first().map(|h| h.id.clone()) else {
             panic!("{id} has an output")
         };
         let mut model = GraphModel::default();

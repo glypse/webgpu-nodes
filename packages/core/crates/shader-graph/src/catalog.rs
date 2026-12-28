@@ -16,7 +16,8 @@ use crate::types::{
     enum_value, is_connection_compatible,
 };
 use crate::zones::{
-    NEW_ITEM_HANDLE, ZoneKind, ZoneOptions, is_root, is_zone_input, paired_output_id, zone_options,
+    NEW_ITEM_HANDLE, ZoneKind, ZoneOptions, is_root, is_zone_input, paired_output_id,
+    zone_options_with_library,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -743,7 +744,7 @@ impl Joining {
         Self {
             kinds,
             root: is_root(&model.project, doc),
-            options: zone_options(&model.project),
+            options: zone_options_with_library(&model.project),
         }
     }
 

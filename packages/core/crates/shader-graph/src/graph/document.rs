@@ -1302,6 +1302,8 @@ pub(crate) struct GroupHandleCache {
     pub(crate) outside_compute: RefCell<FxHashMap<String, OutsideCompute>>,
     /// `zone_options`, with the structure revision it was found at.
     pub(crate) zone_options: RefCell<Option<(u64, Rc<crate::zones::ZoneOptions>)>>,
+    /// `zone_options_with_library`, with the structure revision it was found at.
+    pub(crate) zone_options_with_library: RefCell<Option<(u64, Rc<crate::zones::ZoneOptions>)>>,
     /// A digest of `zone_options`, with the structure revision it was found at.
     pub(crate) zone_options_digest: RefCell<Option<(u64, u128)>>,
 }
@@ -1544,7 +1546,7 @@ impl GraphProject {
     pub fn document(&self, key: &str) -> Option<&GraphDocument> {
         self.definitions.get(key).or_else(|| {
             self.library_entry_unheld(key)
-                .map(|entry| &*entry.definition)
+                .map(|entry| &**entry.definition())
         })
     }
 
@@ -1565,7 +1567,7 @@ impl GraphProject {
             return Some(facts);
         }
         let entry = self.library_entry_unheld(key)?;
-        library::shared_facts(&entry.reference, &entry.definition)
+        library::shared_facts(&entry.reference, entry.definition())
     }
 
     /// Whether `key` and every group it calls, at any depth, are the standard library's own
@@ -1598,8 +1600,8 @@ impl GraphProject {
             .map(|entry| {
                 (
                     &entry.reference,
-                    &*entry.definition,
-                    library::shared_facts(&entry.reference, &entry.definition),
+                    &**entry.definition(),
+                    library::shared_facts(&entry.reference, entry.definition()),
                 )
             });
         self.definitions.iter_with_facts().chain(unheld)
@@ -1610,7 +1612,7 @@ impl GraphProject {
     pub(crate) fn hold_library_entry(&mut self, key: &str) {
         if let Some(entry) = self.library_entry_unheld(key) {
             self.definitions
-                .insert_shared(key.to_owned(), Arc::clone(&entry.definition));
+                .insert_shared(key.to_owned(), Arc::clone(entry.definition()));
         }
     }
 

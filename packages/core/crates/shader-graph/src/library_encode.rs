@@ -174,10 +174,36 @@ pub fn encode(files: &[SourceFile]) -> Vec<u8> {
             last_node: -1,
             last_edge: -1,
         };
-        writer.write(&mut out, file.value);
+        // The header: the file's object without its definition.
+        let Value::Object(map) = file.value else {
+            panic!("a library file is an object");
+        };
+        let header = || map.iter().filter(|(key, _)| key.as_str() != DEFINITION);
+        out.push(OBJECT);
+        write_varint(&mut out, header().count() as u64);
+        for (key, item) in header() {
+            write_varint(&mut out, table.index[&item_of(key)]);
+            writer.write(&mut out, item);
+        }
+        // A definition is read on its own, from the id's group, so the header holds no
+        // node or edge of its own.
+        assert!(
+            writer.last_node == -1 && writer.last_edge == -1,
+            "a library header holds no node or edge id"
+        );
+        let definition_value = map
+            .get(DEFINITION)
+            .expect("a library file has a definition");
+        let mut definition = Vec::new();
+        writer.write(&mut definition, definition_value);
+        write_varint(&mut out, definition.len() as u64);
+        out.extend_from_slice(&definition);
     }
     out
 }
+
+/// The key of a library file's definition, which is stored apart from its header.
+pub const DEFINITION: &str = "definition";
 
 /// An order for items of equal use that doesn't depend on the hash map's.
 fn key_of(item: &Item) -> String {

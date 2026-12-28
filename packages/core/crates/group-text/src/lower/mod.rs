@@ -477,10 +477,10 @@ pub(super) fn library_group(name: &str) -> Option<Callee> {
     };
     let resolved = ResolvedGroup {
         reference: entry.reference.clone(),
-        inputs: keys(&entry.definition.inputs),
-        outputs: keys(&entry.definition.outputs),
+        inputs: keys(&entry.definition().inputs),
+        outputs: keys(&entry.definition().outputs),
     };
-    Some(Callee::of(&entry.definition, resolved))
+    Some(Callee::of(entry.definition(), resolved))
 }
 
 /// Where an edit's value comes from: a node the edit makes, or an existing output.

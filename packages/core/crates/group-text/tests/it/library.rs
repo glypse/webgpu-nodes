@@ -72,10 +72,11 @@ fn differences(built: &GroupEntry, library: &library::LibraryEntry) -> Vec<Strin
             built.search_section, library.search_section
         ));
     }
-    if built.definition.widget != library.definition.widget {
+    if built.definition.widget != library.definition().widget {
         found.push(format!(
             "widget {:?} != {:?}",
-            built.definition.widget, library.definition.widget
+            built.definition.widget,
+            library.definition().widget
         ));
     }
     if built.dependencies != library.dependencies {
@@ -84,7 +85,7 @@ fn differences(built: &GroupEntry, library: &library::LibraryEntry) -> Vec<Strin
             built.dependencies, library.dependencies
         ));
     }
-    let (ours, theirs) = (unplaced(&built.definition), unplaced(&library.definition));
+    let (ours, theirs) = (unplaced(&built.definition), unplaced(library.definition()));
     if let Some(dir) = std::env::var_os("GROUP_TEXT_DUMP") {
         let dir = std::path::PathBuf::from(dir);
         let id = &library.id;
@@ -145,7 +146,7 @@ fn printed(definition: &GraphDocument, meta: Meta<'_>) -> Result<String, String>
     group_as_text(
         &meta.as_group_meta(),
         definition,
-        &|r: &str| library::entry_for_ref(r).map(|entry| entry.definition.as_ref()),
+        &|r: &str| library::entry_for_ref(r).map(|entry| entry.definition().as_ref()),
         Default::default(),
         &[],
     )
@@ -223,7 +224,7 @@ fn library_groups_print_and_build_back() {
     for entry in library::entries() {
         let id = entry.id.as_str();
         let text = match printed(
-            &entry.definition,
+            entry.definition(),
             Meta {
                 id: &entry.id,
                 label: &entry.label,
