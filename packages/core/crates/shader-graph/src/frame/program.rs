@@ -24,6 +24,11 @@ use crate::nodes::cpu::{Kernel, convert, stored_value};
 use crate::nodes::live::{
     CURSOR, DEAD_ZONE, DEVICE_INDEX, GAMEPAD, TOUCH, cursor_button_name, gamepad_button_name,
 };
+use crate::nodes::tracking::{
+    BODY_POINT, BODY_POINTS, BODY_TRACKING, FACE_EXPRESSION, MAX_PEOPLE, PERSON, POINT_CONFIDENCE,
+    POINT_DEPTH, POINT_METRES, POINT_NUMBER, POINT_POSITION, POINT_SEEN, POINTS_COUNT, TRACKING,
+    expression_index, point_choice, points_set,
+};
 use crate::nodes::{
     BUFFER_INPUT, BUFFER_LENGTH, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL,
     is_video_metadata, registered,
@@ -41,6 +46,7 @@ use crate::zones::{
     zone_kind_of, zone_max_iterations,
 };
 use frame_ir::live as live_names;
+use frame_ir::tracking::{self, FACE_POINTS, PointChoice, Set};
 
 /// Where a frame program reads what only the runtime knows.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -1471,6 +1477,22 @@ impl<'g> FrameCompiler<'g> {
         Some(self.as_arg(&value, component))
     }
 
+    /// What an input reads, as a frame value the player takes by its location. A literal (the
+    /// input's stored value) is read by a step of the program, so the plan doesn't hold it.
+    pub fn input_value_arg(&self, path: &[String], node: &str, input: &str) -> Option<FrameArg> {
+        let instance = self.sources.instance(path)?;
+        let index = instance.doc.node_index(node)?;
+        let value = self.input(&instance, index, input)?;
+        if let InputFrom::Literal { .. } = value.input.from {
+            let reference = self.read(value.input, None);
+            return Some(FrameArg::Frame(FrameRef {
+                component: Some(0),
+                ..reference
+            }));
+        }
+        Some(self.as_arg(&value, 0))
+    }
+
     /// Whether the value an input of a node reads is dynamic, and the node and output that give
     /// it when it's a link that isn't refused.
     pub fn input_dynamic_in(
@@ -1794,6 +1816,11 @@ impl<'g> FrameCompiler<'g> {
             CURSOR => self.compile_cursor(handle),
             TOUCH => self.compile_touch(instance, index, handle),
             GAMEPAD => self.compile_gamepad(instance, index, handle),
+            BODY_POINT => self.compile_body_point(instance, index, handle),
+            FACE_EXPRESSION => self.compile_face_expression(instance, index, handle),
+            BODY_POINTS => (handle == POINTS_COUNT)
+                .then(|| literal(vec![points_set(&node.data).len() as f64], WgslType::U32)),
+            BODY_TRACKING => None,
             BUFFER_LENGTH => {
                 if !self.texture_size {
                     return None;
@@ -2019,6 +2046,119 @@ impl<'g> FrameCompiler<'g> {
                     Some(WgslType::Bool),
                 )
             }
+        }
+    }
+
+    /// The integer a node stores for a compiled-in input `input`, within `0..count`: it picks which
+    /// live names the plan reads, so a link into it is ignored.
+    fn stored_index(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: usize,
+        input: &str,
+        count: usize,
+    ) -> usize {
+        let node = &instance.doc.nodes()[node];
+        let descriptor = instance.descriptor(node);
+        let stored = node
+            .data
+            .values
+            .get(input)
+            .or_else(|| descriptor.default_value(input));
+        let value = stored_value(stored, WgslType::I32)
+            .first()
+            .copied()
+            .unwrap_or(0.0);
+        (value.max(0.0) as usize).min(count - 1)
+    }
+
+    /// The tracker a reading node's `tracking` link leads to and the person it follows, or `None`
+    /// when it leads to none, or to one with no picture to read.
+    fn tracker_of(&self, instance: &Rc<Instance<'g>>, node: usize) -> Option<(String, usize)> {
+        let id = &instance.doc.nodes()[node].id;
+        let found = self.sources.tracker_input(&instance.path, id, TRACKING)?;
+        let tracker = self.sources.tracker(&found).ok()?;
+        let person = self.stored_index(instance, node, PERSON, MAX_PEOPLE);
+        Some((tracker.id, person))
+    }
+
+    /// An output of a Body Point: the numbers of its point, read from the live values. A point
+    /// of no tracker rests where an unmeasured one does.
+    fn compile_body_point(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: usize,
+        handle: &str,
+    ) -> Option<CompiledFrameValue> {
+        let data = &instance.doc.nodes()[node].data;
+        let choice = point_choice(data)?;
+        let place = |tracker: &str, person: usize| {
+            match choice {
+                PointChoice::At(set, point) => Some((set, point)),
+                PointChoice::FaceByNumber => Some((
+                    Set::Face,
+                    self.stored_index(instance, node, POINT_NUMBER, FACE_POINTS),
+                )),
+            }
+            .map(|(set, point)| (tracker.to_owned(), person, set, point))
+        };
+        let found = self
+            .tracker_of(instance, node)
+            .and_then(|(tracker, person)| place(&tracker, person));
+        let channel = |name: &str| match &found {
+            Some((tracker, person, set, point)) => source(
+                FrameSource::Live(tracking::name(tracker, *person, *set, *point, name)),
+                WgslType::F32,
+            ),
+            None => literal(
+                vec![live_names::default_of(&format!(
+                    "track.x.0.body.nose.{name}"
+                ))],
+                WgslType::F32,
+            ),
+        };
+        match handle {
+            POINT_POSITION => Some(self.kernel_step(
+                Kernel::Declare,
+                [
+                    ("x", channel("x"), WgslType::F32),
+                    ("y", channel("y"), WgslType::F32),
+                ],
+                ("value", WgslType::Vec2f),
+            )),
+            POINT_DEPTH => Some(channel("depth")),
+            POINT_METRES => Some(self.kernel_step(
+                Kernel::Declare,
+                [
+                    ("x", channel("metres.x"), WgslType::F32),
+                    ("y", channel("metres.y"), WgslType::F32),
+                    ("z", channel("metres.z"), WgslType::F32),
+                ],
+                ("value", WgslType::Vec3f),
+            )),
+            POINT_CONFIDENCE => Some(channel("confidence")),
+            POINT_SEEN => self.cast(Some(channel("seen")), Some(WgslType::Bool)),
+            _ => None,
+        }
+    }
+
+    /// The output of a Face Expression: how far the face makes the expression.
+    fn compile_face_expression(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: usize,
+        handle: &str,
+    ) -> Option<CompiledFrameValue> {
+        if handle != "amount" {
+            return None;
+        }
+        let expression = expression_index(&instance.doc.nodes()[node].data);
+        match self.tracker_of(instance, node) {
+            Some((tracker, person)) => Some(source(
+                FrameSource::Live(tracking::expression_name(&tracker, person, expression)),
+                WgslType::F32,
+            )),
+            None => Some(literal(vec![0.0], WgslType::F32)),
         }
     }
 
@@ -2502,6 +2642,10 @@ impl FrameSizing for FrameCompiler<'_> {
         component: usize,
     ) -> Option<FrameArg> {
         FrameCompiler::input_arg(self, path, node, input, component)
+    }
+
+    fn input_value_arg(&self, path: &[String], node: &str, input: &str) -> Option<FrameArg> {
+        FrameCompiler::input_value_arg(self, path, node, input)
     }
 }
 

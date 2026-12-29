@@ -11,4 +11,6 @@ The Timeline's "Live inputs" menu plays a recording in place of the devices, and
 
 The video export has a "Live inputs" choice: the export draws with a recording's values, and its duration becomes the recording's. The dialog says when a recording's webcam pictures are gone after a reload, so a Webcam shows nothing in its frames.
 
+A Body Tracking's points are kept too: a recording holds the points of each set its tracker's plan reads, in the Assets panel's line as "Body tracking", and playing it back gives the same points with no camera open and no tracker running, even after its Quality changes.
+
 The preview says when a recording's webcam pictures stop, because their memory is full or this browser can't compress video; the values go on.

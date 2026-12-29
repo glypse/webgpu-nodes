@@ -22,12 +22,23 @@ export function exactNumber(x: ExactNumber): number {
 
 const SizeSchema = v.object({ width: Count, height: Count });
 
+/** One person's one set of a tracker, as a host's tracking gives it: each point `[x, y, depth, confidence, seen, metres x, y, z]`, or one number for an expression. */
+const TrackedSetSchema = v.object({
+	/** Its place in the plan's tracker list. */
+	tracker: Count,
+	person: Count,
+	set: v.picklist(["body", "lefthand", "righthand", "face", "expression"]),
+	points: v.array(v.array(Finite)),
+});
+
 const FrameInputsSchema = v.object({
 	time: Finite,
 	delta: Finite,
 	frame: Count,
 	/** The live values the host gives this frame, by name (`cursor.x`); the rest are their defaults. */
 	live: v.optional(v.record(v.string(), Finite)),
+	/** The points the host's tracking gives this frame; a set not given keeps what it had. */
+	tracking: v.optional(v.array(TrackedSetSchema)),
 });
 export type FixtureFrame = v.InferOutput<typeof FrameInputsSchema>;
 

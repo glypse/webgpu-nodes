@@ -8604,7 +8604,8 @@
 						"vec3b",
 						"vec4b",
 						"texture",
-						"shared"
+						"shared",
+						"tracking"
 					]
 				},
 				{
@@ -11052,7 +11053,8 @@
 						"vec3b",
 						"vec4b",
 						"texture",
-						"shared"
+						"shared",
+						"tracking"
 					]
 				},
 				{

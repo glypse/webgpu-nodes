@@ -16,6 +16,7 @@
 		type InputValue,
 		isBuffer,
 		isTexture,
+		isTracking,
 		nextVariantValue,
 		offeredFor,
 		ownerExists,
@@ -294,7 +295,7 @@
 			onblur={() => commitHandleLabel(side, handle.id)}
 			onkeydown={handleEnterBlur}
 		/>
-		{#if side === "input" && !isTexture(handle.type) && !isBuffer(handle.type)}
+		{#if side === "input" && !isTexture(handle.type) && !isBuffer(handle.type) && !isTracking(handle.type)}
 			<Button
 				variant="ghost"
 				size="icon-sm"
@@ -690,7 +691,7 @@
 {#snippet inputList(side: GroupSide, owner: InputOwner | undefined)}
 	{#each inputsUnder(owner) as handle (handle.id)}
 		{@render handleRow(handle, side, true)}
-		{#if isExpanded(handle) && !isTexture(handle.type) && !isBuffer(handle.type)}
+		{#if isExpanded(handle) && !isTexture(handle.type) && !isBuffer(handle.type) && !isTracking(handle.type)}
 			{@render inputDetails(handle)}
 		{/if}
 		{#if handle.variants}

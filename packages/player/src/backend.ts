@@ -245,6 +245,8 @@ export type Backend = {
 	createTexture(spec: TextureSpec): Texture;
 	/** A storage buffer of `size` bytes, on a backend with compute. */
 	createBuffer?(size: number): StorageBuffer;
+	/** Writes `data` over the start of `buffer`. */
+	writeBuffer?(buffer: StorageBuffer, data: ArrayBufferView): void;
 	/**
 	 * Prepares `program`, drawing into textures of `formats`: its layout, without
 	 * linking it (see `Shader.ready`). Throws a `ProgramError` for a program the

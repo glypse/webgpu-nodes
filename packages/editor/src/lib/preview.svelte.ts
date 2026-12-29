@@ -14,6 +14,7 @@ import {
 	type DeviceLost,
 	type FrameInputs,
 	type FrameRate,
+	giveTracks,
 	type LiveInputs,
 	LiveRecorder,
 	type LiveValueSource,
@@ -29,9 +30,13 @@ import {
 	type Size,
 	startLiveInputs,
 	type Timing,
+	trackingBytes,
+	trackingModels,
+	trackName,
 	WebGl2Backend,
 	WebGpuBackend,
 } from "$runtime";
+import type { Tracking, TrackingStatus } from "$runtime/tracking";
 import { createContext, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -75,6 +80,9 @@ const RECOVERY_DELAY_MS = 1000;
 const GPU_TIMED_EVERY_FRAMES = 8;
 /** And a frame is measured at least this often, so a slow playback still shows a value each second. */
 const GPU_TIMED_EVERY_MS = 500;
+
+/** How long a tracker loads before its notice says what it downloads: a quick start says nothing. */
+const TRACKING_LOADING_MS = 500;
 
 /** The backends a renderer can draw with. */
 export type RendererKind = "webgpu" | "webgl2";
@@ -163,6 +171,16 @@ export class Preview {
 	cameraNotice = $state<PreviewError | null>(null);
 	/** The cameras the plan shown reads, open while it is shown. */
 	private cameras: { program: CompiledPlan; release: () => void } | undefined;
+	/** Why body tracking is loading or has stopped, when it says so: the page's own notice. */
+	trackingNotice = $state<PreviewError | null>(null);
+	/** The body tracking of the plan shown, made while the plan lists a tracker (`syncTracking`). */
+	private tracking:
+		{ instance: Tracking; trackers: CompiledPlan["trackers"]; renderer: Renderer } | undefined;
+	/** The renderer whose tracking is being made: its module is loading. */
+	private trackingStarting: Renderer | undefined;
+	/** Whether a tracker has loaded for `TRACKING_LOADING_MS`, so its notice shows. */
+	private trackingSlow = false;
+	private trackingSlowTimer: ReturnType<typeof setTimeout> | undefined;
 	/**
 	 * The pictures of the cameras in the recordings made since the page loaded, which are never
 	 * saved with the project: a reload loses them, and the recordings' values stay.
@@ -180,6 +198,9 @@ export class Preview {
 	/** The recording playing in place of the devices (`playRecording`), or none. */
 	replaying = $state.raw<{ asset: string; duration: number; pictures: boolean } | null>(null);
 	private recorder: { values: LiveRecorder; pictures: PictureRecorder } | undefined;
+	/** The plan and trackers the replay last gave its tracks to: a new one is given all of them. */
+	private replayTracked:
+		{ program: CompiledPlan; trackers: CompiledPlan["trackers"] } | undefined;
 	private replay:
 		{ asset: string; inputs: RecordedInputs; pictures: RecordedPictures } | undefined;
 	private liveRedraw: ReturnType<typeof setInterval> | undefined;
@@ -538,6 +559,8 @@ export class Preview {
 			),
 		};
 		this.recording = true;
+		// The body tracking's points are kept from now on, the ones it has already too.
+		this.tracking?.instance.resend();
 		this.startFromZero();
 	}
 
@@ -605,6 +628,7 @@ export class Preview {
 		this.inputNotice = null;
 		this.renderer?.media.replayCameras(opened.pictures);
 		this.syncCameras(this.program);
+		this.syncTracking(this.program);
 		this.startFromZero();
 	}
 
@@ -650,6 +674,7 @@ export class Preview {
 		if (!replay) return;
 		this.replay = undefined;
 		this.replaying = null;
+		this.replayTracked = undefined;
 		this.renderer?.media.replayCameras(undefined);
 		replay.pictures.close();
 		replay.inputs.free();
@@ -657,9 +682,22 @@ export class Preview {
 		this.player.invalidate();
 	}
 
+	/**
+	 * Gives the plan shown the body tracking's points the replay holds for the frame drawn. A new
+	 * plan, or a jump in time, gives all of them.
+	 */
+	private giveReplayTracks(program: CompiledPlan) {
+		if (!this.replay) return;
+		const last = this.replayTracked;
+		const all = last?.program !== program || last.trackers !== program.trackers;
+		giveTracks(this.replay.inputs, program, all);
+		this.replayTracked = { program, trackers: program.trackers };
+	}
+
 	/** Jump to `time` seconds (on the frame grid at a fixed frame rate). */
 	seek(time: number) {
 		this.replay?.inputs.seek();
+		this.replayTracked = undefined;
 		this.player.seek(time);
 		this.syncPlayback();
 		this.syncAudio();
@@ -792,6 +830,7 @@ export class Preview {
 		this.inputs = undefined;
 		this.cameras?.release();
 		this.cameras = undefined;
+		this.stopTracking();
 		void this.recorder?.pictures.cancel();
 		this.recorder = undefined;
 		this.replay?.pictures.close();
@@ -954,11 +993,14 @@ export class Preview {
 		const program = this.program;
 		this.syncInputs(program);
 		this.syncCameras(program);
+		this.syncTracking(program);
 		if (!program) return undefined;
 		this.inputs?.devices.advance(frame.frame, this.player.playing);
+		this.tracking?.instance.advance();
 		if (this.replay) {
 			this.replay.inputs.advance(frame.time);
 			this.replay.pictures.advance(frame.time);
+			this.giveReplayTracks(program);
 		}
 		this.record(program, frame.time);
 		this.live.analysis?.snapshot();
@@ -1000,21 +1042,126 @@ export class Preview {
 		return (this.program?.cameras.length ?? 0) > 0;
 	}
 
-	/** Whether the plan shown reads live values or a camera, which is what a recording keeps. */
+	/** Whether the plan shown reads live values, a camera or a tracker, which is what a recording keeps. */
 	readsLive(): boolean {
-		return (this.program?.liveNames.length ?? 0) > 0 || this.readsCamera();
+		return (
+			(this.program?.liveNames.length ?? 0) > 0 || this.readsCamera() || this.readsTracking()
+		);
+	}
+
+	/** Whether the plan shown has body tracking, which an export's note names with the Webcam. */
+	readsTracking(): boolean {
+		return (this.program?.trackers.length ?? 0) > 0;
 	}
 
 	/**
-	 * The names of the live values the recording `asset` holds. Throws for a damaged file, and
-	 * gives none when the file isn't there.
+	 * Makes the body tracking the plan shown lists its trackers for, gives it each new plan, and
+	 * stops it when none is listed or a recording plays. A plan without trackers loads nothing:
+	 * the tracking module is imported only for one that has.
 	 */
-	async recordingNames(asset: string): Promise<string[]> {
+	private syncTracking(program: CompiledPlan | undefined) {
+		const target = this.replay ? undefined : program;
+		const renderer = this.renderer;
+		if (!target || !renderer || target.trackers.length === 0) {
+			this.stopTracking();
+			return;
+		}
+		const tracking = this.tracking;
+		if (tracking?.renderer === renderer) {
+			// An edit that keeps the shader updates the plan in place, with a new list of trackers.
+			if (tracking.trackers !== target.trackers) {
+				tracking.trackers = target.trackers;
+				tracking.instance.sync(target);
+			}
+			return;
+		}
+		if (this.trackingStarting === renderer) return;
+		this.stopTracking();
+		this.trackingStarting = renderer;
+		void import("$runtime/tracking").then(({ Tracking: TrackingClass }) => {
+			// A stop, or another renderer, since the import began: this one is not wanted.
+			if (this.trackingStarting !== renderer || this.destroyed) return;
+			this.trackingStarting = undefined;
+			const base = import.meta.env.BASE_URL;
+			this.tracking = {
+				instance: new TrackingClass({
+					media: renderer.media,
+					base: `${base}tracking`,
+					workerUrl: `${base}tracking/worker.js`,
+					changed: () => {
+						this.refreshTrackingNotice();
+						this.player.invalidate();
+					},
+					listen: (tracker, person, set, values) => {
+						this.recorder?.values.track(trackName(tracker, person, set), values);
+					},
+				}),
+				trackers: [],
+				renderer,
+			};
+			this.syncTracking(this.program);
+		});
+	}
+
+	/** Ends the body tracking, if there is one, and its notice. */
+	private stopTracking() {
+		this.trackingStarting = undefined;
+		this.tracking?.instance.stop();
+		this.tracking = undefined;
+		clearTimeout(this.trackingSlowTimer);
+		this.trackingSlowTimer = undefined;
+		this.trackingSlow = false;
+		this.trackingNotice = null;
+	}
+
+	/** Sets the tracking notice: a stopped tracker's sentence, or what a slow load downloads. */
+	private refreshTrackingNotice() {
+		const instance = this.tracking?.instance;
+		const states: readonly TrackingStatus[] = instance?.states ?? [];
+		const failed = states.find((status) => status.state.state === "failed");
+		const loading = states.some((status) => status.state.state === "loading");
+		if (!loading) {
+			clearTimeout(this.trackingSlowTimer);
+			this.trackingSlowTimer = undefined;
+			this.trackingSlow = false;
+		} else if (!this.trackingSlow && this.trackingSlowTimer === undefined) {
+			this.trackingSlowTimer = setTimeout(() => {
+				this.trackingSlowTimer = undefined;
+				this.trackingSlow = true;
+				this.refreshTrackingNotice();
+			}, TRACKING_LOADING_MS);
+		}
+		// The camera's own notice says a camera's problem, so it isn't said twice.
+		if (
+			failed?.state.state === "failed" &&
+			failed.state.message !== this.cameraNotice?.message
+		) {
+			this.trackingNotice = { title: "Body tracking stopped", message: failed.state.message };
+		} else if (loading && this.trackingSlow && this.tracking) {
+			// Two trackers on one model download it once.
+			const models = this.tracking.trackers
+				.flatMap(trackingModels)
+				.filter((model, at, all) => all.indexOf(model) === at);
+			const megabytes = Math.round(trackingBytes(models) / 1e6);
+			this.trackingNotice = {
+				title: "Loading body tracking",
+				message: `Downloads ${String(megabytes)} MB, once.`,
+			};
+		} else {
+			this.trackingNotice = null;
+		}
+	}
+
+	/**
+	 * What the recording `asset` holds: the names of its live values, and whether it has the points of
+	 * a body tracking. Throws for a damaged file, and gives none when the file isn't there.
+	 */
+	async recordingHolds(asset: string): Promise<{ names: string[]; tracking: boolean }> {
 		const file = this.mediaFiles(asset);
-		if (!file) return [];
+		if (!file) return { names: [], tracking: false };
 		const inputs = new RecordedInputs(new Uint8Array(await file.arrayBuffer()));
 		try {
-			return [...inputs.names];
+			return { names: [...inputs.names], tracking: inputs.tracks.length > 0 };
 		} finally {
 			inputs.free();
 		}

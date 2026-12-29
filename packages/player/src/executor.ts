@@ -347,6 +347,12 @@ export class Executor {
 				this.made[command.buffer]?.destroy();
 				this.made[command.buffer] = this.backend.createBuffer?.(command.size);
 				return;
+			case "writeBuffer":
+				this.backend.writeBuffer?.(
+					this.buffer(command.buffer),
+					data.subarray(command.offset, command.offset + command.length),
+				);
+				return;
 			case "fillBuffer":
 				encoder.fill?.(this.buffer(command.buffer), command.value);
 				return;

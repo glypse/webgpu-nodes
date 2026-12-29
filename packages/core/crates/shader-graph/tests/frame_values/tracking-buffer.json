@@ -1,0 +1,40 @@
+{
+	"plans": {
+		"editable": [
+			{
+				"hash": "6ca7f978e15828a6",
+				"first": [0.0, 0.0]
+			},
+			{
+				"hash": "6ca7f978e15828a6",
+				"first": [0.0, 0.0]
+			},
+			{
+				"hash": "6ca7f978e15828a6",
+				"first": [0.0, 0.0]
+			},
+			{
+				"hash": "6ca7f978e15828a6",
+				"first": [0.0, 0.0]
+			}
+		],
+		"none": [
+			{
+				"hash": "629b4c32a38f2acf",
+				"first": [0.5, 0.0]
+			},
+			{
+				"hash": "629b4c32a38f2acf",
+				"first": [0.5, 0.0]
+			},
+			{
+				"hash": "629b4c32a38f2acf",
+				"first": [0.5, 0.0]
+			},
+			{
+				"hash": "629b4c32a38f2acf",
+				"first": [0.5, 0.0]
+			}
+		]
+	}
+}

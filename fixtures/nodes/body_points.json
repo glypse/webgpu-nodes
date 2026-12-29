@@ -1,0 +1,6 @@
+{
+	"node": "body_points",
+	"skip": "gives a buffer the host writes each frame, which a case can't set: the GPU fixture tracking-buffer pins it",
+	"cases": [],
+	"sweeps": []
+}

@@ -103,6 +103,7 @@ fn plan(resources: Vec<Resource>, nodes: Vec<Node>) -> Plan {
         state_textures: 1,
         simulations: vec!["sim".into()],
         assets: vec!["asset".into()],
+        trackers: Vec::new(),
     }
 }
 

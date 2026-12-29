@@ -1,0 +1,175 @@
+{
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [],
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "cam",
+					"type": "webcam",
+					"data": {
+						"settings": {
+							"mirror": "off"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "bt",
+					"type": "body_tracking",
+					"data": {
+						"settings": {
+							"body": "off",
+							"face": "on"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "ex",
+					"type": "face_expression",
+					"data": {
+						"settings": {
+							"expression": "jaw_open"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "col",
+					"type": "declare",
+					"data": {
+						"values": {
+							"x": 0,
+							"y": 0,
+							"z": 0,
+							"w": 1
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "cam",
+					"sourceHandle": "texture",
+					"target": "bt",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "1",
+					"source": "bt",
+					"sourceHandle": "tracking",
+					"target": "ex",
+					"targetHandle": "tracking"
+				},
+				{
+					"id": "2",
+					"source": "ex",
+					"sourceHandle": "amount",
+					"target": "col",
+					"targetHandle": "x"
+				},
+				{
+					"id": "3",
+					"source": "ex",
+					"sourceHandle": "amount",
+					"target": "col",
+					"targetHandle": "y"
+				},
+				{
+					"id": "4",
+					"source": "ex",
+					"sourceHandle": "amount",
+					"target": "col",
+					"targetHandle": "z"
+				},
+				{
+					"id": "5",
+					"source": "col",
+					"sourceHandle": "value",
+					"target": "out",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	}
+}

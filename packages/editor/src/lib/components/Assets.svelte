@@ -19,8 +19,8 @@
 	const graph = getGraphManager();
 	const preview = getPreview();
 
-	/** The names of the live values each recording holds, once read from its file. */
-	let holds = $state.raw<Record<string, string[]>>({});
+	/** What each recording holds, once read from its file: its live values' names and its tracking. */
+	let holds = $state.raw<Record<string, { names: string[]; tracking: boolean }>>({});
 	const reading = new SvelteSet<string>();
 
 	// A recording's values are read from its file when it is first listed.
@@ -30,12 +30,12 @@
 			if (untrack(() => asset.id in holds)) continue;
 			reading.add(asset.id);
 			const id = asset.id;
-			preview.recordingNames(id).then(
-				(names) => {
-					holds = { ...holds, [id]: names };
+			preview.recordingHolds(id).then(
+				(found) => {
+					holds = { ...holds, [id]: found };
 				},
 				() => {
-					holds = { ...holds, [id]: [] };
+					holds = { ...holds, [id]: { names: [], tracking: false } };
 				},
 			);
 		}
@@ -95,14 +95,15 @@
 		return `${String(minutes)}:${String(rest).padStart(2, "0")}`;
 	}
 
-	/** What a recording holds, by the live values' first word (Cursor, Touch), and its Webcam pictures. */
+	/** What a recording holds, by the live values' first word (Cursor, Touch), its body tracking and its Webcam pictures. */
 	function holdsOf(asset: Asset): string {
 		const labels: string[] = [];
-		for (const name of holds[asset.id] ?? []) {
+		for (const name of holds[asset.id]?.names ?? []) {
 			const word = name.split(".")[0] ?? name;
 			const label = word.charAt(0).toUpperCase() + word.slice(1);
 			if (!labels.includes(label)) labels.push(label);
 		}
+		if (holds[asset.id]?.tracking) labels.push("Body tracking");
 		if (preview.pictures.has(asset.id)) labels.push("Webcam");
 		return labels.join(", ");
 	}

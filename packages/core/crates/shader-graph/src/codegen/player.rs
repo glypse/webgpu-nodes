@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use player_plan::{
     Arg, Base, Binding, Block, BufferCopy, Dispatch, DispatchOver, Field, Format,
     FrameRef as PlayerRef, Loop, LoopBuffer, LoopItem, LoopRead, Node, Pass, Playback, Read,
-    Resource, Scalar, Size, Source, Stage, VideoEnd,
+    Resource, Scalar, Size, Source, Stage, Tracker, TrackerQuality, TrackerSource, VideoEnd,
 };
 
 use super::plan::{
@@ -20,7 +20,10 @@ use super::program::{
 };
 use crate::assets::{VideoEnd as EditorEnd, VideoPlayback};
 use crate::frame::{FrameProgramError, FrameRef, locate_value, loop_bodies, lower_frame};
-use crate::passes::{FrameArg, SizeBase, StateRead, TextureFormat, TextureSize, TextureSource};
+use crate::nodes::tracking::Quality;
+use crate::passes::{
+    FrameArg, SizeBase, StateRead, TextureFormat, TextureSize, TextureSource, TrackerSourceKind,
+};
 
 /// Why a plan can't be read by the player: a reference its frame program doesn't have.
 #[derive(Debug, thiserror::Error)]
@@ -60,6 +63,7 @@ pub fn to_player_plan_lowered(
         .iter()
         .map(|r| converter.resource(r))
         .collect::<Result<Vec<_>, _>>()?;
+    let trackers = converter.trackers.list.clone();
     let uniforms = plan
         .uniforms
         .iter()
@@ -80,7 +84,91 @@ pub fn to_player_plan_lowered(
         loop_textures: converter.loop_textures.len() as u32,
         loops: plan_loops(&plan.passes).len() as u32,
         passes: plan_passes(&plan.passes).len() as u32,
+        trackers,
     })
+}
+
+/// The trackers a plan runs, and which of them each resource reads.
+struct Trackers {
+    list: Vec<Tracker>,
+}
+
+impl Trackers {
+    /// The trackers whose values the plan reads: those of `plan` with a model that is on and
+    /// that a live value or a buffer of the plan reads.
+    fn of<'p>(
+        plan: &'p RenderPlan,
+        compiled: &'p frame_ir::Program,
+    ) -> Result<Self, PlayerPlanError> {
+        let mut read: BTreeMap<&'p str, BTreeSet<frame_ir::tracking::Set>> = BTreeMap::new();
+        let mut mark = |tracker: &'p str, set: frame_ir::tracking::Set| {
+            read.entry(tracker).or_default().insert(set);
+        };
+        for name in &compiled.live {
+            if let Some(found) = frame_ir::tracking::parse(name) {
+                mark(found.tracker, found.set);
+            }
+        }
+        for resource in &plan.resources {
+            if let ResourceDecl::Tracked { tracker, set, .. } = resource {
+                mark(tracker, *set);
+            }
+        }
+        let list = plan
+            .trackers
+            .iter()
+            .filter_map(|decl| {
+                let reads = read.get(decl.id.as_str())?;
+                // A model is on when it's on in the node and some set it finds is read.
+                let reads_model =
+                    |model: frame_ir::tracking::Model| reads.iter().any(|set| set.model() == model);
+                let hands = decl.hands && reads_model(frame_ir::tracking::Model::Hands);
+                let body = decl.body && reads_model(frame_ir::tracking::Model::Body);
+                let face = decl.face && reads_model(frame_ir::tracking::Model::Face);
+                let model_on = |set: &frame_ir::tracking::Set| match set.model() {
+                    frame_ir::tracking::Model::Hands => hands,
+                    frame_ir::tracking::Model::Body => body,
+                    frame_ir::tracking::Model::Face => face,
+                };
+                let sets: Vec<u32> = reads
+                    .iter()
+                    .filter(|set| model_on(set))
+                    .map(|set| set.index() as u32)
+                    .collect();
+                (hands || body || face).then(|| {
+                    Ok(Tracker {
+                        id: decl.id.clone(),
+                        source: decl.source.clone(),
+                        kind: match decl.kind {
+                            TrackerSourceKind::Camera => TrackerSource::Camera,
+                            TrackerSourceKind::Video => TrackerSource::Video,
+                            TrackerSourceKind::Image => TrackerSource::Image,
+                        },
+                        hands,
+                        body,
+                        face,
+                        sets,
+                        quality: match decl.quality {
+                            Quality::Lite => TrackerQuality::Lite,
+                            Quality::Full => TrackerQuality::Full,
+                            Quality::Heavy => TrackerQuality::Heavy,
+                        },
+                        people: decl.people,
+                        gpu: decl.gpu,
+                        smoothing: player_arg(compiled, &decl.smoothing)?,
+                    })
+                })
+            })
+            .collect::<Result<_, PlayerPlanError>>()?;
+        Ok(Self { list })
+    }
+
+    fn index_of(&self, id: &str) -> u32 {
+        self.list
+            .iter()
+            .position(|t| t.id == id)
+            .map_or(u32::MAX, |at| at as u32)
+    }
 }
 
 /// Names by index, in the order first met.
@@ -121,6 +209,7 @@ struct Converter<'a> {
     simulations: Names,
     states: Names,
     loop_textures: Names,
+    trackers: Trackers,
 }
 
 impl<'a> Converter<'a> {
@@ -170,7 +259,12 @@ impl<'a> Converter<'a> {
         let buffers = plan
             .resources
             .iter()
-            .filter(|r| matches!(r, ResourceDecl::Buffer { .. }))
+            .filter(|r| {
+                matches!(
+                    r,
+                    ResourceDecl::Buffer { .. } | ResourceDecl::Tracked { .. }
+                )
+            })
             .map(|r| r.id())
             .collect();
         let mut converter = Self {
@@ -185,6 +279,7 @@ impl<'a> Converter<'a> {
             simulations: Names::default(),
             states: Names::default(),
             loop_textures: Names::default(),
+            trackers: Trackers::of(plan, compiled)?,
         };
         // Every name is numbered here, in the order the plan lists them, so resources and
         // passes refer to the same index however they're met.
@@ -290,6 +385,22 @@ impl<'a> Converter<'a> {
                 loop_: self.loop_of(loop_id)?,
             },
             ResourceDecl::Empty { id } => Resource::Empty { id: id.clone() },
+            ResourceDecl::Tracked {
+                id,
+                tracker,
+                person,
+                set,
+                length,
+            } => Resource::Tracked {
+                id: id.clone(),
+                tracker: self.trackers.index_of(tracker),
+                person: *person,
+                set: set.index() as u32,
+                length: match length {
+                    FrameArg::Literal(n) => *n as u32,
+                    FrameArg::Frame(_) => return Err(PlayerPlanError::Unknown(id.clone())),
+                },
+            },
             ResourceDecl::Buffer {
                 id,
                 element,
@@ -587,20 +698,11 @@ impl<'a> Converter<'a> {
     }
 
     fn frame_ref(&self, reference: &FrameRef) -> Result<PlayerRef, PlayerPlanError> {
-        let located = locate_value(self.compiled, reference)
-            .ok_or_else(|| PlayerPlanError::Unknown(format!("frame value {}", reference.output)))?;
-        Ok(PlayerRef {
-            step: located.step,
-            reg: located.reg,
-            component: located.component,
-        })
+        frame_location(self.compiled, reference)
     }
 
     fn arg(&self, arg: &FrameArg) -> Result<Arg, PlayerPlanError> {
-        Ok(match arg {
-            FrameArg::Literal(v) => Arg::Literal(*v),
-            FrameArg::Frame(reference) => Arg::Frame(self.frame_ref(reference)?),
-        })
+        player_arg(self.compiled, arg)
     }
 
     fn size(&self, size: &TextureSize) -> Result<Size, PlayerPlanError> {
@@ -677,4 +779,26 @@ fn playback(video: VideoPlayback) -> Playback {
             EditorEnd::Transparent => VideoEnd::Transparent,
         },
     }
+}
+
+/// A frame value a plan's number is, as the player reads it: a location in the frame program.
+fn player_arg(compiled: &frame_ir::Program, arg: &FrameArg) -> Result<Arg, PlayerPlanError> {
+    Ok(match arg {
+        FrameArg::Literal(v) => Arg::Literal(*v),
+        FrameArg::Frame(reference) => Arg::Frame(frame_location(compiled, reference)?),
+    })
+}
+
+/// Where a frame value is in the frame program the player runs.
+fn frame_location(
+    compiled: &frame_ir::Program,
+    reference: &FrameRef,
+) -> Result<PlayerRef, PlayerPlanError> {
+    let located = locate_value(compiled, reference)
+        .ok_or_else(|| PlayerPlanError::Unknown(format!("frame value {}", reference.output)))?;
+    Ok(PlayerRef {
+        step: located.step,
+        reg: located.reg,
+        component: located.component,
+    })
 }

@@ -1,0 +1,218 @@
+{
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [],
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "cam",
+					"type": "webcam",
+					"data": {
+						"settings": {
+							"mirror": "off"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "bt",
+					"type": "body_tracking",
+					"data": {
+						"settings": {
+							"body": "on"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "pt",
+					"type": "body_point",
+					"data": {
+						"settings": {
+							"point": "body_leftshoulder"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "split",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "seen",
+					"type": "switch",
+					"data": {
+						"values": {
+							"false": 0,
+							"true": 1
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "col",
+					"type": "declare",
+					"data": {
+						"values": {
+							"x": 0,
+							"y": 0,
+							"z": 0,
+							"w": 1
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "cam",
+					"sourceHandle": "texture",
+					"target": "bt",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "1",
+					"source": "bt",
+					"sourceHandle": "tracking",
+					"target": "pt",
+					"targetHandle": "tracking"
+				},
+				{
+					"id": "2",
+					"source": "pt",
+					"sourceHandle": "metres",
+					"target": "split",
+					"targetHandle": "v"
+				},
+				{
+					"id": "3",
+					"source": "split",
+					"sourceHandle": "x",
+					"target": "col",
+					"targetHandle": "x"
+				},
+				{
+					"id": "4",
+					"source": "split",
+					"sourceHandle": "y",
+					"target": "col",
+					"targetHandle": "y"
+				},
+				{
+					"id": "5",
+					"source": "split",
+					"sourceHandle": "z",
+					"target": "col",
+					"targetHandle": "z"
+				},
+				{
+					"id": "6",
+					"source": "pt",
+					"sourceHandle": "seen",
+					"target": "seen",
+					"targetHandle": "condition"
+				},
+				{
+					"id": "7",
+					"source": "seen",
+					"sourceHandle": "result",
+					"target": "col",
+					"targetHandle": "w"
+				},
+				{
+					"id": "8",
+					"source": "col",
+					"sourceHandle": "value",
+					"target": "out",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	}
+}

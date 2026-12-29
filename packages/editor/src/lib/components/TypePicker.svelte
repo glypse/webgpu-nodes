@@ -2,6 +2,7 @@
 	import {
 		isBuffer,
 		isTexture,
+		isTracking,
 		SCALAR_KINDS,
 		type ScalarKind,
 		type SocketType,
@@ -68,7 +69,12 @@
 	// Float first, as everywhere else types are listed.
 	const KIND_ORDER: ScalarKind[] = ["f32", "i32", "u32", "bool"];
 
-	const values = $derived(types.filter((t): t is Exclude<T, "texture"> => !isTexture(t)));
+	const values = $derived(
+		types.filter(
+			(t): t is Exclude<T, "texture" | "tracking"> => !isTexture(t) && !isTracking(t),
+		),
+	);
+	const tracking = $derived(types.find(isTracking));
 	const texture = $derived(types.find(isTexture));
 	const buffers = $derived(types.filter(isBuffer));
 	const element = (type: string) => type.slice("buffer<".length, -1);
@@ -94,7 +100,7 @@
 	</DropdownMenu.Item>
 {/snippet}
 
-{#snippet typeItem(type: Exclude<T, "texture">)}
+{#snippet typeItem(type: Exclude<T, "texture" | "tracking">)}
 	<DropdownMenu.Item
 		onSelect={() => {
 			onpick(type);
@@ -174,6 +180,16 @@
 				<DropdownMenu.Separator />
 			{/if}
 			{@render textureItem(texture)}
+		{/if}
+		{#if tracking}
+			{#if groups.length > 0 || texture}
+				<DropdownMenu.Separator />
+			{/if}
+			<DropdownMenu.Item onSelect={() => onpick(tracking)}>
+				<span class="text-xs">tracking</span>
+				<span class="text-muted-foreground ml-auto text-xs">Body points</span>
+				<CheckIcon class={value === "tracking" ? "" : "invisible"} />
+			</DropdownMenu.Item>
 		{/if}
 		{#if buffers.length > 0}
 			<DropdownMenu.Sub>

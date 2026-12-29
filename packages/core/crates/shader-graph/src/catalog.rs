@@ -119,8 +119,14 @@ pub fn with_options(entry: &AddMenuEntry, options: &[EntryOption]) -> AddMenuEnt
         return entry.clone();
     }
     let labels: Vec<&str> = options.iter().map(|o| o.label.as_str()).collect();
+    // An option the entry has anyway names it and doesn't change what it makes.
     let mut key = vec![entry.key.as_str()];
-    key.extend(&labels);
+    key.extend(
+        options
+            .iter()
+            .filter(|o| !o.is_default)
+            .map(|o| o.label.as_str()),
+    );
     let mut label = vec![entry.label.as_str()];
     label.extend(&labels);
     let data = options

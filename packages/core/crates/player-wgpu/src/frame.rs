@@ -4,7 +4,7 @@
 use player_core::commands::{
     BIND_BUFFERS, COPY_BUFFER, CREATE_BUFFER, CREATE_TEXTURE, DISPATCH, DRAW, DRAW_SURFACE,
     FILL_BUFFER, FREE_TEXTURE, GENERATE_MIPS, MEDIA_VIDEO, PRESENT, REQUEST_MEDIA, TARGET_SURFACE,
-    WRITE_ARRAY, WRITE_UNIFORMS,
+    WRITE_ARRAY, WRITE_BUFFER, WRITE_UNIFORMS,
 };
 use player_core::player::{ColourSpace, FrameInputs, Present, colour_from_code, error_text};
 use player_plan::Format;
@@ -161,6 +161,12 @@ impl Renderer {
                         }
                         None => self.fill(&mut encoder, buffer(buffers, id)?, value),
                     }
+                }
+                WRITE_BUFFER => {
+                    let [id, offset, length] = fixed::<3>(fields)?;
+                    let bytes = bytes_at(data, offset as usize, length as usize);
+                    self.queue
+                        .write_buffer(&buffer(buffers, id)?.buffer, 0, bytes);
                 }
                 COPY_BUFFER => {
                     let [source, target, size] = fixed::<3>(fields)?;

@@ -406,7 +406,8 @@
 						"vec3b",
 						"vec4b",
 						"texture",
-						"shared"
+						"shared",
+						"tracking"
 					]
 				},
 				{

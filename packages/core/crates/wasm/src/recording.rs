@@ -2,20 +2,39 @@
 //! description as an asset, and a playback that gives the values of each frame in place of the
 //! devices (`frame-ir`'s `recording.rs` says how).
 
-use frame_ir::recording::{Playback, Recording};
+use frame_ir::recording::{Playback, Recording, Track};
 use shader_graph::assets::NoVideos;
 use shader_graph::assets::{ImportFile, RECORDING_MIME, describe_asset};
 use wasm_bindgen::prelude::*;
 
 use crate::js_error;
 
+/// The shape of one track of a recording's file: its name, its `width` channels and `changes`, the
+/// number of times it changes. The changes' frames and channels come as arrays of all the tracks.
+#[derive(serde::Deserialize)]
+struct TrackShape {
+    name: String,
+    width: usize,
+    changes: usize,
+}
+
 /// A recording's file, from `names` (a JSON list), the `times` of its frames and their `values`:
 /// the column of each name in turn, a value for each frame. A NaN is the default of its name.
+/// `tracks` is a JSON list of each track's shape; `frames` holds the frame of each change of all
+/// the tracks in turn, and `track_values` the channels of each change of all of them in turn.
 #[wasm_bindgen(js_name = encodeRecording)]
-pub fn encode_recording(names: &str, times: &[f64], values: &[f32]) -> Result<Vec<u8>, JsError> {
+pub fn encode_recording(
+    names: &str,
+    times: &[f64],
+    values: &[f32],
+    tracks: &str,
+    frames: &[u32],
+    track_values: &[f32],
+) -> Result<Vec<u8>, JsError> {
     let names: Vec<String> = serde_json::from_str(names).map_err(js_error)?;
-    let frames = times.len();
-    if frames == 0 || values.len() != names.len() * frames {
+    let shapes: Vec<TrackShape> = serde_json::from_str(tracks).map_err(js_error)?;
+    let frame_count = times.len();
+    if frame_count == 0 || values.len() != names.len() * frame_count {
         return Err(js_error(
             "the values aren't a column of every frame for every name",
         ));
@@ -23,9 +42,39 @@ pub fn encode_recording(names: &str, times: &[f64], values: &[f32]) -> Result<Ve
     let columns = if names.is_empty() {
         Vec::new()
     } else {
-        values.chunks(frames).map(<[f32]>::to_vec).collect()
+        values.chunks(frame_count).map(<[f32]>::to_vec).collect()
     };
-    let recording = Recording::new(names, times.to_vec(), columns).map_err(js_error)?;
+    let mut built = Vec::with_capacity(shapes.len());
+    let (mut at, mut channel_at): (usize, usize) = (0, 0);
+    for shape in shapes {
+        let changes = at
+            .checked_add(shape.changes)
+            .and_then(|end| frames.get(at..end))
+            .ok_or_else(|| js_error("the frames of the tracks aren't all there"))?;
+        let channels = shape
+            .width
+            .checked_mul(shape.changes)
+            .and_then(|n| track_values.get(channel_at..channel_at + n))
+            .ok_or_else(|| js_error("the channels of the tracks aren't all there"))?;
+        let track = Track::new(
+            shape.name,
+            shape.width,
+            changes.iter().map(|f| *f as usize).collect(),
+            channels.to_vec(),
+        )
+        .map_err(js_error)?;
+        built.push(track);
+        at += shape.changes;
+        channel_at += shape.width * shape.changes;
+    }
+    if at != frames.len() || channel_at != track_values.len() {
+        return Err(js_error(
+            "the tracks don't account for all their frames and channels",
+        ));
+    }
+    let recording = Recording::new(names, times.to_vec(), columns)
+        .and_then(|r| r.with_tracks(built))
+        .map_err(js_error)?;
     Ok(recording.to_bytes())
 }
 
@@ -79,6 +128,36 @@ impl RecordingPlayback {
     /// The names recorded, as a JSON list.
     pub fn names(&self) -> String {
         serde_json::to_string(self.inner.recording().names()).unwrap_or_default()
+    }
+
+    /// The tracks, as a JSON list of each one's `name` and `width`; a track's index is its place
+    /// in the list.
+    pub fn tracks(&self) -> String {
+        let tracks: Vec<serde_json::Value> = self
+            .inner
+            .recording()
+            .tracks()
+            .iter()
+            .map(|t| serde_json::json!({ "name": t.name(), "width": t.width() }))
+            .collect();
+        serde_json::to_string(&tracks).unwrap_or_default()
+    }
+
+    /// The channels of track `index` at the frame advanced to, written into `out` (as wide as the
+    /// track) when its change isn't `last`, the change last written into `out`. Returns the change
+    /// in effect, or -1 before the track's first change (or for no such track).
+    pub fn track(&self, index: usize, out: &mut [f32], last: i32) -> Result<i32, JsError> {
+        let Some((values, change)) = self.inner.track_at(index) else {
+            return Ok(-1);
+        };
+        let change = i32::try_from(change).map_err(js_error)?;
+        if change != last {
+            if out.len() != values.len() {
+                return Err(js_error("the array isn't as wide as the track"));
+            }
+            out.copy_from_slice(values);
+        }
+        Ok(change)
     }
 
     pub fn frames(&self) -> usize {

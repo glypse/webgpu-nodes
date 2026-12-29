@@ -16,6 +16,7 @@ export const OP = {
 	generateMips: 5,
 	present: 6,
 	writeArray: 8,
+	writeBuffer: 15,
 	requestMedia: 7,
 } as const;
 
@@ -114,6 +115,7 @@ export type Command =
 			premultiply: number;
 	  }
 	| { op: "writeArray"; texture: number; width: number; offset: number; length: number }
+	| { op: "writeBuffer"; buffer: number; offset: number; length: number }
 	| { op: "requestMedia"; texture: number; asset: number; flags: number; time: number };
 
 function wordList(words: Uint32Array, from: number, count: number): number[] {
@@ -308,6 +310,13 @@ export function decodeCommands(
 				const offset = word(words, at + 4);
 				const length = word(words, at + 5);
 				commands.push({ op: "writeArray", texture, width, offset, length });
+				break;
+			}
+			case OP.writeBuffer: {
+				const buffer = word(words, at + 2);
+				const offset = word(words, at + 3);
+				const length = word(words, at + 4);
+				commands.push({ op: "writeBuffer", buffer, offset, length });
 				break;
 			}
 			case OP.requestMedia: {

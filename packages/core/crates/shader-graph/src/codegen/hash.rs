@@ -1037,6 +1037,7 @@ fn resource_kind(resource: &ResourceDecl) -> &'static str {
         ResourceDecl::Loop { .. } => "loop",
         ResourceDecl::Empty { .. } => "empty",
         ResourceDecl::Buffer { .. } => "buffer",
+        ResourceDecl::Tracked { .. } => "tracked",
         ResourceDecl::StateBuffer { .. } => "state-buffer",
         ResourceDecl::LoopBuffer { .. } => "loop-buffer",
     }

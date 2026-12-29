@@ -137,6 +137,10 @@ impl Evaluator<'_> {
             BufferSource::State { .. } => Err(EvalError(
                 "a simulation's state isn't evaluated on the CPU".to_owned(),
             )),
+            BufferSource::Tracked { .. } => Err(EvalError(
+                "tracked points come from the host, which the CPU evaluation has none of"
+                    .to_owned(),
+            )),
             BufferSource::Loop {
                 buffer: pair,
                 read,

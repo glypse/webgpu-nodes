@@ -69,6 +69,7 @@
 	--color-shared: var(--color-orange-500);
 	/* Every buffer element shares one colour. */
 	--color-buffer: var(--color-teal-500);
+	--color-tracking: var(--color-fuchsia-500);
 
 	/* Zones: bubble drawn under the nodes they enclose. */
 	--color-zone-repeat: oklch(0.55 0 0);
@@ -168,6 +169,7 @@
 	--color-array: var(--color-array);
 	--color-shared: var(--color-shared);
 	--color-buffer: var(--color-buffer);
+	--color-tracking: var(--color-tracking);
 	--color-zone-repeat: var(--color-zone-repeat);
 	--color-zone-simulation: var(--color-zone-simulation);
 	--color-zone-passes: var(--color-zone-passes);

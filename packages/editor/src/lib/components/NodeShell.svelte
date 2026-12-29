@@ -6,6 +6,7 @@
 		interfaceOf,
 		isBuffer,
 		isTexture,
+		isTracking,
 		isZoneNodeType,
 		keepsTextures,
 		NEW_ITEM_HANDLE,
@@ -20,6 +21,7 @@
 		zoneItems,
 		zoneKindOf,
 	} from "$core";
+	import { trackingBytes, trackingModels } from "$runtime";
 	import { Button, Select } from "$theme";
 	import { Handle, Position, useNodeConnections, useUpdateNodeInternals } from "@xyflow/svelte";
 	import CopyIcon from "phosphor-svelte/lib/CopyIcon";
@@ -82,6 +84,23 @@
 			? []
 			: (descriptor?.settings ?? []),
 	);
+	/** What a Body Tracking's chosen models download, in whole megabytes, for its note. */
+	const trackingMegabytes = $derived.by(() => {
+		if (nodeType !== "body_tracking") return undefined;
+		const valueOf = (key: string) => {
+			const setting = cardSettings.find((candidate) => candidate.key === key);
+			return setting ? storedSetting(data, setting) : undefined;
+		};
+		const quality = valueOf("quality");
+		const models = trackingModels({
+			hands: valueOf("hands") === "on",
+			body: valueOf("body") === "on",
+			face: valueOf("face") === "on",
+			quality: quality === "full" || quality === "heavy" ? quality : "lite",
+		});
+		if (models.length === 0) return undefined;
+		return Math.round(trackingBytes(models) / 1e6);
+	});
 	/** A group node's definition, when it's a group. */
 	const groupRef = $derived(fullNode?.group?.definitionRef);
 
@@ -179,6 +198,18 @@
 	function settingLabel(setting: NodeSetting): string {
 		const value = settingValue(setting);
 		return setting.options.find((o) => o.value === value)?.label ?? value;
+	}
+
+	/** A setting's options under their headings: the setting's own label when none has a group. */
+	function optionGroups(setting: NodeSetting) {
+		const sections: { heading: string; options: NodeSetting["options"][number][] }[] = [];
+		for (const option of setting.options) {
+			const heading = option.group ?? setting.label;
+			const section = sections.find((s) => s.heading === heading);
+			if (section) section.options.push(option);
+			else sections.push({ heading, options: [option] });
+		}
+		return sections;
 	}
 
 	function handleSettingSelect(setting: NodeSetting, value: string) {
@@ -427,17 +458,24 @@
 					{settingLabel(setting)}
 				</Select.Trigger>
 				<Select.Content>
-					<Select.Group>
-						<Select.Label>{setting.label}</Select.Label>
-						{#each setting.options as option (option.value)}
-							<Select.Item value={option.value} label={option.label}>
-								{option.label}
-							</Select.Item>
-						{/each}
-					</Select.Group>
+					{#each optionGroups(setting) as section (section.heading)}
+						<Select.Group>
+							<Select.Label>{section.heading}</Select.Label>
+							{#each section.options as option (option.value)}
+								<Select.Item value={option.value} label={option.label}>
+									{option.label}
+								</Select.Item>
+							{/each}
+						</Select.Group>
+					{/each}
 				</Select.Content>
 			</Select.Root>
 		{/each}
+		{#if trackingMegabytes !== undefined}
+			<p class="px-1 text-xs opacity-60" data-note="tracking-download">
+				Downloads {trackingMegabytes} MB, once
+			</p>
+		{/if}
 	</div>
 
 	<div class="node-shell__body">
@@ -570,7 +608,7 @@
 							{inputLabel}: {effectiveType}
 							<span class="opacity-60">(default)</span>
 						</span>
-					{:else if isTexture(effectiveType) || isBuffer(effectiveType)}
+					{:else if isTexture(effectiveType) || isBuffer(effectiveType) || isTracking(effectiveType)}
 						<span class="node-shell__handle-label {frameMark}">
 							{inputLabel}: {effectiveType}
 							<span class="opacity-60">(none)</span>

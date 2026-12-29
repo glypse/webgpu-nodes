@@ -161,6 +161,17 @@ export class WebGpuBackend implements Backend {
 		});
 	}
 
+	writeBuffer(buffer: StorageBuffer, data: ArrayBufferView) {
+		// `createBuffer` made it a `GPUBuffer`.
+		this.device.queue.writeBuffer(
+			buffer as GPUBuffer,
+			0,
+			data.buffer,
+			data.byteOffset,
+			data.byteLength,
+		);
+	}
+
 	writeTexture(texture: Texture, data: ArrayBufferView) {
 		this.device.queue.writeTexture(
 			{ texture: nativeOf(texture) },

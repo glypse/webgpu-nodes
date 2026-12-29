@@ -51,7 +51,7 @@ pub fn node_registry_json() -> Result<Value, QueryError> {
             "settings": descriptor.settings.iter().map(|setting| json!({
                 "key": setting.key,
                 "label": setting.label,
-                "options": setting.options.iter().map(|(value, label)| json!({ "value": value, "label": label })).collect::<Vec<_>>(),
+                "options": setting.options.iter().enumerate().map(|(at, (value, label))| option_json(setting, at, value, label)).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
             "staticOutputTypes": descriptor.static_output_types,
         }));
@@ -97,4 +97,18 @@ pub fn limits_json() -> Value {
         "domainOfSize": DOMAIN_OF_SIZE,
         "categories": NodeCategory::ALL.iter().map(|c| c.id()).collect::<Vec<_>>(),
     })
+}
+
+/// One option of a node's menu as the front end reads it: its value and label, and its group when
+/// the menu has groups.
+pub fn option_json(
+    setting: &crate::types::NodeSetting,
+    at: usize,
+    value: &str,
+    label: &str,
+) -> Value {
+    match setting.group_of(at) {
+        Some(group) => json!({ "value": value, "label": label, "group": group }),
+        None => json!({ "value": value, "label": label }),
+    }
 }

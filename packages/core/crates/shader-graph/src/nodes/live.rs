@@ -21,7 +21,7 @@ pub const DEFAULT_DEAD_ZONE: f64 = 0.1;
 
 /// Whether a node type reads live values. Those have no shader code of their own.
 pub fn is_live_node(type_id: &str) -> bool {
-    matches!(type_id, CURSOR | TOUCH | GAMEPAD)
+    matches!(type_id, CURSOR | TOUCH | GAMEPAD) || super::tracking::is_tracking_node(type_id)
 }
 
 /// The output handles of a Gamepad's buttons, in the order of `GAMEPAD_BUTTONS`.

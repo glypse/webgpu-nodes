@@ -53,7 +53,13 @@
 		},
 		"build": {
 			"executor": "nx:run-commands",
-			"dependsOn": ["^build", "player:build-inline", "core:build-live-audio-wasm"],
+			"dependsOn": [
+				"^build",
+				"player:build-inline",
+				"core:build-live-audio-wasm",
+				"tracking-models",
+				"tracking-worker"
+			],
 			"outputs": [
 				"{projectRoot}/.svelte-kit",
 				"!{projectRoot}/.svelte-kit/output/server/_app/**",
@@ -73,9 +79,50 @@
 		},
 		"dev": {
 			"executor": "nx:run-commands",
-			"dependsOn": ["player:build-inline", "core:build-live-audio-wasm"],
+			"dependsOn": [
+				"player:build-inline",
+				"core:build-live-audio-wasm",
+				"tracking-models",
+				"tracking-worker"
+			],
 			"options": {
 				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/copy-player.ts && bun run scripts/build-mode-init.ts && bun --bun vite dev",
+				"cwd": "{projectRoot}"
+			}
+		},
+		"tracking-models": {
+			"executor": "nx:run-commands",
+			"inputs": [
+				"{workspaceRoot}/packages/player/scripts/tracking-files.ts",
+				"{workspaceRoot}/packages/player/src/live/tracking/files.ts",
+				"{workspaceRoot}/packages/player/package.json",
+				"{workspaceRoot}/bun.lock"
+			],
+			"outputs": [
+				"{projectRoot}/static/tracking/wasm",
+				"{projectRoot}/static/tracking/models",
+				"{projectRoot}/static/tracking/licenses"
+			],
+			"cache": true,
+			"options": {
+				"command": "bun ../../packages/player/scripts/tracking-files.ts models",
+				"cwd": "{projectRoot}"
+			}
+		},
+		"tracking-worker": {
+			"executor": "nx:run-commands",
+			"inputs": [
+				"{workspaceRoot}/packages/player/scripts/tracking-files.ts",
+				"{workspaceRoot}/packages/player/src/live/tracking/worker.ts",
+				"{workspaceRoot}/packages/player/src/live/tracking/messages.ts",
+				"{workspaceRoot}/packages/player/src/live/tracking/files.ts",
+				"{workspaceRoot}/packages/player/package.json",
+				"{workspaceRoot}/bun.lock"
+			],
+			"outputs": ["{projectRoot}/static/tracking/worker.js"],
+			"cache": true,
+			"options": {
+				"command": "bun ../../packages/player/scripts/tracking-files.ts worker",
 				"cwd": "{projectRoot}"
 			}
 		},

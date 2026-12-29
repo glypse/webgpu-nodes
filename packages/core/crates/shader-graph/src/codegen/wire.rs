@@ -409,6 +409,7 @@ pub(super) fn steps_named_by_resource(resource: &ResourceDecl, out: &mut Vec<usi
         }
         ResourceDecl::Array { .. }
         | ResourceDecl::Empty { .. }
+        | ResourceDecl::Tracked { .. }
         | ResourceDecl::LoopBuffer { .. } => {}
     }
     #[cfg(test)]
@@ -612,6 +613,20 @@ fn resource_json(resource: &ResourceDecl) -> Value {
             "loop": loop_id,
         }),
         ResourceDecl::Empty { id } => json!({ "id": id, "kind": "empty" }),
+        ResourceDecl::Tracked {
+            id,
+            tracker,
+            person,
+            set,
+            length,
+        } => json!({
+            "id": id,
+            "kind": "tracked",
+            "tracker": tracker,
+            "person": person,
+            "set": set.key(),
+            "length": frame_arg_json(length),
+        }),
         ResourceDecl::Buffer {
             id,
             element,

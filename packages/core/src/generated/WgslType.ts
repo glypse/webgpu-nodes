@@ -15,6 +15,9 @@
  *
  * A buffer is `buffer<u32>` and so on: no value either, so it links
  * only to a buffer of the same element.
+ *
+ * Tracking is what a Body Tracking node gives the nodes that read its points: a link
+ * of its own, no value either, that links only to tracking and crosses groups.
  */
 export type WgslType =
 	| "f32"
@@ -35,5 +38,6 @@ export type WgslType =
 	| "vec4b"
 	| "texture"
 	| "shared"
+	| "tracking"
 	| `array<f32, ${number}>`
 	| `buffer<${string}>`;

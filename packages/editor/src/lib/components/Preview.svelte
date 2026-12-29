@@ -271,13 +271,19 @@
 				{/if}
 			</div>
 		{/if}
-		{#if preview.liveNotice !== null || preview.inputNotice !== null || preview.cameraNotice !== null || preview.recordingNotice !== null}
+		{#if preview.liveNotice !== null || preview.inputNotice !== null || preview.cameraNotice !== null || preview.trackingNotice !== null || preview.recordingNotice !== null}
 			<div class="absolute right-2 bottom-2 left-14 z-10 flex cursor-auto flex-col gap-2">
-				{#each [preview.liveNotice, preview.inputNotice, preview.cameraNotice, preview.recordingNotice] as notice, i (i)}
+				{#each [preview.liveNotice, preview.inputNotice, preview.cameraNotice, preview.trackingNotice, preview.recordingNotice] as notice, i (i)}
 					{#if notice}
 						<div
 							class="bg-background/70 border-border rounded-lg border p-3 shadow-lg backdrop-blur"
-							data-notice={["live-audio", "live-input", "camera", "recording"][i]}
+							data-notice={[
+								"live-audio",
+								"live-input",
+								"camera",
+								"tracking",
+								"recording",
+							][i]}
 						>
 							<p class="mb-1 text-sm font-semibold">{notice.title}</p>
 							<p class="text-xs">{notice.message}</p>

@@ -112,6 +112,9 @@ struct Frame {
     frame: f64,
     /// The live values the host gives this frame, by name; the rest are their defaults.
     live: Vec<(String, f64)>,
+    /// The points the host's tracking gives this frame: a tracker (its place in the plan's list), a
+    /// person, a set, and its points' numbers one after another.
+    tracking: Vec<(u32, u32, u32, Vec<f32>)>,
 }
 
 /// The frame drawn when an expectation gives none.
@@ -120,6 +123,7 @@ const DEFAULT_FRAME: Frame = Frame {
     delta: 1.0 / 60.0,
     frame: 0.0,
     live: Vec::new(),
+    tracking: Vec::new(),
 };
 
 enum Outcome {
@@ -493,6 +497,9 @@ fn draw_and_check(
             let mut pixels = Vec::new();
             for plan in [&mut compiled, &mut full] {
                 plan.set_live(&frame.live);
+                for (tracker, person, set, values) in &frame.tracking {
+                    plan.set_tracking(*tracker, *person, *set, values);
+                }
                 let drawing = renderer.draw(
                     plan,
                     FrameRequest {
@@ -588,7 +595,43 @@ fn frame_of(value: &Value) -> Result<Frame, String> {
                 .collect::<Result<_, String>>()?,
             None => Vec::new(),
         },
+        tracking: match value["tracking"].as_array() {
+            Some(sets) => sets
+                .iter()
+                .map(tracked_set)
+                .collect::<Result<_, String>>()?,
+            None => Vec::new(),
+        },
     })
+}
+
+/// `{ "tracker": 0, "person": 0, "set": "body", "points": [[x, y, depth, confidence, seen, metres x, y, z], ...] }`.
+fn tracked_set(value: &Value) -> Result<(u32, u32, u32, Vec<f32>), String> {
+    let number = |key: &str| {
+        value[key]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or(format!("frame.tracking.{key}"))
+    };
+    let set = value["set"]
+        .as_str()
+        .and_then(frame_ir::tracking::Set::from_key)
+        .ok_or("frame.tracking.set")?;
+    let points = value["points"].as_array().ok_or("frame.tracking.points")?;
+    let mut values = Vec::new();
+    for point in points {
+        let numbers = point.as_array().ok_or("frame.tracking.points")?;
+        for at in 0..set.stride() {
+            let given = numbers.get(at).and_then(Value::as_f64).unwrap_or(0.0);
+            values.push(given as f32);
+        }
+    }
+    Ok((
+        number("tracker")?,
+        number("person")?,
+        set.index() as u32,
+        values,
+    ))
 }
 
 /// A number JSON may hold as a string: `"NaN"`, `"Infinity"`, `"-Infinity"` or `"-0"`.

@@ -110,7 +110,8 @@
 	&.kind-texture,
 	&.kind-array,
 	&.kind-shared,
-	&.kind-buffer {
+	&.kind-buffer,
+	&.kind-tracking {
 		border: none;
 		border-radius: 0;
 		background: transparent;
@@ -196,6 +197,21 @@
 		&::before,
 		&::after {
 			clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%);
+		}
+
+		&::after {
+			inset: 1.5px;
+		}
+	}
+
+	/* Tracking is a triangle, as no other handle has three sides. */
+	&.kind-tracking {
+		width: 11px;
+		height: 11px;
+
+		&::before,
+		&::after {
+			clip-path: polygon(50% 0, 100% 100%, 0 100%);
 		}
 
 		&::after {

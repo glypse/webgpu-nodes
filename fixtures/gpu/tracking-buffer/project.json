@@ -1,0 +1,150 @@
+{
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [],
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "cam",
+					"type": "webcam",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "bt",
+					"type": "body_tracking",
+					"data": {
+						"settings": {
+							"body": "on"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "pts",
+					"type": "body_points",
+					"data": {
+						"settings": {
+							"set": "body"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read",
+					"type": "read-buffer",
+					"data": {
+						"values": {
+							"index": 11
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "cam",
+					"sourceHandle": "texture",
+					"target": "bt",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "1",
+					"source": "bt",
+					"sourceHandle": "tracking",
+					"target": "pts",
+					"targetHandle": "tracking"
+				},
+				{
+					"id": "2",
+					"source": "pts",
+					"sourceHandle": "points",
+					"target": "read",
+					"targetHandle": "buffer"
+				},
+				{
+					"id": "3",
+					"source": "read",
+					"sourceHandle": "value",
+					"target": "out",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	}
+}

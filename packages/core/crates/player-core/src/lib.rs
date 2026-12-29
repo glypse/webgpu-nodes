@@ -446,6 +446,15 @@ pub unsafe extern "C" fn player_set_live(pointer: *const u8, count: usize) -> i3
     0
 }
 
+/// The live value `index` the plan reads now, in the order of `player_live_name`: NaN past the
+/// last, and before `player_load`.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_live_value(index: u32) -> f64 {
+    player()
+        .and_then(|p| p.live_values().get(index as usize).copied())
+        .unwrap_or(f64::NAN)
+}
+
 /// Frees the player and the frame program.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_unload() {

@@ -37,6 +37,7 @@ mod scatter;
 mod settings;
 mod socket_labels;
 mod textures;
+mod tracking;
 mod type_resolver;
 mod type_variables;
 mod typed_fallback;

@@ -15,6 +15,7 @@ import type {
 	PlayerClock,
 	PlayerCore,
 	Presentation,
+	Tracker,
 	UniformEntry,
 } from "$player";
 import { type CompiledPlan, type PlanInput, type Renderer, uniformEntries } from "$player";
@@ -41,7 +42,13 @@ function playerCoreOf(handle: PlayerHandle): PlayerCore {
 		setLive: (values: Float64Array) => {
 			handle.setLive(values);
 		},
+		liveValues: () => handle.liveValues(),
 		arrays,
+		trackers: JSON.parse(handle.trackers()) as Tracker[],
+		setTracking: (tracker, person, set, values) => {
+			handle.setTracking(tracker, person, set, values);
+		},
+		trackerSmoothing: (tracker) => handle.trackerSmoothing(tracker),
 		setBlocks: (values: Float64Array) => {
 			handle.setBlocks(values);
 		},

@@ -55,6 +55,7 @@ type RawExports = {
 	player_target(): number;
 	player_asset_name(asset: number, length: number): number;
 	player_live_name(index: number, length: number): number;
+	player_live_value(index: number): number;
 	player_set_live(pointer: number, count: number): number;
 	player_lost(): number;
 	player_reset_state(): number;
@@ -184,6 +185,13 @@ export function loadRawPlayer(
 		blockNodes: [],
 		liveNames,
 		arrays: [],
+		trackers: [],
+		setTracking() {
+			throw new Error("Tracking isn't in exports yet.");
+		},
+		trackerSmoothing: () => Number.NaN,
+		liveValues: () =>
+			Float64Array.from(liveNames, (_name, index) => wasm.player_live_value(index)),
 		setLive(values) {
 			if (values.length === 0) return;
 			const bytes = new Uint8Array(values.buffer, values.byteOffset, values.byteLength);

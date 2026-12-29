@@ -173,6 +173,18 @@ impl CompiledPlan {
         self.player.set_live(ordered);
     }
 
+    /// The trackers the plan reads: what the caller's tracking has to run for it, numbered by their
+    /// place in this list for `set_tracking`. Empty for a plan that reads no tracked point.
+    pub fn trackers(&self) -> &[player_plan::Tracker] {
+        self.player.trackers()
+    }
+
+    /// Gives one person's one set of a tracker (`frame_ir::tracking::Set::index`), `Set::stride`
+    /// numbers for each of its points, for the next frames: its values and buffers.
+    pub fn set_tracking(&mut self, tracker: u32, person: u32, set: u32, values: &[f32]) {
+        self.player.set_tracking(tracker, person, set, values);
+    }
+
     /// Runs every pass on every frame, rather than only those whose results have changed and
     /// are read: for timing passes.
     pub fn set_draw_all(&mut self, draw_all: bool) {

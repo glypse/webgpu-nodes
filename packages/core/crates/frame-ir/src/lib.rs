@@ -17,6 +17,7 @@ pub mod pixel;
 mod program;
 pub mod recording;
 mod schedule;
+pub mod tracking;
 mod value;
 
 pub use kernel::{

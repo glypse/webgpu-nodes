@@ -3,6 +3,7 @@ import {
 	isBuffer,
 	isShared,
 	isTexture,
+	isTracking,
 	SOCKET_TYPES,
 	type SocketType,
 	WGSL_TYPES,
@@ -52,9 +53,9 @@ export const MEDIA_ACCEPT = "image/*,video/*,audio/*";
 /** The drag data type of an asset dragged from the Assets area, holding its id. */
 export const ASSET_DRAG_TYPE = "application/x-webgpu-nodes-asset";
 
-/** The socket types a picker offers for a value: every type but a buffer, which only a link gives. */
+/** The socket types a picker offers for a value: every type but a buffer or tracking, which only a link gives. */
 export const OFFERED_SOCKET_TYPES: readonly SocketType[] = SOCKET_TYPES.filter(
-	(type) => !isBuffer(type),
+	(type) => !isBuffer(type) && !isTracking(type),
 );
 
 /** The socket types a group's input or output can take: a buffer is passed through one. */

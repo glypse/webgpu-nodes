@@ -86,7 +86,9 @@ pub fn tier_requirements(plan: &RenderPlan) -> Vec<Requirement> {
     let buffers = plan.resources.iter().any(|r| {
         matches!(
             r,
-            ResourceDecl::StateBuffer { .. } | ResourceDecl::LoopBuffer { .. }
+            ResourceDecl::StateBuffer { .. }
+                | ResourceDecl::LoopBuffer { .. }
+                | ResourceDecl::Tracked { .. }
         )
     });
     if compute || buffers {
@@ -122,6 +124,10 @@ pub fn of_plan(plan: &RenderPlan) -> Vec<Incompatibility> {
     let mut found = Found::new();
     for pass in plan.flat_passes() {
         pass_incompatibilities(&mut found, pass);
+    }
+    for node in &plan.tracked_nodes {
+        record(&mut found, Target::WebGl2, Requirement::Compute, node);
+        record(&mut found, Target::Component, Requirement::Compute, node);
     }
     for node in audio_nodes(plan) {
         record(&mut found, Target::Component, Requirement::Audio, &node);

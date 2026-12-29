@@ -20,6 +20,7 @@ import type {
 	MediaSample,
 	PlayerCore,
 	Presentation,
+	Tracker,
 	UniformEntry,
 } from "./core";
 import { Executor, type ProgramSlot, recordedFrame } from "./executor";
@@ -251,9 +252,41 @@ export class CompiledPlan {
 		this.liveSource = source;
 	}
 
+	/** The trackers the plan reads: what a host's tracking has to run for it, none for most plans. */
+	get trackers(): readonly Tracker[] {
+		return this.core.trackers;
+	}
+
+	/**
+	 * Gives one person's one set of a tracker `trackers` lists, once a frame: `set` is a
+	 * `trackingSets` value and `values` its points, `TRACKING_STRIDE` numbers each (the expressions
+	 * one each), or empty when the person isn't seen. It fills both the values and the buffers the
+	 * plan reads. Does nothing for a plan with no trackers.
+	 */
+	setTracking(tracker: number, person: number, set: number, values: Float32Array) {
+		if (tracker >= this.core.trackers.length) return;
+		this.core.setTracking(tracker, person, set, values);
+	}
+
+	/**
+	 * A tracker's smoothing, from 0 to 1, for the last frame drawn: how much of its last points
+	 * the host keeps. NaN before the first frame, and for a tracker `trackers` doesn't list.
+	 */
+	trackerSmoothing(tracker: number): number {
+		return this.core.trackerSmoothing(tracker);
+	}
+
 	/** The live values the plan reads, by name: what a host has to measure for it. */
 	get liveNames(): readonly string[] {
 		return this.core.liveNames;
+	}
+
+	/**
+	 * The live values the plan reads now, in the order of `liveNames`: what the host gave, or the
+	 * defaults. A tracked point keeps the value it has while the host gives none.
+	 */
+	liveValues(): Float64Array {
+		return this.core.liveValues();
 	}
 
 	/** Draw into `format` from now on (the frame's target), instead of linear. */

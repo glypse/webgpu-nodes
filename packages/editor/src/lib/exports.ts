@@ -3,6 +3,7 @@ import { packZip } from "$core";
 import {
 	type CompiledPlan,
 	type FrameInputs,
+	giveTracks,
 	type InlineManifest,
 	inlinePlayerFiles,
 	type Size,
@@ -120,8 +121,12 @@ export async function encodeVideo(
 		// A Webcam shows the pictures recorded with the recording at the time of each frame, or
 		// without one the picture it has now in every frame.
 		releaseCameras = replay ? preview.showPictures(replay.pictures) : preview.holdCameras();
+		// The export's plan is new, so it is given every track the replay holds, then the changes.
+		let tracked = false;
 		const prepare = async ({ time }: FrameInputs) => {
 			replay?.inputs.advance(time);
+			if (replay && state) giveTracks(replay.inputs, state, !tracked);
+			tracked = true;
 			await replay?.pictures.prepare(time);
 		};
 		if (preview.simulates) {
@@ -199,8 +204,11 @@ export async function renderFrame(
 	const releaseCameras = replay?.pictures.any ? preview.showPictures(replay.pictures) : undefined;
 	let pixels: Uint8ClampedArray<ArrayBuffer>;
 	try {
+		let tracked = false;
 		const prepare = async ({ time: at }: FrameInputs) => {
 			replay?.inputs.advance(at);
+			if (replay) giveTracks(replay.inputs, state, !tracked);
+			tracked = true;
 			await replay?.pictures.prepare(at);
 		};
 		if (preview.simulates) {

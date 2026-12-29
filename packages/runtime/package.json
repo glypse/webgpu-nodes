@@ -23,6 +23,12 @@
 			"import": "./dist/gpu-tests/index.js",
 			"default": "./dist/gpu-tests/index.js"
 		},
+		"./tracking": {
+			"webgpu-nodes-source": "./src/tracking.ts",
+			"types": "./dist/tracking.d.ts",
+			"import": "./dist/tracking.js",
+			"default": "./dist/tracking.js"
+		},
 		"./live-worklet": {
 			"webgpu-nodes-source": "./src/live/live-worklet.ts",
 			"types": "./dist/live/live-worklet.d.ts",

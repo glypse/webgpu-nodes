@@ -117,11 +117,16 @@
 					Encoders need even sizes, so the canvas ({size.width} × {size.height}) loses its
 					last row or column.
 				{/if}
-				{#if preview.exportDialogOpen && preview.readsCamera() && options.recording === undefined}
+				{#if preview.exportDialogOpen && (preview.readsCamera() || preview.readsTracking()) && options.recording === undefined}
 					<span data-note="camera">
-						A Webcam shows the picture the camera has when the export starts in every
-						frame. To export its video, make a recording and choose it as the live
-						inputs.
+						{#if preview.readsTracking()}
+							A Webcam and its Body Tracking show the picture the camera has, and the
+							points it tracks, when the export starts in every frame.
+						{:else}
+							A Webcam shows the picture the camera has when the export starts in
+							every frame.
+						{/if}
+						To export its video, make a recording and choose it as the live inputs.
 					</span>
 				{/if}
 				{#if notes?.picturesGone}

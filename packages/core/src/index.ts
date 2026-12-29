@@ -120,6 +120,7 @@ export {
 	isBuffer,
 	isShared,
 	isTexture,
+	isTracking,
 	socketColour,
 	socketKind,
 	typeComponents,

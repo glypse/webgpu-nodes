@@ -37,6 +37,7 @@ use crate::frame::{
 use crate::graph::GraphNode;
 use crate::nodes::CUSTOM_COMPUTE;
 use crate::passes::SimulationState;
+use crate::passes::TrackerDecl;
 use crate::passes::{
     BufferSource, CANVAS_SIZE, DispatchDomain, FrameArg, KeptBuffer, LoopRead, LoopSource,
     SimulationRef, SizeBase, StateItem, StateRead, TextureFormat, TextureResolution, TextureSize,
@@ -98,6 +99,15 @@ pub enum ResourceDecl {
     Empty {
         id: String,
     },
+    /// The points of a tracked person's set: a buffer of `vec4f` the host writes each frame.
+    Tracked {
+        id: String,
+        /// The tracker's id (`TrackerDecl::id`).
+        tracker: String,
+        person: u32,
+        set: frame_ir::tracking::Set,
+        length: FrameArg,
+    },
     /// A GPU buffer of `length` elements.
     Buffer {
         id: String,
@@ -145,6 +155,7 @@ impl ResourceDecl {
             | Self::State { id, .. }
             | Self::Loop { id, .. }
             | Self::Empty { id }
+            | Self::Tracked { id, .. }
             | Self::Buffer { id, .. }
             | Self::StateBuffer { id, .. }
             | Self::LoopBuffer { id, .. } => id,
@@ -306,6 +317,12 @@ pub struct RenderPlan {
     pub uniform_inputs: Vec<(UniformId, UniformInput)>,
     /// The frame values the passes' programs read, computed on the CPU for each pass.
     pub frame: FrameProgram,
+    /// The trackers the project has, whether the plan reads them or not: the player's plan keeps
+    /// those whose values something reads.
+    pub trackers: Vec<TrackerDecl>,
+    /// The Body Points nodes whose buffer the plan holds: they need the compute tier, which
+    /// no pass of the plan names a node for.
+    pub tracked_nodes: Vec<crate::compatibility::NodePath>,
 }
 
 impl RenderPlan {
@@ -390,6 +407,19 @@ fn buffer_resource(source: &BufferSource) -> ResourceDecl {
             read: *read,
             element: *element,
             loop_id: loop_ref.id(),
+        },
+        BufferSource::Tracked {
+            id,
+            tracker,
+            person,
+            set,
+            length,
+        } => ResourceDecl::Tracked {
+            id: id.clone(),
+            tracker: tracker.clone(),
+            person: *person,
+            set: *set,
+            length: length.clone(),
         },
     }
 }
@@ -1719,6 +1749,8 @@ impl<'g> PlanBuilder<'_, 'g> {
             BufferSource::Loop { loop_ref, .. } => self
                 .begin_loop(loop_ref)
                 .map(|frame| Frame::Loop(Box::new(frame))),
+            // The host writes it: nothing in the plan builds it.
+            BufferSource::Tracked { .. } => None,
         }
     }
 
@@ -1730,7 +1762,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                 .get(buffer.id())
                 .cloned()
                 .unwrap_or_default(),
-            BufferSource::State { .. } => Inside::new(),
+            BufferSource::State { .. } | BufferSource::Tracked { .. } => Inside::new(),
             BufferSource::Loop { read, loop_ref, .. } => {
                 let id = loop_ref.id();
                 if *read != LoopRead::Final {
@@ -2422,6 +2454,40 @@ pub fn generate_render_plan_reusing<'g>(
             }
         }
     });
+    let tracked: Vec<String> = builder
+        .resources
+        .values()
+        .filter_map(|r| match r {
+            ResourceDecl::Tracked { id, .. } => Some(id.clone()),
+            _ => None,
+        })
+        .collect();
+    // Only a plan that reads a tracked value or buffer has trackers. Their smoothing is a frame
+    // value, so they are found while the frame compiler is still alive.
+    let reads_tracking = !tracked.is_empty()
+        || frame.with_steps(|steps| {
+            steps.iter().any(|step| {
+                step_inputs(step).any(|input| {
+                    matches!(
+                        &input.from,
+                        InputFrom::Source { source: FrameSource::Live(name) }
+                            if name.starts_with("track.")
+                    )
+                })
+            })
+        });
+    let (trackers, tracked_nodes) = if reads_tracking {
+        let ids: Vec<&str> = tracked.iter().map(String::as_str).collect();
+        let nodes = builder
+            .sources
+            .tracked_readers(&ids)
+            .into_iter()
+            .map(|(path, node)| crate::compatibility::NodePath { path, node })
+            .collect();
+        (builder.sources.trackers(), nodes)
+    } else {
+        (Vec::new(), Vec::new())
+    };
     let program = frame.take_program();
     let mut frame_reuse = frame.take_reuse(&program);
     frame_reuse.deps = builder.deps.take();
@@ -2430,13 +2496,16 @@ pub fn generate_render_plan_reusing<'g>(
         passes: builder.passes,
         made: builder.made,
     };
+    let resources: Vec<ResourceDecl> = builder.resources.into_values().collect();
     Ok((
         RenderPlan {
-            resources: builder.resources.into_values().collect(),
+            resources,
             passes,
             uniforms: builder.uniforms.into_entries(),
             uniform_inputs: builder.uniform_inputs.into_entries(),
             frame: program,
+            trackers,
+            tracked_nodes,
         },
         reuse,
     ))

@@ -109,14 +109,18 @@ macro_rules! wgsl_types {
         ///
         /// A buffer is `buffer<u32>` and so on: no value either, so it links
         /// only to a buffer of the same element.
+        ///
+        /// Tracking is what a Body Tracking node gives the nodes that read its points: a link
+        /// of its own, no value either, that links only to tracking and crosses groups.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ts_rs::TS)]
-        #[ts(type = "\"f32\" | \"vec2f\" | \"vec3f\" | \"vec4f\" | \"i32\" | \"vec2i\" | \"vec3i\" | \"vec4i\" | \"u32\" | \"vec2u\" | \"vec3u\" | \"vec4u\" | \"bool\" | \"vec2b\" | \"vec3b\" | \"vec4b\" | \"texture\" | \"shared\" | `array<f32, ${number}>` | `buffer<${string}>`")]
+        #[ts(type = "\"f32\" | \"vec2f\" | \"vec3f\" | \"vec4f\" | \"i32\" | \"vec2i\" | \"vec3i\" | \"vec4i\" | \"u32\" | \"vec2u\" | \"vec3u\" | \"vec4u\" | \"bool\" | \"vec2b\" | \"vec3b\" | \"vec4b\" | \"texture\" | \"shared\" | \"tracking\" | `array<f32, ${number}>` | `buffer<${string}>`")]
         pub enum WgslType {
             $($variant,)*
             Texture,
             Array(u32),
             Shared,
             Buffer(BufferElement),
+            Tracking,
         }
 
         impl WgslType {
@@ -130,6 +134,7 @@ macro_rules! wgsl_types {
                     WgslType::Texture => "texture".to_owned(),
                     WgslType::Array(n) => format!("array<f32, {n}>"),
                     WgslType::Shared => "shared".to_owned(),
+                    WgslType::Tracking => "tracking".to_owned(),
                     WgslType::Buffer(element) => format!("buffer<{}>", element.ty().id()),
                 }
             }
@@ -137,7 +142,10 @@ macro_rules! wgsl_types {
             pub const fn kind(self) -> ScalarKind {
                 match self {
                     $(WgslType::$variant => ScalarKind::$kind,)*
-                    WgslType::Texture | WgslType::Array(_) | WgslType::Shared => ScalarKind::F32,
+                    WgslType::Texture
+                    | WgslType::Array(_)
+                    | WgslType::Shared
+                    | WgslType::Tracking => ScalarKind::F32,
                     WgslType::Buffer(element) => element.ty().kind(),
                 }
             }
@@ -149,6 +157,7 @@ macro_rules! wgsl_types {
                     WgslType::Texture
                     | WgslType::Array(_)
                     | WgslType::Shared
+                    | WgslType::Tracking
                     | WgslType::Buffer(_) => 1,
                 }
             }
@@ -158,6 +167,7 @@ macro_rules! wgsl_types {
                     $($name => Some(WgslType::$variant),)*
                     "texture" => Some(WgslType::Texture),
                     "shared" => Some(WgslType::Shared),
+                    "tracking" => Some(WgslType::Tracking),
                     _ => parse_array(id)
                         .map(WgslType::Array)
                         .or_else(|| parse_buffer(id).map(WgslType::Buffer)),
@@ -252,6 +262,7 @@ impl schemars::JsonSchema for WgslType {
         let mut ids: Vec<String> = WgslType::ALL.iter().map(|t| t.id()).collect();
         ids.push(WgslType::Texture.id());
         ids.push(WgslType::Shared.id());
+        ids.push(WgslType::Tracking.id());
         type_schema(ids, true)
     }
 }
@@ -292,7 +303,7 @@ use WgslType::*;
 /// What a socket can carry: the value types, the texture and the buffers.
 /// Workgroup memory isn't offered to families: only Workgroup Share and Read
 /// have such sockets.
-pub const SOCKET_TYPES: [WgslType; 29] = [
+pub const SOCKET_TYPES: [WgslType; 30] = [
     F32,
     Vec2f,
     Vec3f,
@@ -322,6 +333,7 @@ pub const SOCKET_TYPES: [WgslType; 29] = [
     Buffer(BufferElement::Vec2u),
     Buffer(BufferElement::Vec3u),
     Buffer(BufferElement::Vec4u),
+    Tracking,
 ];
 
 pub const FLOAT_TYPES: &[WgslType] = &[F32, Vec2f, Vec3f, Vec4f];
@@ -366,6 +378,11 @@ impl WgslType {
         matches!(self, Buffer(_))
     }
 
+    /// What a Body Tracking gives: a link of its own, with no value.
+    pub const fn is_tracking(self) -> bool {
+        matches!(self, Tracking)
+    }
+
     /// Whether the socket carries a GPU object, a texture or a buffer, which
     /// is resolved while compiling: WGSL can't pass one along as it does a value.
     pub const fn is_resource(self) -> bool {
@@ -375,7 +392,7 @@ impl WgslType {
     /// Whether the socket carries something each pixel has a value of: not an
     /// image, workgroup memory or a buffer, which code reaches by name.
     pub const fn is_value(self) -> bool {
-        !matches!(self, Texture | Shared | Buffer(_))
+        !matches!(self, Texture | Shared | Tracking | Buffer(_))
     }
 
     /// The value a socket gives where one is wanted: a texture's colour at the pixel.
@@ -421,7 +438,7 @@ pub fn select_expr(value: WgslType, f: &str, t: &str, c: &str, cond_is_vector: b
 /// which samples it at the pixel (its colour, or the components a narrower
 /// value keeps); any value links to a texture: it's rendered to one.
 pub fn is_connection_compatible(source: WgslType, target: WgslType) -> bool {
-    let exact = |t: WgslType| t.is_array() || t.is_shared() || t.is_buffer();
+    let exact = |t: WgslType| t.is_array() || t.is_shared() || t.is_buffer() || t.is_tracking();
     if exact(source) || exact(target) {
         return source == target;
     }
@@ -481,7 +498,7 @@ pub fn convert_var(expr: &str, source: WgslType, target: WgslType) -> String {
 
 /// The smallest type able to hold both: the widest kind, the most components.
 pub fn join_types(a: WgslType, b: WgslType) -> WgslType {
-    if a.is_array() || a.is_buffer() {
+    if a.is_array() || a.is_buffer() || a.is_tracking() {
         return a;
     }
     let kind = a.kind().max(b.kind());
@@ -547,6 +564,9 @@ pub fn highest_type(candidates: &[WgslType], allowed: &[WgslType]) -> WgslType {
     }
     if allowed.contains(&Shared) && candidates.iter().all(|t| t.is_shared()) {
         return Shared;
+    }
+    if allowed.contains(&Tracking) && candidates.iter().all(|t| t.is_tracking()) {
+        return Tracking;
     }
     if allowed.contains(&Texture) && candidates.iter().all(|t| t.is_texture()) {
         return Texture;

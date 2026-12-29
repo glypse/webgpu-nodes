@@ -210,8 +210,24 @@ pub(crate) struct Loaded {
     pub block_ids: Vec<String>,
     /// The live value names the program reads, in input order.
     pub live_names: Vec<String>,
+    /// The live values that are tracked points', by index of `live_names`: what to read from
+    /// which tracker, person and set the host gives (`Player::set_tracking`).
+    pub tracked_names: Vec<TrackedName>,
     /// Where the frame blocks start in the data region: after the uniform blocks.
     pub data_base: usize,
+}
+
+/// A live value that is a number of a tracked point or expression.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TrackedName {
+    /// Its index among the live values.
+    pub live: usize,
+    pub tracker: usize,
+    pub person: usize,
+    pub set: frame_ir::tracking::Set,
+    pub point: usize,
+    /// The place of its number among a point's (`frame_ir::tracking::CHANNELS`).
+    pub channel: usize,
 }
 
 /// The texture each media resource is drawn from. Texture 0 is the transparent texture; media
@@ -240,6 +256,17 @@ pub(crate) struct FrameKey {
     uniforms: u32,
     blocks: u32,
     live: u32,
+}
+
+/// The most people a tracker follows, and the number of sets.
+const TRACKING_PEOPLE: usize = 4;
+const TRACKING_SETS: usize = 5;
+/// What `Player::tracking` keeps for each tracker: a slot per person and set.
+const TRACKING_SLOTS: usize = TRACKING_PEOPLE * TRACKING_SETS;
+
+fn tracking_slot(tracker: usize, person: usize, set: usize) -> Option<usize> {
+    (person < TRACKING_PEOPLE && set < TRACKING_SETS)
+        .then(|| (tracker * TRACKING_PEOPLE + person) * TRACKING_SETS + set)
 }
 
 /// Empty pool lists kept by `trim_pool`: see there.
@@ -333,6 +360,11 @@ pub struct Player {
     /// The live values, in the order of `Loaded::live_names`: the defaults until a host gives some.
     pub(crate) live: Vec<f64>,
     pub(crate) live_epoch: u32,
+    /// What the host gave for each tracker, person and set (`Player::set_tracking`), by
+    /// `tracking_slot`: empty where it gave nothing.
+    pub(crate) tracking: Vec<Vec<f32>>,
+    /// Each tracker's smoothing for the last frame recorded, from 0 to 1; NaN before the first.
+    pub(crate) smoothing: Vec<f64>,
     /// Per pass: whether its uniform block's bytes differ from the ones the GPU was last
     /// given, so the next frame writes them. A block is stale until it's written.
     pub(crate) uniforms_stale: Vec<bool>,
@@ -577,6 +609,22 @@ impl Player {
         let media_texture = media_texture_ids(&plan);
         let block_ids = program.blocks.clone();
         let live_names = program.live.clone();
+        let tracked_names = live_names
+            .iter()
+            .enumerate()
+            .filter_map(|(live, name)| {
+                let found = frame_ir::tracking::parse(name)?;
+                let tracker = plan.trackers.iter().position(|t| t.id == found.tracker)?;
+                Some(TrackedName {
+                    live,
+                    tracker,
+                    person: found.person,
+                    set: found.set,
+                    point: found.point,
+                    channel: found.channel,
+                })
+            })
+            .collect();
         let array_resources: Vec<usize> = plan
             .resources
             .iter()
@@ -601,6 +649,7 @@ impl Player {
             loop_names,
             block_ids,
             live_names,
+            tracked_names,
             data_base,
         };
         Ok(Self::new(Rc::new(loaded)))
@@ -636,6 +685,12 @@ impl Player {
     /// None means nothing the project draws depends on the host's measurements.
     pub fn live_names(&self) -> &[String] {
         &self.loaded.live_names
+    }
+
+    /// The live values the plan reads now, in the order of `live_names`: what the host gave, the
+    /// defaults where it gave none, and what a tracked point holds in place of a host's NaN.
+    pub fn live_values(&self) -> &[f64] {
+        &self.live
     }
 
     /// The texture the frame is drawn into, once a frame has been recorded: copyable for reading back.
@@ -693,6 +748,8 @@ impl Player {
                 .map(|name| frame_ir::live::default_of(name))
                 .collect(),
             live_epoch: 0,
+            tracking: vec![Vec::new(); plan.trackers.len() * TRACKING_SLOTS],
+            smoothing: vec![f64::NAN; plan.trackers.len()],
             uniforms_stale: vec![true; loaded.passes.len()],
             uniform_old: Vec::new(),
             last_key: None,
@@ -895,15 +952,84 @@ impl Player {
     /// redoes the frame values that read it, and a pass is drawn again only if its own values
     /// came out different.
     pub fn set_live(&mut self, mut values: Vec<f64>) {
-        for (value, name) in values.iter_mut().zip(&self.loaded.live_names) {
+        // `tracked_names` is in the order of the live values, so one walk finds each tracked one.
+        let mut tracked = self.loaded.tracked_names.iter().map(|t| t.live).peekable();
+        for (at, (value, name)) in values.iter_mut().zip(&self.loaded.live_names).enumerate() {
+            while tracked.peek().is_some_and(|&live| live < at) {
+                tracked.next();
+            }
+            let is_tracked = tracked.peek() == Some(&at);
             if value.is_nan() {
-                *value = frame_ir::live::default_of(name);
+                // A tracked point keeps what `set_tracking` gave it.
+                *value = match self.live.get(at) {
+                    Some(&kept) if is_tracked => kept,
+                    _ => frame_ir::live::default_of(name),
+                };
             }
         }
         if self.live != values {
             self.live = values;
             self.live_epoch = self.live_epoch.wrapping_add(1);
         }
+    }
+
+    /// The trackers the plan runs, which `set_tracking` numbers.
+    pub fn trackers(&self) -> &[player_plan::Tracker] {
+        &self.loaded.plan.trackers
+    }
+
+    /// A tracker's smoothing for the last frame recorded, from 0 to 1: NaN before the first
+    /// frame, or for a tracker the plan doesn't have.
+    pub fn tracker_smoothing(&self, tracker: u32) -> f64 {
+        self.smoothing
+            .get(tracker as usize)
+            .copied()
+            .unwrap_or(f64::NAN)
+    }
+
+    /// Gives one person's one set of a tracker: `set` is `frame_ir::tracking::Set::index`, and
+    /// `values` its points, `Set::stride` numbers each (`frame_ir::tracking::CHANNELS`), or for the
+    /// expressions one number each; empty for a set that isn't found. The values the plan reads
+    /// and the buffers of the set take them. Returns whether they differ from the last ones.
+    pub fn set_tracking(&mut self, tracker: u32, person: u32, set: u32, values: &[f32]) -> bool {
+        let Some(slot) = tracking_slot(tracker as usize, person as usize, set as usize) else {
+            return false;
+        };
+        if self.tracking.get(slot).is_none_or(|kept| kept == values) {
+            return false;
+        }
+        self.tracking[slot] = values.to_vec();
+        let mut live = std::mem::take(&mut self.live);
+        for tracked in &self.loaded.tracked_names {
+            if tracked.tracker != tracker as usize
+                || tracked.person != person as usize
+                || tracked.set.index() != set as usize
+            {
+                continue;
+            }
+            let stride = tracked.set.stride();
+            let value = values
+                .get(tracked.point * stride + if stride == 1 { 0 } else { tracked.channel })
+                .map_or_else(
+                    || frame_ir::live::default_of(&self.loaded.live_names[tracked.live]),
+                    |&v| f64::from(v),
+                );
+            live[tracked.live] = value;
+        }
+        if self.live != live {
+            self.live_epoch = self.live_epoch.wrapping_add(1);
+        }
+        self.live = live;
+        true
+    }
+
+    /// What the host gave for a tracker's person's set, if it gave anything.
+    pub(crate) fn tracked_set(&self, tracker: u32, person: u32, set: usize) -> Option<&[f32]> {
+        let slot = tracking_slot(tracker as usize, person as usize, set)?;
+        self.tracking
+            .get(slot)
+            .filter(|v| !v.is_empty())
+            .map(Vec::as_slice)
     }
 
     /// Replaces the uniform values; the next frame writes every program's block.

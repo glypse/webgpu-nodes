@@ -265,6 +265,11 @@ fn update_frame_values_snapshots() {
 /// repeated for each check.
 #[test]
 fn compiled_frame_programs_match_the_snapshots() {
+    // While `update_frame_values_snapshots` writes the files (they run in parallel), there is
+    // nothing to compare against yet.
+    if std::env::var_os("UPDATE_FRAME_VALUES").is_some() {
+        return;
+    }
     let mut compiled_count = 0;
     for (name, text) in projects() {
         let Ok(project) = GraphProject::from_json(&text) else {

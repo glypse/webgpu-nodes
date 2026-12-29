@@ -58,6 +58,10 @@ fn pass(index: u32, writes: u32, reads: &[u32], values: Block) -> Pass {
 /// pass 2 reads both into the target and reads no live value. The values' defaults are `a`'s 0.5 (a
 /// cursor coordinate's) and `b`'s 0.
 fn two_readers() -> Player {
+    readers(["cursor.x", "cursor.inside"], Vec::new())
+}
+
+fn readers(names: [&str; 2], trackers: Vec<player_plan::Tracker>) -> Player {
     let side = |n: f64| Size::Pixels {
         width: Arg::Literal(n),
         height: Arg::Literal(n),
@@ -82,6 +86,7 @@ fn two_readers() -> Player {
         state_textures: 1,
         simulations: Vec::new(),
         assets: Vec::new(),
+        trackers,
     };
     let read = |source: u32| {
         Step::new(
@@ -106,15 +111,12 @@ fn two_readers() -> Player {
             Rc::from(vec![("value".to_owned(), 1)]),
         ],
         lens: vec![1, 1],
-        sources: vec![
-            Source::Live("cursor.x".into()),
-            Source::Live("cursor.inside".into()),
-        ],
+        sources: vec![Source::Live(names[0].into()), Source::Live(names[1].into())],
         repeats: 0,
         loops: Vec::new(),
         textures: Vec::new(),
         blocks: Vec::new(),
-        live: vec!["cursor.x".into(), "cursor.inside".into()],
+        live: vec![names[0].into(), names[1].into()],
         uniforms: Vec::new(),
         state_keys: Vec::new(),
         state_kinds: Vec::new(),
@@ -170,6 +172,17 @@ fn a_plan_lists_the_live_values_it_reads_and_starts_at_their_defaults() {
 }
 
 #[test]
+fn the_live_values_a_plan_reads_are_the_ones_given_or_the_defaults() {
+    let mut player = two_readers();
+    drawn(&mut player, 0.0);
+    assert_eq!(player.live_values(), [0.5, 0.0]);
+    player.set_live(vec![0.25, f64::NAN]);
+    drawn(&mut player, 1.0);
+    // A value the host doesn't have reads as its default, as the frame reads it.
+    assert_eq!(player.live_values(), [0.25, 0.0]);
+}
+
+#[test]
 fn a_value_that_is_set_changes_only_the_passes_that_read_it() {
     let mut player = two_readers();
     drawn(&mut player, 0.0);
@@ -183,4 +196,74 @@ fn a_value_that_is_set_changes_only_the_passes_that_read_it() {
     player.set_live(vec![0.9, 1.0]);
     assert_eq!(drawn(&mut player, 4.0), [0, 2]);
     assert!(drawn(&mut player, 5.0).is_empty());
+}
+
+fn tracker() -> player_plan::Tracker {
+    player_plan::Tracker {
+        id: "a1b2c3d4".into(),
+        source: "camera:mirror:".into(),
+        kind: player_plan::TrackerSource::Camera,
+        hands: false,
+        body: true,
+        face: false,
+        sets: vec![0],
+        quality: player_plan::TrackerQuality::Full,
+        people: 1,
+        gpu: true,
+        smoothing: player_plan::Arg::Literal(0.5),
+    }
+}
+
+#[test]
+fn what_the_host_gives_a_tracked_set_reaches_the_values_the_plan_reads() {
+    let mut player = readers(
+        [
+            "track.a1b2c3d4.0.body.leftshoulder.x",
+            "track.a1b2c3d4.0.body.leftshoulder.seen",
+        ],
+        vec![tracker()],
+    );
+    assert_eq!(player.trackers().len(), 1);
+    // Nothing given: a point rests in the centre, not seen.
+    assert_eq!(drawn(&mut player, 0.0), [0, 1, 2]);
+    let mut body = vec![0.0f32; frame_ir::tracking::Set::Body.len() * frame_ir::tracking::STRIDE];
+    let shoulder = 11 * frame_ir::tracking::STRIDE;
+    body[shoulder] = 0.25;
+    body[shoulder + 4] = 1.0;
+    assert!(player.set_tracking(0, 0, 0, &body));
+    // Pass 0 reads the x and pass 1 reads `seen`, both changed, and pass 2 reads what they drew.
+    assert_eq!(drawn(&mut player, 1.0), [0, 1, 2]);
+    // The same set again changes nothing, and neither does a host with no value of its own.
+    assert!(!player.set_tracking(0, 0, 0, &body));
+    player.set_live(vec![f64::NAN, f64::NAN]);
+    assert!(drawn(&mut player, 2.0).is_empty(), "the values given stay");
+    // Only the one point moving changes anything, and a person or tracker that isn't there is no one.
+    body[shoulder] = 0.75;
+    assert!(player.set_tracking(0, 0, 0, &body));
+    assert_eq!(drawn(&mut player, 3.0), [0, 2]);
+    assert!(!player.set_tracking(0, 7, 0, &body));
+    assert!(!player.set_tracking(3, 0, 0, &body));
+    // A set the host loses reads as nothing was ever given: the rest position, not seen.
+    assert!(player.set_tracking(0, 0, 0, &[]));
+    assert_eq!(drawn(&mut player, 4.0), [0, 1, 2]);
+}
+
+#[test]
+fn a_trackers_smoothing_is_read_each_frame_and_kept_from_0_to_1() {
+    let mut steady = tracker();
+    steady.smoothing = player_plan::Arg::Literal(1.7);
+    let mut player = readers(
+        [
+            "track.a1b2c3d4.0.body.leftshoulder.x",
+            "track.a1b2c3d4.0.body.leftshoulder.seen",
+        ],
+        vec![steady],
+    );
+    assert!(
+        player.tracker_smoothing(0).is_nan(),
+        "no frame recorded yet"
+    );
+    drawn(&mut player, 0.0);
+    assert_eq!(player.tracker_smoothing(0), 1.0);
+    assert!(player.tracker_smoothing(1).is_nan(), "no such tracker");
 }

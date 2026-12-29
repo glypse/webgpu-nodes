@@ -11,8 +11,11 @@ type ArrayType = Extract<SocketType, `array<${string}>`>;
 /** A buffer socket's type, `buffer<ELEMENT>`: a GPU buffer of one element type. */
 export type BufferType = Extract<SocketType, `buffer<${string}>`>;
 
-/** A WGSL value type: every socket type but the texture, workgroup memory, arrays and buffers. */
-export type WgslType = Exclude<SocketType, "texture" | "shared" | ArrayType | BufferType>;
+/** A WGSL value type: every socket type but the texture, workgroup memory, tracking, arrays and buffers. */
+export type WgslType = Exclude<
+	SocketType,
+	"texture" | "shared" | "tracking" | ArrayType | BufferType
+>;
 
 function isArrayType(type: SocketType): type is ArrayType {
 	return type.startsWith("array<");
@@ -39,11 +42,20 @@ export function isShared(type: unknown): type is typeof SHARED {
 	return type === SHARED;
 }
 
+/** A body tracker's points, which a Body Tracking gives and the nodes reading points take. It has no value. */
+const TRACKING = "tracking";
+
+export function isTracking(type: unknown): type is typeof TRACKING {
+	return type === TRACKING;
+}
+
 /**
  * The value a socket gives a value input: a texture's colour at the pixel. A
- * buffer has no value, so it stays as it is.
+ * buffer or tracking has no value, so it stays as it is.
  */
-export function valueType(type: Exclude<SocketType, "shared">): WgslType | ArrayType | BufferType {
+export function valueType(
+	type: Exclude<SocketType, "shared">,
+): WgslType | ArrayType | BufferType | typeof TRACKING {
 	return type === TEXTURE ? "vec4f" : type;
 }
 
@@ -56,12 +68,13 @@ export function socketColour(type: SocketType): string {
 export const SCALAR_KINDS = ["bool", "u32", "i32", "f32"] as const;
 export type ScalarKind = (typeof SCALAR_KINDS)[number];
 
-/** The kind a socket is drawn by: its scalar kind, or a texture's, workgroup memory's, an array's or a buffer's own. */
+/** The kind a socket is drawn by: its scalar kind, or a texture's, workgroup memory's, tracking's, an array's or a buffer's own. */
 export function socketKind(
 	type: SocketType,
-): ScalarKind | typeof TEXTURE | typeof SHARED | "array" | "buffer" {
+): ScalarKind | typeof TEXTURE | typeof SHARED | typeof TRACKING | "array" | "buffer" {
 	if (type === TEXTURE) return TEXTURE;
 	if (type === SHARED) return SHARED;
+	if (type === TRACKING) return TRACKING;
 	if (isBuffer(type)) return "buffer";
 	return isArrayType(type) ? "array" : typeKind(type);
 }

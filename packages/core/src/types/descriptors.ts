@@ -201,7 +201,8 @@ export type NodeSetting = {
 	/** Key of the selected value in the node's `settings`. */
 	key: string;
 	label: string;
-	options: readonly { value: string; label: string }[];
+	/** An option with a `group` is listed under that heading; options without one are under the setting's label. */
+	options: readonly { value: string; label: string; group?: string }[];
 };
 
 /**

@@ -25,5 +25,7 @@ vite.config.ts.timestamp-*
 src/routes/export-test/generated/
 # Copied from packages/player/inline by scripts/copy-player.ts
 /static/player/
+# Built by packages/player/scripts/tracking-files.ts (body tracking: MediaPipe runtime, models, worker)
+/static/tracking/
 # Built from src/lib/mode-init.ts by scripts/build-mode-init.ts
 /static/mode-init.js

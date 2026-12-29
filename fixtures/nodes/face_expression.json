@@ -1,0 +1,6 @@
+{
+	"node": "face_expression",
+	"skip": "reads the expressions a host's tracking gives, which a case can't set: the GPU fixture tracking-expression pins it",
+	"cases": [],
+	"sweeps": []
+}

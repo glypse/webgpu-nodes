@@ -16,6 +16,7 @@ mod media;
 mod render_texture;
 mod standard;
 mod texture;
+pub mod tracking;
 
 use rustc_hash::FxHashMap;
 use std::collections::BTreeMap;
@@ -72,6 +73,7 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     let mut all = Vec::new();
     all.extend(standard::input_nodes());
     all.extend(live::live_nodes());
+    all.extend(tracking::tracking_nodes());
     let mut math = standard::math_nodes();
     let after_pow = math
         .iter()

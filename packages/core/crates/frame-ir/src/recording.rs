@@ -8,16 +8,22 @@
 //! | Part   | Bytes                  | Holds                                                    |
 //! | ------ | ---------------------- | -------------------------------------------------------- |
 //! | magic  | 4                      | `WGNR`                                                   |
-//! | header | 12                     | `u32` version, `u32` names, `u32` frames                 |
+//! | header | 16                     | `u32` version, `u32` names, `u32` frames, `u32` tracks   |
 //! | names  | `2 + length`, each     | `u16` length, then that many bytes of text               |
 //! | times  | 8 per frame            | `f64` project seconds, strictly increasing               |
 //! | values | 4 per frame, per name  | `f32` columns, one for each name in the order of the names |
+//! | tracks | see below, each        | a set of numbers a host gave at its own rate             |
 //! | check  | 4                      | `u32` CRC-32 of every byte before it                     |
+//!
+//! A track is `u16` length and its name, `u32` width, `u32` changes, then the frame of each change
+//! (`u32`, strictly increasing, below the frame count), then one channel for each of the width:
+//! `u8` 0 and one `f32` when the channel never changes over the track, or `u8` 1 and an `f32` for
+//! each change. Before a track's first change it gives nothing.
 //!
 //! A value the device didn't give at a frame is its default (`live::default_of`) in the file: a
 //! host writes NaN for it, which [`Recording::new`] replaces. A file whose size, checksum, names,
-//! times or values aren't as above is refused by [`Recording::from_bytes`], with a sentence that
-//! says which.
+//! times, values or tracks aren't as above is refused by [`Recording::from_bytes`], with a sentence
+//! that says which.
 //!
 //! # Playback
 //!
@@ -27,7 +33,8 @@
 //! for one frame each, in order, and a sum is what was recorded since the frame before. After a
 //! [`Playback::seek`], or at a time it didn't come to by playing, only levels are given: no event
 //! is replayed. Past the end the levels stay, buttons are up (`live::released_at_end`) and no
-//! event or movement is left.
+//! event or movement is left. A track is a level too: its channels are those of the change in
+//! effect at the frame of the time.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -45,9 +52,22 @@ pub const MAX_FRAMES: usize = 1 << 24;
 pub const MAX_NAME_BYTES: usize = 128;
 /// How far apart two times can be and still be the same frame, in seconds.
 pub const TIME_TOLERANCE: f64 = 1e-6;
+/// The most tracks a recording holds.
+pub const MAX_TRACKS: usize = 256;
+/// The most channels a track holds.
+pub const MAX_TRACK_WIDTH: usize = 8192;
 
-const HEADER_BYTES: usize = 16;
+const HEADER_BYTES: usize = 20;
 const CHECK_BYTES: usize = 4;
+
+/// Whether `name` is the name of a value or a track: lowercase letters, digits and dots.
+fn tame(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_NAME_BYTES
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.')
+}
 
 /// Why a recording couldn't be made or read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +108,157 @@ fn invalid(why: impl Into<String>) -> RecordingError {
     RecordingError::Invalid(why.into())
 }
 
+/// A set of numbers a host gives at its own rate (a hand's points, a face's expressions): each
+/// channel's value is kept at the frames where the track changes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    name: String,
+    /// The frame of each change, strictly increasing.
+    frames: Vec<usize>,
+    /// One for each channel.
+    channels: Vec<Channel>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Channel {
+    /// The same value at every change: stored once.
+    Constant(f32),
+    /// Its value at each change, in order.
+    Varying(Vec<f32>),
+}
+
+impl Track {
+    /// A track named `name` of `width` channels, changing at `frames` to `values`: the channels of
+    /// each change in turn. A channel whose value is the same at every change is stored once.
+    pub fn new(
+        name: String,
+        width: usize,
+        frames: Vec<usize>,
+        values: Vec<f32>,
+    ) -> Result<Self, RecordingError> {
+        if width == 0 || width > MAX_TRACK_WIDTH {
+            return Err(invalid(format!(
+                "a track has {width} channels, from 1 to {MAX_TRACK_WIDTH}"
+            )));
+        }
+        if frames.len().checked_mul(width) != Some(values.len()) {
+            return Err(invalid(
+                "its values aren't a channel of every change of the track",
+            ));
+        }
+        let channels = (0..width)
+            .map(|c| {
+                let column: Vec<f32> = values.iter().skip(c).step_by(width).copied().collect();
+                let constant = column
+                    .first()
+                    .filter(|first| column.iter().all(|v| v.to_bits() == first.to_bits()))
+                    .copied();
+                constant.map_or_else(|| Channel::Varying(column), Channel::Constant)
+            })
+            .collect();
+        Self::from_channels(name, frames, channels)
+    }
+
+    fn from_channels(
+        name: String,
+        frames: Vec<usize>,
+        channels: Vec<Channel>,
+    ) -> Result<Self, RecordingError> {
+        let track = Self {
+            name,
+            frames,
+            channels,
+        };
+        if !tame(&track.name) {
+            return Err(invalid(format!(
+                "\"{}\" isn't the name of a track",
+                track.name.escape_debug()
+            )));
+        }
+        if track.frames.is_empty() {
+            return Err(invalid(format!(
+                "the track \"{}\" never changes",
+                track.name
+            )));
+        }
+        if track.frames.windows(2).any(|w| w[1] <= w[0]) {
+            return Err(invalid(format!(
+                "the changes of \"{}\" aren't in order of frame",
+                track.name
+            )));
+        }
+        for channel in &track.channels {
+            let ok = match channel {
+                Channel::Constant(v) => v.is_finite(),
+                Channel::Varying(values) => {
+                    values.len() == track.frames.len() && values.iter().all(|v| v.is_finite())
+                }
+            };
+            if !ok {
+                return Err(invalid(format!(
+                    "a value of \"{}\" isn't a number",
+                    track.name
+                )));
+            }
+        }
+        Ok(track)
+    }
+
+    /// The name of the track.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The number of channels.
+    pub fn width(&self) -> usize {
+        self.channels.len()
+    }
+
+    /// The frame of each change, in order.
+    pub fn change_frames(&self) -> &[usize] {
+        &self.frames
+    }
+
+    /// The change in effect at `frame`: the last one at or before it, or `None` before the first.
+    fn change_at(&self, frame: usize) -> Option<usize> {
+        self.frames.partition_point(|f| *f <= frame).checked_sub(1)
+    }
+
+    /// Writes the channels of change `change` into `out`, one for each channel.
+    fn fill(&self, change: usize, out: &mut [f32]) {
+        for (channel, slot) in self.channels.iter().zip(out) {
+            *slot = match channel {
+                Channel::Constant(v) => *v,
+                Channel::Varying(values) => values[change],
+            };
+        }
+    }
+
+    fn write(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&(self.name.len() as u16).to_le_bytes());
+        out.extend_from_slice(self.name.as_bytes());
+        out.extend_from_slice(&(self.channels.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(self.frames.len() as u32).to_le_bytes());
+        for frame in &self.frames {
+            out.extend_from_slice(&(*frame as u32).to_le_bytes());
+        }
+        for channel in &self.channels {
+            match channel {
+                Channel::Constant(v) => {
+                    out.push(0);
+                    out.extend_from_slice(&v.to_le_bytes());
+                }
+                Channel::Varying(values) => {
+                    out.push(1);
+                    for v in values {
+                        out.extend_from_slice(&v.to_le_bytes());
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Live values over time, as the host measured them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recording {
@@ -95,6 +266,7 @@ pub struct Recording {
     times: Vec<f64>,
     /// One column of values for each name, a value for each time.
     columns: Vec<Vec<f32>>,
+    tracks: Vec<Track>,
 }
 
 impl Recording {
@@ -115,9 +287,17 @@ impl Recording {
             names,
             times,
             columns,
+            tracks: Vec::new(),
         };
         recording.check()?;
         Ok(recording)
+    }
+
+    /// The same recording with `tracks` (each of which changes at frames of it).
+    pub fn with_tracks(mut self, tracks: Vec<Track>) -> Result<Self, RecordingError> {
+        self.tracks = tracks;
+        self.check()?;
+        Ok(self)
     }
 
     fn check(&self) -> Result<(), RecordingError> {
@@ -139,12 +319,7 @@ impl Recording {
         }
         let mut seen = std::collections::HashSet::new();
         for name in &self.names {
-            let tame = !name.is_empty()
-                && name.len() <= MAX_NAME_BYTES
-                && name
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.');
-            if !tame {
+            if !tame(name) {
                 return Err(invalid(format!(
                     "\"{}\" isn't the name of a value",
                     name.escape_debug()
@@ -163,7 +338,30 @@ impl Recording {
         if self.columns.iter().flatten().any(|v| !v.is_finite()) {
             return Err(invalid("a value isn't a number"));
         }
+        if self.tracks.len() > MAX_TRACKS {
+            return Err(invalid(format!("it has more than {MAX_TRACKS} tracks")));
+        }
+        let mut named = std::collections::HashSet::new();
+        for track in &self.tracks {
+            if !named.insert(track.name.as_str()) {
+                return Err(invalid(format!(
+                    "the track \"{}\" is named twice",
+                    track.name
+                )));
+            }
+            if track.frames.last().is_some_and(|f| *f >= self.times.len()) {
+                return Err(invalid(format!(
+                    "the track \"{}\" changes at a frame it doesn't have",
+                    track.name
+                )));
+            }
+        }
         Ok(())
+    }
+
+    /// The tracks, in the order of the file.
+    pub fn tracks(&self) -> &[Track] {
+        &self.tracks
     }
 
     /// The names recorded, in the order of the columns.
@@ -201,6 +399,7 @@ impl Recording {
         out.extend_from_slice(&VERSION.to_le_bytes());
         out.extend_from_slice(&(self.names.len() as u32).to_le_bytes());
         out.extend_from_slice(&(self.times.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(self.tracks.len() as u32).to_le_bytes());
         for name in &self.names {
             out.extend_from_slice(&(name.len() as u16).to_le_bytes());
             out.extend_from_slice(name.as_bytes());
@@ -210,6 +409,9 @@ impl Recording {
         }
         for value in self.columns.iter().flatten() {
             out.extend_from_slice(&value.to_le_bytes());
+        }
+        for track in &self.tracks {
+            track.write(&mut out);
         }
         let check = crc32(&out);
         out.extend_from_slice(&check.to_le_bytes());
@@ -234,11 +436,15 @@ impl Recording {
         }
         let names = reader.u32()? as usize;
         let frames = reader.u32()? as usize;
+        let tracks = reader.u32()? as usize;
         if names > MAX_NAMES {
             return Err(invalid(format!("it names more than {MAX_NAMES} values")));
         }
         if frames > MAX_FRAMES {
             return Err(invalid(format!("it has more than {MAX_FRAMES} frames")));
+        }
+        if tracks > MAX_TRACKS {
+            return Err(invalid(format!("it has more than {MAX_TRACKS} tracks")));
         }
         let mut list = Vec::with_capacity(names);
         for _ in 0..names {
@@ -251,6 +457,10 @@ impl Recording {
         let mut columns = Vec::with_capacity(names);
         for _ in 0..names {
             columns.push(reader.f32s(frames)?);
+        }
+        let mut track_list = Vec::with_capacity(tracks);
+        for _ in 0..tracks {
+            track_list.push(Self::read_track(&mut reader, frames)?);
         }
         if reader.at != reader.bytes.len() {
             return Err(RecordingError::TrailingBytes);
@@ -269,9 +479,43 @@ impl Recording {
             names: list,
             times,
             columns,
+            tracks: track_list,
         };
         recording.check()?;
         Ok(recording)
+    }
+
+    /// One track of a file of `frames` frames; its sizes are checked before anything is read.
+    fn read_track(reader: &mut Reader<'_>, frames: usize) -> Result<Track, RecordingError> {
+        let length = reader.u16()? as usize;
+        let text = reader.take(length)?;
+        let name = std::str::from_utf8(text).map_err(|_| invalid("a track's name isn't text"))?;
+        let width = reader.u32()? as usize;
+        if width == 0 || width > MAX_TRACK_WIDTH {
+            return Err(invalid(format!(
+                "a track has {width} channels, from 1 to {MAX_TRACK_WIDTH}"
+            )));
+        }
+        let changes = reader.u32()? as usize;
+        if changes == 0 || changes > frames {
+            return Err(invalid(format!(
+                "\"{name}\" changes {changes} times in {frames} frames"
+            )));
+        }
+        let at = reader
+            .u32s(changes)?
+            .into_iter()
+            .map(|f| f as usize)
+            .collect();
+        let mut channels = Vec::with_capacity(width);
+        for _ in 0..width {
+            match reader.take(1)?[0] {
+                0 => channels.push(Channel::Constant(reader.f32s(1)?[0])),
+                1 => channels.push(Channel::Varying(reader.f32s(changes)?)),
+                _ => return Err(invalid(format!("a channel of \"{name}\" is of no kind"))),
+            }
+        }
+        Track::from_channels(name.to_owned(), at, channels)
     }
 }
 
@@ -300,6 +544,15 @@ impl<'a> Reader<'a> {
     fn u32(&mut self) -> Result<u32, RecordingError> {
         let b = self.take(4)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn u32s(&mut self, count: usize) -> Result<Vec<u32>, RecordingError> {
+        let b = self.take(count.checked_mul(4).ok_or(RecordingError::Truncated)?)?;
+        Ok(b.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| u32::from_le_bytes(*c))
+            .collect())
     }
 
     fn f64s(&mut self, count: usize) -> Result<Vec<f64>, RecordingError> {
@@ -364,8 +617,17 @@ pub struct Playback {
     values: Vec<f64>,
     /// The events of each column found and not shown yet.
     pending: Vec<u32>,
+    /// The change of each track in effect at the time advanced to, and its channels.
+    tracks: Vec<TrackState>,
+    track_index: HashMap<String, usize>,
     last: Option<f64>,
     seeked: bool,
+}
+
+#[derive(Clone, Debug)]
+struct TrackState {
+    change: Option<usize>,
+    values: Vec<f32>,
 }
 
 impl Playback {
@@ -384,6 +646,20 @@ impl Playback {
         let released = names.iter().map(|n| live::released_at_end(n)).collect();
         let values = names.iter().map(|n| live::default_of(n)).collect();
         let pending = vec![0; names.len()];
+        let tracks = recording
+            .tracks()
+            .iter()
+            .map(|t| TrackState {
+                change: None,
+                values: vec![0.0; t.width()],
+            })
+            .collect();
+        let track_index = recording
+            .tracks()
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (t.name().to_owned(), i))
+            .collect();
         Self {
             recording,
             index,
@@ -392,6 +668,8 @@ impl Playback {
             released,
             values,
             pending,
+            tracks,
+            track_index,
             last: None,
             seeked: true,
         }
@@ -399,6 +677,19 @@ impl Playback {
 
     pub fn recording(&self) -> &Recording {
         &self.recording
+    }
+
+    /// The channels of the track named `name` at the time advanced to, and the number of its change
+    /// they are: a change holds until the next, so a host that has one of them skips it. `None`
+    /// for a track that isn't recorded, or has no change yet at that time.
+    pub fn track(&self, name: &str) -> Option<(&[f32], usize)> {
+        self.track_index.get(name).and_then(|i| self.track_at(*i))
+    }
+
+    /// The same as [`track`](Self::track), for the track at `index` in the order of the file.
+    pub fn track_at(&self, index: usize) -> Option<(&[f32], usize)> {
+        let state = self.tracks.get(index)?;
+        Some((state.values.as_slice(), state.change?))
     }
 
     /// The next [`advance`](Self::advance) gives the values at its time and replays no event or
@@ -425,6 +716,18 @@ impl Playback {
         }
         let times = self.recording.times();
         let end = times.partition_point(|t| *t <= time + TIME_TOLERANCE);
+        // The frame at the time is the last one recorded at or before it: a track is the change in
+        // effect at that frame, levels all the way.
+        let active = end.checked_sub(1);
+        for (track, state) in self.recording.tracks().iter().zip(&mut self.tracks) {
+            let change = active.and_then(|frame| track.change_at(frame));
+            if change != state.change {
+                if let Some(change) = change {
+                    track.fill(change, &mut state.values);
+                }
+                state.change = change;
+            }
+        }
         let first_time = times[0];
         // The frames whose events and movements this frame is the first to show.
         let start = match self.last {
@@ -522,7 +825,7 @@ mod tests {
         assert_eq!(&bytes[..4], b"WGNR");
         // The magic and header, the names (2 + length each), the times, the columns, the check.
         let names: usize = recording.names().iter().map(|n| 2 + n.len()).sum();
-        assert_eq!(bytes.len(), 16 + names + 30 * 8 + 4 * 30 * 4 + 4);
+        assert_eq!(bytes.len(), 20 + names + 30 * 8 + 4 * 30 * 4 + 4);
         assert_eq!(recording.frames(), 30);
         assert!((recording.duration() - 29.0 / 60.0).abs() < 1e-12);
     }
@@ -589,6 +892,7 @@ mod tests {
                 names,
                 times,
                 columns,
+                tracks: Vec::new(),
             }
             .to_bytes()
         };
@@ -837,5 +1141,253 @@ mod tests {
                 Some(f as f32 / 100.0)
             );
         }
+    }
+
+    type HandCase = (&'static str, Vec<usize>, Vec<Vec<f32>>);
+
+    /// The tracks of a hand and a face: the name, the frame of each change and the channels of each.
+    /// The first changes at the first and the last frame, its second channel never changes, the
+    /// second starts late, the third has one change.
+    fn hand_cases() -> Vec<HandCase> {
+        vec![
+            (
+                "track.0.hand.points",
+                vec![0, 10, 29],
+                vec![
+                    vec![0.5, 0.25, 2.0],
+                    vec![1.5, 0.25, 2.0],
+                    vec![2.5, 0.25, 3.0],
+                ],
+            ),
+            ("track.0.hand.confidence", vec![5], vec![vec![0.75]]),
+            ("track.1.face.two", vec![0], vec![vec![1.0, 2.0]]),
+        ]
+    }
+
+    fn hand_recording() -> Recording {
+        let tracks = hand_cases()
+            .into_iter()
+            .map(|(name, frames, values)| {
+                let width = values[0].len();
+                Track::new(name.to_owned(), width, frames, values.concat()).unwrap()
+            })
+            .collect();
+        pointer(30).with_tracks(tracks).unwrap()
+    }
+
+    /// What a track gives at `frame` by its changes: the channels of the last change at or before
+    /// it, and that change's number.
+    fn expected(changes: &[usize], values: &[Vec<f32>], frame: usize) -> Option<(Vec<f32>, usize)> {
+        let change = changes.partition_point(|c| *c <= frame).checked_sub(1)?;
+        Some((values[change].clone(), change))
+    }
+
+    fn given(playback: &Playback, name: &str) -> Option<(Vec<f32>, usize)> {
+        playback
+            .track(name)
+            .map(|(values, change)| (values.to_vec(), change))
+    }
+
+    #[test]
+    fn a_track_reads_back_and_gives_the_change_in_effect_at_each_frame() {
+        let recording = hand_recording();
+        assert_eq!(recording.tracks().len(), 3);
+        let bytes = recording.to_bytes();
+        assert_eq!(Recording::from_bytes(&bytes), Ok(recording.clone()));
+        let mut playback = Playback::new(recording);
+        for frame in 0..30 {
+            playback.advance(frame as f64 / 60.0);
+            for (name, changes, values) in hand_cases() {
+                assert_eq!(
+                    given(&playback, name),
+                    expected(&changes, &values, frame),
+                    "{name} at frame {frame}"
+                );
+            }
+        }
+        assert_eq!(given(&playback, "track.9.nobody"), None);
+        assert_eq!(
+            playback.track_at(2).map(|(v, c)| (v.to_vec(), c)),
+            Some((vec![1.0, 2.0], 0))
+        );
+        assert_eq!(playback.track_at(3), None);
+    }
+
+    #[test]
+    fn a_track_stored_once_per_constant_channel_is_the_same_after_a_round_trip() {
+        let track =
+            Track::new("track.0.a".into(), 2, vec![0, 4], vec![1.0, 7.0, 1.0, 8.0]).unwrap();
+        let recording = pointer(6).with_tracks(vec![track.clone()]).unwrap();
+        let back = Recording::from_bytes(&recording.to_bytes()).unwrap();
+        assert_eq!(back.tracks(), &[track]);
+        assert_eq!(back.tracks()[0].change_frames(), &[0, 4]);
+        assert_eq!(back.tracks()[0].width(), 2);
+    }
+
+    #[test]
+    fn seeking_back_and_forth_gives_what_a_fresh_playback_gives() {
+        let recording = hand_recording();
+        let fresh = |frame: usize| {
+            let mut playback = Playback::new(recording.clone());
+            playback.advance(frame as f64 / 60.0);
+            hand_cases()
+                .iter()
+                .map(|(name, _, _)| given(&playback, name))
+                .collect::<Vec<_>>()
+        };
+        let mut playback = Playback::new(recording.clone());
+        // Back and forth without a seek, then with one: each gives what a fresh playback gives.
+        for (frame, seek) in [
+            (0, false),
+            (29, false),
+            (12, false),
+            (3, false),
+            (20, true),
+            (5, true),
+            (9, false),
+        ] {
+            if seek {
+                playback.seek();
+            }
+            playback.advance(frame as f64 / 60.0);
+            let here: Vec<_> = hand_cases()
+                .iter()
+                .map(|(name, _, _)| given(&playback, name))
+                .collect();
+            assert_eq!(here, fresh(frame), "frame {frame}");
+        }
+    }
+
+    #[test]
+    fn other_frame_rates_give_the_change_at_or_before_each_time() {
+        let recording = hand_recording();
+        for fps in [7.0, 24.0, 59.0, 120.0, 144.0] {
+            let count = (recording.duration() * fps) as usize + 40;
+            let mut playback = Playback::new(recording.clone());
+            for f in 0..count {
+                let time = f as f64 / fps;
+                playback.advance(time);
+                let frame = recording
+                    .times()
+                    .partition_point(|t| *t <= time + TIME_TOLERANCE)
+                    .checked_sub(1);
+                for (name, changes, values) in hand_cases() {
+                    let want = frame.and_then(|frame| expected(&changes, &values, frame));
+                    assert_eq!(
+                        given(&playback, name),
+                        want,
+                        "{name} at {time} s, {fps} a second"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The file with its checksum made right again, so that only what it says is wrong.
+    fn with_check(mut bytes: Vec<u8>) -> Vec<u8> {
+        let split = bytes.len() - 4;
+        let check = crc32(&bytes[..split]);
+        bytes[split..].copy_from_slice(&check.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn a_damaged_file_with_tracks_is_refused_at_every_cut_and_every_byte() {
+        let good = hand_recording().to_bytes();
+        for cut in 4..good.len() {
+            assert!(Recording::from_bytes(&good[..cut]).is_err(), "cut at {cut}");
+        }
+        for at in 8..good.len() {
+            let mut bad = good.clone();
+            bad[at] ^= 0x10;
+            assert!(Recording::from_bytes(&bad).is_err(), "bit flipped at {at}");
+        }
+    }
+
+    #[test]
+    fn a_track_the_file_says_wrongly_is_refused_before_anything_is_read_for_it() {
+        let track = Track::new("track.0.a".into(), 1, vec![0], vec![0.5]).unwrap();
+        let good = Recording::new(vec![], vec![0.0, 1.0], vec![])
+            .unwrap()
+            .with_tracks(vec![track])
+            .unwrap()
+            .to_bytes();
+        assert!(Recording::from_bytes(&with_check(good.clone())).is_ok());
+        // Header 20, times 16, then the track: name length 2, name 9, width at 47, changes at 51,
+        // the frame at 55, the kind of the channel at 59, its value at 60.
+        let (tracks_at, width_at, changes_at, kind_at) = (16, 47, 51, 59);
+        let refused = |edit: &dyn Fn(&mut Vec<u8>)| {
+            let mut bytes = good.clone();
+            edit(&mut bytes);
+            Recording::from_bytes(&with_check(bytes))
+                .unwrap_err()
+                .to_string()
+        };
+        assert!(
+            refused(&|b: &mut Vec<u8>| b[tracks_at..tracks_at + 4]
+                .copy_from_slice(&300u32.to_le_bytes()))
+            .contains("256 tracks")
+        );
+        assert!(
+            refused(
+                &|b: &mut Vec<u8>| b[width_at..width_at + 4].copy_from_slice(&0u32.to_le_bytes())
+            )
+            .contains("channels")
+        );
+        assert!(
+            refused(&|b: &mut Vec<u8>| b[width_at..width_at + 4]
+                .copy_from_slice(&9000u32.to_le_bytes()))
+            .contains("channels")
+        );
+        assert!(
+            refused(&|b: &mut Vec<u8>| b[changes_at..changes_at + 4]
+                .copy_from_slice(&3u32.to_le_bytes()))
+            .contains("in 2 frames")
+        );
+        assert!(refused(&|b: &mut Vec<u8>| b[kind_at] = 2).contains("no kind"));
+    }
+
+    #[test]
+    fn a_track_the_recorder_gives_wrongly_is_refused_saying_why() {
+        let why = |result: Result<Track, RecordingError>| result.unwrap_err().to_string();
+        assert!(why(Track::new("track.0.a".into(), 0, vec![0], vec![])).contains("channels"));
+        assert!(why(Track::new("track.0.a".into(), 1, vec![], vec![])).contains("never changes"));
+        assert!(
+            why(Track::new(
+                "track.0.a".into(),
+                1,
+                vec![3, 1],
+                vec![0.0, 0.0]
+            ))
+            .contains("order of frame")
+        );
+        assert!(
+            why(Track::new("track.0.a".into(), 1, vec![0], vec![f32::NAN]))
+                .contains("isn't a number")
+        );
+        assert!(
+            why(Track::new("Track A".into(), 1, vec![0], vec![0.0])).contains("isn't the name")
+        );
+        assert!(
+            why(Track::new("track.0.a".into(), 2, vec![0], vec![0.0])).contains("aren't a channel")
+        );
+        let two_frames =
+            || Recording::new(names(&["cursor.x"]), vec![0.0, 1.0], vec![vec![0.5, 0.5]]).unwrap();
+        let late = Track::new("track.0.a".into(), 1, vec![2], vec![0.5]).unwrap();
+        assert!(
+            two_frames()
+                .with_tracks(vec![late])
+                .unwrap_err()
+                .to_string()
+                .contains("doesn't have")
+        );
+        let one = || Track::new("track.0.a".into(), 1, vec![0], vec![0.5]).unwrap();
+        assert!(
+            two_frames()
+                .with_tracks(vec![one(), one()])
+                .unwrap_err()
+                .to_string()
+                .contains("named twice")
+        );
     }
 }

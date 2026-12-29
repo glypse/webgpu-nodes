@@ -1602,6 +1602,1468 @@
 					"deletable": false
 				},
 				{
+					"key": "node:body_point",
+					"label": "Body Point",
+					"aliases": [
+						"Landmark",
+						"Joint",
+						"Hand Point",
+						"Finger",
+						"Face Point",
+						"Keypoint",
+						"Skeleton",
+						"Pose"
+					],
+					"heading": "Input",
+					"kind": "node",
+					"type": "body_point",
+					"choices": [
+						[
+							{
+								"label": "Point Wrist",
+								"data": {
+									"settings": {
+										"point": "righthand_wrist"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb CMC",
+								"data": {
+									"settings": {
+										"point": "righthand_thumbcmc"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb MCP",
+								"data": {
+									"settings": {
+										"point": "righthand_thumbmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb IP",
+								"data": {
+									"settings": {
+										"point": "righthand_thumbip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb tip",
+								"data": {
+									"settings": {
+										"point": "righthand_thumbtip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index MCP",
+								"data": {
+									"settings": {
+										"point": "righthand_indexmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index PIP",
+								"data": {
+									"settings": {
+										"point": "righthand_indexpip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index DIP",
+								"data": {
+									"settings": {
+										"point": "righthand_indexdip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index tip",
+								"data": {
+									"settings": {
+										"point": "righthand_indextip"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Point Middle MCP",
+								"data": {
+									"settings": {
+										"point": "righthand_middlemcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle PIP",
+								"data": {
+									"settings": {
+										"point": "righthand_middlepip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle DIP",
+								"data": {
+									"settings": {
+										"point": "righthand_middledip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle tip",
+								"data": {
+									"settings": {
+										"point": "righthand_middletip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring MCP",
+								"data": {
+									"settings": {
+										"point": "righthand_ringmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring PIP",
+								"data": {
+									"settings": {
+										"point": "righthand_ringpip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring DIP",
+								"data": {
+									"settings": {
+										"point": "righthand_ringdip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring tip",
+								"data": {
+									"settings": {
+										"point": "righthand_ringtip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky MCP",
+								"data": {
+									"settings": {
+										"point": "righthand_pinkymcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky PIP",
+								"data": {
+									"settings": {
+										"point": "righthand_pinkypip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky DIP",
+								"data": {
+									"settings": {
+										"point": "righthand_pinkydip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky tip",
+								"data": {
+									"settings": {
+										"point": "righthand_pinkytip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Wrist",
+								"data": {
+									"settings": {
+										"point": "lefthand_wrist"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb CMC",
+								"data": {
+									"settings": {
+										"point": "lefthand_thumbcmc"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb MCP",
+								"data": {
+									"settings": {
+										"point": "lefthand_thumbmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb IP",
+								"data": {
+									"settings": {
+										"point": "lefthand_thumbip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb tip",
+								"data": {
+									"settings": {
+										"point": "lefthand_thumbtip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index MCP",
+								"data": {
+									"settings": {
+										"point": "lefthand_indexmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index PIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_indexpip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index DIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_indexdip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index tip",
+								"data": {
+									"settings": {
+										"point": "lefthand_indextip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle MCP",
+								"data": {
+									"settings": {
+										"point": "lefthand_middlemcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle PIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_middlepip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle DIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_middledip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle tip",
+								"data": {
+									"settings": {
+										"point": "lefthand_middletip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring MCP",
+								"data": {
+									"settings": {
+										"point": "lefthand_ringmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring PIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_ringpip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring DIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_ringdip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring tip",
+								"data": {
+									"settings": {
+										"point": "lefthand_ringtip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky MCP",
+								"data": {
+									"settings": {
+										"point": "lefthand_pinkymcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky PIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_pinkypip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky DIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_pinkydip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky tip",
+								"data": {
+									"settings": {
+										"point": "lefthand_pinkytip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Nose",
+								"data": {
+									"settings": {
+										"point": "body_nose"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left eye inner",
+								"data": {
+									"settings": {
+										"point": "body_lefteyeinner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Left eye",
+								"data": {
+									"settings": {
+										"point": "body_lefteye"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left eye outer",
+								"data": {
+									"settings": {
+										"point": "body_lefteyeouter"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right eye inner",
+								"data": {
+									"settings": {
+										"point": "body_righteyeinner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Right eye",
+								"data": {
+									"settings": {
+										"point": "body_righteye"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right eye outer",
+								"data": {
+									"settings": {
+										"point": "body_righteyeouter"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Left ear",
+								"data": {
+									"settings": {
+										"point": "body_leftear"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Right ear",
+								"data": {
+									"settings": {
+										"point": "body_rightear"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth left",
+								"data": {
+									"settings": {
+										"point": "body_mouthleft"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth right",
+								"data": {
+									"settings": {
+										"point": "body_mouthright"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left shoulder",
+								"data": {
+									"settings": {
+										"point": "body_leftshoulder"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right shoulder",
+								"data": {
+									"settings": {
+										"point": "body_rightshoulder"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left elbow",
+								"data": {
+									"settings": {
+										"point": "body_leftelbow"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right elbow",
+								"data": {
+									"settings": {
+										"point": "body_rightelbow"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left wrist",
+								"data": {
+									"settings": {
+										"point": "body_leftwrist"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right wrist",
+								"data": {
+									"settings": {
+										"point": "body_rightwrist"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left pinky",
+								"data": {
+									"settings": {
+										"point": "body_leftpinky"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right pinky",
+								"data": {
+									"settings": {
+										"point": "body_rightpinky"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left index",
+								"data": {
+									"settings": {
+										"point": "body_leftindex"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right index",
+								"data": {
+									"settings": {
+										"point": "body_rightindex"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left thumb",
+								"data": {
+									"settings": {
+										"point": "body_leftthumb"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right thumb",
+								"data": {
+									"settings": {
+										"point": "body_rightthumb"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left hip",
+								"data": {
+									"settings": {
+										"point": "body_lefthip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right hip",
+								"data": {
+									"settings": {
+										"point": "body_righthip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left knee",
+								"data": {
+									"settings": {
+										"point": "body_leftknee"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right knee",
+								"data": {
+									"settings": {
+										"point": "body_rightknee"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left ankle",
+								"data": {
+									"settings": {
+										"point": "body_leftankle"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right ankle",
+								"data": {
+									"settings": {
+										"point": "body_rightankle"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left heel",
+								"data": {
+									"settings": {
+										"point": "body_leftheel"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right heel",
+								"data": {
+									"settings": {
+										"point": "body_rightheel"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left foot index",
+								"data": {
+									"settings": {
+										"point": "body_leftfootindex"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right foot index",
+								"data": {
+									"settings": {
+										"point": "body_rightfootindex"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Nose tip",
+								"data": {
+									"settings": {
+										"point": "face_nosetip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Nose bridge",
+								"data": {
+									"settings": {
+										"point": "face_nosebridge"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Left eye",
+								"data": {
+									"settings": {
+										"point": "face_lefteye"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Right eye",
+								"data": {
+									"settings": {
+										"point": "face_righteye"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left eye inner corner",
+								"data": {
+									"settings": {
+										"point": "face_lefteyeinnercorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left eye outer corner",
+								"data": {
+									"settings": {
+										"point": "face_lefteyeoutercorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right eye inner corner",
+								"data": {
+									"settings": {
+										"point": "face_righteyeinnercorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right eye outer corner",
+								"data": {
+									"settings": {
+										"point": "face_righteyeoutercorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left brow inner",
+								"data": {
+									"settings": {
+										"point": "face_leftbrowinner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left brow",
+								"data": {
+									"settings": {
+										"point": "face_leftbrow"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left brow outer",
+								"data": {
+									"settings": {
+										"point": "face_leftbrowouter"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right brow inner",
+								"data": {
+									"settings": {
+										"point": "face_rightbrowinner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right brow",
+								"data": {
+									"settings": {
+										"point": "face_rightbrow"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right brow outer",
+								"data": {
+									"settings": {
+										"point": "face_rightbrowouter"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Upper lip",
+								"data": {
+									"settings": {
+										"point": "face_upperlip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lower lip",
+								"data": {
+									"settings": {
+										"point": "face_lowerlip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left mouth corner",
+								"data": {
+									"settings": {
+										"point": "face_leftmouthcorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right mouth corner",
+								"data": {
+									"settings": {
+										"point": "face_rightmouthcorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Chin",
+								"data": {
+									"settings": {
+										"point": "face_chin"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left cheek",
+								"data": {
+									"settings": {
+										"point": "face_leftcheek"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right cheek",
+								"data": {
+									"settings": {
+										"point": "face_rightcheek"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Left ear",
+								"data": {
+									"settings": {
+										"point": "face_leftear"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Right ear",
+								"data": {
+									"settings": {
+										"point": "face_rightear"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Forehead",
+								"data": {
+									"settings": {
+										"point": "face_forehead"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Face, by number",
+								"data": {
+									"settings": {
+										"point": "face_number"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:body_points",
+					"label": "Body Points",
+					"aliases": [
+						"Skeleton",
+						"Landmarks",
+						"Hand Points",
+						"Face Mesh",
+						"Keypoints",
+						"Joints",
+						"Pose"
+					],
+					"heading": "Input",
+					"kind": "node",
+					"type": "body_points",
+					"choices": [
+						[
+							{
+								"label": "Right hand",
+								"data": {
+									"settings": {
+										"set": "righthand"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Left hand",
+								"data": {
+									"settings": {
+										"set": "lefthand"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Body",
+								"data": {
+									"settings": {
+										"set": "body"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Face",
+								"data": {
+									"settings": {
+										"set": "face"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:face_expression",
+					"label": "Face Expression",
+					"aliases": [
+						"Blendshape",
+						"Blend Shape",
+						"Facial Expression",
+						"Face Tracking",
+						"Blink",
+						"Smile",
+						"Mouth Open"
+					],
+					"heading": "Input",
+					"kind": "node",
+					"type": "face_expression",
+					"choices": [
+						[
+							{
+								"label": "Jaw open",
+								"data": {
+									"settings": {
+										"expression": "jaw_open"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Jaw forward",
+								"data": {
+									"settings": {
+										"expression": "jaw_forward"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Jaw left",
+								"data": {
+									"settings": {
+										"expression": "jaw_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Jaw right",
+								"data": {
+									"settings": {
+										"expression": "jaw_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth close",
+								"data": {
+									"settings": {
+										"expression": "mouth_close"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth dimple, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_dimple_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth dimple, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_dimple_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth frown, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_frown_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth frown, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_frown_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth funnel",
+								"data": {
+									"settings": {
+										"expression": "mouth_funnel"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth left",
+								"data": {
+									"settings": {
+										"expression": "mouth_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth lower down, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_lower_down_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth lower down, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_lower_down_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth press, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_press_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth press, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_press_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth pucker",
+								"data": {
+									"settings": {
+										"expression": "mouth_pucker"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth right",
+								"data": {
+									"settings": {
+										"expression": "mouth_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth roll lower",
+								"data": {
+									"settings": {
+										"expression": "mouth_roll_lower"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth roll upper",
+								"data": {
+									"settings": {
+										"expression": "mouth_roll_upper"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth shrug lower",
+								"data": {
+									"settings": {
+										"expression": "mouth_shrug_lower"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth shrug upper",
+								"data": {
+									"settings": {
+										"expression": "mouth_shrug_upper"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth smile, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_smile_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth smile, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_smile_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth stretch, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_stretch_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth stretch, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_stretch_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth upper up, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_upper_up_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth upper up, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_upper_up_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye blink, left",
+								"data": {
+									"settings": {
+										"expression": "eye_blink_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye blink, right",
+								"data": {
+									"settings": {
+										"expression": "eye_blink_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look down, left",
+								"data": {
+									"settings": {
+										"expression": "eye_look_down_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look down, right",
+								"data": {
+									"settings": {
+										"expression": "eye_look_down_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look in, left",
+								"data": {
+									"settings": {
+										"expression": "eye_look_in_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look in, right",
+								"data": {
+									"settings": {
+										"expression": "eye_look_in_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look out, left",
+								"data": {
+									"settings": {
+										"expression": "eye_look_out_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look out, right",
+								"data": {
+									"settings": {
+										"expression": "eye_look_out_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look up, left",
+								"data": {
+									"settings": {
+										"expression": "eye_look_up_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look up, right",
+								"data": {
+									"settings": {
+										"expression": "eye_look_up_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye squint, left",
+								"data": {
+									"settings": {
+										"expression": "eye_squint_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye squint, right",
+								"data": {
+									"settings": {
+										"expression": "eye_squint_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye wide, left",
+								"data": {
+									"settings": {
+										"expression": "eye_wide_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye wide, right",
+								"data": {
+									"settings": {
+										"expression": "eye_wide_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Brow down, left",
+								"data": {
+									"settings": {
+										"expression": "brow_down_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Brow down, right",
+								"data": {
+									"settings": {
+										"expression": "brow_down_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Brow inner up",
+								"data": {
+									"settings": {
+										"expression": "brow_inner_up"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Brow outer up, left",
+								"data": {
+									"settings": {
+										"expression": "brow_outer_up_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Brow outer up, right",
+								"data": {
+									"settings": {
+										"expression": "brow_outer_up_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Cheek puff",
+								"data": {
+									"settings": {
+										"expression": "cheek_puff"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Cheek squint, left",
+								"data": {
+									"settings": {
+										"expression": "cheek_squint_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Cheek squint, right",
+								"data": {
+									"settings": {
+										"expression": "cheek_squint_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Nose sneer, left",
+								"data": {
+									"settings": {
+										"expression": "nose_sneer_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Nose sneer, right",
+								"data": {
+									"settings": {
+										"expression": "nose_sneer_right"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:webcam",
 					"label": "Webcam",
 					"aliases": ["Camera", "Video Capture", "Live Video"],
@@ -13128,6 +14590,1601 @@
 					"kind": "node",
 					"type": "gamepad",
 					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:body_tracking",
+					"label": "Body Tracking",
+					"aliases": [
+						"Hand Tracking",
+						"Pose",
+						"Pose Estimation",
+						"Skeleton",
+						"Face Tracking",
+						"Face Landmarks",
+						"Landmarks",
+						"MediaPipe",
+						"Motion Capture",
+						"Mocap",
+						"Gesture"
+					],
+					"heading": "Input",
+					"kind": "node",
+					"type": "body_tracking",
+					"choices": [
+						[
+							{
+								"label": "Hands On",
+								"data": {
+									"settings": {
+										"hands": "on"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Hands Off",
+								"data": {
+									"settings": {
+										"hands": "off"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Body Off",
+								"data": {
+									"settings": {
+										"body": "off"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Body On",
+								"data": {
+									"settings": {
+										"body": "on"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Face Off",
+								"data": {
+									"settings": {
+										"face": "off"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Face On",
+								"data": {
+									"settings": {
+										"face": "on"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Full",
+								"data": {
+									"settings": {
+										"quality": "full"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Lite",
+								"data": {
+									"settings": {
+										"quality": "lite"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Heavy",
+								"data": {
+									"settings": {
+										"quality": "heavy"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Graphics card",
+								"data": {
+									"settings": {
+										"delegate": "gpu"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Processor",
+								"data": {
+									"settings": {
+										"delegate": "cpu"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:body_point",
+					"label": "Body Point",
+					"aliases": [
+						"Landmark",
+						"Joint",
+						"Hand Point",
+						"Finger",
+						"Face Point",
+						"Keypoint",
+						"Skeleton",
+						"Pose"
+					],
+					"heading": "Input",
+					"kind": "node",
+					"type": "body_point",
+					"choices": [
+						[
+							{
+								"label": "Point Wrist",
+								"data": {
+									"settings": {
+										"point": "righthand_wrist"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb CMC",
+								"data": {
+									"settings": {
+										"point": "righthand_thumbcmc"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb MCP",
+								"data": {
+									"settings": {
+										"point": "righthand_thumbmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb IP",
+								"data": {
+									"settings": {
+										"point": "righthand_thumbip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb tip",
+								"data": {
+									"settings": {
+										"point": "righthand_thumbtip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index MCP",
+								"data": {
+									"settings": {
+										"point": "righthand_indexmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index PIP",
+								"data": {
+									"settings": {
+										"point": "righthand_indexpip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index DIP",
+								"data": {
+									"settings": {
+										"point": "righthand_indexdip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index tip",
+								"data": {
+									"settings": {
+										"point": "righthand_indextip"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Point Middle MCP",
+								"data": {
+									"settings": {
+										"point": "righthand_middlemcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle PIP",
+								"data": {
+									"settings": {
+										"point": "righthand_middlepip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle DIP",
+								"data": {
+									"settings": {
+										"point": "righthand_middledip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle tip",
+								"data": {
+									"settings": {
+										"point": "righthand_middletip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring MCP",
+								"data": {
+									"settings": {
+										"point": "righthand_ringmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring PIP",
+								"data": {
+									"settings": {
+										"point": "righthand_ringpip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring DIP",
+								"data": {
+									"settings": {
+										"point": "righthand_ringdip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring tip",
+								"data": {
+									"settings": {
+										"point": "righthand_ringtip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky MCP",
+								"data": {
+									"settings": {
+										"point": "righthand_pinkymcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky PIP",
+								"data": {
+									"settings": {
+										"point": "righthand_pinkypip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky DIP",
+								"data": {
+									"settings": {
+										"point": "righthand_pinkydip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky tip",
+								"data": {
+									"settings": {
+										"point": "righthand_pinkytip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Wrist",
+								"data": {
+									"settings": {
+										"point": "lefthand_wrist"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb CMC",
+								"data": {
+									"settings": {
+										"point": "lefthand_thumbcmc"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb MCP",
+								"data": {
+									"settings": {
+										"point": "lefthand_thumbmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb IP",
+								"data": {
+									"settings": {
+										"point": "lefthand_thumbip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Thumb tip",
+								"data": {
+									"settings": {
+										"point": "lefthand_thumbtip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index MCP",
+								"data": {
+									"settings": {
+										"point": "lefthand_indexmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index PIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_indexpip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index DIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_indexdip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Index tip",
+								"data": {
+									"settings": {
+										"point": "lefthand_indextip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle MCP",
+								"data": {
+									"settings": {
+										"point": "lefthand_middlemcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle PIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_middlepip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle DIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_middledip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Middle tip",
+								"data": {
+									"settings": {
+										"point": "lefthand_middletip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring MCP",
+								"data": {
+									"settings": {
+										"point": "lefthand_ringmcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring PIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_ringpip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring DIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_ringdip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Ring tip",
+								"data": {
+									"settings": {
+										"point": "lefthand_ringtip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky MCP",
+								"data": {
+									"settings": {
+										"point": "lefthand_pinkymcp"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky PIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_pinkypip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky DIP",
+								"data": {
+									"settings": {
+										"point": "lefthand_pinkydip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Pinky tip",
+								"data": {
+									"settings": {
+										"point": "lefthand_pinkytip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Nose",
+								"data": {
+									"settings": {
+										"point": "body_nose"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left eye inner",
+								"data": {
+									"settings": {
+										"point": "body_lefteyeinner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Left eye",
+								"data": {
+									"settings": {
+										"point": "body_lefteye"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left eye outer",
+								"data": {
+									"settings": {
+										"point": "body_lefteyeouter"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right eye inner",
+								"data": {
+									"settings": {
+										"point": "body_righteyeinner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Right eye",
+								"data": {
+									"settings": {
+										"point": "body_righteye"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right eye outer",
+								"data": {
+									"settings": {
+										"point": "body_righteyeouter"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Left ear",
+								"data": {
+									"settings": {
+										"point": "body_leftear"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Right ear",
+								"data": {
+									"settings": {
+										"point": "body_rightear"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth left",
+								"data": {
+									"settings": {
+										"point": "body_mouthleft"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth right",
+								"data": {
+									"settings": {
+										"point": "body_mouthright"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left shoulder",
+								"data": {
+									"settings": {
+										"point": "body_leftshoulder"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right shoulder",
+								"data": {
+									"settings": {
+										"point": "body_rightshoulder"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left elbow",
+								"data": {
+									"settings": {
+										"point": "body_leftelbow"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right elbow",
+								"data": {
+									"settings": {
+										"point": "body_rightelbow"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left wrist",
+								"data": {
+									"settings": {
+										"point": "body_leftwrist"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right wrist",
+								"data": {
+									"settings": {
+										"point": "body_rightwrist"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left pinky",
+								"data": {
+									"settings": {
+										"point": "body_leftpinky"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right pinky",
+								"data": {
+									"settings": {
+										"point": "body_rightpinky"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left index",
+								"data": {
+									"settings": {
+										"point": "body_leftindex"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right index",
+								"data": {
+									"settings": {
+										"point": "body_rightindex"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left thumb",
+								"data": {
+									"settings": {
+										"point": "body_leftthumb"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right thumb",
+								"data": {
+									"settings": {
+										"point": "body_rightthumb"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left hip",
+								"data": {
+									"settings": {
+										"point": "body_lefthip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right hip",
+								"data": {
+									"settings": {
+										"point": "body_righthip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left knee",
+								"data": {
+									"settings": {
+										"point": "body_leftknee"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right knee",
+								"data": {
+									"settings": {
+										"point": "body_rightknee"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left ankle",
+								"data": {
+									"settings": {
+										"point": "body_leftankle"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right ankle",
+								"data": {
+									"settings": {
+										"point": "body_rightankle"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left heel",
+								"data": {
+									"settings": {
+										"point": "body_leftheel"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right heel",
+								"data": {
+									"settings": {
+										"point": "body_rightheel"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left foot index",
+								"data": {
+									"settings": {
+										"point": "body_leftfootindex"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right foot index",
+								"data": {
+									"settings": {
+										"point": "body_rightfootindex"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Nose tip",
+								"data": {
+									"settings": {
+										"point": "face_nosetip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Nose bridge",
+								"data": {
+									"settings": {
+										"point": "face_nosebridge"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Left eye",
+								"data": {
+									"settings": {
+										"point": "face_lefteye"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Right eye",
+								"data": {
+									"settings": {
+										"point": "face_righteye"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left eye inner corner",
+								"data": {
+									"settings": {
+										"point": "face_lefteyeinnercorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left eye outer corner",
+								"data": {
+									"settings": {
+										"point": "face_lefteyeoutercorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right eye inner corner",
+								"data": {
+									"settings": {
+										"point": "face_righteyeinnercorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right eye outer corner",
+								"data": {
+									"settings": {
+										"point": "face_righteyeoutercorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left brow inner",
+								"data": {
+									"settings": {
+										"point": "face_leftbrowinner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left brow",
+								"data": {
+									"settings": {
+										"point": "face_leftbrow"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left brow outer",
+								"data": {
+									"settings": {
+										"point": "face_leftbrowouter"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right brow inner",
+								"data": {
+									"settings": {
+										"point": "face_rightbrowinner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right brow",
+								"data": {
+									"settings": {
+										"point": "face_rightbrow"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right brow outer",
+								"data": {
+									"settings": {
+										"point": "face_rightbrowouter"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Upper lip",
+								"data": {
+									"settings": {
+										"point": "face_upperlip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lower lip",
+								"data": {
+									"settings": {
+										"point": "face_lowerlip"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left mouth corner",
+								"data": {
+									"settings": {
+										"point": "face_leftmouthcorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right mouth corner",
+								"data": {
+									"settings": {
+										"point": "face_rightmouthcorner"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Chin",
+								"data": {
+									"settings": {
+										"point": "face_chin"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Left cheek",
+								"data": {
+									"settings": {
+										"point": "face_leftcheek"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Right cheek",
+								"data": {
+									"settings": {
+										"point": "face_rightcheek"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Left ear",
+								"data": {
+									"settings": {
+										"point": "face_leftear"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Point Right ear",
+								"data": {
+									"settings": {
+										"point": "face_rightear"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Forehead",
+								"data": {
+									"settings": {
+										"point": "face_forehead"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Face, by number",
+								"data": {
+									"settings": {
+										"point": "face_number"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:body_points",
+					"label": "Body Points",
+					"aliases": [
+						"Skeleton",
+						"Landmarks",
+						"Hand Points",
+						"Face Mesh",
+						"Keypoints",
+						"Joints",
+						"Pose"
+					],
+					"heading": "Input",
+					"kind": "node",
+					"type": "body_points",
+					"choices": [
+						[
+							{
+								"label": "Right hand",
+								"data": {
+									"settings": {
+										"set": "righthand"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Left hand",
+								"data": {
+									"settings": {
+										"set": "lefthand"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Body",
+								"data": {
+									"settings": {
+										"set": "body"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Face",
+								"data": {
+									"settings": {
+										"set": "face"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:face_expression",
+					"label": "Face Expression",
+					"aliases": [
+						"Blendshape",
+						"Blend Shape",
+						"Facial Expression",
+						"Face Tracking",
+						"Blink",
+						"Smile",
+						"Mouth Open"
+					],
+					"heading": "Input",
+					"kind": "node",
+					"type": "face_expression",
+					"choices": [
+						[
+							{
+								"label": "Jaw open",
+								"data": {
+									"settings": {
+										"expression": "jaw_open"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Jaw forward",
+								"data": {
+									"settings": {
+										"expression": "jaw_forward"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Jaw left",
+								"data": {
+									"settings": {
+										"expression": "jaw_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Jaw right",
+								"data": {
+									"settings": {
+										"expression": "jaw_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth close",
+								"data": {
+									"settings": {
+										"expression": "mouth_close"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth dimple, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_dimple_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth dimple, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_dimple_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth frown, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_frown_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth frown, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_frown_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth funnel",
+								"data": {
+									"settings": {
+										"expression": "mouth_funnel"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth left",
+								"data": {
+									"settings": {
+										"expression": "mouth_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth lower down, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_lower_down_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth lower down, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_lower_down_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth press, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_press_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth press, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_press_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth pucker",
+								"data": {
+									"settings": {
+										"expression": "mouth_pucker"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth right",
+								"data": {
+									"settings": {
+										"expression": "mouth_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth roll lower",
+								"data": {
+									"settings": {
+										"expression": "mouth_roll_lower"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth roll upper",
+								"data": {
+									"settings": {
+										"expression": "mouth_roll_upper"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth shrug lower",
+								"data": {
+									"settings": {
+										"expression": "mouth_shrug_lower"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth shrug upper",
+								"data": {
+									"settings": {
+										"expression": "mouth_shrug_upper"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth smile, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_smile_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth smile, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_smile_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth stretch, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_stretch_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth stretch, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_stretch_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth upper up, left",
+								"data": {
+									"settings": {
+										"expression": "mouth_upper_up_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mouth upper up, right",
+								"data": {
+									"settings": {
+										"expression": "mouth_upper_up_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye blink, left",
+								"data": {
+									"settings": {
+										"expression": "eye_blink_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye blink, right",
+								"data": {
+									"settings": {
+										"expression": "eye_blink_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look down, left",
+								"data": {
+									"settings": {
+										"expression": "eye_look_down_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look down, right",
+								"data": {
+									"settings": {
+										"expression": "eye_look_down_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look in, left",
+								"data": {
+									"settings": {
+										"expression": "eye_look_in_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look in, right",
+								"data": {
+									"settings": {
+										"expression": "eye_look_in_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look out, left",
+								"data": {
+									"settings": {
+										"expression": "eye_look_out_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look out, right",
+								"data": {
+									"settings": {
+										"expression": "eye_look_out_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look up, left",
+								"data": {
+									"settings": {
+										"expression": "eye_look_up_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye look up, right",
+								"data": {
+									"settings": {
+										"expression": "eye_look_up_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye squint, left",
+								"data": {
+									"settings": {
+										"expression": "eye_squint_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye squint, right",
+								"data": {
+									"settings": {
+										"expression": "eye_squint_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye wide, left",
+								"data": {
+									"settings": {
+										"expression": "eye_wide_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Eye wide, right",
+								"data": {
+									"settings": {
+										"expression": "eye_wide_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Brow down, left",
+								"data": {
+									"settings": {
+										"expression": "brow_down_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Brow down, right",
+								"data": {
+									"settings": {
+										"expression": "brow_down_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Brow inner up",
+								"data": {
+									"settings": {
+										"expression": "brow_inner_up"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Brow outer up, left",
+								"data": {
+									"settings": {
+										"expression": "brow_outer_up_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Brow outer up, right",
+								"data": {
+									"settings": {
+										"expression": "brow_outer_up_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Cheek puff",
+								"data": {
+									"settings": {
+										"expression": "cheek_puff"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Cheek squint, left",
+								"data": {
+									"settings": {
+										"expression": "cheek_squint_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Cheek squint, right",
+								"data": {
+									"settings": {
+										"expression": "cheek_squint_right"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Nose sneer, left",
+								"data": {
+									"settings": {
+										"expression": "nose_sneer_left"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Nose sneer, right",
+								"data": {
+									"settings": {
+										"expression": "nose_sneer_right"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
 					"disabled": false,
 					"deletable": false
 				},

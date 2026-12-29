@@ -1,6 +1,6 @@
 # Live inputs: cursor, touch, gamepad, webcam and body tracking
 
-Status: designed 2026-12-22, being built since 2026-12-28: steps 1 to 4 are done. The decisions below were settled with the project's owner unless marked **proposed**. The library facts come from web research on that date: check them again before starting step 5.
+Status: designed 2026-12-22, being built since 2026-12-28: steps 1 to 5 are done. The decisions below were settled with the project's owner unless marked **proposed**. The library facts come from web research on that date: check them again before starting step 5.
 
 ## Goal
 
@@ -39,7 +39,7 @@ Values from the real world drive a graph: where the cursor is, what a finger or 
 ### Body tracking
 
 - **MediaPipe Tasks, its latest version**, WASM and models served from our own origin, in a worker, loaded only when a project uses it. Its calls block, hence the worker.
-- The user picks the models. The choice shows what each downloads (about 6 MB for the face, 10 for hands, 12 for the body, 23 for all):
+- The user picks the models. The choice shows what each downloads (the runtime, 14 MB, once for all, and with it: 18 MB for the face, 22 for hands, 20 for the body, 24 at full quality and 45 at heavy, 31 for all three; the server may compress the runtime to a fifth):
 
     | Model | Gives                                                  |
     | ----- | ------------------------------------------------------ |
@@ -64,7 +64,7 @@ Values from the real world drive a graph: where the cursor is, what a finger or 
 
 - A recording stores **values** in the project: every live value the graph reads, with its time, as an asset. **Webcam images stay in memory only, until the page reloads**, compressed, with a limit and a notice when it's reached.
 - Playing it back replaces the devices, so a **video export** takes a recording and has its cursor, body points and, before a reload, its webcam images. After a reload the values still work, and the export says the images are gone.
-- Built (step 4; the controls are in the Timeline, the Assets panel and the video export dialog): `frame-ir/src/recording.rs` (format: header, names, f64 times, f32 columns for each name, a CRC-32 trailer; and `Playback`), the `recording` asset kind, `Preview.startRecording`/`stopRecording`/`playRecording`, and `VideoExport.recording`. The webcam pictures are a WebM kept in memory (1 GB over all recordings; past it, or with no encoder, values only with a notice).
+- Built (step 4; the controls are in the Timeline, the Assets panel and the video export dialog): `frame-ir/src/recording.rs` (format: header, names, f64 times, f32 columns for each name, a CRC-32 trailer; and `Playback`), the `recording` asset kind, `Preview.startRecording`/`stopRecording`/`playRecording`, and `VideoExport.recording`. Tracks (tracked points, step 6): `LiveRecorder.track` gets each person's set as the plan is given it (`Tracking`'s `listen`, and `resend` when a recording starts), `RecordedInputs.readTracks` and `giveTracks` give them back in the playback and the video export. The webcam pictures are a WebM kept in memory (1 GB over all recordings; past it, or with no encoder, values only with a notice).
 - A recording stays raw. A command turns chosen values into **keyframes** (`animation.md`), dropping the keys a chosen tolerance makes needless.
 
 ## Steps

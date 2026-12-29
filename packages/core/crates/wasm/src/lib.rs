@@ -258,7 +258,10 @@ impl Core {
                     "options": setting
                         .options
                         .iter()
-                        .map(|(value, label)| json!({ "value": value, "label": label }))
+                        .enumerate()
+                        .map(|(at, (value, label))| {
+                            shader_graph::graph::static_data::option_json(setting, at, value, label)
+                        })
                         .collect::<Vec<_>>(),
                 })
             })
@@ -556,6 +559,60 @@ impl PlayerCore {
     #[wasm_bindgen(js_name = setLive)]
     pub fn set_live(&mut self, values: &[f64]) {
         self.inner.set_live(values.to_vec());
+    }
+
+    /// The live values the plan reads now, in `liveNames` order: what `setLive` gave, or the defaults.
+    #[wasm_bindgen(js_name = liveValues)]
+    pub fn live_values(&self) -> Vec<f64> {
+        self.inner.live_values().to_vec()
+    }
+
+    /// The trackers whose values the plan reads, as a JSON array (`setTracking` numbers them by
+    /// their place in it): `{ id, source, kind, hands, body, face, sets, quality, people, gpu }`.
+    /// Their smoothing is `trackerSmoothing`.
+    pub fn trackers(&self) -> Result<String, JsError> {
+        let list: Vec<serde_json::Value> = self
+            .inner
+            .trackers()
+            .iter()
+            .map(|t| {
+                json!({
+                    "id": t.id,
+                    "source": t.source,
+                    "kind": match t.kind {
+                        player_plan::TrackerSource::Camera => "camera",
+                        player_plan::TrackerSource::Video => "video",
+                        player_plan::TrackerSource::Image => "image",
+                    },
+                    "hands": t.hands,
+                    "body": t.body,
+                    "face": t.face,
+                    "sets": t.sets,
+                    "quality": match t.quality {
+                        player_plan::TrackerQuality::Lite => "lite",
+                        player_plan::TrackerQuality::Full => "full",
+                        player_plan::TrackerQuality::Heavy => "heavy",
+                    },
+                    "people": t.people,
+                    "gpu": t.gpu,
+                })
+            })
+            .collect();
+        serde_json::to_string(&list).map_err(js_error)
+    }
+
+    /// A tracker's smoothing (`trackers` numbers them), from 0 to 1, for the last frame recorded:
+    /// NaN before the first frame or for no such tracker.
+    #[wasm_bindgen(js_name = trackerSmoothing)]
+    pub fn tracker_smoothing(&self, tracker: u32) -> f64 {
+        self.inner.tracker_smoothing(tracker)
+    }
+
+    /// One person's one set of a tracker (`set` is `frame_ir::tracking::Set::index`): its points'
+    /// numbers, `Set::stride` each, or none for a set not found. Returns whether they changed.
+    #[wasm_bindgen(js_name = setTracking)]
+    pub fn set_tracking(&mut self, tracker: u32, person: u32, set: u32, values: &[f32]) -> bool {
+        self.inner.set_tracking(tracker, person, set, values)
     }
 
     /// The block arrays the plan writes, as JSON `{ node, handle, length }`, in the order `setArrays` takes them.

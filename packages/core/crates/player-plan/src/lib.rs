@@ -179,6 +179,17 @@ pub enum Resource {
     },
     /// Read where nothing is: a transparent texture.
     Empty { id: String },
+    /// The points of one person's one set a tracker finds, a buffer of `length` `vec4f` (position,
+    /// depth and confidence; zero where a point isn't seen) that the host writes each frame
+    /// (`Plan::trackers[tracker]`; `u32::MAX` for a tracker no model of which is on, which the
+    /// buffer then is zero of). `set` is `frame_ir::tracking::Set::index`.
+    Tracked {
+        id: String,
+        tracker: u32,
+        person: u32,
+        set: u32,
+        length: u32,
+    },
     /// A storage buffer of `length` elements, `stride` bytes each.
     Buffer {
         id: String,
@@ -214,6 +225,7 @@ impl Resource {
             | Self::State { id, .. }
             | Self::Loop { id, .. }
             | Self::Empty { id }
+            | Self::Tracked { id, .. }
             | Self::Buffer { id, .. }
             | Self::StateBuffer { id, .. }
             | Self::LoopBuffer { id, .. } => id,
@@ -386,6 +398,53 @@ pub enum Node {
     Copy(BufferCopy),
 }
 
+/// What a tracker reads the picture of.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackerSource {
+    Camera,
+    Video,
+    Image,
+}
+
+/// How accurate, and how costly, the body model is.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackerQuality {
+    Lite,
+    Full,
+    Heavy,
+}
+
+/// Something that follows hands, a body or a face in a picture, and what it has to run: the
+/// host measures the points (`frame_ir::tracking`) and gives them to the player each frame. Two
+/// Body Tracking nodes with the same picture and settings are one tracker, and a model nothing
+/// reads isn't listed as on.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tracker {
+    /// The part of its live names (`track.<id>.<person>...`).
+    pub id: String,
+    /// The media name of its picture: an asset's id, or a camera's (`camera:mirror:<device>`:
+    /// the host gives its points in the picture as the camera shows it, mirrored or not).
+    pub source: String,
+    pub kind: TrackerSource,
+    /// The models to run: on, and read by some node of the plan.
+    pub hands: bool,
+    pub body: bool,
+    pub face: bool,
+    /// The sets of points the plan reads from it, of the models that are on, as
+    /// `frame_ir::tracking::Set::index`: a face's points and its expressions are told apart.
+    pub sets: Vec<u32>,
+    pub quality: TrackerQuality,
+    /// The most people to look for, from 1 to 4.
+    pub people: u32,
+    /// Whether to run on the graphics card (else the processor).
+    pub gpu: bool,
+    /// How much to steady the points, from 0 to 1: a frame value, as a Video's time is.
+    pub smoothing: Arg,
+}
+
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Plan {
@@ -401,4 +460,6 @@ pub struct Plan {
     pub loop_textures: u32,
     pub loops: u32,
     pub passes: u32,
+    /// The trackers whose values the plan reads, by index.
+    pub trackers: Vec<Tracker>,
 }

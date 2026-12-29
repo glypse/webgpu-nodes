@@ -14,7 +14,7 @@ use player_plan::{
 use crate::commands::{
     BIND_BUFFERS, COLOUR_DISPLAY_P3, COLOUR_SRGB, COPY_BUFFER, DISPATCH, DRAW, DRAW_SURFACE,
     FILL_BUFFER, GENERATE_MIPS, MEDIA_VIDEO, MEDIA_WAIT, PRESENT, REQUEST_MEDIA, TARGET_SURFACE,
-    TARGET_TEXTURE, WRITE_ARRAY, WRITE_UNIFORMS,
+    TARGET_TEXTURE, WRITE_ARRAY, WRITE_BUFFER, WRITE_UNIFORMS,
 };
 use crate::player::{
     COMPUTE, ColourSpace, Dims, DrawRec, ERR_INVALID, ERR_RECURSIVE_LOOP, FrameInputs, ItemRun,
@@ -22,6 +22,9 @@ use crate::player::{
     VideoSample, align_to, mip_levels, pixels, store_components,
 };
 use crate::reuse::{mix, mix_bytes};
+
+/// The bytes of each point of a tracked set's buffer: a `vec4f`.
+const TRACKED_STRIDE: u32 = 16;
 
 /// The linear format the walk draws into, and the readback format.
 const LINEAR: Format = Format::Rgba16Float;
@@ -93,6 +96,7 @@ impl Player {
             }
         }
         self.finals.iter_mut().for_each(|f| *f = None);
+        self.record_smoothing(&loaded)?;
 
         if self.recreate {
             self.recreate_textures();
@@ -239,6 +243,15 @@ impl Player {
     /// Whether a frame's present is left out: the surface already shows the frame, and no
     /// draw of the frame wrote the target. With `draw_all` the draws' reuse isn't decided,
     /// so it's always presented.
+    /// Each tracker's smoothing for this frame, clamped to 0 to 1 (`Player::tracker_smoothing`).
+    fn record_smoothing(&mut self, l: &Loaded) -> Result<(), u32> {
+        for (at, tracker) in l.plan.trackers.iter().enumerate() {
+            let value = self.arg_at(l, self.canvas, tracker.smoothing)?;
+            self.smoothing[at] = value.clamp(0.0, 1.0);
+        }
+        Ok(())
+    }
+
     fn leaves_present_out(&self, present: Present) -> bool {
         let PresentTo::Surface(_) = present.to else {
             return false;
@@ -862,6 +875,7 @@ impl Player {
         }
         let stride = match l.plan.resources.get(index) {
             Some(Resource::Buffer { stride, .. }) => stride,
+            Some(Resource::Tracked { .. }) if COMPUTE => &TRACKED_STRIDE,
             Some(Resource::StateBuffer { buffer, read, .. }) if COMPUTE => {
                 return self.state_texture(*buffer, *read).ok_or(ERR_INVALID);
             }
@@ -872,7 +886,54 @@ impl Player {
         };
         let length = self.size_of(l, index)?.map_or(1, |(length, _)| length);
         let spec = Spec::buffer(length * stride);
-        Ok(self.keep(index, spec, writing))
+        let id = self.keep(index, spec, writing);
+        if COMPUTE && matches!(l.plan.resources.get(index), Some(Resource::Tracked { .. })) {
+            self.tracked_write(l, index, id);
+        }
+        Ok(id)
+    }
+
+    /// Writes the points of a tracked set into its buffer once a frame: position, depth and
+    /// confidence of each point the host says is seen, zeros for the others and for a set the
+    /// host gave nothing of.
+    fn tracked_write(&mut self, l: &Loaded, index: usize, buffer: u32) {
+        if self.media_stamp[index] == self.frame_counter {
+            return;
+        }
+        self.media_stamp[index] = self.frame_counter;
+        let Resource::Tracked {
+            tracker,
+            person,
+            set,
+            length,
+            ..
+        } = &l.plan.resources[index]
+        else {
+            return;
+        };
+        let length = *length as usize;
+        let bytes = length * TRACKED_STRIDE as usize;
+        let mut points = vec![0u8; bytes];
+        if let Some(given) = self.tracked_set(*tracker, *person, *set as usize) {
+            let stride = frame_ir::tracking::STRIDE;
+            for (point, numbers) in given.chunks_exact(stride).take(length).enumerate() {
+                if numbers[4] == 0.0 {
+                    continue;
+                }
+                for (k, value) in numbers[..frame_ir::tracking::BUFFER_STRIDE]
+                    .iter()
+                    .enumerate()
+                {
+                    let place = (point * frame_ir::tracking::BUFFER_STRIDE + k) * 4;
+                    points[place..place + 4].copy_from_slice(&value.to_le_bytes());
+                }
+            }
+        }
+        let at = self.alloc(bytes, 16);
+        self.data[at..at + bytes].copy_from_slice(&points);
+        let signature = mix_bytes(5, &self.data[at..at + bytes]);
+        self.reuse.given(buffer, signature);
+        self.emit(WRITE_BUFFER, &[buffer, at as u32, bytes as u32]);
     }
 
     /// What resource `index` already has in the loop iterations being run: a
@@ -1012,6 +1073,7 @@ impl Player {
                 None => Ok(None),
             },
             Resource::Empty { .. } => Ok(None),
+            Resource::Tracked { length, .. } if COMPUTE => Ok(Some((*length, 1))),
             Resource::Buffer { stride, length, .. } if COMPUTE => {
                 if self.resolving[index] {
                     return Ok(Some((1, 1)));
@@ -1035,6 +1097,7 @@ impl Player {
                 Ok(Some((bytes.map_or(1, |(bytes, _)| bytes / stride), 1)))
             }
             Resource::Buffer { .. }
+            | Resource::Tracked { .. }
             | Resource::StateBuffer { .. }
             | Resource::LoopBuffer { .. } => Ok(None),
         }

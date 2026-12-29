@@ -55,6 +55,40 @@ export type MediaSample = { id: number; start: number; end: number };
 export type ArraySource = { node: string; handle: string; length: number };
 
 /**
+ * A tracker the plan reads, as `Renderer.trackers` lists it: what the host's tracking has to run
+ * for this plan. `setTracking` numbers trackers by their place in the list.
+ */
+export type Tracker = {
+	/** Names the tracker in the plan's live values (`track.<id>...`). */
+	readonly id: string;
+	/** The media the tracker looks at, as a plan lists it among its assets. */
+	readonly source: string;
+	readonly kind: "camera" | "video" | "image";
+	readonly hands: boolean;
+	readonly body: boolean;
+	readonly face: boolean;
+	/** The sets of points the plan reads from it, as `trackingSets` numbers them. */
+	readonly sets: readonly number[];
+	readonly quality: "lite" | "full" | "heavy";
+	/** The most people to follow, 1 to 4. */
+	readonly people: number;
+	/** Whether the tracking runs on the graphics card, else the processor. */
+	readonly gpu: boolean;
+};
+
+/** The sets of a tracked person, as `setTracking` numbers them. */
+export const trackingSets = {
+	body: 0,
+	leftHand: 1,
+	rightHand: 2,
+	face: 3,
+	expression: 4,
+} as const;
+
+/** Numbers per point of a set that `setTracking` takes: x, y, depth, confidence, seen, and metres x, y, z. */
+export const TRACKING_STRIDE = 8;
+
+/**
  * The block-rate values a frame reads, from an audio analysis, at a frame's
  * time: a Block to Frame's value, and an array as the last block that has ended.
  */
@@ -108,9 +142,20 @@ export type PlayerCore = {
 	readonly arrays: readonly ArraySource[];
 	/** The live values the frame reads, in the order `setLive` takes their values: none when no node reads one. */
 	readonly liveNames: readonly string[];
+	/** The trackers the plan reads, in the order `setTracking` numbers them: none when no node reads one. */
+	readonly trackers: readonly Tracker[];
 	setBlocks(values: Float64Array): void;
+	/**
+	 * One person's one set of a tracker: `set` is a `trackingSets` value, `values` its points, each
+	 * `TRACKING_STRIDE` numbers (the expressions one each), or empty when the person isn't seen.
+	 */
+	setTracking(tracker: number, person: number, set: number, values: Float32Array): void;
+	/** A tracker's smoothing, from 0 to 1, for the last frame recorded: NaN before the first. */
+	trackerSmoothing(tracker: number): number;
 	/** The live values, in the order of `liveNames`: NaN where the host has none, which is the default. */
 	setLive(values: Float64Array): void;
+	/** The live values the plan reads now, in the order of `liveNames`: what `setLive` gave, or the defaults. */
+	liveValues(): Float64Array;
 	/** The arrays' values, one after another, each `length` long. */
 	setArrays(values: Float32Array): void;
 	/** Records the commands of a frame. Throws when the plan can't be drawn. */

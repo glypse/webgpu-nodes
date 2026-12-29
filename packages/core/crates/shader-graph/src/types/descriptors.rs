@@ -209,6 +209,9 @@ pub struct NodeSetting {
     pub key: &'static str,
     pub label: &'static str,
     pub options: Vec<(&'static str, &'static str)>,
+    /// The group each option is listed under, one for each option, or none when the menu has
+    /// no groups. A menu draws the group's name above its first option.
+    pub groups: Vec<&'static str>,
 }
 
 impl NodeSetting {
@@ -221,7 +224,31 @@ impl NodeSetting {
             key,
             label,
             options: options.to_vec(),
+            groups: Vec::new(),
         }
+    }
+
+    /// A menu whose options are listed in groups: `(value, label, group)`, each group's options
+    /// together.
+    pub fn grouped(
+        key: &'static str,
+        label: &'static str,
+        options: Vec<(&'static str, &'static str, &'static str)>,
+    ) -> Self {
+        Self {
+            key,
+            label,
+            groups: options.iter().map(|(_, _, group)| *group).collect(),
+            options: options
+                .into_iter()
+                .map(|(value, label, _)| (value, label))
+                .collect(),
+        }
+    }
+
+    /// The group of the option at `at`, if the menu has groups.
+    pub fn group_of(&self, at: usize) -> Option<&'static str> {
+        self.groups.get(at).copied()
     }
 
     /// The selected option's value: the stored one, or the first option.
@@ -574,9 +601,13 @@ pub struct NodeDescriptor {
     pub wgsl: WgslFn,
 }
 
-/// Without the buffers, which only a link gives.
+/// Without the buffers and the tracking, which only a link gives.
 fn pickable(types: &[WgslType]) -> Vec<WgslType> {
-    types.iter().copied().filter(|t| !t.is_buffer()).collect()
+    types
+        .iter()
+        .copied()
+        .filter(|t| !t.is_buffer() && !t.is_tracking())
+        .collect()
 }
 
 impl NodeDescriptor {

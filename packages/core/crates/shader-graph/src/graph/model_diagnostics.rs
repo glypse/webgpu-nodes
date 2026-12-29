@@ -20,7 +20,7 @@ use crate::compatibility::{NodePath, Requirement, Target, of_plan};
 use crate::frame::{FrameLink, FrameValueAnalysis};
 use crate::nodes::live::{DEVICE_INDEX, GAMEPAD, TOUCH};
 use crate::nodes::{CUSTOM_COMPUTE, resolve_descriptor};
-use crate::types::InputValue;
+use crate::types::{InputValue, WgslType};
 use crate::zones::{
     DEFAULT_ITERATIONS, ITERATIONS_HANDLE, MAX_UNROLL_ITERATIONS, REPEAT_INPUT, enters_compute_zone,
 };
@@ -444,6 +444,7 @@ impl GraphModel {
         self.edge_diagnostics(doc, path, found);
         self.unroll_diagnostics(doc, path, found);
         self.device_index_diagnostics(doc, path, found);
+        self.tracking_diagnostics(doc, path, found);
         let zones = self.zone_analysis(doc);
         for edge in doc.edges() {
             if zones.invalid_edges.contains(&edge.id) {
@@ -601,6 +602,147 @@ impl GraphModel {
                 "device-index-link",
                 format!(
                     "The Index of this {label} comes from a value that isn't known when compiling, so the link is ignored and the Index the node stores is read. Set the Index on the node."
+                ),
+                path,
+            );
+            link.edge_id = Some(edge.id.clone());
+            link.socket = Some(edge.target_handle.clone());
+            found.push(with_node(link, &node.id));
+        }
+    }
+
+    /// What body tracking's nodes get wrong: a Body Tracking whose picture isn't a Webcam's, a
+    /// Video's or an Image's; a node that reads points from nothing, from a model that is off or
+    /// for a person the tracker doesn't look for; and links into the inputs that are compiled in.
+    fn tracking_diagnostics(
+        &self,
+        doc: &GraphDocument,
+        path: &[String],
+        found: &mut Vec<DiagnosticWire>,
+    ) {
+        use crate::nodes::tracking::{
+            BODY_POINT, BODY_POINTS, BODY_TRACKING, FACE_EXPRESSION, PEOPLE, PERSON, POINT_NUMBER,
+            TRACKING, is_tracking_node, point_choice, points_set,
+        };
+        use crate::passes::{TextureSources, TrackerRef};
+        use frame_ir::tracking::{Model, PointChoice, Set};
+        let nodes: Vec<&GraphNode> = doc
+            .nodes()
+            .iter()
+            .filter(|n| is_tracking_node(&n.node_type))
+            .collect();
+        if nodes.is_empty() {
+            return;
+        }
+        let sources = TextureSources::new(CodegenGraph {
+            project: &self.project,
+            resolver: &self.resolver,
+        });
+        for node in nodes {
+            let label = resolve_descriptor(node, &self.project).label.clone();
+            if node.is(BODY_TRACKING) {
+                let at = TrackerRef {
+                    path: path.to_vec(),
+                    node: node.id.clone(),
+                };
+                if let Err(reason) = sources.tracker(&at) {
+                    let mut issue = problem(Severity::Error, "tracking-source", reason, path);
+                    issue.socket = Some("texture".to_owned());
+                    found.push(with_node(issue, &node.id));
+                }
+                continue;
+            }
+            let Some(at) = sources.tracker_input(path, &node.id, TRACKING) else {
+                let mut issue = problem(
+                    Severity::Warning,
+                    "tracking-unlinked",
+                    format!(
+                        "This {label} reads no Body Tracking, so its values stay at rest. Link a Body Tracking's tracking output to it."
+                    ),
+                    path,
+                );
+                issue.socket = Some(TRACKING.to_owned());
+                found.push(with_node(issue, &node.id));
+                continue;
+            };
+            let Ok(tracker) = sources.tracker(&at) else {
+                continue;
+            };
+            let set = match node.node_type.as_str() {
+                BODY_POINT => match point_choice(&node.data) {
+                    Some(PointChoice::At(set, _)) => Some(set),
+                    Some(PointChoice::FaceByNumber) => Some(Set::Face),
+                    None => None,
+                },
+                BODY_POINTS => Some(points_set(&node.data)),
+                FACE_EXPRESSION => Some(Set::Expression),
+                _ => None,
+            };
+            let off = set.map(Set::model).filter(|model| match model {
+                Model::Hands => !tracker.hands,
+                Model::Body => !tracker.body,
+                Model::Face => !tracker.face,
+            });
+            if let Some(model) = off {
+                let model = model.label();
+                found.push(with_node(
+                    problem(
+                        Severity::Warning,
+                        "tracking-model-off",
+                        format!(
+                            "The {model} model is off on the Body Tracking this {label} reads, so its values stay at rest. Turn {model} on there."
+                        ),
+                        path,
+                    ),
+                    &node.id,
+                ));
+            }
+            let person = u32::try_from(
+                node.data
+                    .values
+                    .get(PERSON)
+                    .map_or(0.0, |v| {
+                        crate::nodes::cpu::stored_value(Some(v), WgslType::I32)[0]
+                    })
+                    .max(0.0) as i64,
+            )
+            .unwrap_or(0);
+            if person >= tracker.people && node.node_type != BODY_TRACKING {
+                let mut issue = problem(
+                    Severity::Warning,
+                    "tracking-person",
+                    format!(
+                        "This {label} follows person {person}, but its Body Tracking looks for {} {}, so its values stay at rest. Raise People there.",
+                        tracker.people,
+                        if tracker.people == 1 {
+                            "person"
+                        } else {
+                            "people"
+                        }
+                    ),
+                    path,
+                );
+                issue.socket = Some(PERSON.to_owned());
+                found.push(with_node(issue, &node.id));
+            }
+        }
+        for edge in doc.edges() {
+            let Some(node) = doc
+                .node(&edge.target)
+                .filter(|n| is_tracking_node(&n.node_type))
+            else {
+                continue;
+            };
+            let handle = edge.target_handle.as_str();
+            if ![PEOPLE, PERSON, POINT_NUMBER].contains(&handle) {
+                continue;
+            }
+            let label = resolve_descriptor(node, &self.project).label.clone();
+            let mut link = problem(
+                Severity::Warning,
+                "tracking-input-link",
+                format!(
+                    "The {handle} of this {label} comes from a value that isn't known when compiling, so the link is ignored and the value the node stores is read: it is compiled in, as it picks what the plan reads."
                 ),
                 path,
             );

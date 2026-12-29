@@ -36,6 +36,18 @@
 			"import": "./dist/element-webgl2.js",
 			"default": "./dist/element-webgl2.js"
 		},
+		"./tracking/files": {
+			"webgpu-nodes-source": "./src/live/tracking/files.ts",
+			"types": "./dist/live/tracking/files.d.ts",
+			"import": "./dist/live/tracking/files.js",
+			"default": "./dist/live/tracking/files.js"
+		},
+		"./tracking": {
+			"webgpu-nodes-source": "./src/live/tracking/manager.ts",
+			"types": "./dist/live/tracking/manager.d.ts",
+			"import": "./dist/live/tracking/manager.js",
+			"default": "./dist/live/tracking/manager.js"
+		},
 		"./wasm/base": {
 			"webgpu-nodes-source": "./src/wasm/base.ts",
 			"types": "./dist/wasm/base.d.ts",
@@ -62,6 +74,7 @@
 		}
 	},
 	"dependencies": {
+		"@mediapipe/tasks-vision": "1.5.0",
 		"mediabunny": "^1.66.8"
 	},
 	"devDependencies": {

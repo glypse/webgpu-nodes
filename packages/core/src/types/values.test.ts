@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import {
 	isBuffer,
 	isShared,
+	isTracking,
 	socketColour,
 	socketKind,
 	type SocketType,
@@ -17,6 +18,8 @@ describe("socket types that aren't values", () => {
 		expect(isBuffer("f32")).toBe(false);
 		expect(isShared("shared")).toBe(true);
 		expect(isShared("buffer<f32>")).toBe(false);
+		expect(isTracking("tracking")).toBe(true);
+		expect(isTracking("buffer<f32>")).toBe(false);
 	});
 
 	it("draws a buffer by its own kind, whatever its element", () => {
@@ -24,6 +27,7 @@ describe("socket types that aren't values", () => {
 		expect(socketKind("buffer<vec3f>")).toBe("buffer");
 		expect(socketKind("array<f32, 4>")).toBe("array");
 		expect(socketKind("shared")).toBe("shared");
+		expect(socketKind("tracking")).toBe("tracking");
 	});
 
 	it("colours every buffer alike, and every array alike", () => {
@@ -32,6 +36,7 @@ describe("socket types that aren't values", () => {
 		expect(socketColour("array<f32, 2>")).toBe("array");
 		expect(socketColour("array<f32, 8>")).toBe("array");
 		expect(socketColour("shared")).toBe("shared");
+		expect(socketColour("tracking")).toBe("tracking");
 	});
 
 	it("takes a buffer's scalar kind from its element", () => {
@@ -45,14 +50,21 @@ describe("socket types that aren't values", () => {
 		expect(valueType("buffer<vec3f>")).toBe("buffer<vec3f>");
 		expect(valueType("texture")).toBe("vec4f");
 		expect(valueType("array<f32, 3>")).toBe("array<f32, 3>");
+		expect(valueType("tracking")).toBe("tracking");
 	});
 });
 
 // Every socket type with its own colour or shape must be told apart from the rest.
-const DRAWN_APART: readonly SocketType[] = ["texture", "shared", "array<f32, 2>", "buffer<f32>"];
+const DRAWN_APART: readonly SocketType[] = [
+	"texture",
+	"shared",
+	"tracking",
+	"array<f32, 2>",
+	"buffer<f32>",
+];
 
 describe("drawn types", () => {
-	it("gives texture, array, shared and buffer distinct kinds", () => {
+	it("gives texture, array, shared, tracking and buffer distinct kinds", () => {
 		const kinds = DRAWN_APART.map((type) => socketKind(type));
 		expect(new Set(kinds).size).toBe(DRAWN_APART.length);
 	});

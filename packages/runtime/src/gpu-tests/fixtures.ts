@@ -17,13 +17,22 @@ import {
 	type Motion,
 	type Tolerance,
 } from "$core/testing";
-import type { CompiledPlan, Size } from "$player";
+import { type CompiledPlan, type Size, TRACKING_STRIDE, trackingSets } from "$player";
 
 import { decodeClip } from "../audio-decode";
 import { blockSourceOf } from "../audio-source";
 import { cpuReference } from "./cpu-reference";
 import { type Pixels, type TestGpu } from "./harness";
 import type { PassCheck } from "./passes";
+
+/** The sets of a fixture's `tracking`, by the key group text and live names give them. */
+const TRACKING_KEYS = {
+	body: "body",
+	lefthand: "leftHand",
+	righthand: "rightHand",
+	face: "face",
+	expression: "expression",
+} as const;
 
 export type GpuFixtureFiles = {
 	project: GraphProject;
@@ -126,6 +135,18 @@ export async function measureGpuFixture(
 		for (const [i, frame] of expect.frames.entries()) {
 			const draw = (of: CompiledPlan) => {
 				of.setLiveSource((name) => frame.live?.[name]);
+				for (const set of frame.tracking ?? []) {
+					const stride = set.set === "expression" ? 1 : TRACKING_STRIDE;
+					const values = new Float32Array(set.points.length * stride);
+					for (const [at, point] of set.points.entries())
+						values.set(point.slice(0, stride), at * stride);
+					of.setTracking(
+						set.tracker,
+						set.person,
+						trackingSets[TRACKING_KEYS[set.set]],
+						values,
+					);
+				}
 				return gpu.drawCompiled(compiled, expect.size, frame, {
 					colorSpace: expect.colorSpace,
 					state: of,

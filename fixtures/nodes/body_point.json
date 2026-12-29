@@ -1,0 +1,6 @@
+{
+	"node": "body_point",
+	"skip": "reads the points a host's tracking gives, which a case can't set: the GPU fixtures tracking-point and tracking-metres-seen pin it",
+	"cases": [],
+	"sweeps": []
+}

@@ -1,4 +1,5 @@
 export * from "$player";
+export { trackingBytes, trackingModels } from "$player/tracking/files";
 export * from "./audio-decode";
 export * from "./audio-source";
 export * from "./refresh-rate";

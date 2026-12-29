@@ -4,7 +4,8 @@ import type { ColorSpace } from "$core";
 
 import type { Backend, Encoder, FrameTiming, Surface, Texture } from "./backend";
 import { CanvasTarget } from "./canvas";
-import type { BlockSource, FrameInputs, FrameOptions, PlayerCore } from "./core";
+import type { BlockSource, FrameInputs, FrameOptions, PlayerCore, Tracker } from "./core";
+import { TRACKING_STRIDE, trackingSets } from "./core";
 import { MEDIA_FLAG, OP, TARGET_KIND } from "./generated/commands";
 import { CompiledPlan, Renderer } from "./renderer";
 
@@ -19,6 +20,7 @@ function fakeCore(
 	assets: readonly string[] = [],
 	blockNodes: string[] = [],
 	liveNames: string[] = [],
+	trackers: Tracker[] = [],
 ) {
 	const core = {
 		assets,
@@ -49,10 +51,18 @@ function fakeCore(
 		setLive(values: Float64Array) {
 			core.live.push([...values]);
 		},
+		liveValues: () => new Float64Array(liveNames.length).fill(Number.NaN),
 		setBlocks() {
 			core.blockWrites += 1;
 		},
 		setArrays: () => undefined,
+		trackers: trackers as readonly Tracker[],
+		/** The sets the core was given, each time: tracker, person, set and values. */
+		tracked: [] as [number, number, number, number[]][],
+		setTracking(tracker: number, person: number, set: number, values: Float32Array) {
+			core.tracked.push([tracker, person, set, [...values]]);
+		},
+		trackerSmoothing: () => Number.NaN,
 		lost: () => undefined,
 		resetState: () => undefined,
 		target: () => 1,
@@ -323,6 +333,33 @@ describe("a canvas presents a plan only when what it shows changes", () => {
 			[Number.NaN, Number.NaN],
 			[0.25, Number.NaN],
 		]);
+	});
+
+	test("a host gives a person's set to the tracker its plan lists, and a plan with none takes nothing", async () => {
+		const tracker: Tracker = {
+			id: "a1b2c3d4",
+			source: "camera:mirror:",
+			kind: "camera",
+			hands: false,
+			body: true,
+			face: false,
+			sets: [0],
+			quality: "full",
+			people: 1,
+			gpu: true,
+		};
+		const core = fakeCore([], [], [], [tracker]);
+		const { plan } = await setup(core);
+		expect(plan.trackers).toEqual([tracker]);
+		const points = new Float32Array(TRACKING_STRIDE).fill(0.5);
+		plan.setTracking(0, 0, trackingSets.body, points);
+		plan.setTracking(1, 0, trackingSets.body, points);
+		expect(core.tracked).toEqual([[0, 0, trackingSets.body, [...points]]]);
+		const none = fakeCore();
+		const { plan: bare } = await setup(none);
+		bare.setTracking(0, 0, trackingSets.body, points);
+		expect(bare.trackers).toEqual([]);
+		expect(none.tracked).toEqual([]);
 	});
 
 	test("a plan that reads no live value never asks the source", async () => {

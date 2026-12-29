@@ -1,0 +1,6 @@
+{
+	"node": "body_tracking",
+	"skip": "gives a link, which has no value to compare: the GPU fixtures tracking-point, tracking-metres-seen, tracking-expression and tracking-buffer pin the tracking nodes through the player",
+	"cases": [],
+	"sweeps": []
+}

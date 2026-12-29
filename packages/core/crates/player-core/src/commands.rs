@@ -40,6 +40,7 @@ pub const FILL_BUFFER: u32 = 11;
 pub const BIND_BUFFERS: u32 = 12;
 pub const COPY_BUFFER: u32 = 13;
 pub const DRAW_SURFACE: u32 = 14;
+pub const WRITE_BUFFER: u32 = 15;
 
 /// `PRESENT`'s target kinds.
 pub const TARGET_TEXTURE: u32 = 0;
@@ -205,6 +206,16 @@ pub const OPS: &[Op] = &[
         fields: &[
             Field::U32("texture"),
             Field::U32("width"),
+            Field::U32("offset"),
+            Field::U32("length"),
+        ],
+    },
+    Op {
+        name: "writeBuffer",
+        code: WRITE_BUFFER,
+        doc: "Writes the `length` bytes at `offset` over the start of buffer `buffer`, the points of a tracked person this frame.",
+        fields: &[
+            Field::U32("buffer"),
             Field::U32("offset"),
             Field::U32("length"),
         ],

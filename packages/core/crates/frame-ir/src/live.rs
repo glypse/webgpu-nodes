@@ -30,11 +30,19 @@
 //! | `gamepad.<i>.trigger.left`, `.trigger.right` | 0 to 1                                    | 0       |
 //! | `gamepad.<i>.dpad.x`, `gamepad.<i>.dpad.y` | -1, 0 or 1, y up                            | 0       |
 //! | `gamepad.<i>.button.<name>`             | 1 while the button is held                     | 0       |
+//! | `track.<t>.<p>.<set>.<point>.x`, `.y`   | where a tracked point is, in UV space as its source shows it | 0.5 |
+//! | `track.<t>.<p>.<set>.<point>.depth`     | the model's relative depth, scaled as x is, larger is nearer | 0 |
+//! | `track.<t>.<p>.<set>.<point>.metres.x`, `.y`, `.z` | the point in metres from the hips or the hand's centre, y up (body and hands) | 0 |
+//! | `track.<t>.<p>.<set>.<point>.confidence`, `.seen` | how sure the model is, 0 to 1; 1 when seen in this frame | 0 |
+//! | `track.<t>.<p>.expression.<key>`        | an expression's amount, 0 to 1                 | 0       |
 //!
 //! `<button>` is `left`, `middle` or `right`. `<i>` is a finger's index, 0 to 9 (a landing finger
 //! takes the lowest free one and keeps it until it lifts), or a gamepad's, 0 to 3. `<name>` is one
 //! of `GAMEPAD_BUTTONS`, named by position on the standard mapping: `south` is the bottom button
-//! of the four on the right (A, Cross).
+//! of the four on the right (A, Cross). A tracked point's names are made by [`crate::tracking`]: `<t>` is
+//! a tracker's id (`tracking::tracker_id`), `<p>` a person's index, `<set>` and `<point>` the
+//! parts of `tracking::name`. Their number is too large to list in `names`; `default_of` answers
+//! them all.
 //!
 //! # Kinds
 //!
@@ -166,6 +174,14 @@ pub fn default_of(name: &str) -> f64 {
     match name {
         CURSOR_X | CURSOR_Y => 0.5,
         _ if name.starts_with("touch.") && (name.ends_with(".x") || name.ends_with(".y")) => 0.5,
+        _ if name.starts_with("track.") && (name.ends_with(".x") || name.ends_with(".y")) => {
+            // The metres' own x and y rest at zero.
+            if name.ends_with("metres.x") || name.ends_with("metres.y") {
+                0.0
+            } else {
+                0.5
+            }
+        }
         _ => 0.0,
     }
 }
@@ -232,6 +248,12 @@ mod tests {
         assert_eq!(default_of("touch.3.y"), 0.5);
         assert_eq!(default_of("touch.3.pressure"), 0.0);
         assert_eq!(default_of("gamepad.0.left.x"), 0.0);
+        assert_eq!(default_of("track.a1b2c3d4.0.body.nose.x"), 0.5);
+        assert_eq!(default_of("track.a1b2c3d4.0.body.nose.y"), 0.5);
+        assert_eq!(default_of("track.a1b2c3d4.0.body.nose.metres.x"), 0.0);
+        assert_eq!(default_of("track.a1b2c3d4.0.body.nose.metres.y"), 0.0);
+        assert_eq!(default_of("track.a1b2c3d4.0.body.nose.depth"), 0.0);
+        assert_eq!(default_of("track.a1b2c3d4.0.expression.jawopen"), 0.0);
         for (name, default) in names() {
             assert_eq!(default_of(&name), default, "{name}");
         }

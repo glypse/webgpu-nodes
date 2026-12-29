@@ -30,6 +30,11 @@ use crate::graph::{
     NODE_GROUP, REROUTE, ROOT_ID,
 };
 use crate::nodes::block::ARRAY_TO_TEXTURE;
+use crate::nodes::tracking::{
+    BODY, BODY_POINTS, BODY_TRACKING, DEFAULT_SMOOTHING, FACE, HANDS, MAX_PEOPLE, PEOPLE, PERSON,
+    POINTS_BUFFER, Quality, SMOOTHING, TRACKING, TRACKING_TEXTURE, is_on, on_gpu, points_set,
+    quality as tracker_quality,
+};
 use crate::nodes::{
     CUSTOM_COMPUTE, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_TEXTURE, can_fall_back,
     compute_input_sockets, compute_items, frame_inputs, group_descriptor, index_switch_cases,
@@ -114,6 +119,9 @@ pub trait FrameSizing {
         input: &str,
         component: usize,
     ) -> Option<FrameArg>;
+
+    /// An input's value as a frame location, even when it's unlinked: the plan then holds no number.
+    fn input_value_arg(&self, path: &[String], node: &str, input: &str) -> Option<FrameArg>;
 }
 
 /// An item of a Render Texture node, as it's typed and kept.
@@ -206,6 +214,16 @@ pub enum BufferSource {
         length: FrameArg,
         loop_ref: LoopRef,
     },
+    /// The points of a tracked person's set, a buffer of `vec4f` the host writes each frame:
+    /// position, depth and confidence, zero where a point isn't seen.
+    Tracked {
+        id: String,
+        /// The tracker's id (`TrackerDecl::id`).
+        tracker: String,
+        person: u32,
+        set: frame_ir::tracking::Set,
+        length: FrameArg,
+    },
 }
 
 impl BufferSource {
@@ -238,9 +256,23 @@ impl BufferSource {
         }
     }
 
+    /// The buffer of a tracked person's set.
+    pub fn tracked(tracker: &str, person: u32, set: frame_ir::tracking::Set) -> Self {
+        Self::Tracked {
+            id: format!("tracked:{tracker}:{person}:{}", set.key()),
+            tracker: tracker.to_owned(),
+            person,
+            set,
+            length: FrameArg::Literal(set.len() as f64),
+        }
+    }
+
     pub fn id(&self) -> &str {
         match self {
-            Self::Compute { id, .. } | Self::State { id, .. } | Self::Loop { id, .. } => id,
+            Self::Compute { id, .. }
+            | Self::State { id, .. }
+            | Self::Loop { id, .. }
+            | Self::Tracked { id, .. } => id,
         }
     }
 
@@ -249,6 +281,7 @@ impl BufferSource {
             Self::Compute { element, .. }
             | Self::State { element, .. }
             | Self::Loop { element, .. } => *element,
+            Self::Tracked { .. } => BufferElement::Vec4f,
         }
     }
 
@@ -256,9 +289,49 @@ impl BufferSource {
         match self {
             Self::Compute { length, .. }
             | Self::State { length, .. }
-            | Self::Loop { length, .. } => length,
+            | Self::Loop { length, .. }
+            | Self::Tracked { length, .. } => length,
         }
     }
+}
+
+const PICTURE_REQUIRED: &str =
+    "The texture of a Body Tracking has to come from a Webcam, a Video or an Image.";
+
+/// What picture a tracker reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackerSourceKind {
+    Camera,
+    Video,
+    Image,
+}
+
+/// What one Body Tracking node, or several equal ones, tracks. Two nodes are one tracker when
+/// their picture and settings are the same (smoothing aside, which the first one found gives).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrackerDecl {
+    /// The part of its live names (`frame_ir::tracking::tracker_id`).
+    pub id: String,
+    /// The media name of its picture: a camera's (`frame_ir::live::camera_source`) or an asset's id.
+    pub source: String,
+    pub kind: TrackerSourceKind,
+    /// Which models are on, by `frame_ir::tracking::Model`: hands, body, face.
+    pub hands: bool,
+    pub body: bool,
+    pub face: bool,
+    pub quality: Quality,
+    pub people: u32,
+    pub gpu: bool,
+    /// How much to steady the points: the frame value of the first Body Tracking's input.
+    pub smoothing: FrameArg,
+}
+
+/// The Body Tracking node a reading node's `tracking` link leads to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrackerRef {
+    /// The instance the node is computed in.
+    pub path: Vec<String>,
+    pub node: String,
 }
 
 /// An image a Texture socket reads, known while compiling. Its `id` names
@@ -1344,6 +1417,201 @@ impl<'g> TextureSources<'g> {
         }
     }
 
+    /// The Body Tracking the socket `input` of `node` reads, followed up through reroutes,
+    /// groups and switches; `None` when nothing gives it one.
+    pub fn tracker_input(&self, path: &[String], node: &str, input: &str) -> Option<TrackerRef> {
+        let mut path = path.to_vec();
+        let mut node = node.to_owned();
+        let mut input = input.to_owned();
+        loop {
+            let instance = self.instance(&path)?;
+            let edge = self.feed(&path, &node, &input)?;
+            let source = instance.doc.node(&edge.source)?;
+            let handle = &edge.source_handle;
+            if source.is(BODY_TRACKING) && handle == TRACKING {
+                return Some(TrackerRef {
+                    path,
+                    node: source.id.clone(),
+                });
+            }
+            (node, input) = match source.node_type.as_str() {
+                REROUTE => (source.id.clone(), "in".to_owned()),
+                GROUP_INPUT => {
+                    let caller = path.pop()?;
+                    (caller, handle.clone())
+                }
+                NODE_GROUP => {
+                    let output = self.group_output_id(source, handle)?;
+                    path.push(source.id.clone());
+                    (output, handle.clone())
+                }
+                MATCH => {
+                    let case = self.with_enums(&instance, |e| {
+                        e.matched_case(&source.id, &instance.constants)
+                    })?;
+                    (source.id.clone(), case)
+                }
+                INDEX_SWITCH => {
+                    let index = self.known_index(&instance, source)?;
+                    let last = i64::from(index_switch_cases(&source.data)) - 1;
+                    (source.id.clone(), case_handle(index.clamp(0, last)))
+                }
+                _ => return None,
+            };
+        }
+    }
+
+    /// What the Body Tracking `at` tracks, or why it can't: its picture has to be a Webcam's, a
+    /// Video's or an Image's, straight or through groups and reroutes.
+    pub fn tracker(&self, at: &TrackerRef) -> Result<TrackerDecl, String> {
+        let instance = self
+            .instance(&at.path)
+            .ok_or_else(|| "The Body Tracking isn't in the project.".to_owned())?;
+        let node = instance
+            .doc
+            .node(&at.node)
+            .filter(|n| n.is(BODY_TRACKING))
+            .ok_or_else(|| "The Body Tracking isn't in the project.".to_owned())?;
+        if self.feed(&at.path, &at.node, TRACKING_TEXTURE).is_none() {
+            return Err(PICTURE_REQUIRED.to_owned());
+        }
+        let resolution = self.input(&at.path, &at.node, TRACKING_TEXTURE);
+        let (source, kind) = match resolution {
+            TextureResolution::Invalid { reason, .. } => return Err(reason),
+            TextureResolution::Source(TextureSource::Media { asset, video, .. }) => {
+                if frame_ir::live::camera_of(&asset).is_some() {
+                    (asset, TrackerSourceKind::Camera)
+                } else if video.is_some() {
+                    (asset, TrackerSourceKind::Video)
+                } else {
+                    (asset, TrackerSourceKind::Image)
+                }
+            }
+            TextureResolution::Source(TextureSource::Empty) => {
+                return Err(PICTURE_REQUIRED.to_owned());
+            }
+            TextureResolution::Source(_) => {
+                return Err(format!(
+                    "{PICTURE_REQUIRED} What is linked is drawn or computed in the project, which a tracker can't read."
+                ));
+            }
+        };
+        let data = &node.data;
+        let (hands, body, face) = (is_on(data, HANDS), is_on(data, BODY), is_on(data, FACE));
+        let people = self.people_of(&instance, node);
+        let quality = tracker_quality(data);
+        let gpu = on_gpu(data);
+        let key = format!(
+            "{source}|{hands}|{body}|{face}|{}|{people}|{gpu}",
+            quality.key()
+        );
+        let descriptor = instance.descriptor(node);
+        // Until a plan gives the frame value (`trackers`), the stored number.
+        let smoothing = node
+            .data
+            .values
+            .get(SMOOTHING)
+            .or_else(|| descriptor.default_value(SMOOTHING))
+            .and_then(|v| {
+                crate::nodes::cpu::stored_value(Some(v), WgslType::F32)
+                    .first()
+                    .copied()
+            })
+            .unwrap_or(DEFAULT_SMOOTHING);
+        let smoothing = FrameArg::Literal(smoothing);
+        Ok(TrackerDecl {
+            id: frame_ir::tracking::tracker_id(&key),
+            source,
+            kind,
+            hands,
+            body,
+            face,
+            quality,
+            people,
+            gpu,
+            smoothing,
+        })
+    }
+
+    /// How many people a Body Tracking looks for: the number its `people` input stores, within
+    /// the range the node allows.
+    fn people_of(&self, instance: &Instance<'g>, node: &GraphNode) -> u32 {
+        let descriptor = instance.descriptor(node);
+        let stored = node
+            .data
+            .values
+            .get(PEOPLE)
+            .or_else(|| descriptor.default_value(PEOPLE));
+        let value = crate::nodes::cpu::stored_value(stored, WgslType::I32)
+            .first()
+            .copied()
+            .unwrap_or(1.0);
+        (value.max(1.0) as u32).min(MAX_PEOPLE as u32)
+    }
+
+    /// The person a reading node follows, as it stores it.
+    pub fn people_index(&self, instance: &Instance<'g>, node: &GraphNode) -> u32 {
+        let descriptor = instance.descriptor(node);
+        let stored = node
+            .data
+            .values
+            .get(PERSON)
+            .or_else(|| descriptor.default_value(PERSON));
+        let value = crate::nodes::cpu::stored_value(stored, WgslType::I32)
+            .first()
+            .copied()
+            .unwrap_or(0.0);
+        (value.max(0.0) as u32).min(MAX_PEOPLE as u32 - 1)
+    }
+
+    /// Every tracker the instances made so far have, once each: the first Body Tracking found
+    /// gives a tracker's smoothing, as a frame value of the frame compiler when there is one.
+    /// A node with no readable picture gives none.
+    pub fn trackers(&self) -> Vec<TrackerDecl> {
+        let mut found: Vec<TrackerDecl> = Vec::new();
+        for instance in self.instances() {
+            for node in instance.doc.nodes() {
+                if !node.is(BODY_TRACKING) {
+                    continue;
+                }
+                let at = TrackerRef {
+                    path: instance.path.clone(),
+                    node: node.id.clone(),
+                };
+                if let Ok(mut tracker) = self.tracker(&at)
+                    && found.iter().all(|t| t.id != tracker.id)
+                {
+                    if let Some(sizing) = self.sizing()
+                        && let Some(arg) = sizing.input_value_arg(&at.path, &at.node, SMOOTHING)
+                    {
+                        tracker.smoothing = arg;
+                    }
+                    found.push(tracker);
+                }
+            }
+        }
+        found
+    }
+
+    /// The Body Points nodes whose buffer is `id`, as the instance path and node id of each.
+    pub fn tracked_readers(&self, ids: &[&str]) -> Vec<(Vec<String>, String)> {
+        let mut found = Vec::new();
+        for instance in self.instances() {
+            for node in instance.doc.nodes() {
+                if !node.is(BODY_POINTS) {
+                    continue;
+                }
+                if let Some(BufferSource::Tracked { id, .. }) =
+                    self.buffer_made_by(&instance.path, node, POINTS_BUFFER)
+                    && ids.contains(&id.as_str())
+                {
+                    found.push((instance.path.clone(), node.id.clone()));
+                }
+            }
+        }
+        found
+    }
+
     /// Why the node `node` gives no buffer though links reach it, if so.
     pub fn buffer_refusal(&self, path: &[String], node: &str) -> Option<String> {
         let instance = self.instance(path)?;
@@ -1366,6 +1634,19 @@ impl<'g> TextureSources<'g> {
         node: &GraphNode,
         handle: &str,
     ) -> Option<BufferSource> {
+        if node.is(BODY_POINTS) {
+            if handle != POINTS_BUFFER {
+                return None;
+            }
+            let at = self.tracker_input(path, &node.id, TRACKING)?;
+            let tracker = self.tracker(&at).ok()?;
+            let person = self.people_index(&*self.instance(path)?, node);
+            return Some(BufferSource::tracked(
+                &tracker.id,
+                person,
+                points_set(&node.data),
+            ));
+        }
         let kept = matches!(
             node.node_type.as_str(),
             SIMULATION_INPUT | SIMULATION_OUTPUT | PASS_REPEAT_INPUT | PASS_REPEAT_OUTPUT
