@@ -1,7 +1,9 @@
 //! Body tracking: a Body Tracking names what is tracked in which picture, the nodes that read its
 //! points take its link, and the plan lists each tracker once with the models something reads.
 
-use crate::codegen::{ResourceDecl, to_player_plan};
+use crate::codegen::{ResourceDecl, ShaderOptions, plan_uniforms_text, to_player_plan};
+use crate::graph::PlaybackChange;
+use crate::graph::ROOT_ID;
 use crate::testing::TestGraph;
 use crate::types::WgslType;
 use frame_ir::tracking::{self, Set};
@@ -588,4 +590,157 @@ fn a_mirrored_webcam_and_a_plain_one_are_two_trackers_the_host_gives_their_own_p
         "{sources:?}"
     );
     assert_ne!(list[0].id, list[1].id);
+}
+
+/// A Video of the test file `v1` (added once), with its node id.
+fn video_node(g: &mut TestGraph) -> String {
+    if g.model.asset("v1").is_none() {
+        g.model.add_asset(super::assets::video());
+    }
+    let vid = g.add("video");
+    g.model.set_node_asset(&vid, Some("v1"));
+    vid
+}
+
+/// A Body Tracking with the body on, reading the texture of `picture`.
+fn tracking_of(g: &mut TestGraph, picture: &str) -> String {
+    let bt = g.add("body_tracking");
+    g.link((picture, "texture"), (&bt, "texture"));
+    g.model.set_setting(&bt, "body", "on");
+    bt
+}
+
+/// The assets the player's plan of `g` lists.
+fn plan_assets(g: &TestGraph) -> Vec<String> {
+    let plan = g.program().plan;
+    to_player_plan(&plan).expect("lowers").0.assets
+}
+
+#[test]
+fn two_video_nodes_of_one_file_are_two_trackers_and_one_video_is_one() {
+    let mut g = TestGraph::new();
+    let (a, b) = (video_node(&mut g), video_node(&mut g));
+    let (bt_a, bt_b) = (tracking_of(&mut g, &a), tracking_of(&mut g, &b));
+    point(&mut g, &bt_a, "body_nose", "position");
+    point(&mut g, &bt_b, "body_nose", "position");
+    let list = trackers(&g);
+    assert_eq!(list.len(), 2, "{list:?}");
+    assert!(list.iter().all(|t| t.source == "v1"), "{list:?}");
+    assert!(list.iter().all(|t| t.video.is_some()), "{list:?}");
+    assert_ne!(list[0].id, list[1].id);
+
+    // The same Video read by a second Body Tracking with the same settings is the same picture.
+    let mut g = TestGraph::new();
+    let vid = video_node(&mut g);
+    let (first, second) = (tracking_of(&mut g, &vid), tracking_of(&mut g, &vid));
+    point(&mut g, &first, "body_nose", "position");
+    point(&mut g, &second, "body_nose", "position");
+    assert_eq!(trackers(&g).len(), 1, "{:?}", trackers(&g));
+}
+
+#[test]
+fn a_video_tracker_has_its_playback_and_its_time_as_a_frame_value_when_linked() {
+    let mut g = TestGraph::new();
+    let vid = video_node(&mut g);
+    let bt = tracking_of(&mut g, &vid);
+    point(&mut g, &bt, "body_nose", "position");
+    let before = trackers(&g);
+    let video = before[0].video.expect("a video tracker");
+    assert_eq!((video.playback.speed, video.time), (1.0, None));
+    assert!(plan_assets(&g).contains(&"v1".to_owned()));
+
+    // A speed edit reaches the plan the next time it is lowered.
+    g.model.set_video_playback(
+        &vid,
+        PlaybackChange {
+            speed: Some(2.0),
+            ..Default::default()
+        },
+    );
+    let after = trackers(&g);
+    assert_eq!(after[0].video.expect("a video").playback.speed, 2.0);
+
+    // A linked time is a frame value of the plan, which the frame program reads.
+    let time = g.add("time");
+    g.link((&time, "seconds"), (&vid, "time"));
+    let linked = trackers(&g);
+    let video = linked[0].video.expect("a video");
+    assert!(matches!(video.time, Some(player_plan::Arg::Frame(_))));
+    assert_eq!(video.playback.speed, 2.0);
+}
+
+/// The seconds of the video the tracker of `g` shows at each project time, lowered and loaded as
+/// the editor loads a plan: with the root as a uniform scope, and the uniform values the plan has.
+fn tracker_seconds_of(g: &mut TestGraph, times: &[f64]) -> Vec<f64> {
+    let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
+        glsl: false,
+        uniform_scopes: vec![ROOT_ID.to_owned()],
+        interface_only: false,
+    };
+    let render = g.model.render_plan(&options).expect("a plan");
+    let (plan, program) = to_player_plan(&render.plan).expect("lowers");
+    let values: Vec<(String, Vec<f64>)> = plan_uniforms_text(&render.plan, &g.model.project)
+        .into_iter()
+        .map(|(name, value)| (name, value.values))
+        .collect();
+    let mut player = player_core::player::Player::load(plan, program).expect("the plan loads");
+    player.set_uniforms(values);
+    player.set_canvas(8, 8);
+    player.set_media(
+        0,
+        player_core::player::MediaInfo {
+            width: 4,
+            height: 2,
+            duration: 1.0,
+        },
+    );
+    times
+        .iter()
+        .map(|&time| {
+            player.tracker_seconds(player_core::player::FrameInputs {
+                time,
+                delta: 1.0 / 60.0,
+                frame: 0.0,
+            })[0]
+                .seconds
+        })
+        .collect()
+}
+
+/// The player's tolerance: a video shows a little past its start (`video_time`).
+fn assert_near(actual: &[f64], expected: &[f64]) {
+    assert_eq!(actual.len(), expected.len(), "{actual:?}");
+    for (a, e) in actual.iter().zip(expected) {
+        assert!((a - e).abs() < 0.01, "{actual:?} != {expected:?}");
+    }
+}
+
+#[test]
+fn a_linked_time_through_arithmetic_gives_the_tracker_its_seconds() {
+    let times = [0.4, 0.8];
+    // Control: the project time straight into the Video's time.
+    let mut direct = TestGraph::new();
+    let vid = video_node(&mut direct);
+    let bt = tracking_of(&mut direct, &vid);
+    point(&mut direct, &bt, "body_nose", "position");
+    let time = direct.add("time");
+    direct.link((&time, "seconds"), (&vid, "time"));
+    assert_near(&tracker_seconds_of(&mut direct, &times), &[0.4, 0.8]);
+
+    // Time x 0.5 into the Video's time: the seconds are half the project time.
+    let mut scaled = TestGraph::new();
+    let vid = video_node(&mut scaled);
+    let bt = tracking_of(&mut scaled, &vid);
+    point(&mut scaled, &bt, "body_nose", "position");
+    let time = scaled.add("time");
+    let half = scaled.add("declare");
+    scaled.force_type(&half, WgslType::F32);
+    scaled.set(&half, "x", 0.5);
+    let scale = scaled.add("mul");
+    scaled.link((&time, "seconds"), (&scale, "operands"));
+    scaled.link((&half, "value"), (&scale, "operands"));
+    scaled.link((&scale, "result"), (&vid, "time"));
+    assert_near(&tracker_seconds_of(&mut scaled, &times), &[0.2, 0.4]);
 }

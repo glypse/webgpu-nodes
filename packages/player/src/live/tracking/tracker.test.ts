@@ -366,3 +366,68 @@ describe("Tracker", () => {
 		expect(states).toEqual([{ state: "loading" }]);
 	});
 });
+
+describe("Tracker.process", () => {
+	test("waits for the worker, then gives every picture its result, in order, none dropped", async () => {
+		const { tracker, worker } = harness();
+		const first = tracker.process(picture(), 0);
+		const second = tracker.process(picture(), 33);
+		const third = tracker.process(picture(), 66);
+		await settle();
+		expect(worker.frames()).toEqual([]);
+		worker.emit({ op: "ready", gpu: true });
+		expect(worker.frames()).toEqual([1, 2, 3]);
+		worker.emit({ op: "result", id: 2, time: 33, hands });
+		worker.emit({ op: "dropped", id: 1 });
+		worker.emit({ op: "result", id: 3, time: 66 });
+		expect(await first).toEqual({ id: 1, time: 0 });
+		expect(await second).toEqual({ id: 2, time: 33, hands, body: undefined, face: undefined });
+		expect(await third).toEqual({
+			id: 3,
+			time: 66,
+			hands: undefined,
+			body: undefined,
+			face: undefined,
+		});
+	});
+
+	test("a picture given after the worker is ready goes straight to it", async () => {
+		const { tracker, worker } = harness();
+		tracker.offer(picture(), 0);
+		await settle();
+		worker.emit({ op: "ready", gpu: true });
+		const job = tracker.process(picture(), 10);
+		expect(worker.frames()).toEqual([1]);
+		worker.emit({ op: "dropped", id: 1 });
+		expect(await job).toEqual({ id: 1, time: 10 });
+	});
+
+	test("a failing worker rejects every picture with the tracker's sentence, and closes the ones not sent", async () => {
+		const { tracker, worker } = harness();
+		const waiting = picture();
+		const job = tracker.process(waiting, 0);
+		const later = tracker.process(picture(), 33);
+		await settle();
+		worker.emit({ op: "ready", gpu: true });
+		worker.emit({ op: "failed", kind: "other", message: "the model broke" });
+		await expect(job).rejects.toThrow("Tracking stopped: the model broke");
+		await expect(later).rejects.toThrow("Tracking stopped: the model broke");
+		expect(worker.terminated).toBe(true);
+		await expect(tracker.process(picture(), 66)).rejects.toThrow(
+			"Tracking stopped: the model broke",
+		);
+		expect(waiting.closed).toBe(false);
+	});
+
+	test("closing rejects the pictures still waiting, and closes them", async () => {
+		const { tracker } = harness();
+		const waiting = picture();
+		const job = tracker.process(waiting, 0);
+		tracker.close();
+		await expect(job).rejects.toThrow("The tracker was closed.");
+		expect(waiting.closed).toBe(true);
+		const late = picture();
+		await expect(tracker.process(late, 0)).rejects.toThrow("The tracker was closed.");
+		expect(late.closed).toBe(true);
+	});
+});

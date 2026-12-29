@@ -237,7 +237,11 @@
 			<div class="flex flex-col gap-1.5">
 				<Progress value={progress.done} max={progress.total} />
 				<span class="text-muted-foreground text-xs tabular-nums">
-					Frame {progress.done} of {progress.total}
+					{#if progress.done === 0 && preview.trackingNotice}
+						{preview.trackingNotice.title}: {preview.trackingNotice.message}
+					{:else}
+						Frame {progress.done} of {progress.total}
+					{/if}
 				</span>
 			</div>
 		{/if}

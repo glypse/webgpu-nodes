@@ -49,6 +49,13 @@ function playerCoreOf(handle: PlayerHandle): PlayerCore {
 			handle.setTracking(tracker, person, set, values);
 		},
 		trackerSmoothing: (tracker) => handle.trackerSmoothing(tracker),
+		trackerSeconds: (inputs) => {
+			const flat = handle.trackerSeconds(inputs.time, inputs.delta, inputs.frame);
+			return Array.from({ length: flat.length / 2 }, (_, at) => ({
+				seconds: flat[2 * at] ?? Number.NaN,
+				smoothing: flat[2 * at + 1] ?? Number.NaN,
+			}));
+		},
 		setBlocks: (values: Float64Array) => {
 			handle.setBlocks(values);
 		},

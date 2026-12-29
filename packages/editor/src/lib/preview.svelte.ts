@@ -173,11 +173,22 @@ export class Preview {
 	private cameras: { program: CompiledPlan; release: () => void } | undefined;
 	/** Why body tracking is loading or has stopped, when it says so: the page's own notice. */
 	trackingNotice = $state<PreviewError | null>(null);
+	/** An asset's name, as the project shows it, for the notices that name one (its id by default). */
+	assetName: (asset: string) => string = (asset) => asset;
 	/** The body tracking of the plan shown, made while the plan lists a tracker (`syncTracking`). */
 	private tracking:
-		{ instance: Tracking; trackers: CompiledPlan["trackers"]; renderer: Renderer } | undefined;
+		| {
+				instance: Tracking;
+				trackers: CompiledPlan["trackers"];
+				renderer: Renderer;
+				/** Whether its camera trackers run: not while a recording plays. */
+				cameras: boolean;
+		  }
+		| undefined;
 	/** The renderer whose tracking is being made: its module is loading. */
 	private trackingStarting: Renderer | undefined;
+	/** Resolves once the tracking last started is made (`syncTracking`): at once when none is. */
+	private trackingMade: Promise<void> = Promise.resolve();
 	/** Whether a tracker has loaded for `TRACKING_LOADING_MS`, so its notice shows. */
 	private trackingSlow = false;
 	private trackingSlowTimer: ReturnType<typeof setTimeout> | undefined;
@@ -997,6 +1008,7 @@ export class Preview {
 		if (!program) return undefined;
 		this.inputs?.devices.advance(frame.frame, this.player.playing);
 		this.tracking?.instance.advance();
+		this.trackFiles(program, frame);
 		if (this.replay) {
 			this.replay.inputs.advance(frame.time);
 			this.replay.pictures.advance(frame.time);
@@ -1049,9 +1061,9 @@ export class Preview {
 		);
 	}
 
-	/** Whether the plan shown has body tracking, which an export's note names with the Webcam. */
+	/** Whether the plan shown has a camera's body tracking, which an export's note names with the Webcam. */
 	readsTracking(): boolean {
-		return (this.program?.trackers.length ?? 0) > 0;
+		return this.program?.trackers.some((tracker) => tracker.kind === "camera") ?? false;
 	}
 
 	/**
@@ -1060,25 +1072,27 @@ export class Preview {
 	 * the tracking module is imported only for one that has.
 	 */
 	private syncTracking(program: CompiledPlan | undefined) {
-		const target = this.replay ? undefined : program;
 		const renderer = this.renderer;
-		if (!target || !renderer || target.trackers.length === 0) {
+		if (!program || !renderer || program.trackers.length === 0) {
 			this.stopTracking();
 			return;
 		}
+		// A recording plays its cameras' points back: only the files are analysed then.
+		const cameras = this.replay === undefined;
 		const tracking = this.tracking;
 		if (tracking?.renderer === renderer) {
 			// An edit that keeps the shader updates the plan in place, with a new list of trackers.
-			if (tracking.trackers !== target.trackers) {
-				tracking.trackers = target.trackers;
-				tracking.instance.sync(target);
+			if (tracking.trackers !== program.trackers || tracking.cameras !== cameras) {
+				tracking.trackers = program.trackers;
+				tracking.cameras = cameras;
+				tracking.instance.sync(program, { cameras });
 			}
 			return;
 		}
 		if (this.trackingStarting === renderer) return;
 		this.stopTracking();
 		this.trackingStarting = renderer;
-		void import("$runtime/tracking").then(({ Tracking: TrackingClass }) => {
+		this.trackingMade = import("$runtime/tracking").then(({ Tracking: TrackingClass }) => {
 			// A stop, or another renderer, since the import began: this one is not wanted.
 			if (this.trackingStarting !== renderer || this.destroyed) return;
 			this.trackingStarting = undefined;
@@ -1098,8 +1112,50 @@ export class Preview {
 				}),
 				trackers: [],
 				renderer,
+				cameras: true,
 			};
 			this.syncTracking(this.program);
+		});
+	}
+
+	/**
+	 * Gives the plan `frame`'s inputs' points of the files it reads (`trackFiles`' plan), which
+	 * must be the plan being drawn. Nothing happens for a plan without files.
+	 */
+	trackFiles(plan: CompiledPlan, frame: FrameInputs) {
+		this.tracking?.instance.beforeFrame(plan, frame);
+	}
+
+	/**
+	 * Resolves once the files the plan shown reads are analysed, rejecting with the first failure's
+	 * sentence or when `signal` aborts. The tracking's notice shows the progress meanwhile.
+	 */
+	async filesReady(signal?: AbortSignal): Promise<void> {
+		await this.upToDate();
+		this.syncTracking(this.program);
+		await this.trackingMade;
+		const instance = this.tracking?.instance;
+		if (!instance) return;
+		await new Promise<void>((resolve, reject) => {
+			const abort = () => {
+				signal?.removeEventListener("abort", abort);
+				reject(new DOMException("The export was cancelled.", "AbortError"));
+			};
+			if (signal?.aborted) {
+				abort();
+				return;
+			}
+			signal?.addEventListener("abort", abort, { once: true });
+			instance.ready().then(
+				() => {
+					signal?.removeEventListener("abort", abort);
+					resolve();
+				},
+				(error: unknown) => {
+					signal?.removeEventListener("abort", abort);
+					reject(error instanceof Error ? error : new Error(String(error)));
+				},
+			);
 		});
 	}
 
@@ -1132,11 +1188,26 @@ export class Preview {
 			}, TRACKING_LOADING_MS);
 		}
 		// The camera's own notice says a camera's problem, so it isn't said twice.
+		// The analysis of a video or an image shows how far it is: the least advanced one.
+		const analysing = states
+			.flatMap((status) =>
+				status.state.state === "running" &&
+				"progress" in status.state &&
+				status.state.progress < 1
+					? [{ source: status.source, progress: status.state.progress }]
+					: [],
+			)
+			.sort((a, b) => a.progress - b.progress)[0];
 		if (
 			failed?.state.state === "failed" &&
 			failed.state.message !== this.cameraNotice?.message
 		) {
 			this.trackingNotice = { title: "Body tracking stopped", message: failed.state.message };
+		} else if (analysing) {
+			this.trackingNotice = {
+				title: `Tracking ${this.assetName(analysing.source)}`,
+				message: `${String(Math.floor(analysing.progress * 100))}%`,
+			};
 		} else if (loading && this.trackingSlow && this.tracking) {
 			// Two trackers on one model download it once.
 			const models = this.tracking.trackers

@@ -32,6 +32,7 @@ import {
 	CENTRE,
 	counts,
 	expectedPlace,
+	exportedCentres,
 	fixturePicture,
 	type GraphNode,
 	HEIGHT,
@@ -201,36 +202,6 @@ const rgb = (f: Frame) => [f[1] ?? 0, f[2] ?? 0, f[3] ?? 0];
 /** The largest channel difference between a frame's centre pixel and a decoded one. */
 const worstDiff = (f: Frame, pixel: number[]) =>
 	Math.max(...rgb(f).map((v, i) => Math.abs((pixel[i] ?? 0) - v)));
-
-/**
- * The video export of recording `id` from 0 for `seconds` at 30 frames a second, decoded in the
- * page: the centre pixel of each frame, as the browser plays it.
- */
-async function exportedCentres(id: string, seconds: number): Promise<number[][]> {
-	const fps = 30;
-	await json<string>(
-		`const blob = await window.wgn.encodeVideo(window.wgn.preview, { format: "webm", quality: "high", recording: ${JSON.stringify(id)}, start: 0, duration: ${String(seconds)}, fps: ${String(fps)} });
-		window.__video = URL.createObjectURL(blob);
-		return JSON.stringify(window.__video);`,
-	);
-	return json<number[][]>(
-		`const video = document.createElement("video");
-		video.muted = true;
-		video.src = window.__video;
-		await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = () => reject(new Error("the video can't be played")); });
-		const canvas = document.createElement("canvas");
-		canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-		const context = canvas.getContext("2d", { willReadFrequently: true });
-		const out = [];
-		for (let k = 0; k < ${String(Math.round(seconds * fps))}; k++) {
-			video.currentTime = (k + 0.5) / ${String(fps)};
-			await new Promise((resolve) => { video.onseeked = resolve; });
-			context.drawImage(video, 0, 0);
-			out.push([...context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data].slice(0, 3));
-		}
-		return JSON.stringify(out);`,
-	);
-}
 
 /** The worst difference between each exported frame and the preview's frame at its time. */
 function worstExport(exported: number[][], seen: Frame[]): number {
@@ -464,7 +435,7 @@ describe("body tracking in a recording", () => {
 		await upload(editor, await tracked("off", { smoothing: 0 }));
 		await untilTip("the index tip, live, before the export recording");
 		const { id, seen } = await steppedRecord();
-		const exported = await exportedCentres(id, 1.5);
+		const exported = await exportedCentres(editor, id, 1.5);
 		expect(exported.length).toBe(45);
 		// Encoded video: a few steps of loss, not the tip moving.
 		expect(
@@ -477,7 +448,7 @@ describe("body tracking in a recording", () => {
 		await upload(editor, await trackedSimulation());
 		await untilTip("the index tip, live, with the simulation");
 		const { id, seen } = await steppedRecord();
-		const exported = await exportedCentres(id, 1.5);
+		const exported = await exportedCentres(editor, id, 1.5);
 		expect(
 			worstExport(exported, seen),
 			"the exported frames against the preview's",

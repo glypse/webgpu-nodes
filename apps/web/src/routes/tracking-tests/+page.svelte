@@ -81,6 +81,7 @@
 				if ((set === 1 || set === 2) && values[4] === 1) handsSeen++;
 			},
 			trackerSmoothing: () => Number.NaN,
+			trackerSeconds: () => [],
 		};
 		const tracking = new Tracking({
 			media: {
@@ -88,6 +89,12 @@
 					picture: () => ({ version, width: 640, height: 480, source: canvas }),
 				},
 				useCameras: () => () => undefined,
+				frames: async function* () {
+					await Promise.resolve();
+					yield* [];
+				},
+				info: () => undefined,
+				file: () => undefined,
 			},
 			base: "/tracking",
 			workerUrl: SCRIPT,

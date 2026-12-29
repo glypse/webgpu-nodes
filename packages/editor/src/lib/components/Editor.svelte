@@ -108,6 +108,7 @@
 		const files = graph.assetFiles;
 		for (const asset of graph.assets) files.get(asset.id);
 		preview.setMediaFiles((id) => files.get(id));
+		preview.assetName = (id) => graph.assets.find((asset) => asset.id === id)?.name ?? id;
 	});
 
 	// A recording that plays is taken out of the project by undo or by deleting it: the devices

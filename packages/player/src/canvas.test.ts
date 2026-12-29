@@ -63,6 +63,7 @@ function fakeCore(
 			core.tracked.push([tracker, person, set, [...values]]);
 		},
 		trackerSmoothing: () => Number.NaN,
+		trackerSeconds: () => [],
 		lost: () => undefined,
 		resetState: () => undefined,
 		target: () => 1,

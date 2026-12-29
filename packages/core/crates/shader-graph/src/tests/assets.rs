@@ -18,7 +18,7 @@ fn image() -> Asset {
     })
 }
 
-fn video() -> Asset {
+pub(super) fn video() -> Asset {
     Asset::Video(VideoFile {
         file: AssetFile {
             id: "v1".into(),

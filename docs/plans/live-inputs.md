@@ -1,6 +1,6 @@
 # Live inputs: cursor, touch, gamepad, webcam and body tracking
 
-Status: designed 2026-12-22, being built since 2026-12-28: steps 1 to 5 are done. The decisions below were settled with the project's owner unless marked **proposed**. The library facts come from web research on that date: check them again before starting step 5.
+Status: designed 2026-12-22, being built since 2026-12-28: steps 1 to 6 are done. The decisions below were settled with the project's owner unless marked **proposed**. The library facts come from web research on that date: check them again before starting step 5.
 
 ## Goal
 
@@ -76,7 +76,7 @@ One commit each, with its tests.
 3. **Webcam** as a texture, in the editor and in exports. _Done when_ it's tested with the browser's fake camera.
 4. **Recording and playback**, and video export from a recording. _Done when_ playing one back gives the same frames as when it was recorded.
 5. **Tracking, live.** One model first (hands), through the worker, the nodes, ids and smoothing; then body and face. _Done when_ a recorded clip gives known points within a tolerance, the network log shows nothing sent from our site, and the preview keeps its frame rate while tracking runs.
-6. **Tracking videos and images**, ahead of time.
+6. **Tracking videos and images**, ahead of time. Built: `live/tracking/analysis.ts` analyses each file once per models (a worker of its own, every decoded frame in order), keeps the points by time, and `Tracking.beforeFrame` reads them at the seconds `CompiledPlan.trackerSeconds` gives, with that frame's smoothing. A file is one analysis per Blob (a replaced file is analysed again, by the next frame), and each plan keeps what it was given per file and set. The preview shows the progress by the asset's name and the video export waits (`Preview.filesReady`).
 7. **Tracking in exports**, with the notice. _Done when_ a component works on a page from another origin, and fails clearly under a policy that forbids WASM, workers or the camera.
 8. **Recordings to keyframes**, once the tracks of `animation.md` exist.
 

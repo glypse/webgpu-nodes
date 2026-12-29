@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { Backend } from "./backend";
 import type { CameraPicture } from "./live/camera";
 import { cameraOf, MediaLibrary } from "./media";
+import type { FrameOptions } from "./video";
 
 /** A sample of the fake video: half a second of it, from `timestamp`. */
 type FakeSample = {
@@ -43,6 +44,18 @@ void mock.module("./video", () => {
 			sink: { samples: fakeSamples },
 			packets: { getKeyPacket: () => Promise.resolve(undefined) },
 		}),
+		// The file's frames, as `video.ts` reads them: the fake samples, each closed once given.
+		framesOf: async function* (_file: Blob, options: FrameOptions) {
+			options.checkSize(2, 2);
+			options.report({ width: 2, height: 2, duration: 10 });
+			for (const sample of fakeSamples(0)) {
+				if (options.signal?.aborted) return;
+				await Promise.resolve();
+				const frame = sample.toVideoFrame() as unknown as VideoFrame;
+				yield { frame, start: sample.timestamp, end: sample.timestamp + sample.duration };
+				sample.close();
+			}
+		},
 	};
 });
 
@@ -227,5 +240,48 @@ describe("a camera's picture", () => {
 		} finally {
 			c.restore();
 		}
+	});
+});
+
+describe("a file's frames", () => {
+	const backend = {
+		maxTextureDimension: 8,
+		emptyTexture: {},
+	} as unknown as Backend;
+
+	test("are every sample of the video, in order, from its first to its last", async () => {
+		const media = new MediaLibrary(backend);
+		const file = new Blob(["video"]);
+		media.setFiles(() => file);
+		const starts: number[] = [];
+		for await (const picture of media.frames("clip")) {
+			starts.push(picture.start);
+			expect(picture.end).toBeCloseTo(picture.start + 0.5, 9);
+			picture.frame.close();
+		}
+		expect(starts).toEqual(Array.from({ length: 20 }, (_, i) => i * 0.5));
+		expect(media.info("clip")).toMatchObject({ duration: 10 });
+	});
+
+	test("stop at once when the signal aborts, and the pictures so far were given", async () => {
+		const media = new MediaLibrary(backend);
+		media.setFiles(() => new Blob(["video"]));
+		const controller = new AbortController();
+		const starts: number[] = [];
+		for await (const picture of media.frames("clip", controller.signal)) {
+			starts.push(picture.start);
+			picture.frame.close();
+			if (starts.length === 3) controller.abort();
+		}
+		expect(starts).toEqual([0, 0.5, 1]);
+	});
+
+	test("an asset with no file, or a camera, has no frames to read", async () => {
+		const media = new MediaLibrary(backend);
+		media.setFiles(() => undefined);
+		await expect(media.frames("clip").next()).rejects.toThrow("clip has no file.");
+		await expect(media.frames("camera:mirror:").next()).rejects.toThrow(
+			"A camera has no file to read.",
+		);
 	});
 });

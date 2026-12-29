@@ -20,7 +20,9 @@ use super::program::{
 use super::target::SimulationStage;
 use super::uniform_names::{UniformId, UniformNames};
 use crate::frame::FrameRef;
-use crate::passes::{FrameArg, RenderItemDraw, SizeBase, StateRead, TextureSize, TextureSource};
+use crate::passes::{
+    FrameArg, RenderItemDraw, SizeBase, StateRead, TextureSize, TextureSource, TrackerDecl,
+};
 use crate::types::{InputValue, WgslType};
 
 /// The whole plan's JSON: `resources`, `passes` (a tree of passes and loops),
@@ -415,6 +417,14 @@ pub(super) fn steps_named_by_resource(resource: &ResourceDecl, out: &mut Vec<usi
     #[cfg(test)]
     same_steps(&found, &resource_json(resource));
     out.extend(found);
+}
+
+/// The steps a tracker's smoothing and its video's linked time read.
+pub(super) fn steps_named_by_tracker(tracker: &TrackerDecl, out: &mut Vec<usize>) {
+    arg_steps(&tracker.smoothing, out);
+    if let Some(time) = tracker.video.as_ref().and_then(|video| video.time.as_ref()) {
+        arg_steps(time, out);
+    }
 }
 
 fn write_nodes(

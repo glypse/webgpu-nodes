@@ -11,6 +11,15 @@
  */
 import type { FailureKind, FromWorker, ToWorker, TrackingResult, TrackingSetup } from "./messages";
 
+/** A picture `process` was given, waiting for the worker, or sent and waiting for its answer. */
+type Job = {
+	readonly id: number;
+	readonly picture: VideoFrame;
+	readonly time: number;
+	readonly resolve: (result: TrackingResult) => void;
+	readonly reject: (error: Error) => void;
+};
+
 export type TrackerOptions = TrackingSetup & {
 	/** Where the worker script is served, e.g. `/tracking/worker.js`, relative to the page. */
 	workerUrl: string;
@@ -22,6 +31,8 @@ export type TrackerOptions = TrackingSetup & {
 	 */
 	createWorker?: (url: string) => Worker;
 };
+
+const CLOSED = "The tracker was closed.";
 
 export type TrackerState =
 	| { state: "loading" }
@@ -66,8 +77,14 @@ export class Tracker {
 	#ready = false;
 	#busy = false;
 	#failed = false;
+	/** The sentence the tracker failed with, once it has. */
+	#failure = "";
 	#closed = false;
 	#nextId = 1;
+	/** `process` jobs given before the worker is ready. */
+	#waiting: Job[] = [];
+	/** `process` jobs sent to the worker, by id, until it answers each. */
+	#sent = new Map<number, Job>();
 
 	constructor(
 		options: TrackerOptions,
@@ -99,6 +116,41 @@ export class Tracker {
 		worker.postMessage(message, [picture]);
 	}
 
+	/**
+	 * Tracks `picture` at `time` (ms) and resolves with its result. Every picture gets one, in the
+	 * order given: a picture the worker drops (its error handling resets the models) resolves with
+	 * no points, as a picture with nobody in it. Rejects with the tracker's sentence when it fails,
+	 * and with another when it is closed first. The tracker closes the picture.
+	 */
+	process(picture: VideoFrame, time: number): Promise<TrackingResult> {
+		if (this.#closed) {
+			picture.close();
+			return Promise.reject(new Error(CLOSED));
+		}
+		if (this.#failed) {
+			picture.close();
+			return Promise.reject(new Error(this.#failure));
+		}
+		if (!this.#started) this.#start();
+		return new Promise((resolve, reject) => {
+			const job: Job = { id: this.#nextId++, picture, time, resolve, reject };
+			if (this.#ready) this.#send(job);
+			else this.#waiting.push(job);
+		});
+	}
+
+	#send(job: Job): void {
+		const worker = this.#worker;
+		if (!worker) {
+			job.picture.close();
+			job.reject(new Error(CLOSED));
+			return;
+		}
+		this.#sent.set(job.id, job);
+		const message: ToWorker = { op: "frame", id: job.id, picture: job.picture, time: job.time };
+		worker.postMessage(message, [job.picture]);
+	}
+
 	/** Starts the models again from nothing, as after a seek. */
 	reset(): void {
 		if (this.#closed || !this.#worker || !this.#ready) return;
@@ -106,13 +158,14 @@ export class Tracker {
 		this.#worker.postMessage(message);
 	}
 
-	/** Ends the worker. Nothing is reported after this. */
+	/** Ends the worker. Nothing is reported after this; pictures still waiting for it are refused. */
 	close(): void {
 		if (this.#closed) return;
 		this.#closed = true;
 		const worker = this.#worker;
 		this.#worker = undefined;
 		this.#revoke();
+		this.#refuse(new Error(CLOSED));
 		if (worker) {
 			const message: ToWorker = { op: "close" };
 			worker.postMessage(message);
@@ -182,11 +235,24 @@ export class Tracker {
 			case "ready":
 				this.#ready = true;
 				this.#report({ state: "running", gpu: message.gpu });
+				for (const job of this.#waiting.splice(0)) this.#send(job);
 				return;
 			case "failed":
 				this.#fail(FAILURES[message.kind](message.message));
 				return;
-			case "result":
+			case "result": {
+				const job = this.#sent.get(message.id);
+				if (job) {
+					this.#sent.delete(message.id);
+					job.resolve({
+						id: message.id,
+						time: message.time,
+						hands: message.hands,
+						body: message.body,
+						face: message.face,
+					});
+					return;
+				}
 				this.#busy = false;
 				this.#onResult({
 					id: message.id,
@@ -196,9 +262,17 @@ export class Tracker {
 					face: message.face,
 				});
 				return;
-			case "dropped":
+			}
+			case "dropped": {
+				const job = this.#sent.get(message.id);
+				if (job) {
+					this.#sent.delete(message.id);
+					job.resolve({ id: job.id, time: job.time });
+					return;
+				}
 				this.#busy = false;
 				return;
+			}
 			case "closed":
 				return;
 		}
@@ -207,11 +281,23 @@ export class Tracker {
 	#fail(message: string): void {
 		if (this.#closed || this.#failed) return;
 		this.#failed = true;
+		this.#failure = message;
 		const worker = this.#worker;
 		this.#worker = undefined;
 		worker?.terminate();
 		this.#revoke();
+		this.#refuse(new Error(message));
 		this.#report({ state: "failed", message });
+	}
+
+	/** Rejects every picture still waiting for the worker, or sent to it, and closes the pictures not sent. */
+	#refuse(error: Error): void {
+		for (const job of this.#waiting.splice(0)) {
+			job.picture.close();
+			job.reject(error);
+		}
+		for (const job of this.#sent.values()) job.reject(error);
+		this.#sent.clear();
 	}
 
 	#report(state: TrackerState): void {

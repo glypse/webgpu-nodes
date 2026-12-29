@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use player_plan::{
     Arg, Base, Binding, Block, BufferCopy, Dispatch, DispatchOver, Field, Format,
     FrameRef as PlayerRef, Loop, LoopBuffer, LoopItem, LoopRead, Node, Pass, Playback, Read,
-    Resource, Scalar, Size, Source, Stage, Tracker, TrackerQuality, TrackerSource, VideoEnd,
+    Resource, Scalar, Size, Source, Stage, Tracker, TrackerQuality, TrackerSource, TrackerVideo,
+    VideoEnd,
 };
 
 use super::plan::{
@@ -156,6 +157,20 @@ impl Trackers {
                         people: decl.people,
                         gpu: decl.gpu,
                         smoothing: player_arg(compiled, &decl.smoothing)?,
+                        video: decl
+                            .video
+                            .as_ref()
+                            .map(|video| {
+                                Ok::<_, PlayerPlanError>(TrackerVideo {
+                                    playback: playback(video.playback),
+                                    time: video
+                                        .time
+                                        .as_ref()
+                                        .map(|time| player_arg(compiled, time))
+                                        .transpose()?,
+                                })
+                            })
+                            .transpose()?,
                     })
                 })
             })
@@ -317,6 +332,12 @@ impl<'a> Converter<'a> {
             }
             for item in &decl.buffers {
                 converter.loop_textures.of(&item.buffer);
+            }
+        }
+        // A video tracker's file is in the plan's assets, which the host gives its duration.
+        for tracker in &converter.trackers.list {
+            if tracker.video.is_some() {
+                converter.assets.of(&tracker.source);
             }
         }
         Ok(converter)

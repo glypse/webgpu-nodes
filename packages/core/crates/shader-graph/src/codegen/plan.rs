@@ -884,13 +884,16 @@ impl<'g> PlanBuilder<'_, 'g> {
         self.resources.insert(source.id(), resource);
     }
 
-    /// What the plan runs reads of the frame program: the uniforms, by place in the program's
+    /// What the plan's passes and trackers read of the frame program: the uniforms, by place in the program's
     /// uniform maps, and the textures and buffers whose sizes its steps read, and the textures
-    /// `declare_sized` made that those name. A step nothing runs reads stays in the program, its
+    /// `declare_sized` made that those name (the caller drops the others). A step nothing runs reads stays in the program, its
     /// numbers being part of the passes' text, but the plan holds nothing for it.
-    fn live_names(&mut self, passes: &[PlanNode]) -> LiveUniforms {
+    fn live_names(&mut self, passes: &[PlanNode], trackers: &[TrackerDecl]) -> LiveUniforms {
         let mut roots = Vec::new();
         wire::steps_named_by_nodes(passes, &mut roots);
+        for tracker in trackers {
+            wire::steps_named_by_tracker(tracker, &mut roots);
+        }
         for (id, resource) in &self.resources {
             if !self.declared.contains(id) {
                 wire::steps_named_by_resource(resource, &mut roots);
@@ -982,9 +985,23 @@ impl<'g> PlanBuilder<'_, 'g> {
                 break;
             }
         }
-        self.resources
-            .retain(|id, _| !self.declared.contains(id) || kept.contains(id));
-        LiveUniforms { values, inputs }
+        let tracked = self.frame.with_steps(|steps| {
+            steps.iter().zip(&live).any(|(step, &live)| {
+                live && step_inputs(step).any(|input| {
+                    matches!(
+                        &input.from,
+                        InputFrom::Source { source: FrameSource::Live(name) }
+                            if name.starts_with("track.")
+                    )
+                })
+            })
+        });
+        LiveUniforms {
+            values,
+            inputs,
+            kept,
+            tracked,
+        }
     }
 
     fn fail(&mut self, error: CodegenError) {
@@ -2376,10 +2393,13 @@ pub fn generate_render_plan(
     generate_render_plan_reusing(graph, options, None).map(|(plan, _)| plan)
 }
 
-/// The uniforms a plan's steps read: by place in the frame program's values and inputs.
+/// What a plan's steps read: the uniforms, by place in the frame program's values and inputs, the
+/// textures `declare_sized` made, and whether one reads a tracked value.
 struct LiveUniforms {
     values: Vec<bool>,
     inputs: Vec<bool>,
+    kept: FxHashSet<String>,
+    tracked: bool,
 }
 
 /// `generate_render_plan`, reusing the frame values and the passes' shaders
@@ -2441,19 +2461,6 @@ pub fn generate_render_plan_reusing<'g>(
     }
     builder.declare_sized(frame.sized_textures());
     let passes = build_tree(&builder.nodes, &builder.top);
-    let live = builder.live_names(&passes);
-    frame.with_uniforms(|values, inputs| {
-        for (place, (name, value)) in values.iter().enumerate() {
-            if live.values[place] {
-                builder.uniforms.insert(*name, value.clone());
-            }
-        }
-        for (place, (name, input)) in inputs.iter().enumerate() {
-            if live.inputs[place] {
-                builder.uniform_inputs.insert(*name, input.clone());
-            }
-        }
-    });
     let tracked: Vec<String> = builder
         .resources
         .values()
@@ -2462,20 +2469,11 @@ pub fn generate_render_plan_reusing<'g>(
             _ => None,
         })
         .collect();
-    // Only a plan that reads a tracked value or buffer has trackers. Their smoothing is a frame
-    // value, so they are found while the frame compiler is still alive.
-    let reads_tracking = !tracked.is_empty()
-        || frame.with_steps(|steps| {
-            steps.iter().any(|step| {
-                step_inputs(step).any(|input| {
-                    matches!(
-                        &input.from,
-                        InputFrom::Source { source: FrameSource::Live(name) }
-                            if name.starts_with("track.")
-                    )
-                })
-            })
-        });
+    let mut live = builder.live_names(&passes, &[]);
+    // Only a plan that reads a tracked value or buffer has trackers. Their smoothing and their
+    // video's time are frame values, so they are found while the frame compiler is still alive,
+    // and what those read is live too.
+    let reads_tracking = !tracked.is_empty() || live.tracked;
     let (trackers, tracked_nodes) = if reads_tracking {
         let ids: Vec<&str> = tracked.iter().map(String::as_str).collect();
         let nodes = builder
@@ -2488,6 +2486,25 @@ pub fn generate_render_plan_reusing<'g>(
     } else {
         (Vec::new(), Vec::new())
     };
+    if !trackers.is_empty() {
+        live = builder.live_names(&passes, &trackers);
+    }
+    let declared = &builder.declared;
+    builder
+        .resources
+        .retain(|id, _| !declared.contains(id) || live.kept.contains(id));
+    frame.with_uniforms(|values, inputs| {
+        for (place, (name, value)) in values.iter().enumerate() {
+            if live.values[place] {
+                builder.uniforms.insert(*name, value.clone());
+            }
+        }
+        for (place, (name, input)) in inputs.iter().enumerate() {
+            if live.inputs[place] {
+                builder.uniform_inputs.insert(*name, input.clone());
+            }
+        }
+    });
     let program = frame.take_program();
     let mut frame_reuse = frame.take_reuse(&program);
     frame_reuse.deps = builder.deps.take();

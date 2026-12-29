@@ -306,8 +306,17 @@ pub enum TrackerSourceKind {
     Image,
 }
 
+/// The video a tracker reads: its playback, and the project time it shows at, a frame value when
+/// a Video's `time` is linked (else the project's time).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrackerVideo {
+    pub playback: VideoPlayback,
+    pub time: Option<FrameArg>,
+}
+
 /// What one Body Tracking node, or several equal ones, tracks. Two nodes are one tracker when
 /// their picture and settings are the same (smoothing aside, which the first one found gives).
+/// A video is one picture per Video node: two Video nodes of one file are two trackers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrackerDecl {
     /// The part of its live names (`frame_ir::tracking::tracker_id`).
@@ -315,6 +324,8 @@ pub struct TrackerDecl {
     /// The media name of its picture: a camera's (`frame_ir::live::camera_source`) or an asset's id.
     pub source: String,
     pub kind: TrackerSourceKind,
+    /// Set for a video: which seconds of it the frame shows.
+    pub video: Option<TrackerVideo>,
     /// Which models are on, by `frame_ir::tracking::Model`: hands, body, face.
     pub hands: bool,
     pub body: bool,
@@ -1476,15 +1487,23 @@ impl<'g> TextureSources<'g> {
             return Err(PICTURE_REQUIRED.to_owned());
         }
         let resolution = self.input(&at.path, &at.node, TRACKING_TEXTURE);
-        let (source, kind) = match resolution {
+        // What the key names the picture by: a video's media texture, which holds its node and
+        // playback, so two Video nodes of one file are two pictures; else the asset or camera.
+        let (source, kind, picture, video) = match resolution {
             TextureResolution::Invalid { reason, .. } => return Err(reason),
-            TextureResolution::Source(TextureSource::Media { asset, video, .. }) => {
+            TextureResolution::Source(TextureSource::Media {
+                id,
+                asset,
+                video,
+                time,
+            }) => {
                 if frame_ir::live::camera_of(&asset).is_some() {
-                    (asset, TrackerSourceKind::Camera)
-                } else if video.is_some() {
-                    (asset, TrackerSourceKind::Video)
+                    (asset.clone(), TrackerSourceKind::Camera, asset, None)
+                } else if let Some(playback) = video {
+                    let video = TrackerVideo { playback, time };
+                    (asset, TrackerSourceKind::Video, id, Some(video))
                 } else {
-                    (asset, TrackerSourceKind::Image)
+                    (asset.clone(), TrackerSourceKind::Image, asset, None)
                 }
             }
             TextureResolution::Source(TextureSource::Empty) => {
@@ -1502,7 +1521,7 @@ impl<'g> TextureSources<'g> {
         let quality = tracker_quality(data);
         let gpu = on_gpu(data);
         let key = format!(
-            "{source}|{hands}|{body}|{face}|{}|{people}|{gpu}",
+            "{picture}|{hands}|{body}|{face}|{}|{people}|{gpu}",
             quality.key()
         );
         let descriptor = instance.descriptor(node);
@@ -1523,6 +1542,7 @@ impl<'g> TextureSources<'g> {
             id: frame_ir::tracking::tracker_id(&key),
             source,
             kind,
+            video,
             hands,
             body,
             face,

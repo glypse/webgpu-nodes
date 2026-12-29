@@ -161,8 +161,15 @@ describe("body tracking in the editor's preview", () => {
 		expect(made.open).toBe(1);
 	});
 
-	test("changing the smoothing while it runs keeps the plan and the worker", async () => {
+	test("the smoothing reaches the tracker, and changing it keeps the plan and the worker", async () => {
 		const before = await counts(editor);
+		/** What the running plan smooths its first tracker by, for the last frame drawn. */
+		const smoothing = () =>
+			evaluateJson<number>(
+				editor,
+				`JSON.stringify(window.wgn.preview.program.trackerSmoothing(0))`,
+			);
+		expect(await smoothing()).toBeCloseTo(0.5);
 		await editor.evaluate(
 			`(() => { window.__tracking = window.wgn.preview.tracking?.instance; window.__program = window.wgn.preview.program; })()`,
 		);
@@ -170,6 +177,12 @@ describe("body tracking in the editor's preview", () => {
 			`window.wgn.graph.apply({ kind: "setInputValue", args: { nodeId: "bt", input: "smoothing", value: 0.9 } })`,
 		);
 		await untilPlace(false, "the index tip after the smoothing change");
+		await waitForPicture(
+			editor,
+			`Math.abs(window.wgn.preview.program.trackerSmoothing(0) - 0.9) < 1e-3`,
+			"the new smoothing to reach the tracker",
+			10_000,
+		);
 		const same = await evaluateJson<boolean[]>(
 			editor,
 			`JSON.stringify([window.wgn.preview.tracking?.instance === window.__tracking, window.wgn.preview.program === window.__program])`,

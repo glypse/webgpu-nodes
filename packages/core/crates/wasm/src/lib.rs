@@ -13,7 +13,7 @@ use frame_ir::{FIXED_INPUTS, InputSlot};
 use graph_math::curve::{self, CurvePoint, CurvePointKind, HandleSide, Vec2};
 use graph_math::ramp::{self, RampColorStop, RampModes, RampStop, Vec4};
 use player_core::clock::{Clock, Timing};
-use player_core::player::{Player, error_text};
+use player_core::player::{FrameInputs, Player, error_text};
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 use shader_graph::archive;
@@ -606,6 +606,19 @@ impl PlayerCore {
     #[wasm_bindgen(js_name = trackerSmoothing)]
     pub fn tracker_smoothing(&self, tracker: u32) -> f64 {
         self.inner.tracker_smoothing(tracker)
+    }
+
+    /// Each tracker's video seconds and smoothing for a frame with these inputs, in the order of
+    /// `trackers`, two numbers each: the seconds (NaN for one that isn't a video or isn't shown)
+    /// then the smoothing (NaN where it can't be read). Records nothing.
+    #[wasm_bindgen(js_name = trackerSeconds)]
+    pub fn tracker_seconds(&mut self, time: f64, delta: f64, frame: f64) -> Vec<f64> {
+        let inputs = FrameInputs { time, delta, frame };
+        self.inner
+            .tracker_seconds(inputs)
+            .iter()
+            .flat_map(|frame| [frame.seconds, frame.smoothing])
+            .collect()
     }
 
     /// One person's one set of a tracker (`set` is `frame_ir::tracking::Set::index`): its points'

@@ -416,6 +416,15 @@ pub enum TrackerQuality {
     Heavy,
 }
 
+/// The video a tracker reads: its playback, and the project time it shows at (`time`, a frame
+/// value, when linked; else the project's time).
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrackerVideo {
+    pub playback: Playback,
+    pub time: Option<Arg>,
+}
+
 /// Something that follows hands, a body or a face in a picture, and what it has to run: the
 /// host measures the points (`frame_ir::tracking`) and gives them to the player each frame. Two
 /// Body Tracking nodes with the same picture and settings are one tracker, and a model nothing
@@ -429,6 +438,8 @@ pub struct Tracker {
     /// the host gives its points in the picture as the camera shows it, mirrored or not).
     pub source: String,
     pub kind: TrackerSource,
+    /// Set for a video: the seconds of it the frame shows (`Player::tracker_seconds`).
+    pub video: Option<TrackerVideo>,
     /// The models to run: on, and read by some node of the plan.
     pub hands: bool,
     pub body: bool,

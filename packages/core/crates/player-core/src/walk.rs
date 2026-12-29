@@ -1418,7 +1418,7 @@ fn iterations(value: f64, max: u32) -> u32 {
 }
 
 /// The time in a video of the project time `time`: `None` when it isn't shown.
-fn video_time(playback: player_plan::Playback, time: f64, duration: f64) -> Option<f64> {
+pub(crate) fn video_time(playback: player_plan::Playback, time: f64, duration: f64) -> Option<f64> {
     const TOLERANCE: f64 = 0.001;
     if time < playback.start - TOLERANCE {
         return None;

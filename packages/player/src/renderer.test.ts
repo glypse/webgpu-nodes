@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Backend, DirectShader, Shader } from "./backend";
+import type { MediaInfo } from "./core";
 import type { ExportedNode, ExportedShader } from "./exported";
 import type { CompileInput, PlanInput } from "./renderer";
 import { Renderer } from "./renderer";
@@ -200,5 +201,81 @@ describe("a plan compiled for direct drawing", () => {
 		await expect(renderer.compile(input, { direct: DIRECT })).rejects.toThrow(
 			"the program doesn't link",
 		);
+	});
+});
+
+/**
+ * A core that logs the media it is given and the tracker seconds it is asked for, in order: the
+ * seconds are read from the core's durations, so the media must reach it first.
+ */
+function trackingCore(log: string[]) {
+	return {
+		assets: ["clip"],
+		setDirect: () => false,
+		setDrawAll: () => undefined,
+		setAlias: () => undefined,
+		setTargetFormat: () => undefined,
+		setMediaVersion: (i: number) => log.push(`version ${String(i)}`),
+		setMediaSamples: (i: number) => log.push(`samples ${String(i)}`),
+		setMedia: (i: number) => log.push(`media ${String(i)}`),
+		trackerSeconds: () => {
+			log.push("seconds");
+			return [];
+		},
+		destroy: () => undefined,
+		fork: () => trackingCore(log),
+	};
+}
+
+describe("a tracker's seconds in a renderer whose media is loaded", () => {
+	const INFO: MediaInfo = { width: 4, height: 2, duration: 1 };
+
+	/** A renderer that has the clip `INFO` long, with no samples yet. */
+	function rendererWithClip(): Renderer {
+		const { backend } = fakeBackend();
+		const renderer = new Renderer(backend);
+		renderer.media.info = () => INFO;
+		renderer.media.version = () => 1;
+		renderer.media.samples = () => [];
+		return renderer;
+	}
+
+	const FRAME = { time: 0, delta: 0, frame: 0 };
+
+	test("the media reaches the core before the seconds are asked for", async () => {
+		const renderer = rendererWithClip();
+		const log: string[] = [];
+		const plan = await renderer.compile({
+			passes: [{ kind: "render", program: programOf("one"), writes: ["target"] }],
+			resources: [],
+			uniforms: {},
+			player: trackingCore(log) as unknown as PlanInput["player"],
+		});
+		log.length = 0;
+		plan.trackerSeconds(FRAME);
+		expect(log).toContain("media 0");
+		expect(log.at(-1)).toBe("seconds");
+	});
+
+	test("a plan moved onto a new core sends that core its media again before the seconds", async () => {
+		const renderer = rendererWithClip();
+		const first: string[] = [];
+		const plan = await renderer.compile({
+			passes: [{ kind: "render", program: programOf("one"), writes: ["target"] }],
+			resources: [],
+			uniforms: {},
+			player: trackingCore(first) as unknown as PlanInput["player"],
+		});
+		plan.trackerSeconds(FRAME);
+		const second: string[] = [];
+		plan.update({
+			passes: [{ kind: "render", program: programOf("one"), writes: ["target"] }],
+			resources: [],
+			uniforms: {},
+			player: trackingCore(second) as unknown as PlanInput["player"],
+		});
+		plan.trackerSeconds(FRAME);
+		expect(second).toContain("media 0");
+		expect(second.at(-1)).toBe("seconds");
 	});
 });

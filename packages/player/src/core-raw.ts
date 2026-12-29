@@ -190,6 +190,7 @@ export function loadRawPlayer(
 			throw new Error("Tracking isn't in exports yet.");
 		},
 		trackerSmoothing: () => Number.NaN,
+		trackerSeconds: () => [],
 		liveValues: () =>
 			Float64Array.from(liveNames, (_name, index) => wasm.player_live_value(index)),
 		setLive(values) {

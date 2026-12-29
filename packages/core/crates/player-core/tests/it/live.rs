@@ -211,6 +211,7 @@ fn tracker() -> player_plan::Tracker {
         people: 1,
         gpu: true,
         smoothing: player_plan::Arg::Literal(0.5),
+        video: None,
     }
 }
 

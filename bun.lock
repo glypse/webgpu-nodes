@@ -37,6 +37,7 @@
         "@types/bun": "catalog:",
         "eslint": "catalog:",
         "globals": "catalog:",
+        "mediabunny": "^1.66.8",
         "mode-watcher": "catalog:",
         "phosphor-svelte": "catalog:",
         "puppeteer-core": "26.3.0",

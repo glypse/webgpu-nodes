@@ -180,9 +180,16 @@ export const expectedPlace = (mirror: boolean, offset = 0) => {
 	return { x: mirror ? WIDTH - x : x, y: TIP.y };
 };
 
-/** Uploads a project into the editor, replacing the open one. */
-export async function upload(editor: Bun.WebView, made: GraphProject) {
-	const bundle = packBundle({ kind: "project", json: JSON.stringify(made), files: [] });
+/**
+ * Uploads a project into the editor, replacing the open one. `files` are the project's asset
+ * files, by their paths in the project.
+ */
+export async function upload(
+	editor: Bun.WebView,
+	made: GraphProject,
+	files: readonly [string, Uint8Array][] = [],
+) {
+	const bundle = packBundle({ kind: "project", json: JSON.stringify(made), files });
 	const asked = await pickBundle(editor, Buffer.from(bundle).toString("base64"), async () => {
 		await openMenuWith(editor, '[role="menubar"] button', "File", "Upload");
 		await clickText(editor, '[role="menuitem"]', "Upload");
@@ -242,6 +249,48 @@ window.fetch = async (input, init) => {
 	if (!address.endsWith("/tracking/worker.js") || !window.__prefix) return response;
 	return new Response(window.__prefix + (await response.text()), { headers: { "content-type": "text/javascript" } });
 };`;
+
+/**
+ * The video export of recording `recording` (or of the project, when it's undefined) from 0 for
+ * `seconds` at 30 frames a second, decoded in the page: the centre pixel of each frame, as the
+ * browser plays it. Frame k is the one shown at k / 30 seconds.
+ */
+export async function exportedCentres(
+	editor: Bun.WebView,
+	recording: string | undefined,
+	seconds: number,
+): Promise<number[][]> {
+	const fps = 30;
+	const source = recording === undefined ? "" : `recording: ${JSON.stringify(recording)}, `;
+	await evaluateJson<string>(
+		editor,
+		`(async () => {
+			const blob = await window.wgn.encodeVideo(window.wgn.preview, { format: "webm", quality: "high", ${source}start: 0, duration: ${String(seconds)}, fps: ${String(fps)} });
+			window.__video = URL.createObjectURL(blob);
+			return JSON.stringify(window.__video);
+		})()`,
+	);
+	return evaluateJson<number[][]>(
+		editor,
+		`(async () => {
+			const video = document.createElement("video");
+			video.muted = true;
+			video.src = window.__video;
+			await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = () => reject(new Error("the video can't be played")); });
+			const canvas = document.createElement("canvas");
+			canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+			const context = canvas.getContext("2d", { willReadFrequently: true });
+			const out = [];
+			for (let k = 0; k < ${String(Math.round(seconds * fps))}; k++) {
+				video.currentTime = (k + 0.5) / ${String(fps)};
+				await new Promise((resolve) => { video.onseeked = resolve; });
+				context.drawImage(video, 0, 0);
+				out.push([...context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data].slice(0, 3));
+			}
+			return JSON.stringify(out);
+		})()`,
+	);
+}
 
 /** Saves the editor's screenshot to `folder/<name>.png`, when the run asks for them. */
 export async function shot(editor: Bun.WebView, folder: string | undefined, name: string) {

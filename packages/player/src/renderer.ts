@@ -21,6 +21,7 @@ import type {
 	PlayerCore,
 	Presentation,
 	Tracker,
+	TrackerFrame,
 	UniformEntry,
 } from "./core";
 import { Executor, type ProgramSlot, recordedFrame } from "./executor";
@@ -276,6 +277,18 @@ export class CompiledPlan {
 		return this.core.trackerSmoothing(tracker);
 	}
 
+	/**
+	 * Each tracker's video seconds and smoothing for a frame with `frame`'s inputs, in the order of
+	 * `trackers` (`TrackerFrame`). It records nothing: the frame drawn with the same inputs is the
+	 * same as without the call.
+	 */
+	trackerSeconds(frame: FrameInputs): readonly TrackerFrame[] {
+		// A tracker's seconds need the durations the core is given, and a new plan's core has none
+		// until they are sent: they go before the frame is read, as the draw sends them.
+		this.sendMedia();
+		return this.core.trackerSeconds(frame);
+	}
+
 	/** The live values the plan reads, by name: what a host has to measure for it. */
 	get liveNames(): readonly string[] {
 		return this.core.liveNames;
@@ -314,6 +327,7 @@ export class CompiledPlan {
 		this.core = plan.player;
 		this.sentMedia = [];
 		this.sentVersions = [];
+		this.sentSamples = [];
 		this.core.setDrawAll(this.drawAll);
 		this.core.setAlias(this.alias);
 		this.sources = sourcesOf(plan);
@@ -338,6 +352,27 @@ export class CompiledPlan {
 	setAlias(alias: boolean) {
 		this.alias = alias;
 		this.core.setAlias(alias);
+	}
+
+	/** Gives the core each source's version, samples and size, where they changed since they were given. */
+	private sendMedia() {
+		const { media } = this.renderer;
+		this.sources.forEach((source, i) => {
+			const version = media.version(source);
+			if (this.sentVersions[i] !== version) {
+				this.core.setMediaVersion(i, version);
+				this.sentVersions[i] = version;
+			}
+			const samples = media.samples(source);
+			if (!sameSamples(this.sentSamples[i], samples)) {
+				this.core.setMediaSamples(i, samples);
+				this.sentSamples[i] = samples;
+			}
+			const info = media.info(source);
+			if (!info || sameInfo(this.sentMedia[i], info)) return;
+			this.core.setMedia(i, info);
+			this.sentMedia[i] = info;
+		});
 	}
 
 	/** A copy of the plan with its own player core, state and programs; destroy it when done. */
@@ -390,22 +425,7 @@ export class CompiledPlan {
 		let current = presentation;
 		for (;;) {
 			const before = known();
-			this.sources.forEach((source, i) => {
-				const version = media.version(source);
-				if (this.sentVersions[i] !== version) {
-					this.core.setMediaVersion(i, version);
-					this.sentVersions[i] = version;
-				}
-				const samples = media.samples(source);
-				if (!sameSamples(this.sentSamples[i], samples)) {
-					this.core.setMediaSamples(i, samples);
-					this.sentSamples[i] = samples;
-				}
-				const info = media.info(source);
-				if (!info || sameInfo(this.sentMedia[i], info)) return;
-				this.core.setMedia(i, info);
-				this.sentMedia[i] = info;
-			});
+			this.sendMedia();
 			this.feedBlocks(frame);
 			this.feedLive();
 			this.core.frame(frame, { colour, presentation: current, exact });

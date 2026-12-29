@@ -110,8 +110,10 @@ export async function encodeVideo(
 		delta: 1 / options.fps,
 		frame,
 	});
-	// Simulations run from the start, so the frames before the first are drawn too.
+	// Simulations run from the start, so the frames before the first are drawn too. The files'
+	// points are read from their analyses, which must be done first.
 	await preview.upToDate();
+	await preview.filesReady(signal);
 	let replay: Awaited<ReturnType<Preview["openReplay"]>> | undefined;
 	let state: CompiledPlan | undefined;
 	let releaseCameras: (() => void) | undefined;
@@ -123,10 +125,12 @@ export async function encodeVideo(
 		releaseCameras = replay ? preview.showPictures(replay.pictures) : preview.holdCameras();
 		// The export's plan is new, so it is given every track the replay holds, then the changes.
 		let tracked = false;
-		const prepare = async ({ time }: FrameInputs) => {
+		const prepare = async (inputs: FrameInputs) => {
+			const { time } = inputs;
 			replay?.inputs.advance(time);
 			if (replay && state) giveTracks(replay.inputs, state, !tracked);
 			tracked = true;
+			if (state) preview.trackFiles(state, inputs);
 			await replay?.pictures.prepare(time);
 		};
 		if (preview.simulates) {
@@ -198,6 +202,7 @@ export async function renderFrame(
 	const frameAt = (frame: number) => ({ time: frame / fps, delta: 1 / fps, frame });
 	const frame = Math.round(time * fps);
 	await preview.upToDate();
+	await preview.filesReady();
 	const asset = preview.replaying?.asset;
 	const replay = asset ? await preview.openReplay(asset) : undefined;
 	const state = preview.forkProgram((name) => live[name] ?? replay?.inputs.source(name));
@@ -205,10 +210,12 @@ export async function renderFrame(
 	let pixels: Uint8ClampedArray<ArrayBuffer>;
 	try {
 		let tracked = false;
-		const prepare = async ({ time: at }: FrameInputs) => {
+		const prepare = async (inputs: FrameInputs) => {
+			const { time: at } = inputs;
 			replay?.inputs.advance(at);
 			if (replay) giveTracks(replay.inputs, state, !tracked);
 			tracked = true;
+			preview.trackFiles(state, inputs);
 			await replay?.pictures.prepare(at);
 		};
 		if (preview.simulates) {

@@ -11,6 +11,7 @@ use player_plan::{
 
 use crate::commands::{CREATE_BUFFER, CREATE_TEXTURE, FREE_TEXTURE};
 use crate::reuse::{Reuse, mix_bytes};
+use crate::walk::video_time;
 
 pub const ERR_INVALID: u32 = 1;
 pub const ERR_RECURSIVE_LOOP: u32 = 2;
@@ -73,6 +74,21 @@ pub struct FrameInputs {
     pub time: f64,
     pub delta: f64,
     pub frame: f64,
+}
+
+/// What a frame needs of one tracker: the seconds of its video the frame shows, and its smoothing
+/// (`Player::tracker_seconds`). Each is NaN where it isn't given.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrackerFrame {
+    pub seconds: f64,
+    pub smoothing: f64,
+}
+
+impl TrackerFrame {
+    const NONE: Self = Self {
+        seconds: f64::NAN,
+        smoothing: f64::NAN,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -365,6 +381,8 @@ pub struct Player {
     pub(crate) tracking: Vec<Vec<f32>>,
     /// Each tracker's smoothing for the last frame recorded, from 0 to 1; NaN before the first.
     pub(crate) smoothing: Vec<f64>,
+    /// Each tracker's seconds of video and smoothing, as `tracker_seconds` last gave them.
+    pub(crate) tracker_seconds: Vec<TrackerFrame>,
     /// Per pass: whether its uniform block's bytes differ from the ones the GPU was last
     /// given, so the next frame writes them. A block is stale until it's written.
     pub(crate) uniforms_stale: Vec<bool>,
@@ -750,6 +768,7 @@ impl Player {
             live_epoch: 0,
             tracking: vec![Vec::new(); plan.trackers.len() * TRACKING_SLOTS],
             smoothing: vec![f64::NAN; plan.trackers.len()],
+            tracker_seconds: vec![TrackerFrame::NONE; plan.trackers.len()],
             uniforms_stale: vec![true; loaded.passes.len()],
             uniform_old: Vec::new(),
             last_key: None,
@@ -985,6 +1004,54 @@ impl Player {
             .get(tracker as usize)
             .copied()
             .unwrap_or(f64::NAN)
+    }
+
+    /// Each tracker's video seconds and smoothing for a frame with `inputs`, in the order of
+    /// `trackers`. The seconds are NaN for a tracker that isn't a video, and for a video not shown
+    /// then (transparent, or before its start); the smoothing is that frame's, clamped to 0 to 1,
+    /// and NaN where its value can't be read. A time linked to the tracker's own points reads the
+    /// points given last (`set_tracking`). A value that fails to evaluate is NaN here, with no error
+    /// given: this call doesn't report it.
+    ///
+    /// Records nothing: the frame of the same inputs, and every frame after, come out as they
+    /// would without this call. The frame values it reads are kept for that frame, as its own
+    /// evaluation would keep them.
+    pub fn tracker_seconds(&mut self, inputs: FrameInputs) -> &[TrackerFrame] {
+        let loaded = self.loaded.clone();
+        let mut frames = std::mem::take(&mut self.tracker_seconds);
+        frames.clear();
+        self.inputs = inputs;
+        for tracker in &loaded.plan.trackers {
+            let smoothing = match self.arg_at(&loaded, self.canvas, tracker.smoothing) {
+                Ok(value) => value.clamp(0.0, 1.0),
+                Err(_) => f64::NAN,
+            };
+            let seconds = match tracker.video {
+                None => f64::NAN,
+                Some(video) => {
+                    let time = match video.time {
+                        None => Ok(inputs.time),
+                        Some(arg) => self.arg_at(&loaded, self.canvas, arg),
+                    };
+                    match time {
+                        Ok(time) => {
+                            let duration = loaded
+                                .plan
+                                .assets
+                                .iter()
+                                .position(|asset| *asset == tracker.source)
+                                .and_then(|asset| self.media.get(asset))
+                                .map_or(0.0, |media| media.duration);
+                            video_time(video.playback, time, duration).unwrap_or(f64::NAN)
+                        }
+                        Err(_) => f64::NAN,
+                    }
+                }
+            };
+            frames.push(TrackerFrame { seconds, smoothing });
+        }
+        self.tracker_seconds = frames;
+        &self.tracker_seconds
     }
 
     /// Gives one person's one set of a tracker: `set` is `frame_ir::tracking::Set::index`, and

@@ -58,6 +58,9 @@ type CameraView = { device: string; texture?: Texture; shown?: number; mirror?: 
 
 type OpenVideo = { sink: MB.VideoSampleSink; packets: MB.EncodedPacketSink; duration: number };
 
+/** A picture of a file, upright, and the seconds it is shown for: an image's is 0 to infinity. */
+export type FilePicture = { frame: VideoFrame; start: number; end: number };
+
 /**
  * Decodes the media a plan reads into linear textures: images once, videos at
  * the times the plan asks for. Decoding is asynchronous: until a frame is
@@ -252,6 +255,11 @@ export class MediaLibrary {
 		return known && known.file === this.files(asset) ? known.info : undefined;
 	}
 
+	/** The file an asset is now, or `undefined` when it has none: a file is replaced by another Blob. */
+	file(asset: string): Blob | undefined {
+		return this.files(asset);
+	}
+
 	/**
 	 * A number that changes whenever what an asset's views show may have: with
 	 * its file, and as it's decoded.
@@ -310,6 +318,47 @@ export class MediaLibrary {
 		} else {
 			await this.loadImage(view.asset, file);
 		}
+	}
+
+	/**
+	 * Every picture of an asset's file, in order and upright: a video's from its first sample to its
+	 * last, an image's one. The file is read by a decoder of its own, apart from the one the preview
+	 * reads: it is closed at the end, when `signal` aborts, or when the generator is returned. The
+	 * caller closes each frame it is given. An image is one that the file's type says is an image.
+	 */
+	async *frames(asset: string, signal?: AbortSignal): AsyncGenerator<FilePicture, void> {
+		if (cameraOf(asset)) throw new Error("A camera has no file to read.");
+		const file = this.files(asset);
+		if (!file) throw new Error(`${asset} has no file.`);
+		if (signal?.aborted) return;
+		if (file.type.startsWith("image/")) {
+			const bitmap = await createImageBitmap(file, {
+				premultiplyAlpha: "none",
+				imageOrientation: "from-image",
+			});
+			try {
+				if (signal?.aborted) return;
+				this.report(asset, file, {
+					width: bitmap.width,
+					height: bitmap.height,
+					duration: 0,
+				});
+				yield { frame: new VideoFrame(bitmap, { timestamp: 0 }), start: 0, end: Infinity };
+			} finally {
+				bitmap.close();
+			}
+			return;
+		}
+		const mod = await loadVideo();
+		yield* mod.framesOf(file, {
+			signal,
+			report: (info) => {
+				this.report(asset, file, info);
+			},
+			checkSize: (width, height) => {
+				this.checkSize(width, height);
+			},
+		});
 	}
 
 	destroy() {

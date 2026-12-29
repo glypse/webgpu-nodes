@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import type { Tracker as PlanTracker } from "../../core";
+import type { FrameInputs, Tracker as PlanTracker, TrackerFrame } from "../../core";
 import type { CameraNotice } from "../camera";
 import { Tracking, type TrackingMedia, type TrackingOptions, type TrackingPlan } from "./manager";
 import type { FromWorker, ToWorker } from "./messages";
@@ -65,13 +65,25 @@ const CAMERA: PlanTracker = {
 	gpu: true,
 };
 
+/** A video of the clip, which tracks a hand as the camera does. */
+const VIDEO: PlanTracker = {
+	...CAMERA,
+	id: "v",
+	source: "clip",
+	kind: "video",
+};
+
 type Call = { tracker: number; person: number; set: number; values: Float32Array };
 
-/** A media that has the cameras the test names, and counts the leases. */
+/** A file the media holds: its frames, 30 a second, and whether it is there and which Blob it is. */
+type FileState = { frames: number; missing: boolean; blob: Blob };
+
+/** A media that has the cameras the test names, counts the leases, and has the files it's given. */
 function fakeMedia() {
 	const pictures = new Map<string, { version: number; source: unknown }>();
 	const leases: string[][] = [];
 	const released: string[][] = [];
+	const files: FileState = { frames: 0, missing: false, blob: new Blob(["clip"]) };
 	const media = {
 		cameras: {
 			picture: (device: string) => {
@@ -85,19 +97,41 @@ function fakeMedia() {
 				released.push([...devices]);
 			};
 		},
+		frames: async function* (_asset: string, signal?: AbortSignal) {
+			if (files.missing) throw new Error("clip has no file.");
+			for (let i = 0; i < files.frames; i++) {
+				if (signal?.aborted) return;
+				await Promise.resolve();
+				const frame = new FakeFrame(undefined, { timestamp: 0 }) as unknown as VideoFrame;
+				yield { frame, start: i / FPS, end: (i + 1) / FPS };
+			}
+		},
+		info: () => ({ width: 640, height: 480, duration: files.frames / FPS }),
+		file: () => (files.missing ? undefined : files.blob),
 	};
 	return {
 		media: media as unknown as TrackingMedia,
 		leases,
 		released,
+		files,
 		show: (device: string, version: number) => {
 			pictures.set(device, { version, source: { device, version } });
 		},
 	};
 }
 
-/** A plan that records what it is given. Its trackers can be changed between syncs. */
-function fakePlan(trackers: PlanTracker[], smoothing = Number.NaN) {
+const FPS = 30;
+
+/**
+ * A plan that records what it is given. Its trackers can be changed between syncs. `seconds` gives
+ * each tracker's seconds and smoothing for a frame (none: NaN, and no smoothing).
+ */
+function fakePlan(
+	trackers: PlanTracker[],
+	smoothing = Number.NaN,
+	seconds: (inputs: FrameInputs) => TrackerFrame[] = () =>
+		trackers.map(() => ({ seconds: Number.NaN, smoothing: Number.NaN })),
+) {
 	const calls: Call[] = [];
 	const plan: TrackingPlan = {
 		trackers,
@@ -105,6 +139,7 @@ function fakePlan(trackers: PlanTracker[], smoothing = Number.NaN) {
 			calls.push({ tracker, person, set, values: Float32Array.from(values) });
 		},
 		trackerSmoothing: () => smoothing,
+		trackerSeconds: seconds,
 	};
 	return { plan, calls };
 }
@@ -213,18 +248,13 @@ describe("Tracking", () => {
 		tracking.stop();
 	});
 
-	test("a video or an image says it comes later, and makes no worker", () => {
-		const { tracking, workers, media } = setup();
-		const { plan } = fakePlan([
-			{ ...CAMERA, id: "v", source: "video:clip.mp4", kind: "video" },
-		]);
-		tracking.sync(plan);
-		expect(workers).toHaveLength(0);
+	test("a plan with only files, and cameras not wanted, leases no camera", () => {
+		const { tracking, media } = setup();
+		const { plan } = fakePlan([CAMERA, { ...VIDEO }]);
+		media.files.frames = 3;
+		tracking.sync(plan, { cameras: false });
 		expect(media.leases).toEqual([]);
-		expect(tracking.states[0]?.state).toEqual({
-			state: "failed",
-			message: "Tracking a video or an image comes later.",
-		});
+		expect(tracking.states.map((status) => status.source)).toEqual(["clip"]);
 		tracking.stop();
 	});
 
@@ -427,6 +457,270 @@ describe("Tracking", () => {
 		});
 		notify?.(undefined);
 		expect(tracking.states[0]?.state).toEqual({ state: "loading" });
+		tracking.stop();
+	});
+});
+
+/** Answers the frames a worker is sent, `limit` at a time at most, with a hand at `x(seconds)`. */
+async function pump(
+	worker: FakeWorker,
+	x: (seconds: number) => number,
+	limit = Number.POSITIVE_INFINITY,
+): Promise<void> {
+	const answered = new Set<number>();
+	for (let round = 0; round < 10_000 && answered.size < limit; round++) {
+		await settle();
+		const sent = worker.posted.filter(
+			(message): message is Extract<ToWorker, { op: "frame" }> => message.op === "frame",
+		);
+		const pending = sent.filter((message) => !answered.has(message.id));
+		if (pending.length === 0) return;
+		for (const message of pending) {
+			if (answered.size >= limit) return;
+			answered.add(message.id);
+			worker.emit(handResult(message.id, message.time, x(message.time / 1000)));
+		}
+	}
+}
+
+/** A worker is ready once the test says so, as the page's script says it is. */
+async function startWorker(workers: FakeWorker[], at = 0): Promise<FakeWorker> {
+	await settle();
+	const worker = workers[at];
+	if (!worker) throw new Error("no worker was made");
+	worker.emit({ op: "ready", gpu: false });
+	return worker;
+}
+
+describe("Tracking of files", () => {
+	test("a video is analysed once for the trackers that name it, and beforeFrame gives each frame's points", async () => {
+		const { tracking, workers, media } = setup();
+		media.files.frames = 6;
+		const seconds = (inputs: FrameInputs): TrackerFrame[] => [
+			{ seconds: inputs.time, smoothing: Number.NaN },
+			{ seconds: inputs.time, smoothing: Number.NaN },
+		];
+		const { plan, calls } = fakePlan([VIDEO, { ...VIDEO, id: "w" }], Number.NaN, seconds);
+		tracking.sync(plan);
+		const worker = await startWorker(workers, 0);
+		await pump(worker, () => 0.2);
+		await tracking.ready();
+		expect(workers).toHaveLength(1);
+		// Frame 3 starts at 0.1 seconds: a frame of 30 a second, the hand at x 0.2.
+		tracking.beforeFrame(plan, { time: 0.1, delta: 1 / 60, frame: 6 });
+		const right = calls.filter((call) => call.set === 2);
+		expect(right.map((call) => call.tracker).sort()).toEqual([0, 1]);
+		for (const call of right) expect(call.values[0]).toBeCloseTo(0.2, 5);
+		tracking.stop();
+	});
+
+	test("a frame not analysed yet isn't seen, and a finished file answers any second", async () => {
+		const { tracking, workers, media } = setup();
+		media.files.frames = 30;
+		const seconds = (inputs: FrameInputs): TrackerFrame[] => [
+			{ seconds: inputs.time, smoothing: Number.NaN },
+		];
+		const { plan, calls } = fakePlan([VIDEO], Number.NaN, seconds);
+		tracking.sync(plan);
+		const worker = await startWorker(workers, 0);
+		await pump(worker, () => 0.4, 3);
+		const seenAt = (time: number) => {
+			tracking.beforeFrame(plan, { time, delta: 1 / 60, frame: 0 });
+			return calls.filter((call) => call.set === 2).at(-1)?.values[0] ?? 0;
+		};
+		// Three frames are analysed (0 to 0.1 seconds): later times aren't seen yet.
+		expect(seenAt(0.05)).toBeCloseTo(0.4, 5);
+		expect(seenAt(0.5)).toBe(0);
+		await pump(worker, () => 0.4);
+		await tracking.ready();
+		expect(seenAt(0.5)).toBeCloseTo(0.4, 5);
+		tracking.stop();
+	});
+
+	test("a file that isn't there fails with its sentence, in ready and in the state", async () => {
+		const { tracking, media } = setup();
+		media.files.missing = true;
+		const { plan } = fakePlan([VIDEO]);
+		tracking.sync(plan);
+		await settle();
+		await expect(tracking.ready()).rejects.toThrow("clip has no file.");
+		expect(tracking.states[0]?.state).toEqual({
+			state: "failed",
+			message: "clip has no file.",
+			progress: 0,
+		});
+		tracking.stop();
+	});
+
+	test("an analysis kept after an undo is reused without analysing again", async () => {
+		const { tracking, workers, media } = setup();
+		media.files.frames = 3;
+		const { plan } = fakePlan([VIDEO]);
+		tracking.sync(plan);
+		const worker = await startWorker(workers, 0);
+		await pump(worker, () => 0.2);
+		await tracking.ready();
+		tracking.sync(fakePlan([]).plan);
+		tracking.sync(plan);
+		await tracking.ready();
+		expect(workers).toHaveLength(1);
+		tracking.stop();
+	});
+
+	test("a replaced file is analysed again, and the old analysis is kept", async () => {
+		const { tracking, workers, media } = setup();
+		media.files.frames = 3;
+		const { plan } = fakePlan([VIDEO]);
+		tracking.sync(plan);
+		const first = await startWorker(workers, 0);
+		await pump(first, () => 0.2);
+		await tracking.ready();
+		media.files.blob = new Blob(["second"]);
+		tracking.sync(plan);
+		await settle();
+		expect(workers).toHaveLength(2);
+		const second = await startWorker(workers, 1);
+		await pump(second, () => 0.3);
+		await tracking.ready();
+		expect(tracking.states[0]?.state).toEqual({
+			state: "running",
+			gpu: false,
+			progress: 1,
+		});
+		tracking.stop();
+	});
+
+	test("a new model starts its own analysis, and the old one is read until it is done", async () => {
+		const { tracking, workers, media } = setup();
+		media.files.frames = 6;
+		const seconds = (inputs: FrameInputs): TrackerFrame[] => [
+			{ seconds: inputs.time, smoothing: Number.NaN },
+		];
+		const { plan } = fakePlan([VIDEO], Number.NaN, seconds);
+		tracking.sync(plan);
+		const first = await startWorker(workers, 0);
+		await pump(first, () => 0.2);
+		await tracking.ready();
+		// A body is now read as well: a new analysis, whose body isn't analysed yet.
+		const more = { ...VIDEO, body: true, sets: [0, 1, 2] };
+		const edited = fakePlan([more], Number.NaN, seconds);
+		tracking.sync(edited.plan);
+		await settle();
+		expect(workers).toHaveLength(2);
+		tracking.beforeFrame(edited.plan, { time: 0.1, delta: 1 / 60, frame: 0 });
+		const right = edited.calls.filter((call) => call.set === 2).at(-1);
+		expect(right?.values[0]).toBeCloseTo(0.2, 5);
+		tracking.stop();
+	});
+
+	test("an image is analysed once, and its points are read at any time", async () => {
+		const { tracking, workers, media } = setup();
+		media.files.frames = 1;
+		const { plan, calls } = fakePlan([{ ...VIDEO, kind: "image" }]);
+		tracking.sync(plan);
+		const worker = await startWorker(workers, 0);
+		await pump(worker, () => 0.7);
+		await tracking.ready();
+		tracking.beforeFrame(plan, { time: 12, delta: 1 / 60, frame: 720 });
+		expect(calls.filter((call) => call.set === 2).at(-1)?.values[0]).toBeCloseTo(0.7, 5);
+		tracking.stop();
+	});
+
+	test("an analysis's progress asks for a draw at most each 100 ms, and once when it is done", async () => {
+		const { tracking, workers, media, changes, setNow } = setup();
+		media.files.frames = 6;
+		const { plan } = fakePlan([VIDEO]);
+		tracking.sync(plan);
+		const worker = await startWorker(workers, 0);
+		// The page's clock stands still: the pictures recorded in one tick ask for one draw.
+		await pump(worker, () => 0.2, 4);
+		await settle();
+		const during = changes();
+		expect(during).toBeLessThanOrEqual(2);
+		setNow(1000);
+		await pump(worker, () => 0.2);
+		await tracking.ready();
+		// Done asks for a draw whatever the clock says.
+		expect(changes()).toBeGreaterThan(during);
+		tracking.stop();
+	});
+
+	test("NaN seconds are the defaults: nothing seen", async () => {
+		const { tracking, workers, media } = setup();
+		media.files.frames = 3;
+		const { plan, calls } = fakePlan([VIDEO]);
+		tracking.sync(plan);
+		const worker = await startWorker(workers, 0);
+		await pump(worker, () => 0.2);
+		await tracking.ready();
+		tracking.beforeFrame(plan, { time: 0.1, delta: 1 / 60, frame: 0 });
+		const right = calls.filter((call) => call.set === 2).at(-1);
+		expect(right?.values[0]).toBe(0);
+		tracking.stop();
+	});
+
+	test("a file replaced is listed again by the next frame, without a sync", async () => {
+		const { tracking, workers, media } = setup();
+		media.files.frames = 3;
+		const { plan } = fakePlan([VIDEO]);
+		tracking.sync(plan);
+		const first = await startWorker(workers, 0);
+		await pump(first, () => 0.2);
+		await tracking.ready();
+		media.files.blob = new Blob(["second"]);
+		tracking.beforeFrame(plan, { time: 0, delta: 1 / 60, frame: 0 });
+		await settle();
+		expect(workers).toHaveLength(2);
+		tracking.stop();
+	});
+
+	test("a file that was missing is analysed by the next frame once it is there", async () => {
+		const { tracking, workers, media } = setup();
+		media.files.frames = 3;
+		media.files.missing = true;
+		const { plan } = fakePlan([VIDEO]);
+		tracking.sync(plan);
+		await settle();
+		expect(tracking.states[0]?.state).toMatchObject({ state: "failed" });
+		media.files.missing = false;
+		tracking.beforeFrame(plan, { time: 0, delta: 1 / 60, frame: 0 });
+		await settle();
+		expect(workers).toHaveLength(1);
+		const worker = await startWorker(workers, 0);
+		await pump(worker, () => 0.2);
+		await tracking.ready();
+		tracking.stop();
+	});
+
+	test("two plans taking turns each get their own seconds, though they share the analysis", async () => {
+		const { tracking, workers, media } = setup();
+		media.files.frames = 9;
+		const seconds = (inputs: FrameInputs): TrackerFrame[] => [
+			{ seconds: inputs.time, smoothing: Number.NaN },
+		];
+		// The hand's x is the picture's own time, so a read says which frame it gave.
+		const preview = fakePlan([{ ...VIDEO }], Number.NaN, seconds);
+		const exported = fakePlan([{ ...VIDEO }], Number.NaN, seconds);
+		tracking.sync(preview.plan);
+		const worker = await startWorker(workers, 0);
+		await pump(worker, (time) => time);
+		await tracking.ready();
+		const last = (calls: Call[]) => calls.filter((call) => call.set === 2).at(-1)?.values[0];
+		const at = (plan: TrackingPlan, time: number) => {
+			tracking.beforeFrame(plan, { time, delta: 1 / 60, frame: 0 });
+		};
+
+		at(preview.plan, 0.1);
+		expect(last(preview.calls)).toBeCloseTo(0.1, 5);
+		// The export's plan is new: it is given its own frame, then the preview's frame is given to it again.
+		at(exported.plan, 0.2);
+		expect(last(exported.calls)).toBeCloseTo(0.2, 5);
+		at(preview.plan, 0.2);
+		expect(last(preview.calls)).toBeCloseTo(0.2, 5);
+		at(exported.plan, 0.1);
+		expect(last(exported.calls)).toBeCloseTo(0.1, 5);
+		at(preview.plan, 0.1);
+		expect(last(preview.calls)).toBeCloseTo(0.1, 5);
 		tracking.stop();
 	});
 });

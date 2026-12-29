@@ -46,6 +46,9 @@ export type CommandMemory = {
 	readonly data: Uint8Array;
 };
 
+/** What a frame needs of a tracker: the seconds of its video the frame shows, and its smoothing. NaN where not given. */
+export type TrackerFrame = { seconds: number; smoothing: number };
+
 export type MediaInfo = { width: number; height: number; duration: number };
 
 /** A decoded sample of a video the host holds: its id, which it never gives another, and the video seconds it covers. */
@@ -152,6 +155,11 @@ export type PlayerCore = {
 	setTracking(tracker: number, person: number, set: number, values: Float32Array): void;
 	/** A tracker's smoothing, from 0 to 1, for the last frame recorded: NaN before the first. */
 	trackerSmoothing(tracker: number): number;
+	/**
+	 * Each tracker's video seconds and smoothing for a frame with `inputs`, in the order of `trackers`
+	 * (`TrackerFrame`). Records nothing.
+	 */
+	trackerSeconds(inputs: FrameInputs): readonly TrackerFrame[];
 	/** The live values, in the order of `liveNames`: NaN where the host has none, which is the default. */
 	setLive(values: Float64Array): void;
 	/** The live values the plan reads now, in the order of `liveNames`: what `setLive` gave, or the defaults. */
