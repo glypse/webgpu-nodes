@@ -231,7 +231,7 @@ export class Preview {
 	private compilation: Promise<void> = Promise.resolve();
 	/** The plan's key (see `GraphModel.planKey`): equal keys share a compiled program. */
 	private sourceKey = "";
-	private program: CompiledPlan | undefined;
+	private program = $state.raw<CompiledPlan | undefined>();
 	/** The code and textures of the newest plan asked for, compiled or not. */
 	private programCode: string | undefined;
 	/** Times the device was lost lately. */
@@ -998,6 +998,26 @@ export class Preview {
 	/** Whether the plan reads a camera, which the export has to ask the page's visitors for. */
 	readsCamera(): boolean {
 		return (this.program?.cameras.length ?? 0) > 0;
+	}
+
+	/** Whether the plan shown reads live values or a camera, which is what a recording keeps. */
+	readsLive(): boolean {
+		return (this.program?.liveNames.length ?? 0) > 0 || this.readsCamera();
+	}
+
+	/**
+	 * The names of the live values the recording `asset` holds. Throws for a damaged file, and
+	 * gives none when the file isn't there.
+	 */
+	async recordingNames(asset: string): Promise<string[]> {
+		const file = this.mediaFiles(asset);
+		if (!file) return [];
+		const inputs = new RecordedInputs(new Uint8Array(await file.arrayBuffer()));
+		try {
+			return [...inputs.names];
+		} finally {
+			inputs.free();
+		}
 	}
 
 	/**

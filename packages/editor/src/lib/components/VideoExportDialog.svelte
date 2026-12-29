@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { MAX_FPS } from "$core";
-	import { Button, Dialog, Progress, Scrubbable, ToggleGroup } from "$theme";
+	import { Button, Dialog, Progress, Scrubbable, Select, ToggleGroup } from "$theme";
+	import { untrack } from "svelte";
 
 	import {
 		encodeVideo,
 		frameCount,
+		recordingNotes,
 		VIDEO_FORMATS,
 		VIDEO_QUALITIES,
 		type VideoExport,
@@ -31,13 +33,33 @@
 	let error = $state<string | null>(null);
 	let abort: AbortController | undefined;
 
-	// Each opening starts from the project's frame rate.
+	// Each opening starts from the project's frame rate, and the recording the preview plays.
 	$effect(() => {
 		if (preview.exportDialogOpen) {
 			options.fps = graph.settings.timing.fps;
 			error = null;
+			untrack(() => {
+				pickInputs(preview.replaying?.asset ?? "default");
+			});
 		}
 	});
+
+	const recordings = $derived(graph.assets.filter((asset) => asset.kind === "recording"));
+	const picked = $derived(recordings.find((asset) => asset.id === options.recording));
+	// A recording that is gone (deleted, or undone) is no longer what the export draws with.
+	$effect(() => {
+		if (options.recording !== undefined && !picked) options.recording = undefined;
+	});
+	const notes = $derived(
+		options.recording === undefined ? undefined : recordingNotes(preview, options.recording),
+	);
+
+	function pickInputs(value: string) {
+		const asset = recordings.find((candidate) => candidate.id === value);
+		options.recording = asset?.id;
+		// The export is as long as the recording, which is what its values last.
+		if (asset) options.duration = asset.duration;
+	}
 
 	const size = $derived(preview.output.size);
 	const encoded = $derived(videoSize(size));
@@ -95,10 +117,17 @@
 					Encoders need even sizes, so the canvas ({size.width} × {size.height}) loses its
 					last row or column.
 				{/if}
-				{#if preview.exportDialogOpen && preview.readsCamera()}
+				{#if preview.exportDialogOpen && preview.readsCamera() && options.recording === undefined}
 					<span data-note="camera">
 						A Webcam shows the picture the camera has when the export starts in every
-						frame: video from the camera isn't recorded yet.
+						frame. To export its video, make a recording and choose it as the live
+						inputs.
+					</span>
+				{/if}
+				{#if notes?.picturesGone}
+					<span data-note="recording-pictures">
+						The recording's webcam pictures are gone (the page was reloaded), so a
+						Webcam shows nothing in its frames.
 					</span>
 				{/if}
 			</Dialog.Description>
@@ -132,6 +161,33 @@
 					{/each}
 				</ToggleGroup.Root>
 			</SettingField>
+
+			{#if recordings.length > 0}
+				<SettingField
+					label="Live inputs"
+					description="The values a recording made, in place of the live ones."
+				>
+					<Select.Root
+						type="single"
+						value={options.recording ?? "default"}
+						onValueChange={pickInputs}
+					>
+						<Select.Trigger class="w-full" aria-label="Live inputs">
+							{picked?.name ?? "Default values"}
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Item value="default" label="Default values">
+								Default values
+							</Select.Item>
+							{#each recordings as asset (asset.id)}
+								<Select.Item value={asset.id} label={asset.name}>
+									{asset.name}
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</SettingField>
+			{/if}
 
 			<SettingField
 				label="Range"

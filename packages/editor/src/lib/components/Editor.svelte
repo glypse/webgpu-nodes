@@ -7,6 +7,7 @@
 	import { getGraphManager } from "../graph-manager.svelte";
 	import { getPreferences } from "../preferences.svelte";
 	import { getPreview } from "../preview.svelte";
+	import { finishRecording, pickRecording } from "../recording-controls";
 	import ComponentExportDialog from "./ComponentExportDialog.svelte";
 	import LiveBridgeDialog from "./LiveBridgeDialog.svelte";
 	import NodeSheet from "./NodeSheet.svelte";
@@ -109,6 +110,18 @@
 		preview.setMediaFiles((id) => files.get(id));
 	});
 
+	// A recording that plays is taken out of the project by undo or by deleting it: the devices
+	// come back, as the recording's values are gone.
+	$effect(() => {
+		const playing = preview.replaying?.asset;
+		if (playing === undefined) return;
+		if (!graph.assets.some((asset) => asset.id === playing)) {
+			untrack(() => {
+				void pickRecording(preview, undefined);
+			});
+		}
+	});
+
 	// A recording's webcam pictures are only in memory, and go with its asset.
 	$effect(() => {
 		const ids = graph.assets.map((asset) => asset.id);
@@ -160,6 +173,12 @@
 
 	/** Keys acting on the whole editor, whichever area is under the pointer. */
 	function handleKeydown(event: KeyboardEvent) {
+		// Escape ends a recording wherever the focus is, a focused button included.
+		if (event.key === "Escape" && preview.recording) {
+			event.preventDefault();
+			void finishRecording(graph, preview);
+			return;
+		}
 		const target = event.target as HTMLElement | null;
 		// A focused control keeps its own keys (Space presses a button).
 		if (target?.closest("input, textarea, select, button, [contenteditable], [role=menuitem]"))

@@ -6,14 +6,40 @@
 	import MusicNoteIcon from "phosphor-svelte/lib/MusicNoteIcon";
 	import PlusIcon from "phosphor-svelte/lib/PlusIcon";
 	import RecordIcon from "phosphor-svelte/lib/RecordIcon";
+	import { untrack } from "svelte";
+	import { SvelteSet } from "svelte/reactivity";
 
 	import { getGraphManager } from "../graph-manager.svelte";
+	import { getPreview } from "../preview.svelte";
 	import { ASSET_DRAG_TYPE, MEDIA_ACCEPT, pickFiles } from "../utils";
 	import AreaHeader from "./AreaHeader.svelte";
 
 	let { areaId }: { areaId: string } = $props();
 
 	const graph = getGraphManager();
+	const preview = getPreview();
+
+	/** The names of the live values each recording holds, once read from its file. */
+	let holds = $state.raw<Record<string, string[]>>({});
+	const reading = new SvelteSet<string>();
+
+	// A recording's values are read from its file when it is first listed.
+	$effect(() => {
+		for (const asset of graph.assets) {
+			if (asset.kind !== "recording" || reading.has(asset.id)) continue;
+			if (untrack(() => asset.id in holds)) continue;
+			reading.add(asset.id);
+			const id = asset.id;
+			preview.recordingNames(id).then(
+				(names) => {
+					holds = { ...holds, [id]: names };
+				},
+				() => {
+					holds = { ...holds, [id]: [] };
+				},
+			);
+		}
+	});
 
 	/** The asset whose name is being edited, if any. */
 	let renaming = $state<string | null>(null);
@@ -25,6 +51,9 @@
 	const usages = $derived(graph.assetUsages());
 
 	function usedBy(asset: Asset): string {
+		// Nodes don't read recordings: the Timeline and the video export play them.
+		if (asset.kind === "recording")
+			return preview.replaying?.asset === asset.id ? "Playing" : "";
 		const count = usages.get(asset.id) ?? 0;
 		return count === 0
 			? "Unused"
@@ -66,10 +95,27 @@
 		return `${String(minutes)}:${String(rest).padStart(2, "0")}`;
 	}
 
+	/** What a recording holds, by the live values' first word (Cursor, Touch), and its Webcam pictures. */
+	function holdsOf(asset: Asset): string {
+		const labels: string[] = [];
+		for (const name of holds[asset.id] ?? []) {
+			const word = name.split(".")[0] ?? name;
+			const label = word.charAt(0).toUpperCase() + word.slice(1);
+			if (!labels.includes(label)) labels.push(label);
+		}
+		if (preview.pictures.has(asset.id)) labels.push("Webcam");
+		return labels.join(", ");
+	}
+
 	function details(asset: Asset): string {
 		const size = `${String(asset.width)} × ${String(asset.height)}`;
-		if (asset.kind === "audio" || asset.kind === "recording")
-			return formatDuration(asset.duration);
+		if (asset.kind === "recording") {
+			const held = holdsOf(asset);
+			return held
+				? `${formatDuration(asset.duration)} · ${held}`
+				: formatDuration(asset.duration);
+		}
+		if (asset.kind === "audio") return formatDuration(asset.duration);
 		return asset.kind === "video" ? `${size} · ${formatDuration(asset.duration)}` : size;
 	}
 
