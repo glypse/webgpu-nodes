@@ -32,11 +32,12 @@ import {
 	type Timing,
 	trackingBytes,
 	trackingModels,
+	trackingUrls,
 	trackName,
 	WebGl2Backend,
 	WebGpuBackend,
 } from "$runtime";
-import type { Tracking, TrackingStatus } from "$runtime/tracking";
+import type { PointTracks, Tracking, TrackingStatus } from "$runtime/tracking";
 import { createContext, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -170,7 +171,7 @@ export class Preview {
 	/** Why a camera the plan reads gives no picture: refused, not found, in use, an insecure page. */
 	cameraNotice = $state<PreviewError | null>(null);
 	/** The cameras the plan shown reads, open while it is shown. */
-	private cameras: { program: CompiledPlan; release: () => void } | undefined;
+	private cameras: { program: CompiledPlan; devices: string; release: () => void } | undefined;
 	/** Why body tracking is loading or has stopped, when it says so: the page's own notice. */
 	trackingNotice = $state<PreviewError | null>(null);
 	/** An asset's name, as the project shows it, for the notices that name one (its id by default). */
@@ -1051,7 +1052,7 @@ export class Preview {
 
 	/** Whether the plan reads a camera, which the export has to ask the page's visitors for. */
 	readsCamera(): boolean {
-		return (this.program?.cameras.length ?? 0) > 0;
+		return (this.program?.drawnCameras.length ?? 0) > 0;
 	}
 
 	/** Whether the plan shown reads live values, a camera or a tracker, which is what a recording keeps. */
@@ -1064,6 +1065,11 @@ export class Preview {
 	/** Whether the plan shown has a camera's body tracking, which an export's note names with the Webcam. */
 	readsTracking(): boolean {
 		return this.program?.trackers.some((tracker) => tracker.kind === "camera") ?? false;
+	}
+
+	/** The trackers the plan shown lists: a camera's, and a video's or an image's points. */
+	get trackers(): CompiledPlan["trackers"] {
+		return this.program?.trackers ?? [];
 	}
 
 	/**
@@ -1092,30 +1098,40 @@ export class Preview {
 		if (this.trackingStarting === renderer) return;
 		this.stopTracking();
 		this.trackingStarting = renderer;
-		this.trackingMade = import("$runtime/tracking").then(({ Tracking: TrackingClass }) => {
-			// A stop, or another renderer, since the import began: this one is not wanted.
-			if (this.trackingStarting !== renderer || this.destroyed) return;
-			this.trackingStarting = undefined;
-			const base = import.meta.env.BASE_URL;
-			this.tracking = {
-				instance: new TrackingClass({
-					media: renderer.media,
-					base: `${base}tracking`,
-					workerUrl: `${base}tracking/worker.js`,
-					changed: () => {
-						this.refreshTrackingNotice();
-						this.player.invalidate();
-					},
-					listen: (tracker, person, set, values) => {
-						this.recorder?.values.track(trackName(tracker, person, set), values);
-					},
-				}),
-				trackers: [],
-				renderer,
-				cameras: true,
-			};
-			this.syncTracking(this.program);
-		});
+		this.trackingMade = import("$runtime/tracking").then(
+			({ Tracking: TrackingClass, Analysis }) => {
+				// A stop, or another renderer, since the import began: this one is not wanted.
+				if (this.trackingStarting !== renderer || this.destroyed) return;
+				this.trackingStarting = undefined;
+				const base = import.meta.env.BASE_URL;
+				this.tracking = {
+					instance: new TrackingClass({
+						media: renderer.media,
+						urls: trackingUrls(`${base}tracking`),
+						changed: () => {
+							this.refreshTrackingNotice();
+							this.player.invalidate();
+						},
+						points: (file) => new Analysis({ media: renderer.media, ...file }),
+						listen: (tracker, person, set, values) => {
+							this.recorder?.values.track(trackName(tracker, person, set), values);
+						},
+					}),
+					trackers: [],
+					renderer,
+					cameras: true,
+				};
+				this.syncTracking(this.program);
+			},
+		);
+	}
+
+	/**
+	 * The analysed points of the file the plan shown lists for `tracker`'s picture and models, once
+	 * `filesReady` has resolved; undefined when there is none. An export writes them.
+	 */
+	trackingPoints(tracker: Parameters<Tracking["pointsOf"]>[0]): PointTracks | undefined {
+		return this.tracking?.instance.pointsOf(tracker);
 	}
 
 	/**
@@ -1254,13 +1270,24 @@ export class Preview {
 	private syncCameras(shown: CompiledPlan | undefined) {
 		// A recording's pictures stand in for the cameras, which stay closed meanwhile.
 		const program = this.replay ? undefined : shown;
-		if (this.cameras?.program === program) return;
+		// A plan is updated in place, and its cameras can change with it: the devices are compared too.
+		const cameras = program?.cameras ?? [];
+		const devices = JSON.stringify(cameras);
+		const current = this.cameras;
+		if (
+			current
+				? current.program === program && current.devices === devices
+				: cameras.length === 0
+		) {
+			return;
+		}
 		const previous = this.cameras;
 		this.cameras = undefined;
 		this.cameraNotice = null;
-		if (program && program.cameras.length > 0) {
+		if (program && cameras.length > 0) {
 			this.cameras = {
 				program,
+				devices,
 				release: program.useCameras((notice) => {
 					this.cameraNotice = notice
 						? { title: notice.title, message: notice.message }

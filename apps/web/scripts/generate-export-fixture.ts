@@ -21,6 +21,9 @@ const exported = await model.exportProject({
 	mode: "npm",
 	framework: null,
 });
+if (exported.tracking !== null) {
+	throw new Error("The fixture export tracks something, and its points need the editor.");
+}
 model.dispose();
 
 await Bun.$`rm -rf ${OUT} && mkdir -p ${OUT}`;

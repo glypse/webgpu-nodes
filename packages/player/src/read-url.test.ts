@@ -57,7 +57,7 @@ describe("readUrl", () => {
 			() => "read",
 			(error: unknown) => (error instanceof Error ? error.message : ""),
 		);
-		expect(outcome).toBe("Fetching https://example.test/project.bin: HTTP 404");
+		expect(outcome).toBe("https://example.test/project.bin isn't served (HTTP 404).");
 		expect(requested).toEqual(["https://example.test/project.bin"]);
 	});
 });

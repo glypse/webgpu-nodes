@@ -7,9 +7,18 @@
  * an http address takes no policy at all: MediaPipe's usage metrics would then reach Google. A
  * worker made from a blob address takes the policy of the page that made it, so the script can
  * only reach what the page can. A blob worker can't resolve relative addresses, so the addresses
- * it is given are absolute.
+ * it is given are absolute. A page whose policy refuses blob workers reports the refusal as an error
+ * before the worker is ready: the script's own address is tried then, on the page's origin only.
  */
-import type { FailureKind, FromWorker, ToWorker, TrackingResult, TrackingSetup } from "./messages";
+import { modelAddress, trackingModels } from "./files";
+import type {
+	FailureKind,
+	FromWorker,
+	ToWorker,
+	TrackingResult,
+	TrackingSetup,
+	TrackingUrls,
+} from "./messages";
 
 /** A picture `process` was given, waiting for the worker, or sent and waiting for its answer. */
 type Job = {
@@ -21,8 +30,6 @@ type Job = {
 };
 
 export type TrackerOptions = TrackingSetup & {
-	/** Where the worker script is served, e.g. `/tracking/worker.js`, relative to the page. */
-	workerUrl: string;
 	/** Fetches the script's text. Defaults to `fetch`. */
 	loadScript?: (url: string) => Promise<string>;
 	/**
@@ -34,23 +41,44 @@ export type TrackerOptions = TrackingSetup & {
 
 const CLOSED = "The tracker was closed.";
 
+/**
+ * What stopped tracking, for a host to name: the browser's WebAssembly (`wasm`), the worker
+ * (`worker`: the page's policy refused it, or it stopped), the tracking files (`files`), the points
+ * a file's points come from (`points`), the browser's memory (`memory`), or anything else.
+ */
+export type TrackingFault = "wasm" | "worker" | "files" | "points" | "memory" | "other";
+
 export type TrackerState =
 	| { state: "loading" }
 	| { state: "running"; gpu: boolean }
-	| { state: "failed"; message: string };
+	| { state: "failed"; message: string; fault: TrackingFault };
 
 const FAILURES: Record<FailureKind, (detail: string) => string> = {
 	wasm: () =>
 		"The browser refused to run tracking's WebAssembly. The page's policy must allow 'wasm-unsafe-eval' in script-src.",
 	file: () =>
-		"A tracking file couldn't be loaded. Reload the page; if it stays this way, the site is missing its tracking files.",
+		"A tracking file couldn't be loaded: it is missing at its address, or that server doesn't let this page read it. Reload the page to try again.",
 	memory: () =>
 		"The browser ran out of memory for tracking. Close other tabs, or track with fewer models.",
 	other: (detail) => `Tracking stopped: ${detail}`,
 };
 
+/** Whether an address is on the page's origin: a worker from it can be started where the page is. */
+function sameOrigin(address: string): boolean {
+	const page = (globalThis as { location?: { href: string } }).location;
+	return page !== undefined && new URL(address, page.href).origin === new URL(page.href).origin;
+}
+
+/** The fault each failure the worker reports is. */
+const FAULTS: Record<FailureKind, TrackingFault> = {
+	wasm: "wasm",
+	file: "files",
+	memory: "memory",
+	other: "other",
+};
+
 const NO_WORKER =
-	"This page's policy doesn't allow the tracking worker. Its worker-src must allow the site's own files.";
+	"This page's policy doesn't allow the tracking worker. Its worker-src (or script-src) must allow blob:, which is how the worker is started.";
 const WORKER_STOPPED =
 	"The tracking worker stopped, and tracking ends with it. Reload the page to start it again.";
 
@@ -58,6 +86,26 @@ const WORKER_STOPPED =
 function absolute(address: string): string {
 	const page = (globalThis as { location?: { href: string } }).location;
 	return page === undefined ? address : new URL(address, page.href).href;
+}
+
+/** Every address of the tracking files, absolute. */
+function absoluteUrls(urls: TrackingUrls): TrackingUrls {
+	return {
+		worker: absolute(urls.worker),
+		loader: absolute(urls.loader),
+		binary: absolute(urls.binary),
+		hands: urls.hands === undefined ? undefined : absolute(urls.hands),
+		body:
+			urls.body === undefined
+				? undefined
+				: {
+						lite: urls.body.lite === undefined ? undefined : absolute(urls.body.lite),
+						full: urls.body.full === undefined ? undefined : absolute(urls.body.full),
+						heavy:
+							urls.body.heavy === undefined ? undefined : absolute(urls.body.heavy),
+					},
+		face: urls.face === undefined ? undefined : absolute(urls.face),
+	};
 }
 
 async function fetchScript(url: string): Promise<string> {
@@ -93,6 +141,11 @@ export class Tracker {
 	) {
 		if (!options.hands && !options.body && !options.face) {
 			throw new Error("Choose at least one model to track with.");
+		}
+		for (const model of trackingModels(options)) {
+			if (modelAddress(options.urls, model) === undefined) {
+				throw new Error(`The ${model} model is on, but its tracking address is missing.`);
+			}
 		}
 		this.#options = options;
 		this.#onResult = onResult;
@@ -181,24 +234,40 @@ export class Tracker {
 
 	/** Fetches the script and runs it as a worker. Nothing is made once `close` or a failure has come. */
 	async #load(): Promise<void> {
-		const url = absolute(this.#options.workerUrl);
+		const url = absolute(this.#options.urls.worker);
 		let script: string;
 		try {
 			script = await (this.#options.loadScript ?? fetchScript)(url);
 		} catch {
-			this.#fail(FAILURES.file(url));
+			this.#fail(FAILURES.file(url), "files");
 			return;
 		}
 		if (this.#closed || this.#failed) return;
-		const blob = URL.createObjectURL(new Blob([script], { type: "text/javascript" }));
-		this.#blob = blob;
+		this.#blob = URL.createObjectURL(new Blob([script], { type: "text/javascript" }));
+		this.#run(this.#blob, sameOrigin(url));
+	}
+
+	/**
+	 * Starts the worker from `address` and sends it its setup. A worker that errors before it is
+	 * ready was refused by the page's policy, which doesn't allow a blob worker (Chrome reports the
+	 * refusal as an error event; a browser may also throw). When the script's own address is the
+	 * page's origin, the worker is started from it instead, once: the worker's guard applies to
+	 * either, and a worker from the own address takes no policy. Another origin has no fallback.
+	 */
+	#run(address: string, fallback: boolean): void {
+		const refused = () => {
+			this.#worker = undefined;
+			this.#revoke();
+			if (fallback) this.#run(absolute(this.#options.urls.worker), false);
+			else this.#fail(NO_WORKER, "worker");
+		};
 		let worker: Worker;
 		try {
 			worker = this.#options.createWorker
-				? this.#options.createWorker(blob)
-				: new Worker(blob);
+				? this.#options.createWorker(address)
+				: new Worker(address);
 		} catch {
-			this.#fail(NO_WORKER);
+			refused();
 			return;
 		}
 		worker.addEventListener("message", (event: MessageEvent<FromWorker>) => {
@@ -206,13 +275,19 @@ export class Tracker {
 			this.#receive(event.data);
 		});
 		worker.addEventListener("error", () => {
-			this.#fail(WORKER_STOPPED);
+			if (this.#closed || this.#failed || this.#worker !== worker) return;
+			if (this.#ready) {
+				this.#fail(WORKER_STOPPED, "worker");
+				return;
+			}
+			worker.terminate();
+			refused();
 		});
 		this.#worker = worker;
 		const { hands, body, face, quality, people, gpu } = this.#options;
 		const init: ToWorker = {
 			op: "init",
-			base: absolute(this.#options.base),
+			urls: absoluteUrls(this.#options.urls),
 			hands,
 			body,
 			face,
@@ -238,7 +313,7 @@ export class Tracker {
 				for (const job of this.#waiting.splice(0)) this.#send(job);
 				return;
 			case "failed":
-				this.#fail(FAILURES[message.kind](message.message));
+				this.#fail(FAILURES[message.kind](message.message), FAULTS[message.kind]);
 				return;
 			case "result": {
 				const job = this.#sent.get(message.id);
@@ -278,7 +353,7 @@ export class Tracker {
 		}
 	}
 
-	#fail(message: string): void {
+	#fail(message: string, fault: TrackingFault): void {
 		if (this.#closed || this.#failed) return;
 		this.#failed = true;
 		this.#failure = message;
@@ -287,7 +362,7 @@ export class Tracker {
 		worker?.terminate();
 		this.#revoke();
 		this.#refuse(new Error(message));
-		this.#report({ state: "failed", message });
+		this.#report({ state: "failed", message, fault });
 	}
 
 	/** Rejects every picture still waiting for the worker, or sent to it, and closes the pictures not sent. */

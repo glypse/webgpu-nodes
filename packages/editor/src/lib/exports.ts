@@ -8,6 +8,7 @@ import {
 	inlinePlayerFiles,
 	type Size,
 } from "$runtime";
+import type * as TrackingApi from "$runtime/tracking";
 import {
 	BufferTarget,
 	getFirstEncodableVideoCodec,
@@ -269,14 +270,76 @@ export function exportProblem(model: GraphModel, options: ExportOptions): string
 
 const ENCODER = new TextEncoder();
 
+/** The site's body tracking folder, beside the page (`apps/web/static/tracking`). */
+function trackingAddress(path: string): string {
+	return `${import.meta.env.BASE_URL}tracking/${path}`;
+}
+
+/** Fetches a file of the site's tracking folder, which must be served. */
+async function fetchTrackingFile(path: string): Promise<Uint8Array<ArrayBuffer>> {
+	const response = await fetch(trackingAddress(path));
+	if (!response.ok) {
+		throw new Error(
+			`The tracking file ${path} isn't served (HTTP ${String(response.status)}), so the component can't track.`,
+		);
+	}
+	return new Uint8Array(await response.arrayBuffer());
+}
+
+async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+	return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /**
- * The zip of a component export: its files, the files of its assets under `assets/`, and for an
- * inline export the player under `player/`, the same paths the element imports.
+ * The files a camera tracker runs, under `tracking/`: the worker, MediaPipe's runtime and the
+ * models the export uses (each checked against its size and SHA-256), the licences and the README.
+ */
+async function cameraEntries(
+	models: readonly string[],
+	tracking: typeof TrackingApi,
+): Promise<[string, Uint8Array][]> {
+	const used = models.map((name) => {
+		if (!tracking.isTrackingModel(name)) {
+			throw new Error(`The export lists the model ${name}, which the tracking doesn't have.`);
+		}
+		return name;
+	});
+	const files = await Promise.all(
+		tracking.trackingFiles(used).map(async (file): Promise<[string, Uint8Array]> => {
+			const bytes = await fetchTrackingFile(file.path);
+			tracking.verifyTrackingFile(file, {
+				bytes: bytes.byteLength,
+				sha256: await sha256Hex(bytes),
+			});
+			return [`tracking/${file.path}`, bytes];
+		}),
+	);
+	const licences = await Promise.all(
+		["LICENSE", "NOTICE", "MODELS.txt"].map(async (name): Promise<[string, Uint8Array]> => [
+			`tracking/licenses/${name}`,
+			await fetchTrackingFile(`licenses/${name}`),
+		]),
+	);
+	return [
+		["tracking/worker.js", await fetchTrackingFile("worker.js")],
+		...files,
+		...licences,
+		["tracking/README.md", ENCODER.encode(tracking.trackingReadme(used))],
+	];
+}
+
+/**
+ * The zip of a component export: its files, the files of its assets under `assets/`, the points
+ * of its file trackers and, for a camera tracker, the tracking under `tracking/`, and for an
+ * inline export the player under `player/`, the same paths the element imports. The points are
+ * those of the plan shown, so the preview must be analysed (`filesReady`) before they are written.
  */
 export async function componentZip(
 	model: GraphModel,
 	options: ExportOptions,
 	assetFile: (id: string) => Blob | undefined,
+	preview: Preview,
 ): Promise<Uint8Array<ArrayBuffer>> {
 	const exported = await model.exportProject(options);
 	const entries: [string, Uint8Array][] = exported.files.map((file) => [
@@ -287,6 +350,30 @@ export async function componentZip(
 		const blob = assetFile(asset.id);
 		if (!blob) throw new Error(`The asset ${asset.file} has no file to export.`);
 		entries.push([`assets/${asset.file}`, new Uint8Array(await blob.arrayBuffer())]);
+	}
+	if (exported.tracking) {
+		await preview.filesReady();
+		const tracking = await import("$runtime/tracking");
+		for (const points of exported.tracking.points) {
+			const tracks = preview.trackingPoints(points);
+			if (!tracks) {
+				throw new Error(
+					`The points of ${points.source} aren't analysed, so they can't be exported.`,
+				);
+			}
+			const sets = points.sets.map((name) => {
+				if (!tracking.isTrackingSet(name)) {
+					throw new Error(
+						`The export lists the set ${name}, which the tracking doesn't have.`,
+					);
+				}
+				return name;
+			});
+			entries.push([points.file, await tracks.encode(sets)]);
+		}
+		if (exported.tracking.models.length > 0) {
+			entries.push(...(await cameraEntries(exported.tracking.models, tracking)));
+		}
 	}
 	if (exported.player) {
 		const response = await fetch(`${INLINE_PLAYER_URL}manifest.json`);

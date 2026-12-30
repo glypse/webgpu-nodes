@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 import { GraphModel, type GraphProject } from "$core";
 
+import { refuseTracking } from "./export-element";
 import { absorbFirstReload, chromeBackend, evaluateJson } from "./harness";
 
 const ROOT = join(import.meta.dir, "../../..");
@@ -84,6 +85,7 @@ export async function serveExportPage(): Promise<{ origin: string; stop: () => P
 		mode: "npm",
 		framework: null,
 	});
+	refuseTracking(exported);
 	model.dispose();
 	const wasm = await Bun.file(PLAYER_WASM).bytes();
 	const dir = await mkdtemp(join(tmpdir(), "element-page-"));
@@ -206,12 +208,15 @@ export async function readCanvas(view: Bun.WebView): Promise<Pixels | null> {
  * A WebGPU canvas that wasn't drawn in the frame reads back blank, though the screen still shows
  * its last picture, so a still is checked here rather than with `readCanvas`.
  */
-export async function screenCentre(view: Bun.WebView): Promise<number[] | null> {
+export async function screenCentre(
+	view: Bun.WebView,
+	tag = "root-interface",
+): Promise<number[] | null> {
 	const png = await view.screenshot({ encoding: "base64" });
 	return evaluateJson<number[] | null>(
 		view,
 		`JSON.stringify(await (async () => {
-			const canvas = document.querySelector("root-interface").shadowRoot.querySelector("canvas");
+			const canvas = document.querySelector(${JSON.stringify(tag)}).shadowRoot.querySelector("canvas");
 			if (!canvas.width) return null;
 			const rect = canvas.getBoundingClientRect();
 			const bytes = Uint8Array.fromBase64(${JSON.stringify(png)});

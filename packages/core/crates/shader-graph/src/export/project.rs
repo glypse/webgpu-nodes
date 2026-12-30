@@ -211,14 +211,22 @@ pub struct ExportMeta {
     color_space: ColorSpace,
 }
 
+/// The export's `project.bin`, and the plan's trackers as the file names them: their ids are renamed
+/// with the rest of the plan, their sources are the project's asset ids.
 pub(super) fn file(
     project: &GraphProject,
     plan: &RenderPlan,
     props: &PropsSchema,
     renderers: &[Renderer],
     assets: &[AssetFileName],
-) -> Result<Vec<u8>, ExportError> {
+) -> Result<(Vec<u8>, Vec<player_plan::Tracker>), ExportError> {
     let (player_plan, program) = to_player_plan(plan)?;
+    // The sources are the project's own ids: the export renames them with the rest of the plan.
+    let project_sources: Vec<String> = player_plan
+        .trackers
+        .iter()
+        .map(|t| t.source.clone())
+        .collect();
     let mut plan_value = serde_json::to_value(&(player_plan, program))?;
     let mut render = render_section(
         plan,
@@ -257,6 +265,10 @@ pub(super) fn file(
 
     let (player_plan, program): (player_plan::Plan, frame_ir::Program) =
         serde_json::from_value(plan_value)?;
+    let mut trackers = player_plan.trackers.clone();
+    for (tracker, source) in trackers.iter_mut().zip(project_sources) {
+        tracker.source = source;
+    }
     let plan_bytes = postcard::to_allocvec(&(player_plan, program))?;
     let render_bytes = serde_json::to_vec(&render)?;
     let meta_bytes = serde_json::to_vec(&meta)?;
@@ -265,5 +277,5 @@ pub(super) fn file(
         (RENDER, &render_bytes),
         (META, &meta_bytes),
     ]);
-    Ok(minify::compress(&container))
+    Ok((minify::compress(&container), trackers))
 }

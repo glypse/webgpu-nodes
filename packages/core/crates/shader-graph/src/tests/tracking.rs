@@ -744,3 +744,229 @@ fn a_linked_time_through_arithmetic_gives_the_tracker_its_seconds() {
     scaled.link((&scale, "result"), (&vid, "time"));
     assert_near(&tracker_seconds_of(&mut scaled, &times), &[0.2, 0.4]);
 }
+
+/// The export of `g`'s project: the element's text, and the export itself.
+fn export_of(g: &TestGraph) -> Result<crate::export::Export, crate::export::ExportError> {
+    use crate::export::{ExportMode, ExportOptions, Language, Renderer};
+    g.model.export_project(&ExportOptions {
+        tag: "tracked-shader".to_owned(),
+        renderers: vec![Renderer::Webgpu],
+        language: Language::Typescript,
+        mode: ExportMode::Npm,
+        framework: None,
+        touch: None,
+    })
+}
+
+fn element_of(export: &crate::export::Export) -> String {
+    use crate::export::ExportContents;
+    let file = export
+        .files
+        .iter()
+        .find(|f| f.path == "tracked-shader.ts")
+        .expect("the element is written");
+    match &file.contents {
+        ExportContents::Text { text } => text.clone(),
+        ExportContents::Base64 { .. } => panic!("the element is text"),
+    }
+}
+
+#[test]
+fn a_camera_with_hands_carries_the_hands_model_and_no_points() {
+    let (mut g, _, bt) = rig();
+    point(&mut g, &bt, "righthand_indextip", "position");
+    let export = export_of(&g).expect("exports");
+    let tracking = export.tracking.clone().expect("a tracker is carried");
+    assert_eq!(tracking.models, ["hands"]);
+    assert!(tracking.points.is_empty());
+    let element = element_of(&export);
+    assert!(element.contains("static override readonly trackingUrls = {"));
+    assert!(element.contains("worker: new URL(\"./tracking/worker.js\", import.meta.url).href"));
+    assert!(element.contains("hands: new URL(\"./tracking/models/hand_landmarker.task\""));
+    assert!(!element.contains("pointUrls"), "{element}");
+}
+
+#[test]
+fn a_camera_with_a_heavy_body_and_a_face_names_each_model_once() {
+    let (mut g, _, bt) = rig();
+    g.model.set_setting(&bt, "body", "on");
+    g.model.set_setting(&bt, "quality", "heavy");
+    g.model.set_setting(&bt, "face", "on");
+    point(&mut g, &bt, "body_nose", "position");
+    let expression = reader(
+        &mut g,
+        &bt,
+        "face_expression",
+        ("expression", "jaw_open"),
+        "amount",
+    );
+    let _ = expression;
+    let export = export_of(&g).expect("exports");
+    let tracking = export.tracking.clone().expect("a tracker is carried");
+    assert_eq!(tracking.models, ["body-heavy", "face"]);
+    let element = element_of(&export);
+    assert!(
+        element.contains("body: { heavy: new URL(\"./tracking/models/pose_landmarker_heavy.task\"")
+    );
+    assert!(element.contains("face: new URL(\"./tracking/models/face_landmarker.task\""));
+    assert!(!element.contains("hands:"), "hands are off: {element}");
+}
+
+#[test]
+fn a_video_carries_its_points_file_and_no_model() {
+    let mut g = TestGraph::new();
+    let vid = video_node(&mut g);
+    let bt = tracking_of(&mut g, &vid);
+    point(&mut g, &bt, "body_nose", "position");
+    let export = export_of(&g).expect("exports");
+    let tracking = export.tracking.clone().expect("a tracker is carried");
+    assert!(tracking.models.is_empty());
+    assert_eq!(tracking.points.len(), 1);
+    let points = &tracking.points[0];
+    assert_eq!(
+        (points.file.as_str(), points.source.as_str(), points.body),
+        ("points/0.points", "v1", true)
+    );
+    assert_eq!(points.sets, ["body"]);
+    let element = element_of(&export);
+    assert!(element.contains("static override readonly pointUrls = {"));
+    assert!(element.contains("new URL(\"./points/0.points\", import.meta.url).href"));
+    assert!(!element.contains("trackingUrls"), "{element}");
+}
+
+#[test]
+fn an_image_carries_its_points_file() {
+    let mut g = TestGraph::new();
+    g.model.add_asset(super::assets::image());
+    let img = g.add("image");
+    g.model.set_node_asset(&img, Some("a1"));
+    let bt = tracking_of(&mut g, &img);
+    point(&mut g, &bt, "body_nose", "position");
+    let export = export_of(&g).expect("exports");
+    let tracking = export.tracking.clone().expect("a tracker is carried");
+    assert_eq!(tracking.points.len(), 1);
+    assert_eq!(tracking.points[0].source, "a1");
+    assert!(tracking.models.is_empty());
+}
+
+#[test]
+fn two_videos_of_one_file_share_one_points_file() {
+    let mut g = TestGraph::new();
+    let (a, b) = (video_node(&mut g), video_node(&mut g));
+    let (bt_a, bt_b) = (tracking_of(&mut g, &a), tracking_of(&mut g, &b));
+    point(&mut g, &bt_a, "body_nose", "position");
+    point(&mut g, &bt_b, "body_nose", "position");
+    let export = export_of(&g).expect("exports");
+    let tracking = export.tracking.clone().expect("a tracker is carried");
+    assert_eq!(tracking.points.len(), 1, "{:?}", tracking.points);
+    let element = element_of(&export);
+    let entries = element.matches("./points/0.points").count();
+    assert_eq!(entries, 2, "each tracker names the file: {element}");
+}
+
+#[test]
+fn a_camera_and_a_video_carry_both() {
+    let (mut g, _, bt) = rig();
+    point(&mut g, &bt, "righthand_indextip", "position");
+    let vid = video_node(&mut g);
+    let video_bt = tracking_of(&mut g, &vid);
+    point(&mut g, &video_bt, "body_nose", "position");
+    let export = export_of(&g).expect("exports");
+    let tracking = export.tracking.clone().expect("a tracker is carried");
+    assert_eq!(tracking.models, ["hands"]);
+    assert_eq!(tracking.points.len(), 1);
+    let element = element_of(&export);
+    assert!(element.contains("trackingUrls") && element.contains("pointUrls"));
+}
+
+#[test]
+fn a_plan_without_a_tracker_carries_none() {
+    let g = TestGraph::new();
+    let export = export_of(&g).expect("exports");
+    assert!(export.tracking.is_none());
+    let element = element_of(&export);
+    assert!(!element.contains("trackingUrls") && !element.contains("pointUrls"));
+    assert!(
+        export
+            .files
+            .iter()
+            .all(|f| !f.path.starts_with("tracking/"))
+    );
+}
+
+#[test]
+fn body_points_are_refused_by_the_webgl2_and_component_targets_with_their_node() {
+    use crate::compatibility::Target;
+    use crate::export::ExportError;
+    let (mut g, _, bt) = rig();
+    g.model.set_setting(&bt, "body", "on");
+    let points = g.add("body_points");
+    g.link((&bt, "tracking"), (&points, "tracking"));
+    g.model.set_setting(&points, "set", "body");
+    let read = g.add("read-buffer");
+    g.link((&points, "points"), (&read, "buffer"));
+    let out = g.output();
+    g.link((&read, "value"), (&out, "color"));
+    // The export names the component's refusal; WebGL 2 is checked only when it is chosen.
+    let Err(ExportError::Incompatible(found)) = export_of(&g) else {
+        panic!("a Body Points export is refused");
+    };
+    let refused = |found: &[crate::compatibility::Incompatibility], target: Target| {
+        found
+            .iter()
+            .any(|i| i.target == target && i.nodes.iter().any(|n| n.node == points))
+    };
+    assert!(refused(&found, Target::Component), "{found:?}");
+    let all = crate::compatibility::of_plan(&g.program().plan);
+    for target in [Target::WebGl2, Target::Component] {
+        assert!(refused(&all, target), "{target:?}: {all:?}");
+    }
+}
+
+/// A Video drawn into the output: its texture sampled at a uv, added up into the output as the
+/// readers of a tracker are, so a point read after it stays in the plan.
+fn drawn(g: &mut TestGraph, picture: &str) {
+    let read = g.add("sample-texture");
+    let uv = g.add("uv");
+    let sum = g.add("add");
+    let out = g.output();
+    g.link((&uv, "uv"), (&read, "uv"));
+    g.link((picture, "texture"), (&read, "texture"));
+    g.link((&read, "color"), (&sum, "operands"));
+    g.link((&sum, "result"), (&out, "color"));
+}
+
+#[test]
+fn a_video_only_trackers_read_is_no_asset_of_the_export() {
+    let mut g = TestGraph::new();
+    let vid = video_node(&mut g);
+    let bt = tracking_of(&mut g, &vid);
+    point(&mut g, &bt, "body_nose", "position");
+    let export = export_of(&g).expect("exports");
+    assert!(export.assets.is_empty(), "{:?}", export.assets);
+    let tracking = export.tracking.clone().expect("a tracker is carried");
+    assert_eq!(tracking.points.len(), 1);
+    assert_eq!(tracking.points[0].source, "v1");
+}
+
+#[test]
+fn a_video_some_pass_draws_is_an_asset_of_the_export_as_well_as_tracked() {
+    let mut g = TestGraph::new();
+    let vid = video_node(&mut g);
+    drawn(&mut g, &vid);
+    let bt = tracking_of(&mut g, &vid);
+    point(&mut g, &bt, "body_nose", "position");
+    let export = export_of(&g).expect("exports");
+    assert_eq!(
+        export
+            .assets
+            .iter()
+            .map(|a| a.id.as_str())
+            .collect::<Vec<_>>(),
+        ["v1"]
+    );
+    assert_eq!(
+        export.tracking.expect("a tracker is carried").points.len(),
+        1
+    );
+}

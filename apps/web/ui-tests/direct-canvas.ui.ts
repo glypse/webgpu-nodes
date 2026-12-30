@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { GraphModel, type GraphProject } from "$core";
 
+import { refuseTracking } from "./export-element";
 import { probeWebGpu } from "./export-page";
 import { absorbFirstReload, chromeBackend, evaluateJson } from "./harness";
 
@@ -46,6 +47,7 @@ async function exportsOf(names: readonly string[]): Promise<Map<string, Uint8Arr
 			mode: "npm",
 			framework: null,
 		});
+		refuseTracking(exported);
 		model.dispose();
 		const file = exported.files.find((f) => f.path === "project.bin");
 		if (!file || typeof file.contents === "string")

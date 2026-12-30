@@ -2930,6 +2930,17 @@
 						}
 					],
 					"description": "The player an inline export carries; `None` for npm, which imports the player's package."
+				},
+				"tracking": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ExportTracking"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "The tracking the export carries; `None` when the plan has no tracker."
 				}
 			},
 			"required": ["files", "assets"]
@@ -3041,6 +3052,84 @@
 		"Renderer": {
 			"type": "string",
 			"enum": ["webgpu", "webgl2"]
+		},
+		"ExportTracking": {
+			"type": "object",
+			"properties": {
+				"models": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"description": "The models the camera trackers run, as `TrackingModel` names them: `hands`, `face`,\n`body-lite`, `body-full` or `body-heavy`. Empty without a camera tracker."
+				},
+				"points": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ExportPoints"
+					},
+					"description": "The points files to write: one for each picture, models, quality, people and processor."
+				}
+			},
+			"required": ["models", "points"],
+			"description": "The tracking an export carries, when its plan has a tracker."
+		},
+		"ExportPoints": {
+			"type": "object",
+			"properties": {
+				"file": {
+					"type": "string",
+					"description": "The file's path in the export, such as `points/0.points`."
+				},
+				"source": {
+					"type": "string",
+					"description": "The asset the points are of, by its id in the project."
+				},
+				"hands": {
+					"type": "boolean"
+				},
+				"body": {
+					"type": "boolean"
+				},
+				"face": {
+					"type": "boolean"
+				},
+				"quality": {
+					"$ref": "#/$defs/BodyQuality"
+				},
+				"people": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"gpu": {
+					"type": "boolean"
+				},
+				"sets": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"description": "The sets of points read from the file, by their names as `TRACKING_SETS` has them: `body`,\n`leftHand`, `rightHand`, `face` and `expression`."
+				}
+			},
+			"required": [
+				"file",
+				"source",
+				"hands",
+				"body",
+				"face",
+				"quality",
+				"people",
+				"gpu",
+				"sets"
+			],
+			"description": "A points file the caller writes: the points its trackers read, analysed from their picture."
+		},
+		"BodyQuality": {
+			"type": "string",
+			"enum": ["lite", "full", "heavy"],
+			"description": "The body quality a camera tracker's body model runs at."
 		},
 		"LayoutGraph": {
 			"type": "object",

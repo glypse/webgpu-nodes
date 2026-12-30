@@ -9,6 +9,8 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 
+import { trackingUrls } from "$player/tracking/files";
+
 import { absorbFirstReload, chromeBackend, type Preview, startPreview } from "./harness";
 
 setDefaultTimeout(180_000);
@@ -172,7 +174,7 @@ describe("the tracking worker, in Chrome under the site's policy", () => {
 		const report = await run({
 			picture: hand,
 			init: {
-				base: "/tracking",
+				urls: trackingUrls("/tracking"),
 				hands: true,
 				body: false,
 				face: false,
@@ -195,7 +197,7 @@ describe("the tracking worker, in Chrome under the site's policy", () => {
 		const blank = await run({
 			picture: undefined,
 			init: {
-				base: "/tracking",
+				urls: trackingUrls("/tracking"),
 				hands: true,
 				body: false,
 				face: false,
@@ -213,7 +215,7 @@ describe("the tracking worker, in Chrome under the site's policy", () => {
 		const report = await run({
 			picture: body,
 			init: {
-				base: "/tracking",
+				urls: trackingUrls("/tracking"),
 				hands: false,
 				body: true,
 				face: false,
@@ -239,7 +241,7 @@ describe("the tracking worker, in Chrome under the site's policy", () => {
 		const report = await run({
 			picture: hand,
 			init: {
-				base: "/tracking",
+				urls: trackingUrls("/tracking"),
 				hands: true,
 				body: false,
 				face: false,

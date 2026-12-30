@@ -414,8 +414,12 @@ describe("the values of a recording", () => {
 			const context = canvas.getContext("2d", { willReadFrequently: true });
 			const out = [];
 			for (let k = 0; k < ${String(Math.round(seconds * fps))}; k++) {
+				// "seeked" can come just before the frame is shown (see exportedCentres in tracking-page.ts).
+				const shown = new Promise((resolve) => { video.requestVideoFrameCallback(resolve); });
+				const seeked = new Promise((resolve) => { video.onseeked = resolve; });
 				video.currentTime = (k + 0.5) / ${String(fps)};
-				await new Promise((resolve) => { video.onseeked = resolve; });
+				await seeked;
+				await Promise.race([shown, new Promise((resolve) => { setTimeout(resolve, 500); })]);
 				context.drawImage(video, 0, 0);
 				out.push([...context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data].slice(0, 3));
 			}

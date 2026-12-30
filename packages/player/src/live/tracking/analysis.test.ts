@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { MediaLibrary } from "../../media";
 import { Analysis } from "./analysis";
+import { trackingUrls } from "./files";
 import type { FromWorker, ToWorker, TrackingSetup } from "./messages";
 import type { TrackerOptions } from "./tracker";
 
@@ -90,7 +91,7 @@ function resultOf(id: number, time: number, centres: [number, number][]): FromWo
 }
 
 const SETUP: TrackingSetup = {
-	base: "/tracking",
+	urls: trackingUrls("/tracking"),
 	hands: false,
 	body: true,
 	face: false,
@@ -126,7 +127,6 @@ function setup(
 	} satisfies Pick<MediaLibrary, "frames" | "info" | "file">;
 	const options: TrackerOptions = {
 		...SETUP,
-		workerUrl: "/tracking/worker.js",
 		loadScript: () => Promise.resolve(""),
 		createWorker: () => worker as unknown as Worker,
 	};
@@ -285,7 +285,6 @@ describe("analysis of a file", () => {
 			asset: "clip",
 			tracker: {
 				...SETUP,
-				workerUrl: "/tracking/worker.js",
 				loadScript: () => Promise.resolve(""),
 				createWorker: () => worker as unknown as Worker,
 			},
@@ -347,7 +346,6 @@ describe("analysis of a file", () => {
 			asset: "clip",
 			tracker: {
 				...SETUP,
-				workerUrl: "/tracking/worker.js",
 				loadScript: () => Promise.resolve(""),
 				createWorker: () => worker as unknown as Worker,
 			},

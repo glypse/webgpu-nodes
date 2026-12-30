@@ -1,7 +1,13 @@
 <script lang="ts">
 	import { dev } from "$app/env";
-	import { BUNDLE_EXTENSIONS, type LayoutCommand, preloadEditorModules } from "$core";
 	import {
+		BUNDLE_EXTENSIONS,
+		type ExportOptions,
+		type LayoutCommand,
+		preloadEditorModules,
+	} from "$core";
+	import {
+		componentZip,
 		DevTools,
 		Editor,
 		encodeVideo,
@@ -57,7 +63,15 @@
 	onMount(() => {
 		if (!new URLSearchParams(location.search).has("test-handles")) return;
 		Object.assign(globalThis, {
-			wgn: { graph, preview, encodeVideo, recordingNotes, renderFrame },
+			wgn: {
+				graph,
+				preview,
+				encodeVideo,
+				recordingNotes,
+				renderFrame,
+				componentZip: (options: ExportOptions) =>
+					componentZip(graph, options, (id) => graph.assetFiles.get(id), preview),
+			},
 		});
 	});
 

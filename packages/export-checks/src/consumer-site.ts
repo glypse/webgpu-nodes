@@ -1,7 +1,7 @@
 import { cp, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 
-import { type ExportMode, GraphModel, type GraphProject, type Language } from "$core";
+import { type Export, type ExportMode, GraphModel, type GraphProject, type Language } from "$core";
 import { posixPath } from "$core/host";
 import { type InlineManifest, inlinePlayerFiles } from "$player";
 import { build, createLogger, createServer, type Logger, type TransformResult } from "vite";
@@ -12,14 +12,64 @@ export const MODES: readonly ExportMode[] = ["npm", "inline"];
 export const LANGUAGES: readonly Language[] = ["typescript", "javascript"];
 
 /**
- * One props fixture, one GPU fixture and one with images, each exported as its own element on the
- * site.
+ * One props fixture, one GPU fixture, one with images and one with a camera's tracking, each
+ * exported as its own element on the site.
  */
 export const FIXTURES = [
 	{ tag: "props-root-interface", project: "props/root-interface" },
 	{ tag: "gpu-feature-output-f32", project: "gpu/feature-output-f32" },
 	{ tag: "gpu-flow-zoom", project: "gpu/flow-zoom" },
+	{ tag: "gpu-tracking-point", project: "gpu/tracking-point" },
 ] as const;
+
+/** Vite's default limit for inlining an asset, in bytes. */
+export const INLINE_LIMIT = 4096;
+
+/** The files a camera tracker's runtime is given under `tracking/`, by the export's worker and loader. */
+const TRACKING_RUNTIME = [
+	"worker.js",
+	"wasm/vision_wasm_internal.js",
+	"wasm/vision_wasm_internal.wasm",
+] as const;
+
+/** Each tracking model's file under `tracking/`, as the export's `models` names it. */
+const TRACKING_MODELS: Readonly<Record<string, string>> = {
+	hands: "models/hand_landmarker.task",
+	face: "models/face_landmarker.task",
+	"body-lite": "models/pose_landmarker_lite.task",
+	"body-full": "models/pose_landmarker_full.task",
+	"body-heavy": "models/pose_landmarker_heavy.task",
+};
+
+/**
+ * The files of a camera tracking export that its caller copies beside the element: the runtime and
+ * the models it names under `tracking/`. The site gets stand-ins, which the bundler must find at
+ * the addresses the element gives.
+ */
+function trackingFiles(tracking: Export["tracking"]): string[] {
+	if (tracking === null) return [];
+	const models = tracking.models.map((model) => {
+		const file = TRACKING_MODELS[model];
+		if (file === undefined) throw new Error(`the export names the model ${model}`);
+		return `tracking/${file}`;
+	});
+	return [...TRACKING_RUNTIME.map((file) => `tracking/${file}`), ...models];
+}
+
+/** A points file the export names: its entry in `ExportTracking.points`. */
+type ExportPoints = NonNullable<Export["tracking"]>["points"][number];
+
+/**
+ * A project the site exports as one element: its tag, the project, the folder its files are in
+ * (`assets/` of the project, by each asset's `file`), and, for a tracked project, the bytes of each
+ * points file the export names. Without `points`, a stand-in padded past the inline limit.
+ */
+export type SiteFixture = {
+	readonly tag: string;
+	readonly project: GraphProject;
+	readonly assets: string;
+	readonly points?: (file: ExportPoints) => Uint8Array;
+};
 
 const ROOT = join(import.meta.dir, "../../..");
 const FIXTURE_DIR = join(ROOT, "fixtures");
@@ -61,14 +111,14 @@ export async function createSite(
 	mode: ExportMode,
 	language: Language,
 	tarball: string,
+	fixtures?: readonly SiteFixture[],
 ): Promise<Site> {
 	const shader = join(root, SHADER);
 	await mkdir(shader, { recursive: true });
 	const elements: string[] = [];
-	for (const fixture of FIXTURES) {
+	for (const fixture of fixtures ?? (await fixtureFolders())) {
 		const dir = join(shader, fixture.tag);
-		const project = await readProject(fixture.project);
-		const model = new GraphModel(project);
+		const model = new GraphModel(fixture.project);
 		try {
 			const exported = await model.exportProject({
 				tag: fixture.tag,
@@ -81,16 +131,35 @@ export async function createSite(
 				await mkdir(dir, { recursive: true });
 				await writeFile(join(dir, file.path), bytesOf(file));
 			}
+			for (const path of trackingFiles(exported.tracking)) {
+				await mkdir(dirname(join(dir, path)), { recursive: true });
+				// Padded past Vite's inline limit, so each is emitted as a file, as the real ones are.
+				const padding = "x".repeat(INLINE_LIMIT);
+				await writeFile(
+					join(dir, path),
+					`// A stand-in for ${path}, which the export's caller copies. ${padding}\n`,
+				);
+			}
+			for (const points of exported.tracking?.points ?? []) {
+				const target = join(dir, points.file);
+				await mkdir(dirname(target), { recursive: true });
+				const padding = "x".repeat(INLINE_LIMIT);
+				await writeFile(
+					target,
+					fixture.points?.(points) ??
+						`// A stand-in for ${points.file}, which the export's caller copies. ${padding}\n`,
+				);
+			}
 			for (const asset of exported.assets) {
-				const source = (project.assets ?? []).find((a) => a.id === asset.id);
-				if (!source) throw new Error(`${fixture.project} has no asset ${asset.id}`);
+				const source = (fixture.project.assets ?? []).find((a) => a.id === asset.id);
+				if (!source) throw new Error(`${fixture.tag} has no asset ${asset.id}`);
 				const target = join(dir, "assets", asset.file);
 				await mkdir(dirname(target), { recursive: true });
 				// A picture is stored once, by its hash, in `fixtures/assets/images` (see `fixtures/README.md`).
 				const from =
 					source.kind === "image"
 						? join(FIXTURE_DIR, "assets/images", `${source.hash}.png`)
-						: join(FIXTURE_DIR, fixture.project, source.file);
+						: join(fixture.assets, source.file);
 				await cp(from, target);
 			}
 			if (exported.player) {
@@ -104,7 +173,7 @@ export async function createSite(
 				}
 			}
 			const module = exported.files.find((file) => /\.(ts|js)$/.test(file.path));
-			if (!module) throw new Error(`${fixture.project} exports no element module`);
+			if (!module) throw new Error(`${fixture.tag} exports no element module`);
 			elements.push(`${SHADER}/${fixture.tag}/${module.path}`);
 		} finally {
 			model.dispose();
@@ -114,15 +183,13 @@ export async function createSite(
 	await installDependencies(root, tarball);
 	const entry = "src/main.ts";
 	await mkdir(join(root, "src"), { recursive: true });
-	await writeFile(
-		join(root, entry),
-		elements
-			.map(
-				(element) =>
-					`import "./${posixPath(relative(SRC, element)).replace(/\.(ts|js)$/, "")}";\n`,
-			)
-			.join(""),
-	);
+	// The first is imported as an app does; the others each load a chunk of their own, so that Vite's
+	// warning about a chunk over 500 kB is about one component, not about all of them on one page.
+	const main = elements.map((element, i) => {
+		const path = `"./${posixPath(relative(SRC, element)).replace(/\.(ts|js)$/, "")}"`;
+		return i === 0 ? `import ${path};\n` : `void import(${path});\n`;
+	});
+	await writeFile(join(root, entry), main.join(""));
 	await writeFile(
 		join(root, "index.html"),
 		`<!doctype html>\n<html lang="en">\n<body>\n${FIXTURES.map((f) => `<${f.tag}></${f.tag}>`).join("\n")}\n<script type="module" src="/${entry}"></script>\n</body>\n</html>\n`,
@@ -134,6 +201,17 @@ export async function createSite(
 async function readProject(project: string): Promise<GraphProject> {
 	const text = await readFile(join(FIXTURE_DIR, project, "project.json"), "utf8");
 	return JSON.parse(text) as GraphProject;
+}
+
+/** The fixtures of `FIXTURES`, each project read from its folder under `fixtures/`. */
+async function fixtureFolders(): Promise<SiteFixture[]> {
+	return Promise.all(
+		FIXTURES.map(async (fixture) => ({
+			tag: fixture.tag,
+			project: await readProject(fixture.project),
+			assets: join(FIXTURE_DIR, fixture.project),
+		})),
+	);
 }
 
 /** Text files are strings and the binary `project.bin` is bytes, as the export gives them. */

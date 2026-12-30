@@ -6,8 +6,9 @@ use std::path::Path;
 
 use shader_graph::compatibility::{Incompatibility, NodePath, Requirement, Target};
 use shader_graph::export::{
-    Export, ExportAsset, ExportContents, ExportFile, ExportMeta, ExportMode, ExportOptions,
-    ExportedPlan, Framework, FrameworkInfo, InlinePlayer, Language, Renderer,
+    BodyQuality, Export, ExportAsset, ExportContents, ExportFile, ExportMeta, ExportMode,
+    ExportOptions, ExportPoints, ExportTracking, ExportedPlan, Framework, FrameworkInfo,
+    InlinePlayer, Language, Renderer,
 };
 use shader_graph::graph::GroupsExport;
 use shader_graph::graph::query_results::{
@@ -74,6 +75,9 @@ fn export_bindings() {
     Language::export_all(&config).expect("Language exports");
     ExportMode::export_all(&config).expect("ExportMode exports");
     InlinePlayer::export_all(&config).expect("InlinePlayer exports");
+    ExportTracking::export_all(&config).expect("ExportTracking exports");
+    ExportPoints::export_all(&config).expect("ExportPoints exports");
+    BodyQuality::export_all(&config).expect("BodyQuality exports");
     Framework::export_all(&config).expect("Framework exports");
     FrameworkInfo::export_all(&config).expect("FrameworkInfo exports");
     LayoutGraph::export_all(&config).expect("LayoutGraph exports");

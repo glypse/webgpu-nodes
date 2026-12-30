@@ -76,7 +76,7 @@ export class MediaLibrary {
 	private images = new Map<string, Image>();
 	private videos = new Map<string, VideoStream>();
 	/** What each asset's file was found to be, and which file that was. */
-	private infos = new Map<string, { file: Blob; info: MediaInfo }>();
+	private infos = new Map<string, { file: Blob | undefined; info: MediaInfo }>();
 	/** The file each asset had and the number of its latest change. */
 	private versions = new Map<string, { file: Blob | undefined; version: number }>();
 	private changes = 0;
@@ -377,8 +377,12 @@ export class MediaLibrary {
 		return this.backend.uploadVideoFrame(frame, quarterTurns, target);
 	}
 
-	/** Records what an asset's file turned out to be, for the plans reading it. */
-	report(asset: string, file: Blob, info: MediaInfo) {
+	/**
+	 * Records what an asset's file turned out to be, for the plans reading it. A host with no file
+	 * for the asset (an export's tracked picture, whose size and duration its points file carries)
+	 * reports with none: the report then holds while the asset has no file.
+	 */
+	report(asset: string, file: Blob | undefined, info: MediaInfo) {
 		this.infos.set(asset, { file, info });
 	}
 

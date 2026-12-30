@@ -5,14 +5,18 @@
  *
  * A frame is always closed here, whatever happens. Timestamps handed to a task only go up.
  */
+// First, and apart, so that it wraps the scope before the vision bundle runs.
+import "./guard";
+
 import {
 	FaceLandmarker,
-	FilesetResolver,
 	HandLandmarker,
 	PoseLandmarker,
+	type WasmFileset,
 } from "@mediapipe/tasks-vision";
 
-import { TRACKING_MODEL_FILES, type TrackingModel } from "./files";
+import { modelAddress, type TrackingModel, trackingModels } from "./files";
+import { allowWorkerFiles } from "./guard";
 import type { FailureKind, FromWorker, ToWorker, TrackingResult, TrackingSetup } from "./messages";
 
 /** The worker's global scope, typed by hand: this package's DOM types don't include the worker's. */
@@ -86,14 +90,6 @@ async function resetTask(task: { setOptions(options: { runningMode: "VIDEO" }): 
 	}
 }
 
-const modelsOf = (setup: TrackingSetup): TrackingModel[] => {
-	const models: TrackingModel[] = [];
-	if (setup.hands) models.push("hands");
-	if (setup.body) models.push(`body-${setup.quality}`);
-	if (setup.face) models.push("face");
-	return models;
-};
-
 function classify(error: unknown): FailureKind {
 	const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 	if (/out of memory|cannot enlarge memory|allocation failed/i.test(text)) return "memory";
@@ -126,8 +122,12 @@ function post(message: FromWorker, transfer: Transferable[] = []): void {
 }
 
 async function createRun(model: TrackingModel, setup: TrackingSetup, gpu: boolean): Promise<Run> {
-	const fileset = await FilesetResolver.forVisionTasks(`${setup.base}/wasm`, false);
-	const modelAssetPath = `${setup.base}/${TRACKING_MODEL_FILES[model].path}`;
+	const fileset: WasmFileset = {
+		wasmLoaderPath: setup.urls.loader,
+		wasmBinaryPath: setup.urls.binary,
+	};
+	const modelAssetPath = modelAddress(setup.urls, model);
+	if (modelAssetPath === undefined) throw new Error(`the ${model} model has no address`);
 	const baseOptions = { modelAssetPath, delegate: gpu ? ("GPU" as const) : ("CPU" as const) };
 
 	if (model === "hands") {
@@ -222,7 +222,7 @@ async function createAll(
 	const made: Run[] = [];
 	let model: TrackingModel | undefined;
 	try {
-		for (const next of modelsOf(setup)) {
+		for (const next of trackingModels(setup)) {
 			model = next;
 			made.push(await createRun(next, setup, gpu));
 		}
@@ -234,7 +234,13 @@ async function createAll(
 }
 
 async function init(setup: TrackingSetup): Promise<void> {
-	const models = modelsOf(setup);
+	const models = trackingModels(setup);
+	// The guard lets through the runtime's files and the models that are on, and nothing else.
+	allowWorkerFiles([
+		setup.urls.loader,
+		setup.urls.binary,
+		...models.flatMap((model) => modelAddress(setup.urls, model) ?? []),
+	]);
 	if (models.length === 0) {
 		post({
 			op: "failed",

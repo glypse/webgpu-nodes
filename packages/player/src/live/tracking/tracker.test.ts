@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
+import { trackingUrls } from "./files";
 import type { FromWorker, ToWorker, TrackingSetup } from "./messages";
 import { Tracker, type TrackerOptions, type TrackerState } from "./tracker";
 
 const FILE_MISSING =
-	"A tracking file couldn't be loaded. Reload the page; if it stays this way, the site is missing its tracking files.";
+	"A tracking file couldn't be loaded: it is missing at its address, or that server doesn't let this page read it. Reload the page to try again.";
+
+const NO_WORKER_POLICY =
+	"This page's policy doesn't allow the tracking worker. Its worker-src (or script-src) must allow blob:, which is how the worker is started.";
 
 /** A worker the test drives: it records what the client posts and sends what the test emits. */
 class FakeWorker {
@@ -54,7 +58,7 @@ function picture(): Picture & VideoFrame {
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const SETUP: TrackingSetup = {
-	base: "/tracking",
+	urls: trackingUrls("/tracking"),
 	hands: true,
 	body: false,
 	face: false,
@@ -70,7 +74,6 @@ function harness(overrides: Partial<TrackerOptions> = {}) {
 	let created = 0;
 	const options: TrackerOptions = {
 		...SETUP,
-		workerUrl: "/tracking/worker.js",
 		loadScript: () => Promise.resolve("self.worker = true;"),
 		createWorker: () => {
 			created++;
@@ -94,11 +97,22 @@ const hands = {
 };
 
 describe("Tracker", () => {
+	test("a model that is on needs its address", () => {
+		expect(
+			() =>
+				new Tracker(
+					{ ...SETUP, body: true, urls: { ...SETUP.urls, body: { full: "/m.task" } } },
+					() => undefined,
+					() => undefined,
+				),
+		).toThrow("The body-lite model is on, but its tracking address is missing.");
+	});
+
 	test("needs at least one model", () => {
 		expect(
 			() =>
 				new Tracker(
-					{ ...SETUP, hands: false, body: false, face: false, workerUrl: "/w.js" },
+					{ ...SETUP, hands: false, body: false, face: false },
 					() => undefined,
 					() => undefined,
 				),
@@ -198,7 +212,8 @@ describe("Tracker", () => {
 		expect(states.at(-1)).toEqual({
 			state: "failed",
 			message:
-				"A tracking file couldn't be loaded. Reload the page; if it stays this way, the site is missing its tracking files.",
+				"A tracking file couldn't be loaded: it is missing at its address, or that server doesn't let this page read it. Reload the page to try again.",
+			fault: "files",
 		});
 		const other = harness();
 		other.tracker.offer(picture(), 0);
@@ -208,6 +223,7 @@ describe("Tracker", () => {
 			state: "failed",
 			message:
 				"The browser ran out of memory for tracking. Close other tabs, or track with fewer models.",
+			fault: "memory",
 		});
 	});
 
@@ -322,16 +338,90 @@ describe("Tracker", () => {
 			configurable: true,
 		});
 		try {
-			const { tracker, worker } = harness({
-				base: "/tracking",
-				workerUrl: "/tracking/worker.js",
-			});
+			const { tracker, worker } = harness();
 			tracker.offer(picture(), 0);
 			await settle();
 			expect(worker.posted[0]?.message).toEqual({
 				op: "init",
 				...SETUP,
-				base: "https://site.test/tracking",
+				urls: trackingUrls("https://site.test/tracking"),
+			});
+			tracker.close();
+		} finally {
+			Reflect.deleteProperty(globalThis, "location");
+		}
+	});
+
+	test.each(["error", "throw"])(
+		"a worker the page's policy refuses from its blob address (by %s) starts from its own address, once, on the same origin",
+		async (how) => {
+			Object.defineProperty(globalThis, "location", {
+				value: { href: "https://site.test/app/editor" },
+				configurable: true,
+			});
+			try {
+				const made: { address: string; worker: FakeWorker }[] = [];
+				const states: TrackerState[] = [];
+				const tracker = new Tracker(
+					{
+						...SETUP,
+						loadScript: () => Promise.resolve("self.worker = true;"),
+						createWorker: (address) => {
+							const worker = new FakeWorker();
+							made.push({ address, worker });
+							if (how === "throw" && made.length === 1) throw new Error("refused");
+							return worker as unknown as Worker;
+						},
+					},
+					() => undefined,
+					(state) => states.push(state),
+				);
+				tracker.offer(picture(), 0);
+				await settle();
+				expect(made.map((entry) => entry.address)[0]?.startsWith("blob:")).toBe(true);
+				if (how === "error") made[0]?.worker.error();
+				expect(made.map((entry) => entry.address).slice(1)).toEqual([
+					"https://site.test/tracking/worker.js",
+				]);
+				made[1]?.worker.emit({ op: "ready", gpu: true });
+				expect(states.at(-1)).toEqual({ state: "running", gpu: true });
+				tracker.close();
+			} finally {
+				Reflect.deleteProperty(globalThis, "location");
+			}
+		},
+	);
+
+	test("a refused blob worker from another origin has no fallback, and says the policy refused it", async () => {
+		Object.defineProperty(globalThis, "location", {
+			value: { href: "https://site.test/app/editor" },
+			configurable: true,
+		});
+		try {
+			const made: FakeWorker[] = [];
+			const states: TrackerState[] = [];
+			const tracker = new Tracker(
+				{
+					...SETUP,
+					urls: trackingUrls("https://files.test/tracking"),
+					loadScript: () => Promise.resolve("self.worker = true;"),
+					createWorker: () => {
+						const worker = new FakeWorker();
+						made.push(worker);
+						return worker as unknown as Worker;
+					},
+				},
+				() => undefined,
+				(state) => states.push(state),
+			);
+			tracker.offer(picture(), 0);
+			await settle();
+			made[0]?.error();
+			expect(made.length).toBe(1);
+			expect(states.at(-1)).toEqual({
+				state: "failed",
+				fault: "worker",
+				message: NO_WORKER_POLICY,
 			});
 			tracker.close();
 		} finally {
@@ -350,6 +440,7 @@ describe("Tracker", () => {
 		expect(states.at(-1)).toEqual({
 			state: "failed",
 			message: FILE_MISSING,
+			fault: "files",
 		});
 	});
 

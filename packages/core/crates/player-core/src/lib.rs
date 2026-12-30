@@ -455,6 +455,134 @@ pub extern "C" fn player_live_value(index: u32) -> f64 {
         .unwrap_or(f64::NAN)
 }
 
+/// How many trackers the plan runs: `player_set_tracking` numbers them by their place. 0 before `player_load`.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_tracker_count() -> u32 {
+    player().map_or(0, |p| p.trackers().len() as u32)
+}
+
+/// Writes tracker `index`'s fields to `out` as eight f64s: its kind (0 camera, 1 video, 2 image),
+/// hands, body and face (each 0 or 1), quality (0 lite, 1 full, 2 heavy), people, gpu (0 or 1),
+/// and the sets it reads as bits (bit `n` for `frame_ir::tracking::Set` index `n`). 0; 1 when there
+/// is no such tracker, and `out` is left as it was.
+///
+/// # Safety
+/// `out` must address eight writable f64s.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn player_tracker_fields(index: u32, out: *mut f64) -> i32 {
+    let Some(tracker) = player().and_then(|p| p.trackers().get(index as usize)) else {
+        return 1;
+    };
+    let sets = tracker
+        .sets
+        .iter()
+        .filter(|set| **set < 32)
+        .fold(0u32, |bits, set| bits | (1u32 << *set));
+    let fields = [
+        match tracker.kind {
+            player_plan::TrackerSource::Camera => 0.0,
+            player_plan::TrackerSource::Video => 1.0,
+            player_plan::TrackerSource::Image => 2.0,
+        },
+        f64::from(u8::from(tracker.hands)),
+        f64::from(u8::from(tracker.body)),
+        f64::from(u8::from(tracker.face)),
+        match tracker.quality {
+            player_plan::TrackerQuality::Lite => 0.0,
+            player_plan::TrackerQuality::Full => 1.0,
+            player_plan::TrackerQuality::Heavy => 2.0,
+        },
+        f64::from(tracker.people),
+        f64::from(u8::from(tracker.gpu)),
+        f64::from(sets),
+    ];
+    unsafe { slice::from_raw_parts_mut(out, fields.len()) }.copy_from_slice(&fields);
+    0
+}
+
+/// Where the id of tracker `index` is in linear memory, and how many bytes it takes; length 0 when
+/// there's no such tracker. Valid until the plan is unloaded.
+///
+/// # Safety
+/// `length` must point to a writable `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn player_tracker_id(index: u32, length: *mut usize) -> *const u8 {
+    let id = player().and_then(|p| p.trackers().get(index as usize).map(|t| t.id.as_str()));
+    let (pointer, len) = tracker_text(id);
+    unsafe { *length = len };
+    pointer
+}
+
+/// Where the source (the media name of its picture) of tracker `index` is in linear memory, and how
+/// many bytes it takes; length 0 when there's no such tracker. Valid until the plan is unloaded.
+///
+/// # Safety
+/// `length` must point to a writable `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn player_tracker_source(index: u32, length: *mut usize) -> *const u8 {
+    let source = player().and_then(|p| p.trackers().get(index as usize).map(|t| t.source.as_str()));
+    let (pointer, len) = tracker_text(source);
+    unsafe { *length = len };
+    pointer
+}
+
+/// A tracker's string as the exports give it: where its bytes are and how many, null and 0 for none.
+fn tracker_text(text: Option<&str>) -> (*const u8, usize) {
+    match text {
+        Some(text) => (text.as_ptr(), text.len()),
+        None => (core::ptr::null(), 0),
+    }
+}
+
+/// Tracker `index`'s smoothing for the last frame recorded, from 0 to 1: NaN before the first frame,
+/// and for no such tracker.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_tracker_smoothing(index: u32) -> f64 {
+    player().map_or(f64::NAN, |p| p.tracker_smoothing(index))
+}
+
+/// Gives one person's one set of tracker `tracker`: `count` f32s, its points (`frame_ir::tracking::Set::stride`
+/// numbers each), or 0 for a set not found. Sets nothing for a tracker, person or set the plan doesn't have. 0; 1 before `player_load`.
+///
+/// # Safety
+/// `pointer` must address `count` f32s, 4-byte aligned (as `alloc` gives).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn player_set_tracking(
+    tracker: u32,
+    person: u32,
+    set: u32,
+    pointer: *const f32,
+    count: usize,
+) -> i32 {
+    let Some(player) = player() else { return 1 };
+    let values = unsafe { slice::from_raw_parts(pointer, count) };
+    player.set_tracking(tracker, person, set, values);
+    0
+}
+
+/// Writes each tracker's video seconds and smoothing for a frame at `time`, `delta` and `frame`, to
+/// `out`: two f64s per tracker, in order of `player_tracker_count` (`Player::tracker_seconds`).
+/// NaN where not given. Records nothing. 0; 1 before `player_load`.
+///
+/// # Safety
+/// `out` must address `2 * player_tracker_count()` writable f64s.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn player_tracker_seconds(
+    time: f64,
+    delta: f64,
+    frame: f64,
+    out: *mut f64,
+) -> i32 {
+    let Some(player) = player() else { return 1 };
+    let frames = player.tracker_seconds(FrameInputs { time, delta, frame });
+    let out = unsafe { slice::from_raw_parts_mut(out, frames.len() * 2) };
+    for (pair, frame) in out.as_chunks_mut::<2>().0.iter_mut().zip(frames) {
+        pair[0] = frame.seconds;
+        pair[1] = frame.smoothing;
+    }
+    0
+}
+
 /// Frees the player and the frame program.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_unload() {

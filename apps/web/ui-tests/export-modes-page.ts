@@ -15,6 +15,7 @@ import { basename, dirname, join } from "node:path";
 import { GraphModel, type GraphProject } from "$core";
 import { type InlineManifest, inlinePlayerFiles } from "$player";
 
+import { refuseTracking } from "./export-element";
 import { FIXTURE, RECORD_PAGE } from "./export-page";
 
 const ROOT = join(import.meta.dir, "../../..");
@@ -81,6 +82,8 @@ export async function serveExportModes(): Promise<ExportModes> {
 		mode: "inline",
 		framework: null,
 	});
+	refuseTracking(npm);
+	refuseTracking(inline);
 	model.dispose();
 
 	const element = npm.files.find((f) => typeof f.contents === "string");

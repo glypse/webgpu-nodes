@@ -48,6 +48,24 @@
 			"import": "./dist/live/tracking/manager.js",
 			"default": "./dist/live/tracking/manager.js"
 		},
+		"./tracking/analysis": {
+			"webgpu-nodes-source": "./src/live/tracking/analysis.ts",
+			"types": "./dist/live/tracking/analysis.d.ts",
+			"import": "./dist/live/tracking/analysis.js",
+			"default": "./dist/live/tracking/analysis.js"
+		},
+		"./tracking/people": {
+			"webgpu-nodes-source": "./src/live/tracking/people.ts",
+			"types": "./dist/live/tracking/people.d.ts",
+			"import": "./dist/live/tracking/people.js",
+			"default": "./dist/live/tracking/people.js"
+		},
+		"./tracking/point-tracks": {
+			"webgpu-nodes-source": "./src/live/tracking/point-tracks.ts",
+			"types": "./dist/live/tracking/point-tracks.d.ts",
+			"import": "./dist/live/tracking/point-tracks.js",
+			"default": "./dist/live/tracking/point-tracks.js"
+		},
 		"./wasm/base": {
 			"webgpu-nodes-source": "./src/wasm/base.ts",
 			"types": "./dist/wasm/base.d.ts",

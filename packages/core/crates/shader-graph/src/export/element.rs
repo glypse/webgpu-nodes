@@ -5,6 +5,7 @@ use crate::compatibility::Tier;
 use crate::props::{Prop, PropBinding, PropType, PropsSchema};
 
 use super::print::{comment, literal, string};
+use super::tracking::{self, Tracking};
 use super::{AssetFileName, ExportError, PLAYER_PACKAGE, PROJECT_FILE, TouchChoice, asset_path};
 
 /// Where the element gets its player binary: the tier's module in the npm package,
@@ -62,13 +63,19 @@ pub(super) struct Entry<'a> {
 /// annotations; JavaScript, with `typed` false, carries them as JSDoc for checkJs.
 ///
 /// Each asset's URL is written as a module URL of its own, so a bundler sees the file and
-/// emits it, or inlines it, and the map points at wherever it ends up.
+/// emits it, or inlines it, and the map points at wherever it ends up. A camera tracker's files
+/// are given the same way, as `trackingUrls`, and a tracker's points file as `pointUrls`.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the element's inputs, each one of the export's parts"
+)]
 pub(super) fn source(
     tag: &str,
     class: &str,
     props: &PropsSchema,
     core: &PlayerCore,
     assets: &[AssetFileName],
+    tracking: Option<&Tracking>,
     typed: bool,
     element: &Entry<'_>,
 ) -> Result<String, ExportError> {
@@ -154,6 +161,24 @@ pub(super) fn source(
             "\t{over}static override readonly assetUrls = {{\n{entries}\t}};\n"
         ));
     }
+    if let Some(tracking) = tracking {
+        if !tracking.export.models.is_empty() {
+            out.push_str(&format!(
+                "\t{over}static override readonly trackingUrls = {};\n",
+                camera_urls(&tracking.export.models)
+            ));
+        }
+        if !tracking.tracker_files.is_empty() {
+            let entries: String = tracking
+                .tracker_files
+                .iter()
+                .map(|(id, file)| format!("\t\t{}: {},\n", string(id), module_url(file)))
+                .collect();
+            out.push_str(&format!(
+                "\t{over}static override readonly pointUrls = {{\n{entries}\t}};\n"
+            ));
+        }
+    }
     let props_doc = if typed {
         String::new()
     } else {
@@ -189,6 +214,42 @@ pub(super) fn source(
         out.push_str("\t}\n}\n");
     }
     Ok(out)
+}
+
+/// A module URL of a file beside the element, which a bundler resolves.
+fn module_url(path: &str) -> String {
+    format!(
+        "new URL({}, import.meta.url).href",
+        string(&format!("./{path}"))
+    )
+}
+
+/// The `trackingUrls` of a camera tracker running `models`: the worker, MediaPipe's loader and
+/// binary, and each model under its key (`body` holds the body's qualities).
+fn camera_urls(models: &[String]) -> String {
+    let mut entries = vec![
+        format!("worker: {}", module_url(tracking::WORKER)),
+        format!("loader: {}", module_url(tracking::LOADER)),
+        format!("binary: {}", module_url(tracking::BINARY)),
+    ];
+    let mut body: Vec<String> = Vec::new();
+    for model in models {
+        let Some(path) = tracking::model_file(model) else {
+            continue;
+        };
+        match model.strip_prefix("body-") {
+            Some(quality) => body.push(format!("{quality}: {}", module_url(path))),
+            None => entries.push(format!("{model}: {}", module_url(path))),
+        }
+    }
+    if !body.is_empty() {
+        entries.push(format!("body: {{ {} }}", body.join(", ")));
+    }
+    let lines: String = entries
+        .iter()
+        .map(|entry| format!("\t\t{entry},\n"))
+        .collect();
+    format!("{{\n{lines}\t}}")
 }
 
 /// The prop's type: a boolean, a number, a tuple of numbers for a vector, or the union of an enum's names.
@@ -288,6 +349,7 @@ mod tests {
             &props,
             &PlayerCore::Package(Tier::Base),
             &[],
+            None,
             true,
             &Entry {
                 module: "$player/element",

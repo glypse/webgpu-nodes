@@ -8,6 +8,7 @@
 		type Renderer,
 		type TouchChoice,
 	} from "$core";
+	import { trackingBytes, trackingModels } from "$runtime";
 	import { Button, Checkbox, Dialog, Input, Select, ToggleGroup } from "$theme";
 
 	import { componentZip, exportProblem } from "../exports";
@@ -80,6 +81,27 @@
 		framework: chosenFramework?.id ?? null,
 		touch: readsPointer ? touch : "scroll",
 	});
+	/** The trackers the plan lists, when the dialog is open: the models its cameras run, and its files. */
+	const shownTrackers = $derived(preview.componentDialogOpen ? preview.trackers : []);
+	const cameraModels = $derived([
+		...new Set(
+			shownTrackers.filter((t) => t.kind === "camera").flatMap((t) => trackingModels(t)),
+		),
+	]);
+	const fileNames = $derived(
+		[
+			...new Set(
+				shownTrackers
+					.filter((t) => t.kind !== "camera")
+					.map((t) => preview.assetName(t.source)),
+			),
+		].join(", "),
+	);
+	/**
+	 * MediaPipe's files and the models: the worker's own size is left out, since a site may compress
+	 * it, or send no length, and a HEAD request can't say what the export carries.
+	 */
+	const trackingMegabytes = $derived(Math.round(trackingBytes(cameraModels) / 1e6));
 	const problem = $derived(exportProblem(graph, options));
 	// The incompatibilities the export would refuse: the component's, and WebGL 2's when chosen.
 	const report = $derived(
@@ -92,7 +114,12 @@
 		busy = true;
 		error = null;
 		try {
-			const bytes = await componentZip(graph, options, (id) => graph.assetFiles.get(id));
+			const bytes = await componentZip(
+				graph,
+				options,
+				(id) => graph.assetFiles.get(id),
+				preview,
+			);
 			downloadFile(`${tag}.zip`, new Blob([bytes], { type: "application/zip" }));
 			preview.componentDialogOpen = false;
 		} catch (e) {
@@ -225,6 +252,32 @@
 				</SettingField>
 			{/if}
 
+			{#if cameraModels.length > 0}
+				<SettingField
+					label="Body tracking"
+					description="The project tracks a visitor's body, hands or face."
+				>
+					<p class="text-muted-foreground text-xs" data-note="tracking">
+						Body tracking adds about {trackingMegabytes} MB to the export: MediaPipe and the
+						models it uses. It runs on the visitor's device: no picture is sent anywhere,
+						and the component blocks MediaPipe's own usage reports to Google. The page's policy
+						needs <code>'wasm-unsafe-eval'</code> in <code>script-src</code> and
+						<code>blob:</code> in <code>worker-src</code>. When tracking can't run, the
+						component dispatches a <code>trackingerror</code> event and gives the reason
+						as its <code>trackingProblem</code>.
+					</p>
+				</SettingField>
+			{/if}
+
+			{#if fileNames}
+				<SettingField label="Points" description="The points of a video or an image.">
+					<p class="text-muted-foreground text-xs" data-note="points">
+						The points of {fileNames} are saved in the export: visitors download no tracking
+						model.
+					</p>
+				</SettingField>
+			{/if}
+
 			{#if readsCamera}
 				<SettingField
 					label="Camera"
@@ -279,6 +332,9 @@
 		{/if}
 		{#if problem}
 			<p class="text-destructive text-xs">{problem}</p>
+		{/if}
+		{#if busy && preview.trackingNotice}
+			<p class="text-muted-foreground text-xs">{preview.trackingNotice.message}</p>
 		{/if}
 		{#if error}
 			<p class="text-destructive text-xs">{error}</p>

@@ -45,6 +45,19 @@ type Shipped = {
 	player_commands_len(): number;
 	player_data_ptr(): number;
 	player_data_len(): number;
+	player_tracker_count(): number;
+	player_tracker_fields(index: number, out: number): number;
+	player_tracker_id(index: number, length: number): number;
+	player_tracker_source(index: number, length: number): number;
+	player_tracker_smoothing(index: number): number;
+	player_set_tracking(
+		tracker: number,
+		person: number,
+		set: number,
+		pointer: number,
+		count: number,
+	): number;
+	player_tracker_seconds(time: number, delta: number, frame: number, out: number): number;
 };
 
 /** One frame as recorded: its command words and the data region they read. */
@@ -68,7 +81,12 @@ const ONCE: Step[] = [
 const STEPS: Step[] = [...ONCE, ...ONCE];
 
 /** The canvas every run draws into, and the media every asset reports. */
-const CANVAS = { width: 640, height: 360, maxDimension: 8192, blockAlignment: 16 };
+const CANVAS = {
+	width: 640,
+	height: 360,
+	maxDimension: 8192,
+	blockAlignment: 16,
+};
 const MEDIA = { width: 64, height: 48, duration: 2.5 };
 
 /** The frame is read back as pixels, as a preview of an export draws it. */
@@ -229,7 +247,10 @@ async function setUp(path: string) {
 	const project = JSON.parse(readFileSync(join(FIXTURES, path), "utf8")) as GraphProject;
 	const model = new GraphModel(project);
 	// The export's plan (`export::plan_options` in shader-graph): the root's props are its only uniforms.
-	const plan = model.renderPlan({ uniformScopes: model.editableScopes(), interfaceOnly: true });
+	const plan = model.renderPlan({
+		uniformScopes: model.editableScopes(),
+		interfaceOnly: true,
+	});
 	const shipped = await loadShipped(await exportedProjectFile(model));
 	const assets = (JSON.parse(plan.player.assetNames()) as string[]).length;
 	return {
@@ -276,6 +297,235 @@ describe("the shipped player matches the core's PlayerCore", () => {
 			}
 		} finally {
 			set.dispose();
+		}
+	});
+});
+
+/** A tracker as the core's `trackers()` lists it. */
+type Listed = {
+	id: string;
+	source: string;
+	kind: string;
+	hands: boolean;
+	body: boolean;
+	face: boolean;
+	sets: number[];
+	quality: string;
+	people: number;
+	gpu: boolean;
+};
+
+/** The trackers the shipped player lists, read from its memory as `Listed`. */
+function shippedTrackers(wasm: Shipped): Listed[] {
+	const decoder = new TextDecoder();
+	const lengthOut = wasm.alloc(4);
+	const fields = wasm.alloc(8 * 8);
+	const text = (nameAt: (index: number, length: number) => number, index: number): string => {
+		const pointer = nameAt(index, lengthOut);
+		const length = new Uint32Array(wasm.memory.buffer, lengthOut, 1)[0] ?? 0;
+		return decoder.decode(new Uint8Array(wasm.memory.buffer, pointer, length));
+	};
+	const kinds = ["camera", "video", "image"];
+	const qualities = ["lite", "full", "heavy"];
+	const listed: Listed[] = [];
+	for (let index = 0; index < wasm.player_tracker_count(); index++) {
+		expect(wasm.player_tracker_fields(index, fields)).toBe(0);
+		const [kind, hands, body, face, quality, people, gpu, bits] = new Float64Array(
+			wasm.memory.buffer,
+			fields,
+			8,
+		);
+		listed.push({
+			id: text((i, length) => wasm.player_tracker_id(i, length), index),
+			source: text((i, length) => wasm.player_tracker_source(i, length), index),
+			kind: kinds[kind ?? 0] ?? "",
+			hands: hands === 1,
+			body: body === 1,
+			face: face === 1,
+			sets: Array.from({ length: 32 }, (_, set) => set).filter(
+				(set) => (((bits ?? 0) >>> set) & 1) === 1,
+			),
+			quality: qualities[quality ?? 0] ?? "",
+			people: people ?? 0,
+			gpu: gpu === 1,
+		});
+	}
+	wasm.dealloc(fields, 8 * 8);
+	wasm.dealloc(lengthOut, 4);
+	return listed;
+}
+
+/** The points a tracker's sets are given: enough for every point of a set, all different. */
+const POINTS = Float32Array.from({ length: 8 * 40 }, (_, k) => ((k * 37) % 101) / 101);
+
+/** Gives one person's one set of a tracker: the tracker's place, person, set and points. */
+type Give = (tracker: number, person: number, set: number, values: Float32Array) => void;
+
+/** Person 0 is seen at every set of every tracker, person 1 is not seen (its sets are empty). */
+function giveTracking(trackers: readonly Listed[], give: Give): void {
+	trackers.forEach((tracker, index) => {
+		for (const set of tracker.sets) {
+			give(index, 0, set, POINTS);
+			give(index, 1, set, new Float32Array());
+		}
+	});
+}
+
+function shippedGive(wasm: Shipped): Give {
+	return (tracker, person, set, values) => {
+		const bytes = new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
+		const pointer = wasm.alloc(bytes.length);
+		new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+		expect(wasm.player_set_tracking(tracker, person, set, pointer, values.length)).toBe(0);
+		wasm.dealloc(pointer, bytes.length);
+	};
+}
+
+/** Each tracker's seconds and smoothing for a frame, as pairs, from the shipped player. */
+function shippedSeconds(wasm: Shipped, count: number, step: Step): number[] {
+	const out = wasm.alloc(16 * count);
+	expect(wasm.player_tracker_seconds(step.time, step.delta, step.frame, out)).toBe(0);
+	const values = new Float64Array(wasm.memory.buffer, out, 2 * count).slice();
+	wasm.dealloc(out, 16 * count);
+	return Array.from(values);
+}
+
+/** A tracking fixture with its camera replaced by the `greys` video of the video fixtures. */
+function videoTrackerProject(): GraphProject {
+	const tracking = readJson("gpu/tracking-point/project.json");
+	const video = readJson("gpu/video-frames/project.json");
+	const nodes = tracking.definitions.__root__.nodes.map((node) =>
+		node.id === "cam"
+			? {
+					id: "cam",
+					type: "video",
+					data: {
+						asset: "greys",
+						playback: { start: 0, speed: 1, end: "hold" },
+					},
+					position: node.position,
+				}
+			: node,
+	);
+	return {
+		...tracking,
+		assets: video.assets,
+		definitions: {
+			...tracking.definitions,
+			__root__: { ...tracking.definitions.__root__, nodes },
+		},
+	} as unknown as GraphProject;
+}
+
+type ProjectShape = {
+	assets: unknown[];
+	definitions: {
+		__root__: {
+			nodes: { id: string; type: string; data: unknown; position: unknown }[];
+		};
+	};
+};
+
+function readJson(path: string): ProjectShape {
+	return JSON.parse(readFileSync(join(FIXTURES, path), "utf8")) as ProjectShape;
+}
+
+/**
+ * Gives the same points to both players, then plays the frames and compares the trackers, each
+ * frame's seconds and smoothing, and every frame's commands and data.
+ */
+async function compareTracking(project: GraphProject): Promise<void> {
+	const model = new GraphModel(project);
+	const plan = model.renderPlan({
+		uniformScopes: model.editableScopes(),
+		interfaceOnly: true,
+	});
+	const shipped = await loadShipped(await exportedProjectFile(model));
+	const assets = (JSON.parse(plan.player.assetNames()) as string[]).length;
+	try {
+		const trackers = JSON.parse(plan.player.trackers()) as Listed[];
+		expect(trackers.length).toBeGreaterThan(0);
+		expect(shippedTrackers(shipped)).toEqual(trackers);
+
+		giveTracking(trackers, shippedGive(shipped));
+		giveTracking(trackers, (tracker, person, set, values) =>
+			plan.player.setTracking(tracker, person, set, values),
+		);
+
+		const shippedFrames = playShipped(shipped, assets);
+		const coreFrames = playCore(plan.player, assets, (i) => STEPS[i]?.time ?? 0);
+		expect(shippedFrames[0]?.words.length ?? 0).toBeGreaterThan(0);
+		expect(firstDifference(shippedFrames, coreFrames)).toBeUndefined();
+
+		for (const step of STEPS) {
+			const core = Array.from(plan.player.trackerSeconds(step.time, step.delta, step.frame));
+			expect(shippedSeconds(shipped, trackers.length, step)).toEqual(core);
+		}
+		trackers.forEach((_, index) => {
+			expect(shipped.player_tracker_smoothing(index)).toEqual(
+				plan.player.trackerSmoothing(index),
+			);
+		});
+	} finally {
+		shipped.player_unload();
+		plan.player.free();
+		freeFrameProgram(plan.frame);
+		model.dispose();
+	}
+}
+
+describe("the shipped player's trackers match the core's", () => {
+	for (const name of ["tracking-point", "tracking-expression", "tracking-metres-seen"]) {
+		test(name, async () => {
+			await compareTracking(readJson(`gpu/${name}/project.json`) as unknown as GraphProject);
+		});
+	}
+
+	// Body Points is a compute buffer: a component export refuses compute passes, so there is no
+	// shipped player to compare with. The refusal is what this checks.
+	test("tracking-buffer is refused by the component export", async () => {
+		const model = new GraphModel(
+			readJson("gpu/tracking-buffer/project.json") as unknown as GraphProject,
+		);
+		try {
+			await expect(exportedProjectFile(model)).rejects.toThrow(
+				"a Custom Element can't run it",
+			);
+		} finally {
+			model.dispose();
+		}
+	});
+
+	test("a video tracker", async () => {
+		await compareTracking(videoTrackerProject());
+	});
+
+	test("a tracker the plan doesn't have is answered, not failed", async () => {
+		const project = readJson("gpu/tracking-point/project.json") as unknown as GraphProject;
+		const model = new GraphModel(project);
+		const plan = model.renderPlan({
+			uniformScopes: model.editableScopes(),
+			interfaceOnly: true,
+		});
+		const shipped = await loadShipped(await exportedProjectFile(model));
+		try {
+			const past = shipped.player_tracker_count();
+			expect(past).toBeGreaterThan(0);
+			const fields = shipped.alloc(8 * 8);
+			const length = shipped.alloc(4);
+			expect(shipped.player_tracker_fields(past, fields)).toBe(1);
+			expect(shipped.player_tracker_id(past, length)).toBe(0);
+			expect(new Uint32Array(shipped.memory.buffer, length, 1)[0]).toBe(0);
+			expect(shipped.player_tracker_source(past, length)).toBe(0);
+			expect(shipped.player_tracker_smoothing(past)).toBeNaN();
+			expect(shipped.player_set_tracking(past, 0, 0, fields, 0)).toBe(0);
+			shipped.dealloc(fields, 8 * 8);
+			shipped.dealloc(length, 4);
+		} finally {
+			shipped.player_unload();
+			plan.player.free();
+			freeFrameProgram(plan.frame);
+			model.dispose();
 		}
 	});
 });

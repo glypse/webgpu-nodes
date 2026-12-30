@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+	isTrackingModel,
+	modelAddress,
 	TRACKING_MODEL_FILES,
 	TRACKING_RUNTIME_FILES,
 	trackingBytes,
@@ -8,6 +10,8 @@ import {
 	trackingFiles,
 	type TrackingModel,
 	trackingModels,
+	trackingReadme,
+	trackingUrls,
 	verifyTrackingFile,
 } from "./files";
 
@@ -89,5 +93,51 @@ describe("the models a tracker's choice uses", () => {
 		expect(trackingModels({ hands: false, body: false, face: false, quality: "full" })).toEqual(
 			[],
 		);
+	});
+});
+
+describe("the tracking addresses", () => {
+	test("a folder gives each file its own address, the runtime's first", () => {
+		const urls = trackingUrls("/tracking/");
+		expect(urls.worker).toBe("/tracking/worker.js");
+		expect(urls.loader).toBe(`/tracking/${TRACKING_RUNTIME_FILES[0]?.path ?? ""}`);
+		expect(urls.binary).toBe(`/tracking/${TRACKING_RUNTIME_FILES[1]?.path ?? ""}`);
+		expect(urls.hands).toBe(`/tracking/${TRACKING_MODEL_FILES.hands.path}`);
+		expect(urls.body?.heavy).toBe(`/tracking/${TRACKING_MODEL_FILES["body-heavy"].path}`);
+		expect(urls.face).toBe(`/tracking/${TRACKING_MODEL_FILES.face.path}`);
+	});
+
+	test("a model's address is the one of its kind and quality, or none when it has none", () => {
+		const urls = { ...trackingUrls("/t"), body: { lite: "/a.task" } };
+		expect(modelAddress(urls, "hands")).toBe(urls.hands);
+		expect(modelAddress(urls, "body-lite")).toBe("/a.task");
+		expect(modelAddress(urls, "body-full")).toBeUndefined();
+		expect(modelAddress({ ...urls, face: undefined }, "face")).toBeUndefined();
+	});
+});
+
+describe("the export's tracking README", () => {
+	test("names the models the export uses, and their addresses, and nothing else", () => {
+		const text = trackingReadme(["hands", "body-lite"]);
+		for (const model of ["hands", "body-lite"] as const) {
+			const { from } = TRACKING_MODEL_FILES[model];
+			if (!("url" in from)) throw new Error(`${model} has no address`);
+			expect(text).toContain(from.url);
+		}
+		expect(text).not.toContain("face_landmarker");
+		expect(text.split("\n").length).toBeLessThan(50);
+	});
+
+	test("says what the worker blocks and what the page must allow", () => {
+		const text = trackingReadme(["face"]);
+		expect(text).toContain("refuses every network request");
+		expect(text).toContain("'wasm-unsafe-eval'");
+		expect(text).toContain("Access-Control-Allow-Origin");
+	});
+
+	test("a model's name is recognised, and nothing else's", () => {
+		expect(isTrackingModel("body-heavy")).toBe(true);
+		expect(isTrackingModel("body")).toBe(false);
+		expect(isTrackingModel("toString")).toBe(false);
 	});
 });

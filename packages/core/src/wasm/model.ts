@@ -143,6 +143,8 @@ export type Export = {
 	assets: ExportWire["assets"];
 	/** The player an inline export carries; `null` for npm. */
 	player: ExportWire["player"];
+	/** The tracking the export carries, and the points files to write; `null` without a tracker. */
+	tracking: ExportWire["tracking"];
 };
 
 /** The commands that arrange nodes. */
@@ -1539,7 +1541,7 @@ export class GraphModel {
 			const exported = files[file];
 			if (exported) exported.contents = printed[job] ?? "";
 		}
-		return { assets: wire.assets, player: wire.player, files };
+		return { assets: wire.assets, player: wire.player, tracking: wire.tracking, files };
 	}
 
 	/**

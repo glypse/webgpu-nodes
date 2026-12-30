@@ -38,6 +38,11 @@ import {
 export const TRACKING_SETS = ["body", "leftHand", "rightHand", "face", "expression"] as const;
 export type TrackingSet = (typeof TRACKING_SETS)[number];
 
+/** Whether `name` is a set's name, as `TRACKING_SETS` has it. */
+export function isTrackingSet(name: string): name is TrackingSet {
+	return (TRACKING_SETS as readonly string[]).includes(name);
+}
+
 /** The most people a tracker follows. */
 export const MAX_PEOPLE = 4;
 

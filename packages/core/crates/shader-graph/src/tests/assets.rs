@@ -5,7 +5,7 @@ use crate::assets::{
 use crate::graph::{GraphModel, GraphProject, PlaybackChange};
 use crate::testing::TestGraph;
 
-fn image() -> Asset {
+pub(super) fn image() -> Asset {
     Asset::Image(AssetFile {
         id: "a1".into(),
         name: "Photo".into(),

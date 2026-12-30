@@ -29,6 +29,7 @@ import { dirname, join } from "node:path";
 import { type Framework, GraphModel, type GraphProject } from "$core";
 import type { BunPlugin } from "bun";
 
+import { refuseTracking } from "./export-element";
 import { FIXTURE, RECORD_PAGE } from "./export-page";
 import { evaluateJson } from "./harness";
 
@@ -94,6 +95,7 @@ export async function serveWrapperPage(options: WrapperPageOptions): Promise<Wra
 		mode: "npm",
 		framework: options.framework,
 	});
+	refuseTracking(exported);
 	model.dispose();
 
 	const element = exported.files.find((file) => file.path === "root-interface.ts");

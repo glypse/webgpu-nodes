@@ -121,6 +121,16 @@ export function uniformEntries(values: Readonly<Record<string, UniformValue>>): 
  * A fork shares the shaders but has its own core and program instances, so an
  * export steps its own simulations while the preview keeps its own.
  */
+/** The devices of the cameras among `pictures`, each once, in order. */
+function cameraDevices(pictures: readonly string[]): string[] {
+	const devices = new Set<string>();
+	for (const picture of pictures) {
+		const camera = cameraOf(picture);
+		if (camera) devices.add(camera.device);
+	}
+	return [...devices];
+}
+
 export class CompiledPlan {
 	private core: PlayerCore;
 	private plan: PlanInput;
@@ -158,13 +168,17 @@ export class CompiledPlan {
 	 * The cameras the plan's Webcam nodes read, each device once (the default camera is the empty
 	 * name): none for a plan that reads none.
 	 */
+	get drawnCameras(): string[] {
+		return cameraDevices(this.sources);
+	}
+
+	/**
+	 * The cameras the plan leases: those its Webcam nodes read and those its trackers track, each
+	 * device once. A tracked camera is leased here too, so a refusal is told whether or not a node
+	 * draws it.
+	 */
 	get cameras(): string[] {
-		const devices = new Set<string>();
-		for (const source of this.sources) {
-			const camera = cameraOf(source);
-			if (camera) devices.add(camera.device);
-		}
-		return [...devices];
+		return cameraDevices([...this.sources, ...this.trackers.map((tracker) => tracker.source)]);
 	}
 
 	/**

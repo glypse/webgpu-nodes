@@ -5,11 +5,24 @@
  */
 import { join } from "node:path";
 
-import { GraphModel, type GraphProject } from "$core";
+import { type Export, GraphModel, type GraphProject } from "$core";
 
 const ROOT = join(import.meta.dir, "../../..");
 const PLAYER = join(ROOT, "packages/player/src");
 export const PLAYER_WASM = join(ROOT, "packages/core/player-wasm/player-core.wasm");
+
+/**
+ * Refuses an export that tracks a body, hands, a face or a video's points: the points are the
+ * editor's analysis, which a helper without the editor's preview can't make. The component would
+ * otherwise be written without them.
+ */
+export function refuseTracking(exported: Pick<Export, "tracking">): void {
+	if (exported.tracking !== null) {
+		throw new Error(
+			"This export tracks something: its points come from the editor's analysis, which this helper can't make.",
+		);
+	}
+}
 
 /** Exports `project` as an element `tag`, and bundles its module with the player's sources. */
 export async function exportProjectElement(
@@ -28,6 +41,7 @@ export async function exportProjectElement(
 		framework: null,
 		touch,
 	});
+	refuseTracking(exported);
 	model.dispose();
 	const files = new Map<string, Uint8Array | string>();
 	for (const file of exported.files) {

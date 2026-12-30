@@ -6,6 +6,8 @@ import type { FrameInputs } from "./core";
 import type { RendererKind } from "./exported";
 import type { CameraProblem } from "./live/camera";
 import { type LiveInputs, startLiveInputs } from "./live/provider";
+import type { ElementTracking, ElementTrackingProblem } from "./live/tracking/element";
+import type { TrackingUrls } from "./live/tracking/messages";
 import { type BackendMakers, joinPageHost, type PageHost, type PageMember } from "./page-host";
 import { Player } from "./player";
 import { type LoadedProject, loadProject } from "./project";
@@ -58,6 +60,8 @@ type Session = {
 	releaseCameras?: (keepPicture?: boolean) => void;
 	/** Drops the picture left on show by cameras given back when the element paused. */
 	dropPicture?: () => void;
+	/** The plan's trackers, when it lists any: run while the element plays and is on screen (cameras). */
+	tracking?: ElementTracking;
 };
 
 /** Element classes whose prop accessors are installed already. */
@@ -94,6 +98,10 @@ export abstract class ShaderElement extends HTMLElement {
 	 * resolved against `projectUrl`.
 	 */
 	static readonly assetUrls: Readonly<Record<string, string>> = {};
+	/** The addresses of the tracking files, which an export that tracks a camera sets. */
+	static readonly trackingUrls?: TrackingUrls;
+	/** Each file tracker's points file, by the tracker's id in the plan. */
+	static readonly pointUrls: Readonly<Record<string, string>> = {};
 	/** The props of the project, which the element defines accessors for before the file loads. */
 	static readonly props: PropsSchema;
 	/** The backends the element can draw with, which its entry module sets. */
@@ -115,6 +123,7 @@ export abstract class ShaderElement extends HTMLElement {
 	#time = 0;
 	#playing = true;
 	#cameraProblem: CameraProblem | undefined;
+	#trackingProblem: ElementTrackingProblem | undefined;
 	#session: Session | undefined;
 	/** Bumped whenever a start or stop begins, so a start that finishes late frees what it made. */
 	#generation = 0;
@@ -211,6 +220,15 @@ export abstract class ShaderElement extends HTMLElement {
 	 */
 	get cameraProblem(): CameraProblem | undefined {
 		return this.#cameraProblem;
+	}
+
+	/**
+	 * Why the plan's tracking can't run (`wasm`, `worker`, `files`, `points`, `memory` or `other`),
+	 * with the sentence that says why, or `undefined` while it runs. `trackingerror` is dispatched
+	 * each time a problem is found. The picture is drawn all the same, without the points.
+	 */
+	get trackingProblem(): ElementTrackingProblem | undefined {
+		return this.#trackingProblem;
 	}
 
 	/** Whether frames advance with time. Starts playing. */
@@ -401,7 +419,10 @@ export abstract class ShaderElement extends HTMLElement {
 				{ ...project.plan, player: project.core, sources },
 				{ direct: { colorSpace: project.meta.colorSpace, premultiply: true } },
 			);
+			const tracking =
+				plan.trackers.length > 0 ? await this.#makeTracking(plan, renderer) : undefined;
 			if (!live()) {
+				tracking?.stop();
 				plan.destroy();
 				return;
 			}
@@ -412,11 +433,49 @@ export abstract class ShaderElement extends HTMLElement {
 				kind,
 				plan,
 				new Set(Object.values(await sources)),
+				tracking,
 			);
 		} catch (error) {
 			project.core.destroy();
 			throw error;
 		}
+	}
+
+	/**
+	 * The tracking of a plan that lists trackers, made once its module has loaded. Its points files
+	 * and tracking files are the element's statics; a problem is told by `trackingerror`.
+	 */
+	async #makeTracking(
+		plan: CompiledPlan,
+		renderer: Renderer,
+	): Promise<ElementTracking | undefined> {
+		const module = await import("./live/tracking/element").catch(() => undefined);
+		if (!module) {
+			this.#setTrackingProblem({
+				problem: "files",
+				message: "The tracking's code couldn't be loaded. Reload the page to try again.",
+			});
+			return undefined;
+		}
+		const { ElementTracking: Tracking } = module;
+		const { trackingUrls, pointUrls } = this.constructor as typeof ShaderElement;
+		return new Tracking({
+			plan,
+			media: renderer.media,
+			urls: trackingUrls,
+			pointUrls,
+			changed: () => {
+				this.#session?.player.invalidate();
+			},
+			problem: (problem) => {
+				this.#setTrackingProblem(problem);
+			},
+		});
+	}
+
+	#setTrackingProblem(problem: ElementTrackingProblem | undefined) {
+		this.#trackingProblem = problem;
+		if (problem) this.dispatchEvent(new CustomEvent("trackingerror", { detail: problem }));
 	}
 
 	#makeSession(
@@ -426,6 +485,7 @@ export abstract class ShaderElement extends HTMLElement {
 		kind: RendererKind,
 		plan: CompiledPlan,
 		sources: ReadonlySet<string>,
+		tracking: ElementTracking | undefined,
 	) {
 		plan.setUniforms({
 			...project.plan.uniforms,
@@ -458,6 +518,7 @@ export abstract class ShaderElement extends HTMLElement {
 			visibility,
 			kind,
 			colorSpace: project.meta.colorSpace,
+			tracking,
 		};
 		this.#resize();
 		observer.observe(this);
@@ -499,6 +560,7 @@ export abstract class ShaderElement extends HTMLElement {
 		const session = this.#session;
 		if (!session) return;
 		const wanted = session.player.playing && session.player.shown;
+		session.tracking?.sync(wanted);
 		if (!wanted) {
 			if (!session.releaseCameras) return;
 			session.releaseCameras(true);
@@ -539,7 +601,9 @@ export abstract class ShaderElement extends HTMLElement {
 		session.inputs?.stop();
 		session.releaseCameras?.();
 		session.dropPicture?.();
+		session.tracking?.stop();
 		this.#cameraProblem = undefined;
+		this.#trackingProblem = undefined;
 		session.observer.disconnect();
 		session.visibility.disconnect();
 		session.player.destroy();
@@ -578,7 +642,10 @@ export abstract class ShaderElement extends HTMLElement {
 		backend: Backend,
 	): Promise<void> {
 		const session = this.#session;
-		if (session?.plan === plan) session.inputs?.advance(frame.frame, session.player.playing);
+		if (session?.plan === plan) {
+			session.inputs?.advance(frame.frame, session.player.playing);
+			session.tracking?.draw(frame);
+		}
 		return target
 			.render(plan, frame)
 			.then((submitted) => (submitted ? backend.done() : undefined))

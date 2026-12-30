@@ -8,6 +8,7 @@ import type {
 	PlayerClock,
 	PlayerCore,
 	Presentation,
+	Tracker,
 	UniformEntry,
 } from "./core";
 
@@ -57,6 +58,19 @@ type RawExports = {
 	player_live_name(index: number, length: number): number;
 	player_live_value(index: number): number;
 	player_set_live(pointer: number, count: number): number;
+	player_tracker_count(): number;
+	player_tracker_fields(index: number, out: number): number;
+	player_tracker_id(index: number, length: number): number;
+	player_tracker_source(index: number, length: number): number;
+	player_tracker_smoothing(index: number): number;
+	player_set_tracking(
+		tracker: number,
+		person: number,
+		set: number,
+		pointer: number,
+		count: number,
+	): number;
+	player_tracker_seconds(time: number, delta: number, frame: number, out: number): number;
 	player_lost(): number;
 	player_reset_state(): number;
 	player_clock_timing(fps: number, realtime: number): number;
@@ -178,6 +192,9 @@ export function loadRawPlayer(
 	const assets = assetNames(wasm);
 	const liveNames = namesOf(wasm, (index, length) => wasm.player_live_name(index, length));
 	const clockOut = wasm.alloc(3 * 8);
+	const trackers = trackersOf(wasm);
+	// Each frame's seconds and smoothing go to this buffer: none is reserved for a plan without trackers.
+	const trackerOut = trackers.length === 0 ? 0 : wasm.alloc(2 * 8 * trackers.length);
 
 	const core: PlayerCore = {
 		assets,
@@ -185,12 +202,23 @@ export function loadRawPlayer(
 		blockNodes: [],
 		liveNames,
 		arrays: [],
-		trackers: [],
-		setTracking() {
-			throw new Error("Tracking isn't in exports yet.");
+		trackers,
+		setTracking(tracker, person, set, values) {
+			const bytes = new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
+			const pointer = copyIn(bytes);
+			wasm.player_set_tracking(tracker, person, set, pointer, values.length);
+			wasm.dealloc(pointer, bytes.length);
 		},
-		trackerSmoothing: () => Number.NaN,
-		trackerSeconds: () => [],
+		trackerSmoothing: (tracker) => wasm.player_tracker_smoothing(tracker),
+		trackerSeconds(inputs) {
+			if (trackers.length === 0) return [];
+			wasm.player_tracker_seconds(inputs.time, inputs.delta, inputs.frame, trackerOut);
+			const values = new Float64Array(memory.buffer, trackerOut, 2 * trackers.length);
+			return trackers.map((_, at) => ({
+				seconds: values[2 * at] ?? Number.NaN,
+				smoothing: values[2 * at + 1] ?? Number.NaN,
+			}));
+		},
 		liveValues: () =>
 			Float64Array.from(liveNames, (_name, index) => wasm.player_live_value(index)),
 		setLive(values) {
@@ -331,6 +359,49 @@ function namesOf(wasm: RawExports, nameAt: (index: number, length: number) => nu
 	}
 	wasm.dealloc(lengthOut, 4);
 	return names;
+}
+
+const TRACKER_KINDS = ["camera", "video", "image"] as const;
+const TRACKER_QUALITIES = ["lite", "full", "heavy"] as const;
+
+/** The trackers the plan runs, read from the core's memory: `setTracking` numbers them by their place. */
+function trackersOf(wasm: RawExports): Tracker[] {
+	const count = wasm.player_tracker_count();
+	const fieldsOut = wasm.alloc(8 * 8);
+	const lengthOut = wasm.alloc(4);
+	const decoder = new TextDecoder();
+	const trackers: Tracker[] = [];
+	for (let index = 0; index < count; index++) {
+		wasm.player_tracker_fields(index, fieldsOut);
+		const [kind, hands, body, face, quality, people, gpu, setBits] = new Float64Array(
+			wasm.memory.buffer,
+			fieldsOut,
+			8,
+		);
+		const text = (nameAt: (index: number, length: number) => number): string => {
+			const pointer = nameAt(index, lengthOut);
+			const length = new Uint32Array(wasm.memory.buffer, lengthOut, 1)[0] ?? 0;
+			return decoder.decode(new Uint8Array(wasm.memory.buffer, pointer, length));
+		};
+		const bits = setBits ?? 0;
+		trackers.push({
+			id: text((i, length) => wasm.player_tracker_id(i, length)),
+			source: text((i, length) => wasm.player_tracker_source(i, length)),
+			kind: TRACKER_KINDS[kind ?? 0] ?? "camera",
+			hands: hands === 1,
+			body: body === 1,
+			face: face === 1,
+			sets: Array.from({ length: 32 }, (_, set) => set).filter(
+				(set) => ((bits >>> set) & 1) === 1,
+			),
+			quality: TRACKER_QUALITIES[quality ?? 0] ?? "full",
+			people: people ?? 1,
+			gpu: gpu === 1,
+		});
+	}
+	wasm.dealloc(fieldsOut, 8 * 8);
+	wasm.dealloc(lengthOut, 4);
+	return trackers;
 }
 
 function colourCode(colour: ColorSpace): number {

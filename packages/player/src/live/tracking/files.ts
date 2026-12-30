@@ -7,7 +7,12 @@
  * LiteRT conversions of Google's models that Hugging Face hosts under `litert-community`, pinned to
  * the commit that was checked. Each file's size and SHA-256 are written here, so a changed or
  * truncated download is an error, not a model that quietly differs.
+ *
+ * The worker's guard (`guard.ts`) is ours, not Google's: MediaPipe's files stay byte for byte, as
+ * the licences in `licenses/` say, and the guard is added around them in the worker. An export has
+ * no page policy of its own to rely on, so the worker refuses every address but its own files.
  */
+import type { TrackingUrls } from "./messages";
 
 /** The version of `@mediapipe/tasks-vision` the player pins, and the runtime files it has. */
 export const TRACKING_RUNTIME_PACKAGE = "@mediapipe/tasks-vision";
@@ -91,6 +96,11 @@ export const TRACKING_MODEL_FILES: Readonly<Record<TrackingModel, TrackingFile>>
 	},
 };
 
+/** Whether `name` is a model's name, as `TrackingModel` spells it (an export lists them so). */
+export function isTrackingModel(name: string): name is TrackingModel {
+	return Object.hasOwn(TRACKING_MODEL_FILES, name);
+}
+
 /** Every file a choice of models needs: the runtime, and the chosen models. */
 export function trackingFiles(models: readonly TrackingModel[]): TrackingFile[] {
 	return [...TRACKING_RUNTIME_FILES, ...models.map((model) => TRACKING_MODEL_FILES[model])];
@@ -128,4 +138,82 @@ export function verifyTrackingFile(
 	if (found.sha256 !== file.sha256) {
 		throw new Error(`${file.path} has SHA-256 ${found.sha256}, expected ${file.sha256}`);
 	}
+}
+
+/** Every file's address under `base` (a folder, e.g. `/tracking`), as the editor and the export give them. */
+export function trackingUrls(base: string): TrackingUrls {
+	const root = base.replace(/\/+$/, "");
+	const at = (file: TrackingFile) => `${root}/${file.path}`;
+	const [loader, binary] = TRACKING_RUNTIME_FILES.map(at);
+	if (loader === undefined || binary === undefined) {
+		throw new Error("the tracking runtime has no loader or binary");
+	}
+	return {
+		worker: `${root}/worker.js`,
+		loader,
+		binary,
+		hands: at(TRACKING_MODEL_FILES.hands),
+		body: {
+			lite: at(TRACKING_MODEL_FILES["body-lite"]),
+			full: at(TRACKING_MODEL_FILES["body-full"]),
+			heavy: at(TRACKING_MODEL_FILES["body-heavy"]),
+		},
+		face: at(TRACKING_MODEL_FILES.face),
+	};
+}
+
+/** The address a model is loaded from, or undefined when the addresses don't give it one. */
+export function modelAddress(urls: TrackingUrls, model: TrackingModel): string | undefined {
+	switch (model) {
+		case "hands":
+			return urls.hands;
+		case "face":
+			return urls.face;
+		case "body-lite":
+			return urls.body?.lite;
+		case "body-full":
+			return urls.body?.full;
+		case "body-heavy":
+			return urls.body?.heavy;
+	}
+}
+
+/** The text of the export's `tracking/README.md` for a camera tracker running `models`. */
+export function trackingReadme(models: readonly TrackingModel[]): string {
+	const modelLines = models.map((model) => {
+		const { from } = TRACKING_MODEL_FILES[model];
+		return "url" in from ? `- ${model}: ${from.url}` : `- ${model}`;
+	});
+	return [
+		"# Body tracking",
+		"",
+		"This component tracks a visitor's body, hands or face with MediaPipe, on the visitor's device.",
+		"The camera's pictures are analysed in a worker in the page and never sent anywhere.",
+		"",
+		"## Usage reports",
+		"",
+		"MediaPipe's own code reports usage to Google. `worker.js` refuses every network request",
+		"for an address other than these files, `blob:` and `data:`, so those reports are blocked.",
+		"A changed or replaced `worker.js` may lose this.",
+		"",
+		"## The page",
+		"",
+		"- The page must be secure (HTTPS). Inside an iframe it must allow the camera with",
+		'  `allow="camera"`.',
+		"- The page's policy must allow what the worker starts with: `script-src` allows",
+		"  `'wasm-unsafe-eval'`, `worker-src` (or `script-src`) allows `blob:`, and `connect-src`",
+		"  allows the address these files are served from.",
+		"- When the files are served from another origin, that origin must send",
+		"  `Access-Control-Allow-Origin` for them.",
+		"",
+		"## Files",
+		"",
+		"`worker.js` is the component's own: it wraps MediaPipe's files, which are unmodified.",
+		`The runtime is \`${TRACKING_RUNTIME_PACKAGE}\` ${TRACKING_RUNTIME_VERSION}: its licence and`,
+		"notice are in `licenses/LICENSE` and `licenses/NOTICE`. The models are in `models/`, and",
+		"their licence terms are in `licenses/MODELS.txt`. The models in this export come from:",
+		"",
+		...modelLines,
+		"",
+	].join("\n");
 }

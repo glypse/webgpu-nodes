@@ -5,7 +5,7 @@
 export async function readUrl(url: string): Promise<Blob> {
 	if (!url.startsWith("data:")) {
 		const response = await fetch(url);
-		if (!response.ok) throw new Error(`Fetching ${url}: HTTP ${String(response.status)}`);
+		if (!response.ok) throw new Error(`${url} isn't served (HTTP ${String(response.status)}).`);
 		return response.blob();
 	}
 	const comma = url.indexOf(",");

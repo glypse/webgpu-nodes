@@ -2,8 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import type { FrameInputs, Tracker as PlanTracker, TrackerFrame } from "../../core";
 import type { CameraNotice } from "../camera";
+import { Analysis } from "./analysis";
+import { trackingUrls } from "./files";
 import { Tracking, type TrackingMedia, type TrackingOptions, type TrackingPlan } from "./manager";
 import type { FromWorker, ToWorker } from "./messages";
+import { loadPoints } from "./point-tracks";
 
 /** A worker the test drives, as the tracker's worker. */
 class FakeWorker {
@@ -155,12 +158,12 @@ function setup(
 	let now = 0;
 	const tracking = new Tracking({
 		media: media.media,
-		base: "/tracking",
-		workerUrl: "/tracking/worker.js",
+		urls: trackingUrls("/tracking"),
 		changed: () => {
 			changes++;
 		},
 		clock: () => now,
+		points: (file) => new Analysis({ media: media.media, ...file }),
 		listen: overrides.listen,
 		loadScript: overrides.loadScript ?? (() => Promise.resolve("self.worker = true;")),
 		createWorker: () => {
@@ -454,6 +457,7 @@ describe("Tracking", () => {
 		expect(tracking.states[0]?.state).toEqual({
 			state: "failed",
 			message: "The camera was refused.",
+			fault: "camera",
 		});
 		notify?.(undefined);
 		expect(tracking.states[0]?.state).toEqual({ state: "loading" });
@@ -548,6 +552,7 @@ describe("Tracking of files", () => {
 			state: "failed",
 			message: "clip has no file.",
 			progress: 0,
+			fault: "other",
 		});
 		tracking.stop();
 	});
@@ -722,5 +727,74 @@ describe("Tracking of files", () => {
 		at(preview.plan, 0.1);
 		expect(last(preview.calls)).toBeCloseTo(0.1, 5);
 		tracking.stop();
+	});
+
+	test("a file loaded from an export's points gives a plan what its analysis gave, frame by frame", async () => {
+		const media = fakeMedia();
+		media.files.frames = 9;
+		const seconds = (inputs: FrameInputs): TrackerFrame[] => [
+			{ seconds: inputs.time, smoothing: 0.5 },
+		];
+		const workers: FakeWorker[] = [];
+		const options = {
+			media: media.media,
+			urls: trackingUrls("/tracking"),
+			changed: () => undefined,
+			loadScript: () => Promise.resolve("self.worker = true;"),
+			createWorker: () => {
+				const worker = new FakeWorker();
+				workers.push(worker);
+				return worker as unknown as Worker;
+			},
+		};
+		// The editor's host: an analysis of the file, kept so that its points can be exported.
+		const analyses: Analysis[] = [];
+		const analyzing = new Tracking({
+			...options,
+			points: (file) => {
+				const analysis = new Analysis({ media: media.media, ...file });
+				analyses.push(analysis);
+				return analysis;
+			},
+		});
+		const made = fakePlan([VIDEO], Number.NaN, seconds);
+		analyzing.sync(made.plan);
+		const worker = await startWorker(workers, 0);
+		await pump(worker, (time) => time);
+		await analyzing.ready();
+		const analysis = analyses[0];
+		if (!analysis) throw new Error("no analysis was made");
+		const bytes = await analysis.points.encode();
+
+		// The export's host: the same file, loaded from its address.
+		let binary = "";
+		for (const byte of bytes) binary += String.fromCharCode(byte);
+		const loaded = new Tracking({
+			...options,
+			points: () => loadPoints(`data:application/octet-stream;base64,${btoa(binary)}`),
+		});
+		const exported = fakePlan([VIDEO], Number.NaN, seconds);
+		loaded.sync(exported.plan);
+		await loaded.ready();
+		// The points an export writes are the listed file's, for its picture and models only.
+		expect(analyzing.pointsOf(VIDEO)).toBe(analysis.points);
+		expect(analyzing.pointsOf({ ...VIDEO, source: "other" })).toBeUndefined();
+		expect(loaded.pointsOf(VIDEO)?.people).toBe(VIDEO.people);
+
+		/** The values a frame at `time` gave a plan, as it was given them. */
+		const frame = (tracking: Tracking, plan: TrackingPlan, calls: Call[], time: number) => {
+			const before = calls.length;
+			tracking.beforeFrame(plan, { time, delta: 1 / 60, frame: 0 });
+			return calls
+				.slice(before)
+				.map((call) => [call.tracker, call.person, call.set, [...call.values]]);
+		};
+		for (const time of [0, 0.1, 0.2, 0.25]) {
+			const fromAnalysis = frame(analyzing, made.plan, made.calls, time);
+			expect(fromAnalysis.length).toBeGreaterThan(0);
+			expect(frame(loaded, exported.plan, exported.calls, time)).toEqual(fromAnalysis);
+		}
+		analyzing.stop();
+		loaded.stop();
 	});
 });

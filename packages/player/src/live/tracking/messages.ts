@@ -4,10 +4,23 @@
  */
 import type { BodyQuality, TrackingModel } from "./files";
 
+/**
+ * The address of each file the tracking loads: the worker script, MediaPipe's loader and binary,
+ * and each model. A bundler renames files, so each is given on its own (`trackingUrls` in
+ * `files.ts` makes them from a folder).
+ */
+export type TrackingUrls = {
+	worker: string;
+	loader: string;
+	binary: string;
+	hands?: string;
+	body?: Partial<Record<BodyQuality, string>>;
+	face?: string;
+};
+
 /** What the worker is asked to run: the models that are on, and how. */
 export type TrackingSetup = {
-	/** Where the tracking folder is served, e.g. `/tracking`. */
-	base: string;
+	urls: TrackingUrls;
 	hands: boolean;
 	body: boolean;
 	face: boolean;

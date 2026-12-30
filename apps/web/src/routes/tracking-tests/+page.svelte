@@ -5,6 +5,7 @@
 	 * pictures are a canvas the test draws. Nothing is shown; the tests read what it returns.
 	 */
 	import { Tracking, type TrackingPlan } from "$player/tracking";
+	import { trackingUrls } from "$player/tracking/files";
 
 	/** One report of the page's `securitypolicyviolation` events, sent by a worker's prefix. */
 	type Violation = { directive: string; blocked: string };
@@ -14,6 +15,8 @@
 		picture: string | undefined;
 		/** `blob`: the worker the manager makes. `direct`: a worker made from the script's address. */
 		mode: "blob" | "direct";
+		/** The address a `direct` worker is made from, when not the site's script. */
+		script?: string;
 		/** Code run first in the worker, when the script is fetched by the page. */
 		prefix: string;
 		/** How long pictures are offered, in milliseconds. */
@@ -95,18 +98,24 @@
 				},
 				info: () => undefined,
 				file: () => undefined,
+				report: () => undefined,
 			},
-			base: "/tracking",
-			workerUrl: SCRIPT,
+			urls: trackingUrls("/tracking"),
 			changed: () => {
 				changes++;
 			},
+			// This page's plan has a camera only: no file is ever analysed here.
+			points: () => {
+				throw new Error("This page tracks cameras, not files.");
+			},
 			// The script comes with the prefix in front of it, which the test puts there.
 			loadScript: async (url) => {
-				const response = await fetch(url);
+				const response = await fetch(job.script ?? url);
 				return job.prefix + (await response.text());
 			},
-			...(job.mode === "direct" ? { createWorker: () => new Worker(SCRIPT) } : {}),
+			...(job.mode === "direct"
+				? { createWorker: () => new Worker(job.script ?? SCRIPT) }
+				: {}),
 		});
 		try {
 			tracking.sync(plan);

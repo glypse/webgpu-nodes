@@ -1,6 +1,6 @@
 # Live inputs: cursor, touch, gamepad, webcam and body tracking
 
-Status: designed 2026-12-22, being built since 2026-12-28: steps 1 to 6 are done. The decisions below were settled with the project's owner unless marked **proposed**. The library facts come from web research on that date: check them again before starting step 5.
+Status: designed 2026-12-22, being built since 2026-12-28: steps 1 to 7 are done; step 8 waits for `animation.md`. The decisions below were settled with the project's owner unless marked **proposed**. The library facts come from web research on that date: check them again before starting step 5.
 
 ## Goal
 
@@ -57,7 +57,7 @@ Values from the real world drive a graph: where the cursor is, what a finger or 
 
 - **MediaPipe sends usage metrics to Google** (`odml.pa.googleapis.com`, since 1.0), with no way to turn it off. Its documentation says images stay on the device, and that users' consent must be asked for the metrics.
 - Our site's policy blocks the request. Keep `connect-src` as it is, and test that tracking still works while blocked. The native app needs the same rule in its own policy.
-- An exported component runs under its page's policy, so it **does send them**. The export dialog says so whenever the project uses tracking: what is sent, to whom, that visitors may have to be asked, and which rule blocks it. The same text goes in the export's README.
+- An exported component runs under its page's policy, and its worker blocks the metrics itself: `tracking/worker.js` refuses every request for an address but its own files, so nothing reaches Google from a visitor's page (decided 2026-12-29: blocked in the component, not a notice; evidence in `research/live-tracking-facts.md`). The export dialog says what the tracking adds and what the page must allow whenever the project uses a camera's tracking, and the export's `tracking/README.md` says the same.
 - Camera images never leave the device and are never saved in a project.
 
 ### Recording
@@ -77,7 +77,8 @@ One commit each, with its tests.
 4. **Recording and playback**, and video export from a recording. _Done when_ playing one back gives the same frames as when it was recorded.
 5. **Tracking, live.** One model first (hands), through the worker, the nodes, ids and smoothing; then body and face. _Done when_ a recorded clip gives known points within a tolerance, the network log shows nothing sent from our site, and the preview keeps its frame rate while tracking runs.
 6. **Tracking videos and images**, ahead of time. Built: `live/tracking/analysis.ts` analyses each file once per models (a worker of its own, every decoded frame in order), keeps the points by time, and `Tracking.beforeFrame` reads them at the seconds `CompiledPlan.trackerSeconds` gives, with that frame's smoothing. A file is one analysis per Blob (a replaced file is analysed again, by the next frame), and each plan keeps what it was given per file and set. The preview shows the progress by the asset's name and the video export waits (`Preview.filesReady`).
-7. **Tracking in exports**, with the notice. _Done when_ a component works on a page from another origin, and fails clearly under a policy that forbids WASM, workers or the camera.
+7. **Tracking in exports**, with MediaPipe's usage reports blocked in the component. _Done when_ a component works on a page from another origin, and fails clearly under a policy that forbids WASM, workers or the camera.
+   Built: the export writes a video's or an image's points as `points/<n>.points` (the editor's analysis, `PointTracks.encode`), and a camera's files under `tracking/` (the worker, MediaPipe's runtime and the models the project uses, licences, README), each checked against its size and SHA-256. The element reads them by address (`trackingUrls`, `pointUrls`) and says a failure in `trackingerror` and `trackingProblem`. The dialog shows what it adds. Proven by `apps/web/ui-tests/tracking-export*.ui.ts`: the page and the component on two origins, nothing asked for but the component's files, and each refusal's event.
 8. **Recordings to keyframes**, once the tracks of `animation.md` exist.
 
 ## To check before building

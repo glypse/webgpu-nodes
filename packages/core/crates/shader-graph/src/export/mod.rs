@@ -3,6 +3,7 @@
 //! language; JavaScript is the TypeScript with its types stripped.
 
 use base64::Engine as _;
+use std::collections::BTreeSet;
 
 mod angular;
 mod element;
@@ -16,14 +17,18 @@ mod react;
 mod solid;
 mod svelte;
 mod tag;
+mod tracking;
 mod vue;
 
 pub use framework::{Framework, FrameworkInfo, frameworks};
+pub use tracking::{BodyQuality, ExportPoints, ExportTracking};
 
 use serde::{Deserialize, Serialize};
 
 use crate::assets::{AssetFile, AssetKind};
-use crate::codegen::{PlayerPlanError, RenderPlan, ResourceDecl, ShaderOptions, plan_uniforms};
+use crate::codegen::{
+    PlanNode, PlayerPlanError, RenderPlan, ResourceDecl, ShaderOptions, plan_uniforms,
+};
 use crate::compatibility::{self, Incompatibility, Requirement, Target, Tier};
 use crate::graph::{GraphModel, GraphProject, ROOT_ID, queries::QueryError};
 
@@ -167,6 +172,8 @@ pub struct Export {
     pub assets: Vec<ExportAsset>,
     /// The player an inline export carries; `None` for npm, which imports the player's package.
     pub player: Option<InlinePlayer>,
+    /// The tracking the export carries; `None` when the plan has no tracker.
+    pub tracking: Option<ExportTracking>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -334,7 +341,8 @@ pub fn export(
 
     let props = crate::props::of_plan(project, plan);
     let assets = export_assets(project, plan)?;
-    let data = project::file(project, plan, &props, &renderers, &assets)?;
+    let (data, trackers) = project::file(project, plan, &props, &renderers, &assets)?;
+    let tracking = tracking::of(&trackers);
     let tier = Tier::covering(&compatibility::tier_requirements(plan));
     let wasm = player_wasm(tier);
     let (entry, core, player) = match options.mode {
@@ -359,6 +367,7 @@ pub fn export(
         &props,
         &core,
         &assets,
+        tracking.as_ref(),
         typed,
         &element::Entry {
             module: &entry,
@@ -417,6 +426,7 @@ pub fn export(
             })
             .collect(),
         player,
+        tracking: tracking.map(|t| t.export),
     };
     print_files(&mut export.files)?;
     Ok(export)
@@ -487,16 +497,38 @@ pub(crate) struct AssetFileName {
     pub kind: AssetKind,
 }
 
+/// The ids of the resources the passes and copies of `nodes` read, loops included.
+fn read_resources(nodes: &[PlanNode], read: &mut BTreeSet<String>) {
+    for node in nodes {
+        match node {
+            PlanNode::Pass(pass) => read.extend(pass.reads.iter().cloned()),
+            PlanNode::Copy(copy) => {
+                read.extend(copy.source.iter().cloned());
+                read.extend(copy.keep.iter().map(|(id, _)| id.clone()));
+            }
+            PlanNode::Loop(looped) => {
+                read_resources(&looped.start, read);
+                read_resources(&looped.body, read);
+                read_resources(&looped.next, read);
+            }
+        }
+    }
+}
+
+/// The assets the export carries: the media some pass or copy reads. A picture only trackers read
+/// is left out: they take its size and duration, and its points, from the export's points file.
 fn export_assets(
     project: &GraphProject,
     plan: &RenderPlan,
 ) -> Result<Vec<AssetFileName>, ExportError> {
+    let mut read = BTreeSet::new();
+    read_resources(&plan.passes, &mut read);
     let mut found: Vec<AssetFileName> = Vec::new();
     for resource in &plan.resources {
-        let ResourceDecl::Media { asset, .. } = resource else {
+        let ResourceDecl::Media { id, asset, .. } = resource else {
             continue;
         };
-        if found.iter().any(|f| &f.id == asset) {
+        if !read.contains(id) || found.iter().any(|f| &f.id == asset) {
             continue;
         }
         let Some(file) = project.assets.iter().find(|a| a.id() == asset) else {

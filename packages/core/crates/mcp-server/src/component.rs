@@ -2,7 +2,8 @@
 //! into a folder. The core makes every file (`project.bin`, the element and
 //! the framework wrapper); this writes them, the assets' files beside them,
 //! and a `manifest.json`. An inline export needs the player's bundle, which
-//! only the editor's build has, so it's refused here.
+//! only the editor's build has, so it's refused here, as is a project that
+//! tracks: its points are the editor's analysis.
 
 use std::borrow::Cow;
 use std::fs;
@@ -38,6 +39,9 @@ pub fn write(
         .map_err(|e| e.to_string())?;
     if exported.player.is_some() {
         return Err("The export needs the player's bundle, which the MCP server doesn't have. Use mode \"npm\".".to_owned());
+    }
+    if exported.tracking.is_some() {
+        return Err("This project tracks something: its points come from the editor's analysis, which the MCP server can't make, so the component would lack them. Export it from the editor.".to_owned());
     }
 
     let mut writes: Vec<(String, Cow<'_, [u8]>)> = Vec::new();
